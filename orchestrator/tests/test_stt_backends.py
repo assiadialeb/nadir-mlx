@@ -168,7 +168,11 @@ class SttParakeetBootstrapTests(SimpleTestCase):
             )
             with (
                 patch.object(stt_server, "_parse_args", return_value=args),
-                patch("mlx_audio.utils.load_model", return_value=MagicMock()) as mock_load,
+                patch(
+                    "mlx_audio.utils.load_model",
+                    create=True,
+                    return_value=MagicMock(),
+                ) as mock_load,
                 patch(
                     "orchestrator.whisper_assets.ensure_whisper_hf_assets"
                 ) as mock_bootstrap,
