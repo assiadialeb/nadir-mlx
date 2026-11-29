@@ -63,6 +63,8 @@ WAV and MP3 work in memory. M4A, FLAC, OGG, Opus, and WebM require **ffmpeg** on
 brew install ffmpeg
 ```
 
+`/v1/audio/translations` is Whisper-only — a Parakeet STT alias returns **400**. Use `POST /v1/audio/transcriptions` for Parakeet.
+
 ## Batch jobs (`/v1/batches`)
 
 | Symptom | Action |

@@ -94,7 +94,7 @@ Only **RUNNING** instances appear. Internal ports are never returned.
 | **RERANKER** | `POST /v1/rerank` | OpenAI-compatible rerank |
 | **IMAGE** | `POST /v1/images/generations` | `b64_json` or URL |
 | **TTS** | `POST /v1/audio/speech` | binary audio response |
-| **STT** | `POST /v1/audio/transcriptions`, `POST /v1/audio/translations` | multipart upload |
+| **STT** | `POST /v1/audio/transcriptions`, `POST /v1/audio/translations` | multipart; Whisper / Parakeet (`translations` = Whisper only) |
 
 If you call a route with an alias whose launch mode does not match (e.g. chat on an IMAGE alias), the gateway returns **400** `unsupported_endpoint`.
 
@@ -243,6 +243,8 @@ OpenAI voice names (`alloy`, `nova`, …) are mapped to Kokoro voices server-sid
 
 ### Speech-to-text (STT)
 
+Backends via mlx-audio: **Whisper** and **Parakeet** (e.g. `mlx-community/parakeet-tdt-0.6b-v3`). Same OpenAI-compatible `POST /v1/audio/transcriptions` for both.
+
 ```bash
 curl http://127.0.0.1:11380/v1/audio/transcriptions \
   -F "file=@sample.wav" \
@@ -250,22 +252,32 @@ curl http://127.0.0.1:11380/v1/audio/transcriptions \
   -F "response_format=json"
 ```
 
-Subtitles (`srt` / `vtt`) and translation (audio → English):
+Subtitles (`srt` / `vtt`):
 
 ```bash
 curl http://127.0.0.1:11380/v1/audio/transcriptions \
   -F "file=@sample.wav" \
   -F "model=<alias>" \
   -F "response_format=srt"
+```
 
+Translation (audio → English) is **Whisper-only**. A Parakeet alias returns **400**:
+
+```bash
 curl http://127.0.0.1:11380/v1/audio/translations \
   -F "file=@sample-fr.wav" \
-  -F "model=<alias>" \
+  -F "model=<whisper-alias>" \
   -F "response_format=json"
 ```
 
+| Field | Whisper | Parakeet |
+|-------|---------|----------|
+| `language`, `prompt`, `temperature`, `word_timestamps` | forwarded | ignored |
+| `chunk_duration` | yes | yes |
+| `/v1/audio/translations` | yes | 400 |
+
 !!! note "Input formats"
-    WAV and MP3 decode in memory. M4A, FLAC, OGG, Opus, and WebM require **ffmpeg** on the MLX host. Realtime WebSocket STT is not supported in v1.
+    WAV and MP3 decode in memory. M4A, FLAC, OGG, Opus, and WebM require **ffmpeg** on the MLX host. Realtime WebSocket STT is not supported in v1. See the [STT runbook](gateway-runbooks/stt.md) for Parakeet curl examples.
 
 ## Prompt cache (prefix KV / TTFT)
 
