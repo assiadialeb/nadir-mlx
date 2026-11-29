@@ -105,30 +105,25 @@ def ensure_whisper_hf_assets(model_path: Path | str) -> None:
 
 def is_stt_servable(model_path: Path | str) -> bool:
     """Return True when mlx-audio can transcribe with this local folder."""
+    from orchestrator.stt_backends import detect_stt_backend, has_stt_weights
+
     path = Path(model_path)
     if not path.is_dir() or not (path / CONFIG_JSON).is_file():
         return False
-    if not (
-        (path / "model.safetensors").is_file()
-        or (path / "weights.npz").is_file()
-        or list(path.glob("*.safetensors"))
-    ):
+    if not has_stt_weights(path):
         return False
 
     try:
         import json
 
-        config = json.loads((path / CONFIG_JSON).read_text(encoding="utf-8"))
+        json.loads((path / CONFIG_JSON).read_text(encoding="utf-8"))
     except (json.JSONDecodeError, OSError):
         return False
 
-    model_type = config.get("model_type", "").lower()
-    is_whisper = (
-        "whisper" in path.name.lower()
-        or model_type == "whisper"
-        or "whisper" in " ".join(config.get("architectures", [])).lower()
-    )
-    if not is_whisper:
+    backend = detect_stt_backend(path)
+    if backend == "parakeet":
+        return True
+    if backend != "whisper":
         return False
 
     if has_whisper_processor_assets(path):

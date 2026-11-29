@@ -108,11 +108,11 @@ These are **not** part of `advanced`; use the main form.
 | `speaking_rate` | float (0.25–4.0) | Speed multiplier. |
 | `lang_code` | string | Kokoro phonetic language code (e.g. `a`, `f`). |
 
-### STT (Whisper)
+### STT (Whisper / Parakeet)
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `language` | string | ISO code (`en`, `fr`, …). Empty = auto-detect. |
+| `language` | string | ISO code (`en`, `fr`, …). Empty = auto-detect (Whisper; ignored by Parakeet). |
 | `chunk_duration` | float (1–120) | Audio window in seconds. |
 
 ### Lifecycle (`ops`)

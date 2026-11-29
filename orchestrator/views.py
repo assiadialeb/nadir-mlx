@@ -348,7 +348,7 @@ def _launch_mode_ui_label(launch_mode: str) -> str:
         "RERANKER": "Rerank (local-reranker)",
         "IMAGE": "Image (mflux)",
         "TTS": "TTS (mlx-audio / Kokoro)",
-        "STT": "STT (mlx-audio / Whisper)",
+        "STT": "STT (mlx-audio / Whisper / Parakeet)",
     }
     return labels.get(launch_mode, "Text (mlx_lm)")
 

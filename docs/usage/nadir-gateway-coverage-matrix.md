@@ -106,18 +106,18 @@ Last updated: November 2026 — batch v2 (MLX-133), Anthropic cache usage (MLX-1
 | OpenAI voice → Kokoro remap | ✅ upstream |
 | `instructions` (GPT-4o mini TTS) | ❌ |
 
-## STT (Whisper)
+## STT (Whisper / Parakeet)
 
 | Capability | Status |
 |------------|--------|
-| `POST /v1/audio/transcriptions` multipart | ✅ |
+| `POST /v1/audio/transcriptions` multipart | ✅ Whisper + Parakeet |
 | `response_format`: json, text, verbose_json, **srt**, **vtt** | ✅ |
 | Input **WAV / MP3** | ✅ |
 | **M4A, FLAC, OGG, Opus, WebM** | ✅ with ffmpeg (documented) |
-| **Streaming / realtime** | ❌ not supported in v1 |
-| `/v1/audio/translations` | ✅ (Whisper translate → English) |
-| Segments + optional `word_timestamps` | ✅ |
-| `prompt`, `temperature` (Whisper) | ✅ forwarded to mlx-audio |
+| **Streaming / realtime** | ❌ not supported in v1 (SSE partials: Whisper `generate_streaming` / Parakeet `stream=True`) |
+| `/v1/audio/translations` | ✅ Whisper only (400 on Parakeet) |
+| Segments + optional `word_timestamps` | ✅ Whisper; Parakeet returns text (+ sentences when available) |
+| `prompt`, `temperature` (Whisper) | ✅ forwarded to mlx-audio; ignored for Parakeet |
 
 ## Streaming summary
 

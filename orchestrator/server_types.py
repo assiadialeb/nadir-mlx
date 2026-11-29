@@ -65,7 +65,7 @@ SERVER_TYPES: tuple[ServerTypeSpec, ...] = (
     },
     {
         "id": "STT",
-        "label": "STT — mlx-audio (Whisper)",
+        "label": "STT — mlx-audio (Whisper / Parakeet)",
         "short_label": "STT",
         "capability": "supports_stt",
         "backend": "mlx-audio",

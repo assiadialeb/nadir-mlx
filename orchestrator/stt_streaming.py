@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any, Iterator
 
-import numpy as np
+from orchestrator.stt_backends import SttBackend
 
 SSE_MEDIA_TYPE = "text/event-stream"
 
@@ -25,8 +25,15 @@ def build_generate_kwargs(
     prompt: str | None,
     temperature: float | None,
     stream: bool,
+    backend: SttBackend = "whisper",
 ) -> dict[str, object]:
-    """Shared mlx-audio Whisper generate() arguments."""
+    """Build mlx-audio generate() kwargs for the active STT backend."""
+    if backend == "parakeet":
+        return {
+            "chunk_duration": effective_chunk,
+            "stream": stream,
+        }
+
     generate_kwargs: dict[str, object] = {
         "chunk_duration": effective_chunk,
         "stream": stream,
@@ -59,9 +66,55 @@ def _chunk_is_final(chunk: object) -> bool:
     return False
 
 
+def _iter_chunk_sse(chunks: Any, *, task: str) -> Iterator[bytes]:
+    last_text = ""
+    for chunk in chunks:
+        text = _partial_text(chunk)
+        if not text or text == last_text:
+            continue
+        last_text = text
+        yield encode_sse_event(
+            "transcript",
+            {
+                "object": "stt.transcript.delta",
+                "text": text,
+                "is_final": _chunk_is_final(chunk),
+                "task": task,
+            },
+        )
+    if last_text:
+        yield encode_sse_event(
+            "transcript",
+            {
+                "object": "stt.transcript.completed",
+                "text": last_text,
+                "is_final": True,
+                "task": task,
+            },
+        )
+    yield encode_sse_event("done", {"object": "stt.transcript.done"})
+
+
+def _resolve_stream_chunks(
+    stt_model: object,
+    waveform: object,
+    *,
+    backend: SttBackend,
+    generate_kwargs: dict[str, object],
+) -> Any | None:
+    if backend == "whisper":
+        stream_fn = getattr(stt_model, "generate_streaming", None)
+        if callable(stream_fn):
+            return stream_fn(waveform, **generate_kwargs)
+        return None
+    if backend == "parakeet":
+        return stt_model.generate(waveform, **generate_kwargs)
+    return None
+
+
 def iter_transcription_sse(
     stt_model: object,
-    waveform: np.ndarray,
+    waveform: Any,
     *,
     task: str,
     effective_language: str | None,
@@ -70,6 +123,7 @@ def iter_transcription_sse(
     prompt: str | None,
     temperature: float | None,
     payload_from_result: Any,
+    backend: SttBackend = "whisper",
 ) -> Iterator[bytes]:
     """Yield SSE frames with partial and final transcript payloads."""
     generate_kwargs = build_generate_kwargs(
@@ -80,36 +134,17 @@ def iter_transcription_sse(
         prompt=prompt,
         temperature=temperature,
         stream=True,
+        backend=backend,
     )
 
-    stream_fn = getattr(stt_model, "generate_streaming", None)
-    if callable(stream_fn):
-        last_text = ""
-        for chunk in stream_fn(waveform, **generate_kwargs):
-            text = _partial_text(chunk)
-            if not text or text == last_text:
-                continue
-            last_text = text
-            yield encode_sse_event(
-                "transcript",
-                {
-                    "object": "stt.transcript.delta",
-                    "text": text,
-                    "is_final": _chunk_is_final(chunk),
-                    "task": task,
-                },
-            )
-        if last_text:
-            yield encode_sse_event(
-                "transcript",
-                {
-                    "object": "stt.transcript.completed",
-                    "text": last_text,
-                    "is_final": True,
-                    "task": task,
-                },
-            )
-        yield encode_sse_event("done", {"object": "stt.transcript.done"})
+    stream_chunks = _resolve_stream_chunks(
+        stt_model,
+        waveform,
+        backend=backend,
+        generate_kwargs=generate_kwargs,
+    )
+    if stream_chunks is not None:
+        yield from _iter_chunk_sse(stream_chunks, task=task)
         return
 
     payload = payload_from_result(
@@ -123,6 +158,7 @@ def iter_transcription_sse(
                 prompt=prompt,
                 temperature=temperature,
                 stream=False,
+                backend=backend,
             ),
         ),
         task=task,

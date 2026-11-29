@@ -36,7 +36,7 @@ IMAGE_NAME_PATTERN = re.compile(
 
 TTS_NAME_PATTERN = re.compile(r"kokoro", re.IGNORECASE)
 
-STT_NAME_PATTERN = re.compile(r"whisper", re.IGNORECASE)
+STT_NAME_PATTERN = re.compile(r"whisper|parakeet", re.IGNORECASE)
 
 EMBEDDING_MODEL_TYPES = {
     "bert",
@@ -293,19 +293,18 @@ def supports_tts_mode(model_path: os.PathLike[str] | str) -> bool:
 
 def is_stt_focused_model(model_path: os.PathLike[str] | str) -> bool:
     """Return True when the model should be launched as STT, not chat."""
+    from orchestrator.stt_backends import detect_stt_backend
+
     path = coerce_model_path(model_path)
     if not is_model_complete(path):
         return False
     if STT_NAME_PATTERN.search(path.name):
         return True
-    config = _read_model_config(path)
-    model_type = config.get("model_type", "").lower()
-    architectures = " ".join(config.get("architectures", [])).lower()
-    return model_type == "whisper" or "whisper" in architectures
+    return detect_stt_backend(path) is not None
 
 
 def supports_stt_mode(model_path: os.PathLike[str] | str) -> bool:
-    """Return True when the model can be served with mlx-audio Whisper."""
+    """Return True when the model can be served with mlx-audio STT (Whisper/Parakeet)."""
     from orchestrator.whisper_assets import is_stt_servable
 
     return is_stt_servable(str(coerce_model_path(model_path)))
