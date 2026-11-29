@@ -56,7 +56,7 @@ flowchart TB
 | **RERANKER** | `POST /v1/rerank` |
 | **IMAGE** | `POST /v1/images/generations` |
 | **TTS** | `POST /v1/audio/speech` |
-| **STT** | `POST /v1/audio/transcriptions` |
+| **STT** | `POST /v1/audio/transcriptions` (Whisper / Parakeet) |
 
 ## Quick links
 

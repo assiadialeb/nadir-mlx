@@ -1,16 +1,19 @@
 # Runbook — Gateway STT
 
-Validate `POST /v1/audio/transcriptions` and `POST /v1/audio/translations` (multipart) through Nadir Gateway (`:11380`) for a **RUNNING** STT instance (Whisper or Parakeet). Translations require Whisper.
+Validate `POST /v1/audio/transcriptions` and `POST /v1/audio/translations` (multipart) through Nadir Gateway (`:11380`) for a **RUNNING** STT instance (**Whisper** or **Parakeet**). Translations require Whisper.
 
 ## Prerequisites
 
-- Gateway alias e.g. **`whispers`** (`launch_mode: STT`)
-- Instance on port **11445**
+- Gateway alias with `launch_mode: STT`, e.g. **`whispers`** (Whisper) or **`parakeet`** (Parakeet)
+- Instance listening (example port **11445**)
 - Sample audio file (WAV recommended)
 - **ffmpeg** on the host for M4A / FLAC / OGG / Opus / WebM uploads (`brew install ffmpeg`)
 
 !!! note "Restart gateway"
     Multipart relay requires gateway code that detects Starlette `UploadFile` correctly. After updating Nadir MLX, run `python manage.py run_gateway` again.
+
+!!! tip "Backends"
+    Whisper and Parakeet both use `POST /v1/audio/transcriptions`. Parakeet ignores `language`, `prompt`, `temperature`, and `word_timestamps`. `/v1/audio/translations` returns **400** on a Parakeet instance.
 
 ## 1. Discovery
 
@@ -28,10 +31,21 @@ curl -s -o /tmp/nadir-stt-sample.wav http://127.0.0.1:11380/v1/audio/speech \
 
 ## 3. Transcribe via gateway (JSON)
 
+Whisper alias:
+
 ```bash
 curl -s -w "\nHTTP:%{http_code}\n" http://127.0.0.1:11380/v1/audio/transcriptions \
   -F "file=@/tmp/nadir-stt-sample.wav" \
   -F "model=whispers" \
+  -F "response_format=json"
+```
+
+Parakeet alias (same route):
+
+```bash
+curl -s -w "\nHTTP:%{http_code}\n" http://127.0.0.1:11380/v1/audio/transcriptions \
+  -F "file=@/tmp/nadir-stt-sample.wav" \
+  -F "model=parakeet" \
   -F "response_format=json"
 ```
 
@@ -69,7 +83,7 @@ curl -s http://127.0.0.1:11380/v1/audio/transcriptions \
   -F "response_format=verbose_json"
 ```
 
-Optional word-level timestamps (mlx-audio alignment):
+Optional word-level timestamps (**Whisper** / mlx-audio alignment; ignored on Parakeet):
 
 ```bash
 curl -s http://127.0.0.1:11380/v1/audio/transcriptions \
@@ -91,6 +105,8 @@ curl -s http://127.0.0.1:11380/v1/audio/translations \
 ```
 
 Output is English text regardless of source language.
+
+On a Parakeet alias, expect HTTP **400** (`Audio translation is only supported for Whisper STT models.`).
 
 ## 6. Input formats
 
@@ -130,6 +146,14 @@ curl -N http://127.0.0.1:11380/v1/audio/transcriptions/stream \
   -F "model=whispers"
 ```
 
+Parakeet (same stream route; uses mlx-audio `generate(..., stream=True)`):
+
+```bash
+curl -N http://127.0.0.1:11380/v1/audio/transcriptions/stream \
+  -F "file=@/tmp/nadir-stt-sample.wav" \
+  -F "model=parakeet"
+```
+
 **Event contract:**
 
 | Event | Payload |
@@ -138,9 +162,9 @@ curl -N http://127.0.0.1:11380/v1/audio/transcriptions/stream \
 | `done` | `{"object":"stt.transcript.done"}` |
 | `error` | `{"object":"stt.transcript.error","message":"…"}` |
 
-When mlx-audio exposes `generate_streaming`, deltas arrive as chunks are decoded; otherwise the server emits one completed transcript after batch `generate()`.
+Whisper uses `generate_streaming` when available; Parakeet uses `generate(stream=True)`. Otherwise the server emits one completed transcript after batch `generate()`.
 
-Gateway and upstream STT share the same multipart fields (`language`, `chunk_duration`, `word_timestamps`, `prompt`, `temperature`). `response_format` is ignored on the stream route (JSON-shaped events only).
+Multipart fields shared on the stream route: `language`, `chunk_duration`, `word_timestamps`, `prompt`, `temperature` (Parakeet only applies `chunk_duration`). `response_format` is ignored on the stream route (JSON-shaped events only).
 
 Direct upstream:
 
@@ -162,4 +186,5 @@ For SRT/VTT/plain text, keep using `POST /v1/audio/transcriptions` (non-stream).
 | 400 | Empty file | Check `-F file=@path` |
 | 400 | Unsupported `response_format` | Use `json`, `text`, `verbose_json`, `srt`, or `vtt` |
 | 400 | ffmpeg missing | Install ffmpeg or upload WAV/MP3 |
+| 400 | translations on Parakeet | Use a Whisper STT alias |
 | 503 | STT not running | Start instance in UI |
