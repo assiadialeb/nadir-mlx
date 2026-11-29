@@ -214,7 +214,7 @@ MODE_FIELDS: tuple[ConfigFieldSpec, ...] = (
         placeholder="30",
         min_value=1.0,
         max_value=120.0,
-        help_text="Whisper audio window size in seconds.",
+        help_text="STT audio window size in seconds (Whisper / Parakeet).",
     ),
 )
 

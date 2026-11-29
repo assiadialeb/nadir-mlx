@@ -61,6 +61,7 @@ class AudioModeTests(TestCase):
     @patch("orchestrator.model_utils.is_model_complete", return_value=True)
     def test_stt_detection_from_folder_name(self, _mock_complete: object) -> None:
         self.assertTrue(is_stt_focused_model("/tmp/whisper-large-v3-turbo-asr-fp16"))
+        self.assertTrue(is_stt_focused_model("/tmp/parakeet-tdt-0.6b-v3"))
         self.assertFalse(is_stt_focused_model("/tmp/Kokoro-82M-bf16"))
 
     def test_capabilities_flags_for_audio_models(self) -> None:

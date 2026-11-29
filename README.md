@@ -56,7 +56,7 @@ Nadir MLX supports seven inference backends, each exposing standard HTTP APIs:
 | **RERANKER** | local-reranker + custom Jina server | `POST /v1/rerank` |
 | **IMAGE** | [mflux](https://github.com/filipstrand/mflux) | `POST /v1/images/generations` |
 | **TTS** | [mlx-audio](https://github.com/Blaizzy/mlx-audio) (Kokoro) | `POST /v1/audio/speech` |
-| **STT** | [mlx-audio](https://github.com/Blaizzy/mlx-audio) (Whisper) | `POST /v1/audio/transcriptions` |
+| **STT** | [mlx-audio](https://github.com/Blaizzy/mlx-audio) (Whisper / Parakeet) | `POST /v1/audio/transcriptions` |
 
 Reranker routing is automatic:
 
@@ -357,7 +357,7 @@ List installed Kokoro voices: `GET /v1/audio/voices`.
 
 ### Speech-to-text (STT mode)
 
-Recommended model: `mlx-community/whisper-large-v3-turbo-asr-fp16`. Legacy `whisper-*-mlx` checkpoints work after Nadir MLX bootstraps tokenizer/processor files from OpenAI.
+Supported backends via mlx-audio: **Whisper** and **Parakeet** (e.g. `mlx-community/parakeet-tdt-0.6b-v3`). Recommended Whisper model: `mlx-community/whisper-large-v3-turbo-asr-fp16`. Legacy `whisper-*-mlx` checkpoints work after Nadir MLX bootstraps tokenizer/processor files from OpenAI. `/v1/audio/translations` remains Whisper-only.
 
 WAV and MP3 uploads are decoded in memory (no temp re-encode). For **M4A / WebM / AAC**, install **ffmpeg** on the host: `brew install ffmpeg`.
 
@@ -394,7 +394,7 @@ nadir-mlx/
 │   ├── reranker_server.py    # JinaForRanking rerank API
 │   ├── image_server.py       # OpenAI-compatible image generation (mflux)
 │   ├── tts_server.py         # OpenAI-compatible TTS (Kokoro / mlx-audio)
-│   ├── stt_server.py         # OpenAI-compatible STT (Whisper / mlx-audio)
+│   ├── stt_server.py         # OpenAI-compatible STT (Whisper / Parakeet / mlx-audio)
 │   ├── image_model_loader.py # mflux model routing & inference helpers
 │   ├── mlx_*_launcher.py     # Subprocess entrypoints
 │   ├── batch_services.py     # OpenAI batch jobs + file metadata

@@ -1,4 +1,4 @@
-"""OpenAI-compatible STT server (Whisper via mlx-audio)."""
+"""OpenAI-compatible STT server (Whisper / Parakeet via mlx-audio)."""
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ from pydantic import BaseModel
 from orchestrator.fastapi_openapi import OPENAPI_INFERENCE_ERRORS, InferenceApiError, to_http_exception
 from orchestrator.inference_auth import require_inference_api_key
 from orchestrator.security_utils import public_error_message
+from orchestrator.stt_backends import SttBackend, detect_stt_backend
 from orchestrator.stt_streaming import (
     SSE_MEDIA_TYPE,
     build_generate_kwargs,
@@ -68,8 +69,15 @@ def list_models() -> dict[str, object]:
     }
 
 
+def _active_backend() -> SttBackend:
+    raw = _state.get("backend", "whisper")
+    if raw in ("whisper", "parakeet"):
+        return raw  # type: ignore[return-value]
+    return "whisper"
+
+
 def _decode_uploaded_audio(audio_bytes: bytes) -> np.ndarray:
-    """Decode uploaded audio to mono 16 kHz float32 for Whisper."""
+    """Decode uploaded audio to mono 16 kHz float32 for mlx-audio STT."""
     from mlx_audio.audio_io import read as audio_read
     from mlx_audio.stt.utils import SAMPLE_RATE, resample_audio
 
@@ -93,6 +101,15 @@ def _decode_uploaded_audio(audio_bytes: bytes) -> np.ndarray:
     if sample_rate != SAMPLE_RATE:
         waveform = resample_audio(waveform, sample_rate, SAMPLE_RATE)
     return np.asarray(waveform, dtype=np.float32)
+
+
+def _waveform_for_backend(waveform: np.ndarray, backend: SttBackend) -> object:
+    """Parakeet expects an mx.array; Whisper accepts numpy."""
+    if backend != "parakeet":
+        return waveform
+    import mlx.core as mx
+
+    return mx.array(waveform)
 
 
 def _transcription_payload_from_result(result: object, *, task: str) -> dict[str, Any]:
@@ -150,6 +167,7 @@ def _run_transcription(
     word_timestamps: bool,
     prompt: Optional[str],
     temperature: Optional[float],
+    backend: SttBackend,
 ) -> dict[str, Any]:
     generate_kwargs = build_generate_kwargs(
         task=task,
@@ -159,9 +177,11 @@ def _run_transcription(
         prompt=prompt,
         temperature=temperature,
         stream=False,
+        backend=backend,
     )
 
-    result = stt_model.generate(waveform, **generate_kwargs)
+    model_input = _waveform_for_backend(waveform, backend)
+    result = stt_model.generate(model_input, **generate_kwargs)
     return _transcription_payload_from_result(result, task=task)
 
 
@@ -206,6 +226,7 @@ async def _create_stt_response(
     if not audio_bytes:
         raise InferenceApiError(400, "Empty audio file.")
 
+    backend = _active_backend()
     try:
         waveform = _decode_uploaded_audio(audio_bytes)
         payload = _run_transcription(
@@ -217,6 +238,7 @@ async def _create_stt_response(
             word_timestamps=word_timestamps,
             prompt=prompt,
             temperature=temperature,
+            backend=backend,
         )
     except InferenceApiError:
         raise
@@ -246,6 +268,7 @@ async def _create_stt_stream_response(
     defaults = _defaults()
     effective_language = language or defaults.language
     effective_chunk = chunk_duration if chunk_duration is not None else defaults.chunk_duration
+    backend = _active_backend()
 
     audio_bytes = await file.read()
     if not audio_bytes:
@@ -253,6 +276,7 @@ async def _create_stt_stream_response(
 
     try:
         waveform = _decode_uploaded_audio(audio_bytes)
+        model_input = _waveform_for_backend(waveform, backend)
     except InferenceApiError:
         raise
     except Exception as exc:
@@ -265,7 +289,7 @@ async def _create_stt_stream_response(
         try:
             yield from iter_transcription_sse(
                 stt_model,
-                waveform,
+                model_input,
                 task=task,
                 effective_language=effective_language,
                 effective_chunk=effective_chunk,
@@ -273,6 +297,7 @@ async def _create_stt_stream_response(
                 prompt=prompt,
                 temperature=temperature,
                 payload_from_result=_transcription_payload_from_result,
+                backend=backend,
             )
         except Exception:
             yield encode_sse_event(
@@ -333,6 +358,11 @@ async def create_translation(
     temperature: Annotated[Optional[str], Form()] = None,
 ) -> Response:
     try:
+        if _active_backend() != "whisper":
+            raise InferenceApiError(
+                400,
+                "Audio translation is only supported for Whisper STT models.",
+            )
         return await _create_stt_response(
             file=file,
             task="translate",
@@ -377,8 +407,8 @@ async def create_transcription_stream(
 
 
 def _parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="MLX Whisper STT server")
-    parser.add_argument("--model", required=True, help="Local path to Whisper checkpoint")
+    parser = argparse.ArgumentParser(description="MLX STT server (Whisper / Parakeet)")
+    parser.add_argument("--model", required=True, help="Local path to STT checkpoint")
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=11400)
     parser.add_argument("--model-id", default=None)
@@ -394,13 +424,24 @@ def main() -> None:
     if not model_path.is_dir():
         raise SystemExit(f"Model path not found: {model_path}")
 
-    print(f"Loading Whisper STT model from {model_path} ...")
-    from orchestrator.whisper_assets import ensure_whisper_hf_assets
+    backend = detect_stt_backend(model_path)
+    if backend is None:
+        raise SystemExit(
+            f"Unsupported STT model at {model_path}. "
+            "Expected a Whisper or Parakeet mlx-audio checkpoint."
+        )
+
+    print(f"Loading {backend} STT model from {model_path} ...")
     from mlx_audio.utils import load_model
 
-    ensure_whisper_hf_assets(model_path)
+    if backend == "whisper":
+        from orchestrator.whisper_assets import ensure_whisper_hf_assets
+
+        ensure_whisper_hf_assets(model_path)
+
     model = load_model(str(model_path))
     _state["model"] = model
+    _state["backend"] = backend
     _state["model_id"] = args.model_id or model_path.name
     _state["created"] = time.time()
     _state["defaults"] = TranscriptionDefaults(

@@ -50,6 +50,7 @@ class SttTranscriptionPayloadTests(SimpleTestCase):
             word_timestamps=False,
             prompt="context",
             temperature=0.2,
+            backend="whisper",
         )
 
         self.assertEqual(payload["task"], "translate")
