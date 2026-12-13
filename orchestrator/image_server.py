@@ -22,7 +22,7 @@ from orchestrator.fastapi_openapi import (
     open_api_responses,
     to_http_exception,
 )
-from orchestrator.image_assets import build_generation_response_entry, store_image_png
+from orchestrator.image_assets import build_generation_response_entry
 from orchestrator.image_model_loader import (
     generate_image_bytes,
     load_image_model,

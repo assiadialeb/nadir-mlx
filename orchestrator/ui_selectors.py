@@ -7,7 +7,6 @@ import re
 from typing import Any, Literal
 from urllib.parse import urlencode
 
-import requests
 from django.db.models import Count
 
 from orchestrator.model_registry import (

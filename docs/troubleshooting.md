@@ -89,6 +89,7 @@ See [Nadir Gateway — Local batch jobs](usage/nadir-gateway.md#local-batch-jobs
 | `No module named 'django'` | `pip install -r requirements.txt` |
 | PostgreSQL connection refused | `NADIR_DB_*` values; server running on configured port |
 | CSRF error in production | `DJANGO_CSRF_TRUSTED_ORIGINS` with full URL |
+| Missing logo / broken UI icons | `DJANGO_DEBUG` defaults to `false`; run `python manage.py serve` (collectstatic) or `python manage.py collectstatic --noinput`. Prefer `serve` over bare `runserver` after a fresh clone. |
 
 ## Getting help
 

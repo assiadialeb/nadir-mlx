@@ -77,6 +77,7 @@ On first run, `serve`:
 
 - generates `DJANGO_SECRET_KEY` into `data/django_secret_key` (mode `600`) when unset
 - runs `migrate` before starting children
+- runs `collectstatic` into `staticfiles/` (gitignored) so WhiteNoise can serve the logo and vendor JS when `DJANGO_DEBUG=false`
 
 You can still set `DJANGO_SECRET_KEY` in `.env` yourself. Create an admin when ready:
 
