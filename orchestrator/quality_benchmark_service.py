@@ -11,7 +11,6 @@ from django.utils import timezone
 
 from orchestrator.models import BenchmarkRun
 from orchestrator.security_utils import (
-    build_validated_http_url,
     public_error_message,
     validated_benchmark_artifact_path,
     validated_launch_port,

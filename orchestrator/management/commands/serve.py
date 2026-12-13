@@ -50,6 +50,11 @@ class Command(BaseCommand):
             action="store_true",
             help="Skip automatic migrate before starting children.",
         )
+        parser.add_argument(
+            "--skip-collectstatic",
+            action="store_true",
+            help="Skip collectstatic (UI icons/vendor JS need STATIC_ROOT when DEBUG=false).",
+        )
 
     def handle(self, *args: Any, **options: Any) -> None:
         spec = default_serve_spec(with_mcp=bool(options["with_mcp"]))
@@ -62,6 +67,11 @@ class Command(BaseCommand):
             self.stdout.write("Running migrate…")
             self.stdout.flush()
             call_command("migrate", interactive=False, verbosity=1)
+
+        if not options["skip_collectstatic"]:
+            self.stdout.write("Collecting static files…")
+            self.stdout.flush()
+            call_command("collectstatic", interactive=False, verbosity=1, clear=False)
 
         reclaimed = reclaim_stale_serve_ports(spec)
         if reclaimed:

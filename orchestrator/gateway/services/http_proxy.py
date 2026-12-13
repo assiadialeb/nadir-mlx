@@ -17,13 +17,9 @@ from starlette.responses import Response
 from orchestrator.env_utils import env_float
 
 from orchestrator.gateway.http_client import get_http_client
-from orchestrator.gateway.response_normalize import (
-    normalize_client_chat_payload,
-    restore_response_model,
-)
+from orchestrator.gateway.response_normalize import normalize_client_chat_payload
 from orchestrator.gateway.router import GatewayRouteError, GatewayTarget
 from orchestrator.gateway.upstream_concurrency import (
-    MSG_QUEUE_TIMEOUT,
     UpstreamQueueTimeoutError,
     upstream_concurrency_slot,
 )
