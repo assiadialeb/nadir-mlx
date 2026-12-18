@@ -39,7 +39,7 @@ LAUNCH_MODE_API_PATH: dict[str, str] = {
 }
 
 
-@dataclass(frozen=True)
+@dataclass
 class GatewayRouteError(Exception):
     """Structured routing failure returned to API clients."""
 
