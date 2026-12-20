@@ -198,6 +198,9 @@ def run_watchdog_cycle() -> None:
 
 
 def _watchdog_loop() -> None:
+    from orchestrator.background_startup import wait_until_apps_ready
+
+    wait_until_apps_ready()
     interval = int(getattr(settings, "INSTANCE_HEALTH_CHECK_INTERVAL_SECONDS", 30))
     while True:
         try:
