@@ -1,9 +1,12 @@
 import json
 from pathlib import Path
+from threading import Event
+from unittest.mock import MagicMock
 
 import pytest
 from django.test import override_settings
 
+from orchestrator.mlx_vlm_launcher import _install_model_alias_patch
 from orchestrator.model_utils import requires_relaxed_weight_loading
 
 
@@ -51,6 +54,44 @@ def test_model_requires_relaxed_weight_loading_false_without_kv_shared(tmp_path:
         (model_dir / "config.json").write_text(json.dumps(config), encoding="utf-8")
 
         assert requires_relaxed_weight_loading(model_dir) is False
+
+
+def test_alias_patch_forwards_get_cached_model_kwargs(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import importlib
+
+    model_dir = tmp_path / "qwen4-demo"
+    model_dir.mkdir()
+    original = MagicMock(return_value="loaded")
+    fake_app = MagicMock()
+    fake_app.get_cached_model = original
+    fake_app._INHERIT_ADAPTER = object()
+    fake_server = MagicMock()
+    fake_openai = MagicMock(get_cached_model=None)
+    fake_anthropic = MagicMock(get_cached_model=None)
+
+    def fake_import(name: str):
+        if name == "mlx_vlm.server.app":
+            return fake_app
+        if name == "mlx_vlm.server":
+            return fake_server
+        if name == "mlx_vlm.server.openai":
+            return fake_openai
+        if name == "mlx_vlm.server.anthropic":
+            return fake_anthropic
+        return importlib.__import__(name)
+
+    monkeypatch.setattr(importlib, "import_module", fake_import)
+    _install_model_alias_patch(model_dir, api_model_id="Qwen4-Alias")
+    cancel = Event()
+    fake_app.get_cached_model("Qwen4-Alias", cancel_event=cancel, revision="main")
+    original.assert_called_once()
+    _args, kwargs = original.call_args
+    assert _args[0] == str(model_dir.resolve())
+    assert kwargs["cancel_event"] is cancel
+    assert kwargs["revision"] == "main"
 
 
 def test_model_requires_relaxed_weight_loading_false_for_non_gemma4(tmp_path: Path) -> None:

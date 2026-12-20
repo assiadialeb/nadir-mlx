@@ -87,6 +87,7 @@ def _install_model_alias_patch(local_model_path: Path, api_model_id: str | None 
         adapter_path=inherit_adapter,
         *,
         model_kind: str = "auto",
+        **kwargs: Any,
     ):
         resolved = aliases.get(model_path, model_path)
         if not Path(resolved).is_dir() and Path(model_path).is_dir():
@@ -95,6 +96,7 @@ def _install_model_alias_patch(local_model_path: Path, api_model_id: str | None 
             resolved,
             adapter_path,
             model_kind=model_kind,
+            **kwargs,
         )
 
     app_module.get_cached_model = get_cached_model_with_aliases
