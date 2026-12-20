@@ -44,6 +44,9 @@ def run_gateway_batch_worker_cycle() -> None:
 
 
 def _batch_worker_loop() -> None:
+    from orchestrator.background_startup import wait_until_apps_ready
+
+    wait_until_apps_ready()
     interval = env_float("NADIR_GATEWAY_BATCH_POLL_SECONDS", 15.0)
     interval = max(3.0, interval)
     while True:

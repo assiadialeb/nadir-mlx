@@ -112,6 +112,9 @@ def run_idle_offload_cycle() -> None:
 
 
 def _idle_watcher_loop() -> None:
+    from orchestrator.background_startup import wait_until_apps_ready
+
+    wait_until_apps_ready()
     interval = idle_check_interval_seconds()
     while True:
         try:
