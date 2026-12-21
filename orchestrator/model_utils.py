@@ -215,11 +215,12 @@ def _is_non_empty_model_file(path: Path, name: str) -> bool:
     return file_path.is_file() and file_path.stat().st_size > 0
 
 
-def _index_shards_complete(path: Path, index_path: Path) -> bool:
+def _index_shards_complete(path: Path, index_name: str) -> bool:
     """Return True when every shard listed in a safetensors index exists and is non-empty."""
     try:
+        index_path = _model_file(path, index_name)
         index = json.loads(index_path.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError):
+    except (json.JSONDecodeError, OSError, ValueError):
         return False
     shard_files = set(index.get("weight_map", {}).values())
     if not shard_files:
@@ -245,8 +246,7 @@ def _is_native_mistral_checkpoint(path: Path) -> bool:
         return False
     if not _model_file(path, MISTRAL_PARAMS_JSON).is_file():
         return False
-    index_path = _model_file(path, MISTRAL_CONSOLIDATED_INDEX)
-    return index_path.is_file() and _index_shards_complete(path, index_path)
+    return _index_shards_complete(path, MISTRAL_CONSOLIDATED_INDEX)
 
 
 def is_native_mistral_vision_model(model_path: os.PathLike[str] | str) -> bool:
@@ -273,7 +273,7 @@ def is_model_complete(model_path: os.PathLike[str] | str) -> bool:
 
     index_path = path / "model.safetensors.index.json"
     if index_path.is_file():
-        return _index_shards_complete(path, index_path)
+        return _index_shards_complete(path, index_path.name)
 
     safetensors = list(path.glob("*.safetensors"))
     if safetensors and all(file.stat().st_size > 0 for file in safetensors):
