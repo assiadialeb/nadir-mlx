@@ -13,6 +13,9 @@ LaunchMode = Literal["TEXT", "MULTIMODAL", "EMBEDDING", "RERANKER", "IMAGE", "TT
 
 CONFIG_JSON = "config.json"
 CONFIG_JSON_ORIG = "config.json.orig"
+# Mistral's native snapshot layout (e.g. Mistral 5 NemoChonk): no config.json (MLX-144).
+MISTRAL_PARAMS_JSON = "params.json"
+MISTRAL_CONSOLIDATED_INDEX = "consolidated.safetensors.index.json"
 
 SAFE_MODEL_FOLDER_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 HF_REPO_ID_PATTERN = re.compile(r"^[\w.-]+/[\w.-]+$")
@@ -190,6 +193,70 @@ def _has_npz_weights(path: Path) -> bool:
     return bool(npz_files) and all(file.stat().st_size > 0 for file in npz_files)
 
 
+def _model_file(path: Path, name: str) -> Path:
+    """Return ``path / name`` normalised, refusing anything outside MODELS_DIR.
+
+    ``abspath`` collapses ``..`` without following symlinks, so a shard linked to a cache
+    elsewhere still counts; ``path`` itself is already resolved under MODELS_DIR.
+    """
+    root = os.path.realpath(settings.MODELS_DIR)
+    candidate = os.path.abspath(os.path.join(path, name))
+    if not candidate.startswith(root + os.sep):
+        raise ValueError("Path escapes the allowed directory.")
+    return Path(candidate)
+
+
+def _is_non_empty_model_file(path: Path, name: str) -> bool:
+    """Return True when ``name`` is a non-empty file under ``path`` (and under MODELS_DIR)."""
+    try:
+        file_path = _model_file(path, name)
+    except ValueError:
+        return False
+    return file_path.is_file() and file_path.stat().st_size > 0
+
+
+def _index_shards_complete(path: Path, index_name: str) -> bool:
+    """Return True when every shard listed in a safetensors index exists and is non-empty."""
+    try:
+        index_path = _model_file(path, index_name)
+        index = json.loads(index_path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError, ValueError):
+        return False
+    shard_files = set(index.get("weight_map", {}).values())
+    if not shard_files:
+        return False
+    return all(_is_non_empty_model_file(path, shard) for shard in shard_files)
+
+
+def _read_native_mistral_params(path: Path) -> dict[str, Any]:
+    """Read params.json of a native Mistral snapshot, or {} when absent or invalid."""
+    params_path = _model_file(path, MISTRAL_PARAMS_JSON)
+    if not params_path.is_file():
+        return {}
+    try:
+        params = json.loads(params_path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return {}
+    return params if isinstance(params, dict) else {}
+
+
+def _is_native_mistral_checkpoint(path: Path) -> bool:
+    """Return True for a complete native Mistral snapshot (params.json + consolidated shards)."""
+    if _model_file(path, CONFIG_JSON).is_file():
+        return False
+    if not _model_file(path, MISTRAL_PARAMS_JSON).is_file():
+        return False
+    return _index_shards_complete(path, MISTRAL_CONSOLIDATED_INDEX)
+
+
+def is_native_mistral_vision_model(model_path: os.PathLike[str] | str) -> bool:
+    """Return True for a native Mistral snapshot with a vision encoder (served by mlx_vlm)."""
+    path = coerce_model_path(model_path)
+    if not _is_native_mistral_checkpoint(path):
+        return False
+    return bool(_read_native_mistral_params(path).get("vision_encoder"))
+
+
 def is_model_complete(model_path: os.PathLike[str] | str) -> bool:
     """Check whether a model directory contains all required weight files."""
     path = coerce_model_path(model_path)
@@ -198,7 +265,7 @@ def is_model_complete(model_path: os.PathLike[str] | str) -> bool:
 
     config_path = path / CONFIG_JSON
     if not config_path.is_file():
-        return False
+        return _is_native_mistral_checkpoint(path)
 
     single_weight = path / "model.safetensors"
     if single_weight.is_file() and single_weight.stat().st_size > 0:
@@ -206,17 +273,7 @@ def is_model_complete(model_path: os.PathLike[str] | str) -> bool:
 
     index_path = path / "model.safetensors.index.json"
     if index_path.is_file():
-        try:
-            index = json.loads(index_path.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, OSError):
-            return False
-        shard_files = set(index.get("weight_map", {}).values())
-        if not shard_files:
-            return False
-        return all(
-            (path / shard).is_file() and (path / shard).stat().st_size > 0
-            for shard in shard_files
-        )
+        return _index_shards_complete(path, index_path.name)
 
     safetensors = list(path.glob("*.safetensors"))
     if safetensors and all(file.stat().st_size > 0 for file in safetensors):
@@ -245,7 +302,7 @@ def supports_multimodal_mode(model_path: os.PathLike[str] | str) -> bool:
         return True
     if model_type == "gemma4" and (path / "processor_config.json").is_file():
         return True
-    return False
+    return is_native_mistral_vision_model(path)
 
 
 def _mlx_embeddings_supports_config(config: dict[str, Any]) -> bool:
@@ -381,8 +438,11 @@ def get_model_capabilities(folder_name: str) -> dict[str, bool]:
     image_focused = is_image_focused_model(model_path)
     tts_focused = is_tts_focused_model(model_path)
     stt_focused = is_stt_focused_model(model_path)
+    # mlx_lm only reads config.json: native Mistral snapshots are mlx_vlm-only (MLX-144).
+    native_mistral = _is_native_mistral_checkpoint(model_path)
     return {
         "supports_text": is_model_complete(model_path)
+        and not native_mistral
         and not embedding_focused
         and not rerank_focused
         and not image_focused
