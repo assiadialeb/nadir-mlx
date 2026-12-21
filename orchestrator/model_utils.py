@@ -193,6 +193,28 @@ def _has_npz_weights(path: Path) -> bool:
     return bool(npz_files) and all(file.stat().st_size > 0 for file in npz_files)
 
 
+def _model_file(path: Path, name: str) -> Path:
+    """Return ``path / name`` normalised, refusing anything outside MODELS_DIR.
+
+    ``abspath`` collapses ``..`` without following symlinks, so a shard linked to a cache
+    elsewhere still counts; ``path`` itself is already resolved under MODELS_DIR.
+    """
+    root = os.path.realpath(settings.MODELS_DIR)
+    candidate = os.path.abspath(os.path.join(path, name))
+    if not candidate.startswith(root + os.sep):
+        raise ValueError("Path escapes the allowed directory.")
+    return Path(candidate)
+
+
+def _is_non_empty_model_file(path: Path, name: str) -> bool:
+    """Return True when ``name`` is a non-empty file under ``path`` (and under MODELS_DIR)."""
+    try:
+        file_path = _model_file(path, name)
+    except ValueError:
+        return False
+    return file_path.is_file() and file_path.stat().st_size > 0
+
+
 def _index_shards_complete(path: Path, index_path: Path) -> bool:
     """Return True when every shard listed in a safetensors index exists and is non-empty."""
     try:
@@ -202,15 +224,12 @@ def _index_shards_complete(path: Path, index_path: Path) -> bool:
     shard_files = set(index.get("weight_map", {}).values())
     if not shard_files:
         return False
-    return all(
-        (path / shard).is_file() and (path / shard).stat().st_size > 0
-        for shard in shard_files
-    )
+    return all(_is_non_empty_model_file(path, shard) for shard in shard_files)
 
 
 def _read_native_mistral_params(path: Path) -> dict[str, Any]:
     """Read params.json of a native Mistral snapshot, or {} when absent or invalid."""
-    params_path = path / MISTRAL_PARAMS_JSON
+    params_path = _model_file(path, MISTRAL_PARAMS_JSON)
     if not params_path.is_file():
         return {}
     try:
@@ -222,9 +241,11 @@ def _read_native_mistral_params(path: Path) -> dict[str, Any]:
 
 def _is_native_mistral_checkpoint(path: Path) -> bool:
     """Return True for a complete native Mistral snapshot (params.json + consolidated shards)."""
-    if (path / CONFIG_JSON).is_file() or not (path / MISTRAL_PARAMS_JSON).is_file():
+    if _model_file(path, CONFIG_JSON).is_file():
         return False
-    index_path = path / MISTRAL_CONSOLIDATED_INDEX
+    if not _model_file(path, MISTRAL_PARAMS_JSON).is_file():
+        return False
+    index_path = _model_file(path, MISTRAL_CONSOLIDATED_INDEX)
     return index_path.is_file() and _index_shards_complete(path, index_path)
 
 

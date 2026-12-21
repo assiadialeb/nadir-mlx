@@ -85,6 +85,28 @@ def test_ac1_params_json_without_index_is_incomplete(models_dir: Path) -> None:
     assert not is_model_complete(folder)
 
 
+@pytest.mark.ac("MLX-144:AC1")
+def test_ac1_index_shard_outside_models_dir_is_incomplete(models_dir: Path) -> None:
+    folder = _write_native_snapshot(models_dir)
+    (models_dir.parent / "outside.safetensors").write_bytes(b"w")
+    (folder / "consolidated.safetensors.index.json").write_text(
+        json.dumps({"weight_map": {"layers.0.weight": "../../outside.safetensors"}}),
+        encoding="utf-8",
+    )
+    assert not is_model_complete(folder)
+
+
+@pytest.mark.ac("MLX-144:AC1")
+def test_ac1_symlinked_shard_to_external_cache_still_counts(models_dir: Path) -> None:
+    cache = models_dir.parent / "hf-cache"
+    cache.mkdir()
+    blob = cache / "blob"
+    blob.write_bytes(b"w")
+    folder = _write_native_snapshot(models_dir, shard_bytes={SHARDS[0]: b"w"})
+    (folder / SHARDS[1]).symlink_to(blob)
+    assert is_model_complete(folder)
+
+
 @pytest.mark.ac("MLX-144:AC2")
 def test_ac2_native_vision_snapshot_is_multimodal_only(models_dir: Path) -> None:
     folder = _write_native_snapshot(models_dir)
