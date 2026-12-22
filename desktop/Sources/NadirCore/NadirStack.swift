@@ -1,0 +1,157 @@
+import Foundation
+
+/// Starts, watches and stops the dashboard, the gateway and the model servers.
+@MainActor
+public final class NadirStack {
+    public enum State: Equatable, Sendable {
+        case stopped
+        case starting
+        case running
+        case stopping
+        case failed(String)
+    }
+
+    public struct StopError: Error, LocalizedError {
+        public let errorDescription: String?
+    }
+
+    public private(set) var state: State = .stopped {
+        didSet { if state != oldValue { onChange?(state) } }
+    }
+    public var onChange: ((State) -> Void)?
+    public let folder: NadirFolder
+    public let dashboard: URL
+    public let log: LogFile
+
+    private let environment: [String: String]
+    private let readyTimeout: TimeInterval
+    private let watchInterval: TimeInterval
+    private var serve: Process?
+    private var watch: Task<Void, Never>?
+
+    public init(
+        folder: NadirFolder,
+        log: LogFile = .standard,
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        readyTimeout: TimeInterval = 120,
+        watchInterval: TimeInterval = 15
+    ) {
+        self.folder = folder
+        self.log = log
+        self.environment = environment
+        self.readyTimeout = readyTimeout
+        self.watchInterval = watchInterval
+        dashboard = folder.dashboardURL(environment: environment)
+    }
+
+    /// Connect to a running Nadir, or start one.
+    public func start() async {
+        switch state {
+        case .starting, .running, .stopping: return
+        case .stopped, .failed: break
+        }
+        state = .starting
+        switch await Dashboard.probe(dashboard) {
+        case .nadir:
+            becomeRunning()
+        case .otherProgram:
+            state = .failed("Another program already uses \(dashboard.absoluteString), or Nadir is too slow to answer.")
+        case .nothing:
+            await launch()
+        }
+    }
+
+    private func launch() async {
+        let process = Process()
+        do {
+            let output = try log.startNew()
+            process.executableURL = folder.python
+            process.arguments = ["manage.py", "serve"]
+            process.currentDirectoryURL = folder.url
+            process.environment = NadirFolder.childEnvironment(from: environment)
+            process.standardInput = FileHandle.nullDevice
+            process.standardOutput = output
+            process.standardError = output
+            process.terminationHandler = { [weak self] ended in
+                let status = ended.terminationStatus
+                Task { @MainActor in self?.serveEnded(ended, status: status) }
+            }
+            try process.run()
+        } catch {
+            state = .failed("Nadir could not be started. \(error.localizedDescription)")
+            return
+        }
+        serve = process
+        let deadline = Date().addingTimeInterval(readyTimeout)
+        while state == .starting, Date() < deadline {
+            if await Dashboard.probe(dashboard) == .nadir {
+                if state == .starting { becomeRunning() }
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        if state == .starting {
+            state = .failed("Nadir did not answer within \(Int(readyTimeout)) seconds.")
+        }
+    }
+
+    private func serveEnded(_ process: Process, status: Int32) {
+        guard process === serve else { return }
+        serve = nil
+        guard state == .starting || state == .running else { return }
+        watch?.cancel()
+        if state == .running, status == 0 {
+            state = .stopped  // Stopped on purpose, for example with `manage.py stop`.
+        } else {
+            state = .failed("Nadir stopped unexpectedly (code \(status)).\n\n\(log.lastLines())")
+        }
+    }
+
+    private func becomeRunning() {
+        state = .running
+        watch?.cancel()
+        watch = Task { [weak self] in
+            var misses = 0
+            while !Task.isCancelled {
+                guard let interval = self?.watchInterval else { return }
+                try? await Task.sleep(for: .seconds(interval))
+                guard let self, !Task.isCancelled, self.state == .running else { return }
+                misses = await Dashboard.probe(self.dashboard) == .nadir ? 0 : misses + 1
+                guard misses >= 3, self.state == .running else { continue }
+                // A Nadir started elsewhere has no exit code to read.
+                self.state = self.serve == nil ? .stopped : .failed("Nadir no longer answers.")
+                return
+            }
+        }
+    }
+
+    /// Stop everything, model servers included.
+    public func stop() async throws {
+        guard state != .stopping else { return }
+        watch?.cancel()
+        state = .stopping
+        let result: Command.Result
+        do {
+            result = try await Command.run(
+                folder.python,
+                ["manage.py", "stop"],
+                folder: folder.url,
+                environment: NadirFolder.childEnvironment(from: environment)
+            )
+        } catch {
+            throw failStop("Nadir could not be stopped. \(error.localizedDescription)")
+        }
+        guard result.status == 0 else {
+            throw failStop(String(result.output.suffix(600)))
+        }
+        guard await Dashboard.probe(dashboard) != .nadir else {
+            throw failStop("The Nadir that answers at \(dashboard.absoluteString) runs from another folder.")
+        }
+        state = .stopped
+    }
+
+    private func failStop(_ message: String) -> StopError {
+        state = .failed(message)
+        return StopError(errorDescription: message)
+    }
+}
