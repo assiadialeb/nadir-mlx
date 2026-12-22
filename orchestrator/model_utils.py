@@ -305,6 +305,42 @@ def supports_multimodal_mode(model_path: os.PathLike[str] | str) -> bool:
     return is_native_mistral_vision_model(path)
 
 
+def _mlx_lm_supports_config(config: dict[str, Any]) -> bool:
+    """Return True unless the installed mlx-lm has no implementation for this architecture.
+
+    Uses mlx-lm's own resolver, so remapped types work and a model becomes available as
+    soon as mlx-lm is upgraded. Without mlx-lm or a model_type, nothing is ruled out.
+    """
+    if not config.get("model_type"):
+        return True
+    try:
+        from mlx_lm.utils import _get_classes
+    except Exception:
+        return True
+    try:
+        _get_classes(config)
+    except ValueError:
+        return False
+    except Exception:
+        return True
+    return True
+
+
+def supports_text_mode(model_path: os.PathLike[str] | str) -> bool:
+    """Return True when the installed mlx_lm can load the model architecture."""
+    return _mlx_lm_supports_config(_read_model_config(coerce_model_path(model_path)))
+
+
+def _unsupported_text_message(model_path: Path) -> str:
+    message = (
+        f"The installed mlx-lm does not support model type '{get_model_type(model_path)}', "
+        "so this model cannot run in Text mode."
+    )
+    if supports_multimodal_mode(model_path):
+        message += " Use Multimodal (mlx_vlm) instead."
+    return message
+
+
 def _mlx_embeddings_supports_config(config: dict[str, Any]) -> bool:
     try:
         from mlx_embeddings.utils import _get_model_arch
@@ -447,7 +483,8 @@ def get_model_capabilities(folder_name: str) -> dict[str, bool]:
         and not rerank_focused
         and not image_focused
         and not tts_focused
-        and not stt_focused,
+        and not stt_focused
+        and supports_text_mode(model_path),
         "supports_multimodal": supports_multimodal_mode(model_path)
         and not image_focused
         and not tts_focused
@@ -479,8 +516,10 @@ def get_model_folder_size_bytes(folder_name: str) -> int:
 
 
 def prepare_model_for_text_inference(model_path: os.PathLike[str] | str) -> None:
-    """Patch configs that mlx_lm cannot load natively (e.g. gemma4_unified)."""
+    """Reject architectures unknown to mlx_lm, then patch configs it cannot load natively."""
     path = coerce_model_path(model_path)
+    if not supports_text_mode(path):
+        raise ValueError(_unsupported_text_message(path))
     config_path = path / CONFIG_JSON
     if not config_path.is_file():
         return
