@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import os
 import secrets
-import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Literal, Optional
 
@@ -32,9 +33,13 @@ from orchestrator.image_model_profiles import ImageModelProfile, apply_quantize_
 from orchestrator.inference_auth import require_inference_api_key
 from orchestrator.security_utils import public_error_message
 
+logger = logging.getLogger(__name__)
+
 app = FastAPI(title="MLX Image Server")
 _state: dict[str, object] = {}
-_generation_lock = threading.Lock()
+# MLX streams belong to one thread: load and run the model in this single worker,
+# which also serves one generation request at a time.
+_mlx_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="mlx-image")
 
 
 def _default_image_quality() -> str:
@@ -139,36 +144,38 @@ def _create_images(body: ImageGenerationRequest) -> dict[str, object]:
     steps = profile.resolve_steps(body.quality, body.num_inference_steps)
     guidance = profile.default_guidance if body.guidance is None else body.guidance
 
-    data: list[dict[str, str]] = []
-    with _generation_lock:
+    def generate() -> list[dict[str, str]]:
         print(
             f"[image pid={os.getpid()}] generation started: quality={body.quality} "
             f"steps={steps} size={width}x{height} n={body.n}",
             flush=True,
         )
-        try:
-            for index in range(body.n):
-                seed = body.seed if body.seed is not None else secrets.randbelow(2**31)
-                png_bytes = generate_image_bytes(
-                    model,
-                    profile,
-                    prompt=body.prompt,
-                    seed=seed,
-                    num_inference_steps=steps,
-                    width=width,
-                    height=height,
-                    guidance=guidance,
-                    negative_prompt=body.negative_prompt,
-                )
-                data.append(
-                    build_generation_response_entry(png_bytes, body.response_format)
-                )
-                print(f"[image] completed image {index + 1}/{body.n}", flush=True)
-        except Exception as exc:
-            raise InferenceApiError(
-                500,
-                public_error_message(exc, fallback="Image generation failed."),
-            ) from exc
+        data: list[dict[str, str]] = []
+        for index in range(body.n):
+            seed = body.seed if body.seed is not None else secrets.randbelow(2**31)
+            png_bytes = generate_image_bytes(
+                model,
+                profile,
+                prompt=body.prompt,
+                seed=seed,
+                num_inference_steps=steps,
+                width=width,
+                height=height,
+                guidance=guidance,
+                negative_prompt=body.negative_prompt,
+            )
+            data.append(build_generation_response_entry(png_bytes, body.response_format))
+            print(f"[image] completed image {index + 1}/{body.n}", flush=True)
+        return data
+
+    try:
+        data = _mlx_worker.submit(generate).result()
+    except Exception as exc:
+        logger.exception("Image generation failed")
+        raise InferenceApiError(
+            500,
+            public_error_message(exc, fallback="Image generation failed."),
+        ) from exc
 
     return {"created": int(time.time()), "data": data}
 
@@ -221,7 +228,7 @@ def main() -> None:
     profile = apply_quantize_override(profile, args.quantize_override)
     print(f"Resolved image profile: {json.dumps(profile.as_api_dict(), indent=2)}")
     print(f"Loading image model ({profile.family}/{profile.config_attr}) from {model_path} ...")
-    model = load_image_model(model_path, profile)
+    model = _mlx_worker.submit(load_image_model, model_path, profile).result()
 
     _state["model"] = model
     _state["profile"] = profile
