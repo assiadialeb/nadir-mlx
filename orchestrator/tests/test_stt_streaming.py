@@ -38,7 +38,7 @@ class SttStreamingTests(SimpleTestCase):
         mock_model = MagicMock()
         mock_model.generate_streaming.return_value = [
             SimpleNamespace(text="Hello", is_final=False),
-            SimpleNamespace(text="Hello world", is_final=True),
+            SimpleNamespace(text=" world", is_final=True),
         ]
         chunks = b"".join(
             iter_transcription_sse(
