@@ -1,0 +1,242 @@
+import AppKit
+import NadirCore
+import WebKit
+
+/// The dashboard, or a short message while Nadir is not ready.
+@MainActor
+final class DashboardWindow: NSWindowController, NSWindowDelegate {
+    private let web: WKWebView
+    private let message = NSTextField(wrappingLabelWithString: "")
+    private let spinner = NSProgressIndicator()
+    private let start: NSButton
+    private let logs: NSButton
+    private let panel = NSStackView()
+    private var dashboard: URL?
+    private var isLoaded = false
+
+    init(target: AppDelegate) {
+        web = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        start = NSButton(title: "Start Nadir", target: target, action: #selector(AppDelegate.startNadir))
+        logs = NSButton(title: "Show Logs", target: target, action: #selector(AppDelegate.showLogs))
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1280, height: 860),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered,
+            defer: true
+        )
+        window.title = "Nadir"
+        window.minSize = NSSize(width: 720, height: 480)
+        window.isReleasedWhenClosed = false
+        window.center()
+        window.setFrameAutosaveName("Dashboard")
+        super.init(window: window)
+        window.delegate = self
+        web.navigationDelegate = self
+        web.uiDelegate = self
+        web.allowsBackForwardNavigationGestures = true
+        layOut(in: window)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    private func layOut(in window: NSWindow) {
+        message.alignment = .center
+        message.isSelectable = true
+        spinner.style = .spinning
+        spinner.controlSize = .small
+        spinner.isDisplayedWhenStopped = false
+        panel.orientation = .vertical
+        panel.spacing = 14
+        panel.setViews([spinner, message, start, logs], in: .center)
+        let content = NSView()
+        for view in [web, panel] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            content.addSubview(view)
+        }
+        NSLayoutConstraint.activate([
+            web.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            web.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            web.topAnchor.constraint(equalTo: content.topAnchor),
+            web.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            panel.centerXAnchor.constraint(equalTo: content.centerXAnchor),
+            panel.centerYAnchor.constraint(equalTo: content.centerYAnchor),
+            message.widthAnchor.constraint(lessThanOrEqualToConstant: 560),
+        ])
+        window.contentView = content
+    }
+
+    func show() {
+        // A Dock icon and the menus only while the window is open.
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+        window?.makeKeyAndOrderFront(nil)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        NSApp.setActivationPolicy(.accessory)
+    }
+
+    func update(_ state: NadirStack.State?, dashboard: URL?) {
+        if dashboard != self.dashboard {
+            self.dashboard = dashboard
+            isLoaded = false
+        }
+        let isRunning = state == .running
+        web.isHidden = !isRunning
+        panel.isHidden = isRunning
+        if isRunning {
+            if !isLoaded { loadDashboard() }
+            return
+        }
+        isLoaded = false
+        let isBusy = state == .starting || state == .stopping
+        if isBusy { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
+        start.isHidden = isBusy
+        start.title = state == nil ? "Choose Nadir Folder…" : "Start Nadir"
+        if case .failed(let reason) = state {
+            message.stringValue = reason
+            logs.isHidden = false
+        } else {
+            message.stringValue = state?.title ?? "Choose the Nadir folder to begin."
+            logs.isHidden = true
+        }
+    }
+
+    private func loadDashboard() {
+        guard let dashboard else { return }
+        isLoaded = true
+        web.load(URLRequest(url: dashboard))
+    }
+
+    @objc func reloadPage(_ sender: Any?) {
+        if web.url == nil { loadDashboard() } else { web.reload() }
+    }
+
+    @objc func goBack(_ sender: Any?) { web.goBack() }
+    @objc func goForward(_ sender: Any?) { web.goForward() }
+
+    private func isDashboard(_ url: URL) -> Bool {
+        url.host == dashboard?.host && url.port == dashboard?.port
+    }
+}
+
+// MARK: Links and downloads
+
+extension DashboardWindow: WKNavigationDelegate, WKDownloadDelegate {
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor action: WKNavigationAction,
+        decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void
+    ) {
+        if action.shouldPerformDownload { return decisionHandler(.download) }
+        guard let url = action.request.url, ["http", "https"].contains(url.scheme ?? ""),
+              action.targetFrame?.isMainFrame ?? true, !isDashboard(url) else {
+            return decisionHandler(.allow)
+        }
+        // Hugging Face, documentation…: other sites belong in the browser.
+        NSWorkspace.shared.open(url)
+        decisionHandler(.cancel)
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor response: WKNavigationResponse,
+        decisionHandler: @escaping @MainActor @Sendable (WKNavigationResponsePolicy) -> Void
+    ) {
+        let header = (response.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition")
+        let isAttachment = header?.lowercased().hasPrefix("attachment") ?? false
+        decisionHandler(isAttachment || !response.canShowMIMEType ? .download : .allow)
+    }
+
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        webView.reload()
+    }
+
+    func download(
+        _ download: WKDownload,
+        decideDestinationUsing response: URLResponse,
+        suggestedFilename: String,
+        completionHandler: @escaping @MainActor @Sendable (URL?) -> Void
+    ) {
+        let save = NSSavePanel()
+        save.nameFieldStringValue = suggestedFilename
+        completionHandler(save.runModal() == .OK ? save.url : nil)
+    }
+}
+
+// MARK: Dialogs asked by the page
+
+extension DashboardWindow: WKUIDelegate {
+    func webView(
+        _ webView: WKWebView,
+        createWebViewWith configuration: WKWebViewConfiguration,
+        for action: WKNavigationAction,
+        windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+        // A link with target="_blank": the policy above already sent other sites away.
+        if let url = action.request.url, isDashboard(url) { webView.load(action.request) }
+        return nil
+    }
+
+    private func alert(_ text: String, cancel: Bool) -> NSAlert {
+        let alert = NSAlert()
+        alert.messageText = text
+        alert.addButton(withTitle: "OK")
+        if cancel { alert.addButton(withTitle: "Cancel") }
+        return alert
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        runJavaScriptAlertPanelWithMessage text: String,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping @MainActor @Sendable () -> Void
+    ) {
+        alert(text, cancel: false).runModal()
+        completionHandler()
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        runJavaScriptConfirmPanelWithMessage text: String,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping @MainActor @Sendable (Bool) -> Void
+    ) {
+        completionHandler(alert(text, cancel: true).runModal() == .alertFirstButtonReturn)
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        runJavaScriptTextInputPanelWithPrompt text: String,
+        defaultText: String?,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping @MainActor @Sendable (String?) -> Void
+    ) {
+        let alert = alert(text, cancel: true)
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+        field.stringValue = defaultText ?? ""
+        alert.accessoryView = field
+        completionHandler(alert.runModal() == .alertFirstButtonReturn ? field.stringValue : nil)
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        runOpenPanelWith parameters: WKOpenPanelParameters,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping @MainActor @Sendable ([URL]?) -> Void
+    ) {
+        let open = NSOpenPanel()
+        open.allowsMultipleSelection = parameters.allowsMultipleSelection
+        open.canChooseDirectories = parameters.allowsDirectories
+        completionHandler(open.runModal() == .OK ? open.urls : nil)
+    }
+}

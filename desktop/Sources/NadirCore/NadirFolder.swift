@@ -1,0 +1,80 @@
+import Foundation
+
+/// A Nadir checkout with its virtual environment.
+public struct NadirFolder: Equatable, Sendable {
+    public enum Problem: Error, Equatable, LocalizedError {
+        case notNadir(String)
+        case noPython(String)
+
+        public var errorDescription: String? {
+            switch self {
+            case .notNadir(let path):
+                return "\(path) is not a Nadir folder: manage.py was not found."
+            case .noPython(let path):
+                return "No virtual environment in \(path). Create one in \"venv\" and install requirements.txt."
+            }
+        }
+    }
+
+    public let url: URL
+    public let python: URL
+
+    public init(_ url: URL) throws {
+        let files = FileManager.default
+        let isNadir = ["manage.py", "orchestrator"].allSatisfy {
+            files.fileExists(atPath: url.appendingPathComponent($0).path)
+        }
+        guard isNadir else { throw Problem.notNadir(url.path) }
+        // Same order as Nadir itself when it launches a model server.
+        let candidates = ["venv", ".venv"].map { url.appendingPathComponent("\($0)/bin/python") }
+        guard let python = candidates.first(where: { files.isExecutableFile(atPath: $0.path) }) else {
+            throw Problem.noPython(url.path)
+        }
+        self.url = url
+        self.python = python
+    }
+
+    /// Dashboard address, read like Nadir does: the environment wins over `.env`.
+    public func dashboardURL(environment: [String: String] = ProcessInfo.processInfo.environment) -> URL {
+        let text = (try? String(contentsOf: url.appendingPathComponent(".env"), encoding: .utf8)) ?? ""
+        let file = Self.values(in: text, keys: ["DJANGO_HTTP_PORT", "DJANGO_BIND_HOST"])
+        func value(_ key: String) -> String? { environment[key] ?? file[key] }
+        let port = value("DJANGO_HTTP_PORT").flatMap(Int.init) ?? 8000
+        var host = value("DJANGO_BIND_HOST") ?? "127.0.0.1"
+        if host.isEmpty || host == "0.0.0.0" || host == "::" { host = "127.0.0.1" }
+        var components = URLComponents()
+        components.scheme = "http"
+        components.host = host
+        components.port = port
+        components.path = "/"
+        return components.url ?? URL(string: "http://127.0.0.1:8000/")!
+    }
+
+    /// Read only the requested keys: `.env` also holds secrets the app has no use for.
+    static func values(in text: String, keys: Set<String>) -> [String: String] {
+        var found: [String: String] = [:]
+        for line in text.split(whereSeparator: \.isNewline) {
+            var entry = line.trimmingCharacters(in: .whitespaces)
+            if entry.hasPrefix("export ") { entry = String(entry.dropFirst(7)) }
+            guard let equal = entry.firstIndex(of: "=") else { continue }
+            let key = entry[..<equal].trimmingCharacters(in: .whitespaces)
+            guard keys.contains(key) else { continue }
+            var value = String(entry[entry.index(after: equal)...])
+            if let comment = value.range(of: " #") { value = String(value[..<comment.lowerBound]) }
+            found[key] = value.trimmingCharacters(in: CharacterSet(charactersIn: " \t\"'"))
+        }
+        return found
+    }
+
+    /// Apps opened from Finder get a minimal PATH: add the usual tool folders (ffmpeg…).
+    static func childEnvironment(from base: [String: String]) -> [String: String] {
+        var environment = base
+        var folders = (base["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin").split(separator: ":").map(String.init)
+        for folder in ["/opt/homebrew/bin", "/usr/local/bin"] where !folders.contains(folder) {
+            folders.append(folder)
+        }
+        environment["PATH"] = folders.joined(separator: ":")
+        environment["PYTHONUNBUFFERED"] = "1"
+        return environment
+    }
+}
