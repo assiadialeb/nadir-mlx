@@ -41,6 +41,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: Nadir folder
 
+    /// The Nadir inside the app, unless the app was built around a checkout.
+    private let builtIn = Bundle.main.resourceURL.flatMap { NadirFolder(resources: $0) }
+
     private var savedFolder: URL? {
         let path = UserDefaults.standard.string(forKey: Self.folderKey)
             ?? Bundle.main.object(forInfoDictionaryKey: "NadirDefaultFolder") as? String
@@ -50,6 +53,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func loadStack(askIfMissing: Bool) {
         if let savedFolder, let folder = try? NadirFolder(savedFolder) {
             use(folder)
+        } else if let builtIn {
+            use(builtIn)
         } else if askIfMissing {
             chooseFolder(nil)
         }
@@ -82,6 +87,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    @objc func useBuiltIn(_ sender: Any?) {
+        guard let builtIn, builtIn != stack?.folder else { return }
+        UserDefaults.standard.removeObject(forKey: Self.folderKey)
+        switchTo(builtIn)
+    }
+
     private func switchTo(_ folder: NadirFolder) {
         guard let stack else { return use(folder) }
         Task {
@@ -98,7 +109,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: Actions
 
     private func refresh() {
-        statusMenu?.update(stack?.state)
+        let canGoBack = builtIn != nil && stack?.folder != builtIn
+        statusMenu?.update(stack?.state, offersBuiltIn: canGoBack)
         window?.update(stack?.state, dashboard: stack?.dashboard)
     }
 

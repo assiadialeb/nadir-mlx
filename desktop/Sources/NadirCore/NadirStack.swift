@@ -78,11 +78,12 @@ public final class NadirStack {
         secretFile.save(access)
         self.access = access
         do {
+            try folder.createData()
             let output = try log.startNew()
             process.executableURL = folder.python
             process.arguments = ["manage.py", "serve"]
             process.currentDirectoryURL = folder.url
-            var childEnvironment = NadirFolder.childEnvironment(from: environment)
+            var childEnvironment = folder.childEnvironment(from: environment)
             childEnvironment[AppAccess.environmentKey] = access.fingerprint
             process.environment = childEnvironment
             process.standardInput = FileHandle.nullDevice
@@ -152,7 +153,7 @@ public final class NadirStack {
                 folder.python,
                 ["manage.py", "stop"],
                 folder: folder.url,
-                environment: NadirFolder.childEnvironment(from: environment)
+                environment: folder.childEnvironment(from: environment)
             )
         } catch {
             throw failStop("Nadir-MLX could not be stopped. \(error.localizedDescription)")

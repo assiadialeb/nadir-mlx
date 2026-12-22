@@ -1,6 +1,6 @@
 import Foundation
 
-/// A Nadir checkout with its virtual environment.
+/// The Nadir to run: a checkout with its virtual environment, or the one inside the app.
 public struct NadirFolder: Equatable, Sendable {
     public enum Problem: Error, Equatable, LocalizedError {
         case notNadir(String)
@@ -16,8 +16,12 @@ public struct NadirFolder: Equatable, Sendable {
         }
     }
 
+    /// The code, with `manage.py`.
     public let url: URL
     public let python: URL
+    /// Where Nadir writes. The same folder for a checkout; never inside the app, which stays unchanged.
+    public let data: URL
+    public var isBuiltIn: Bool { data != url }
 
     public init(_ url: URL) throws {
         let files = FileManager.default
@@ -32,12 +36,53 @@ public struct NadirFolder: Equatable, Sendable {
         }
         self.url = url
         self.python = python
+        data = url
+    }
+
+    /// The Nadir inside the app. Nil when the app was built around a checkout.
+    public init?(resources: URL, data: URL = NadirFolder.standardData) {
+        let code = resources.appendingPathComponent("nadir")
+        let python = resources.appendingPathComponent("python/bin/python3")
+        let files = FileManager.default
+        guard files.fileExists(atPath: code.appendingPathComponent("manage.py").path),
+              files.isExecutableFile(atPath: python.path) else { return nil }
+        url = code
+        self.python = python
+        self.data = data
+    }
+
+    public static var standardData: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Nadir")
+    }
+
+    /// The MLX made for macOS 26 and later, which uses the neural accelerators of recent Macs.
+    private var fasterMLX: URL? {
+        let folder = python.deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("mlx-macos26")
+        guard #available(macOS 26, *), FileManager.default.fileExists(atPath: folder.path) else { return nil }
+        return folder
+    }
+
+    private static var pythonCache: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Nadir/python")
+    }
+
+    /// Only this macOS user can open the folder: it holds the database and a secret key.
+    func createData() throws {
+        guard isBuiltIn else { return }
+        try FileManager.default.createDirectory(
+            at: data,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
     }
 
     /// Dashboard address, read like Nadir does: the environment, `.env`, then the settings page.
     /// While Nadir runs, its own port counts: a saved one only applies after a restart.
     public func dashboardURL(environment: [String: String] = ProcessInfo.processInfo.environment) -> URL {
-        let text = (try? String(contentsOf: url.appendingPathComponent(".env"), encoding: .utf8)) ?? ""
+        let text = (try? String(contentsOf: data.appendingPathComponent(".env"), encoding: .utf8)) ?? ""
         let file = Self.values(in: text, keys: ["DJANGO_HTTP_PORT", "DJANGO_BIND_HOST"])
         func value(_ key: String) -> String? { environment[key] ?? file[key] }
         let port = runningPort ?? value("DJANGO_HTTP_PORT").flatMap(Int.init) ?? savedPort ?? 8000
@@ -64,7 +109,7 @@ public struct NadirFolder: Equatable, Sendable {
     }
 
     private func json(_ path: String) -> [String: Any]? {
-        guard let data = try? Data(contentsOf: url.appendingPathComponent(path)) else { return nil }
+        guard let data = try? Data(contentsOf: data.appendingPathComponent(path)) else { return nil }
         return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
     }
 
@@ -85,8 +130,16 @@ public struct NadirFolder: Equatable, Sendable {
     }
 
     /// Apps opened from Finder get a minimal PATH: add the usual tool folders (ffmpeg…).
-    static func childEnvironment(from base: [String: String]) -> [String: String] {
+    func childEnvironment(from base: [String: String]) -> [String: String] {
         var environment = base
+        if isBuiltIn {
+            environment["NADIR_HOME"] = data.path
+            // Use the packages of the app only, and keep the cache of Python out of it.
+            environment["PYTHONNOUSERSITE"] = "1"
+            environment["PYTHONPYCACHEPREFIX"] = Self.pythonCache.path
+            for name in ["PYTHONHOME", "VIRTUAL_ENV"] { environment[name] = nil }
+            environment["PYTHONPATH"] = fasterMLX?.path
+        }
         var folders = (base["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin").split(separator: ":").map(String.init)
         for folder in ["/opt/homebrew/bin", "/usr/local/bin"] where !folders.contains(folder) {
             folders.append(folder)

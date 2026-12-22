@@ -1,18 +1,49 @@
 # Nadir-MLX for Mac
 
-A small native app around an existing Nadir folder: a menu bar icon, the dashboard in its own window, and a real "Quit".
+A small native app: a menu bar icon, the dashboard in its own window, and a real "Quit". It comes in two forms:
 
-It needs macOS 14, a Nadir folder that already works (`venv` and requirements installed; no account is needed) and the Xcode command line tools to build it. Xcode itself is not needed.
+| | Standalone | Around a Nadir folder |
+|---|---|---|
+| For | using Nadir | developing Nadir |
+| Contains | Python, Nadir and its packages | only the window |
+| Needs | macOS 15, Apple Silicon | macOS 14, a Nadir folder with its `venv` |
+| Size | about 1.6 GB, 300 MB compressed | under 1 MB |
+
+Building either one needs the Xcode command line tools. Xcode itself is not needed.
 
 ## Build
+
+```bash
+desktop/scripts/build.sh --standalone
+```
 
 ```bash
 desktop/scripts/build.sh
 ```
 
-The app is written to `desktop/build/Nadir-MLX.app`. Move it to Applications if you like. It uses the folder it was built from; `Choose Nadir-MLX Folder…` in the menu changes it.
+The app is written to `desktop/build/Nadir-MLX.app`. Move it to Applications if you like. The second form uses the folder it was built from.
 
-The app is signed for this Mac only. Sharing it with other Macs needs an Apple developer certificate and a bundled Python, which are not part of this version.
+The first standalone build downloads Python and the packages; the next ones reuse them until the requirements change. The build stops if a package does not load, or needs a macOS after 15.
+
+The app is signed for this Mac only. Sharing it with other Macs needs an Apple developer certificate, which is not part of this version.
+
+## Data of the standalone app
+
+Nothing is written inside the app: replacing it with a newer one keeps everything.
+
+| What | Where |
+|---|---|
+| Database, settings, logs of the models, optional `.env` | `~/Library/Application Support/Nadir` |
+| Models | `~/Nadir/Models`, or the folder chosen in the settings page |
+| API keys | macOS Keychain |
+| Log of the app | `~/Library/Logs/Nadir` |
+| Cache of Python, made again when missing | `~/Library/Caches/Nadir` |
+
+The data of an existing Nadir folder is not imported. To use that folder as it is, choose it with `Choose Nadir-MLX Folder…`; `Use Built-in Nadir-MLX` goes back.
+
+Some audio formats (AAC, for example) need `ffmpeg`, which is not included: `brew install ffmpeg`. Test, documentation and benchmark packages are not included either.
+
+The app holds two versions of MLX. On macOS 26 and later it uses the one that knows the neural accelerators of recent Macs: on an M5 Ultra, it reads a prompt about four times faster.
 
 ## Behaviour
 
@@ -25,7 +56,7 @@ The app is signed for this Mac only. Sharing it with other Macs needs an Apple d
 - **Theme:** the window takes the theme chosen in the dashboard (Light, Dark or System).
 - **Models folder:** `Choose…` in the settings page opens the macOS folder picker.
 
-The port and the address come from `.env` (`DJANGO_HTTP_PORT`, `DJANGO_BIND_HOST`), then from the settings page. The app reads no other value of that file.
+The port and the address come from the `.env` of the data folder (`DJANGO_HTTP_PORT`, `DJANGO_BIND_HOST`), then from the settings page. The app reads no other value of that file.
 
 The log is `~/Library/Logs/Nadir/nadir.log`; the previous run is `nadir.previous.log`. A Nadir started from a terminal logs in that terminal.
 

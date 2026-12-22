@@ -27,6 +27,7 @@ final class StatusMenu {
     private let status = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let browser: NSMenuItem
     private let start: NSMenuItem
+    private let builtIn: NSMenuItem
 
     init(target: AppDelegate) {
         func entry(_ title: String, _ action: Selector) -> NSMenuItem {
@@ -36,6 +37,7 @@ final class StatusMenu {
         }
         browser = entry("Open in Browser", #selector(AppDelegate.openInBrowser))
         start = entry("Start Nadir-MLX", #selector(AppDelegate.startNadir))
+        builtIn = entry("Use Built-in Nadir-MLX", #selector(AppDelegate.useBuiltIn))
         let menu = NSMenu()
         menu.autoenablesItems = false
         status.isEnabled = false
@@ -48,6 +50,7 @@ final class StatusMenu {
             .separator(),
             entry("Show Logs", #selector(AppDelegate.showLogs)),
             entry("Choose Nadir-MLX Folder…", #selector(AppDelegate.chooseFolder)),
+            builtIn,
             .separator(),
             NSMenuItem(title: "Quit Nadir-MLX", action: #selector(NSApplication.terminate), keyEquivalent: "q"),
         ]
@@ -61,7 +64,8 @@ final class StatusMenu {
         update(nil)
     }
 
-    func update(_ state: NadirStack.State?) {
+    func update(_ state: NadirStack.State?, offersBuiltIn: Bool = false) {
+        builtIn.isHidden = !offersBuiltIn
         status.title = state?.title ?? "No Nadir-MLX folder chosen"
         item.button?.toolTip = status.title
         item.button?.appearsDisabled = state != .running
