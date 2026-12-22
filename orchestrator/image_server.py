@@ -25,6 +25,7 @@ from orchestrator.fastapi_openapi import (
 )
 from orchestrator.image_assets import build_generation_response_entry
 from orchestrator.image_model_loader import (
+    ImageRequest,
     generate_image_bytes,
     load_image_model,
     resolve_image_profile,
@@ -156,13 +157,15 @@ def _create_images(body: ImageGenerationRequest) -> dict[str, object]:
             png_bytes = generate_image_bytes(
                 model,
                 profile,
-                prompt=body.prompt,
-                seed=seed,
-                num_inference_steps=steps,
-                width=width,
-                height=height,
-                guidance=guidance,
-                negative_prompt=body.negative_prompt,
+                ImageRequest(
+                    prompt=body.prompt,
+                    seed=seed,
+                    num_inference_steps=steps,
+                    width=width,
+                    height=height,
+                    guidance=guidance,
+                    negative_prompt=body.negative_prompt,
+                ),
             )
             data.append(build_generation_response_entry(png_bytes, body.response_format))
             print(f"[image] completed image {index + 1}/{body.n}", flush=True)

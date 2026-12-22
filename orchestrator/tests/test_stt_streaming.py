@@ -9,7 +9,11 @@ from unittest.mock import MagicMock
 import numpy as np
 from django.test import SimpleTestCase
 
-from orchestrator.stt_streaming import encode_sse_event, iter_transcription_sse
+from orchestrator.stt_streaming import (
+    TranscriptionOptions,
+    encode_sse_event,
+    iter_transcription_sse,
+)
 
 
 def _parse_sse_events(raw: bytes) -> list[tuple[str, dict]]:
@@ -44,12 +48,14 @@ class SttStreamingTests(SimpleTestCase):
             iter_transcription_sse(
                 mock_model,
                 np.zeros(1600, dtype=np.float32),
-                task="transcribe",
-                effective_language=None,
-                effective_chunk=30.0,
-                word_timestamps=False,
-                prompt=None,
-                temperature=None,
+                TranscriptionOptions(
+                    task="transcribe",
+                    language=None,
+                    chunk_duration=30.0,
+                    word_timestamps=False,
+                    prompt=None,
+                    temperature=None,
+                ),
                 payload_from_result=MagicMock(),
             ),
         )
@@ -76,12 +82,14 @@ class SttStreamingTests(SimpleTestCase):
             iter_transcription_sse(
                 mock_model,
                 np.zeros(1600, dtype=np.float32),
-                task="transcribe",
-                effective_language=None,
-                effective_chunk=30.0,
-                word_timestamps=False,
-                prompt=None,
-                temperature=None,
+                TranscriptionOptions(
+                    task="transcribe",
+                    language=None,
+                    chunk_duration=30.0,
+                    word_timestamps=False,
+                    prompt=None,
+                    temperature=None,
+                ),
                 payload_from_result=payload_from_result,
             ),
         )

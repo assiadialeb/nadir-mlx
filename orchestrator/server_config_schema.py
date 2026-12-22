@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -465,7 +466,7 @@ def advanced_whitelist_for_mode(launch_mode: str) -> frozenset[str]:
     return frozenset(allowed)
 
 
-def _validate_advanced_bool(key: str, value: Any) -> bool:
+def _validate_advanced_bool(key: str, value: Any, _spec: AdvancedFieldSpec) -> bool:
     if isinstance(value, bool):
         return value
     lowered = str(value).lower()
@@ -507,6 +508,27 @@ def _validate_advanced_float(key: str, value: Any, spec: AdvancedFieldSpec) -> f
     return number
 
 
+def _validate_advanced_object(key: str, value: Any, _spec: AdvancedFieldSpec) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise ValueError(f"advanced.{key}: must be a JSON object.")
+    return value
+
+
+def _validate_advanced_string(key: str, value: Any, _spec: AdvancedFieldSpec) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"advanced.{key}: must be a non-empty string.")
+    return value.strip()
+
+
+_ADVANCED_VALIDATORS: dict[str, Callable[[str, Any, AdvancedFieldSpec], Any]] = {
+    "object": _validate_advanced_object,
+    "bool": _validate_advanced_bool,
+    "enum": _validate_advanced_enum,
+    "int": _validate_advanced_int,
+    "float": _validate_advanced_float,
+}
+
+
 def _validate_advanced_value(key: str, value: Any, launch_mode: str) -> Any:
     spec = ADVANCED_FIELD_SPECS.get(key)
     if spec is None:
@@ -525,26 +547,8 @@ def _validate_advanced_value(key: str, value: Any, launch_mode: str) -> Any:
     if launch_mode not in applicable_modes:
         return value
 
-    if spec.value_type == "object":
-        if not isinstance(value, dict):
-            raise ValueError(f"advanced.{key}: must be a JSON object.")
-        return value
-
-    if spec.value_type == "bool":
-        return _validate_advanced_bool(key, value)
-
-    if spec.value_type == "enum":
-        return _validate_advanced_enum(key, value, spec)
-
-    if spec.value_type == "int":
-        return _validate_advanced_int(key, value, spec)
-
-    if spec.value_type == "float":
-        return _validate_advanced_float(key, value, spec)
-
-    if not isinstance(value, str) or not str(value).strip():
-        raise ValueError(f"advanced.{key}: must be a non-empty string.")
-    return str(value).strip()
+    validate = _ADVANCED_VALIDATORS.get(spec.value_type, _validate_advanced_string)
+    return validate(key, value, spec)
 
 
 ALL_FIELD_SPECS: tuple[ConfigFieldSpec, ...] = COMMON_FIELDS + MODE_FIELDS

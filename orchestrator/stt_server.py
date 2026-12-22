@@ -7,6 +7,7 @@ import io
 import logging
 import os
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any, Optional
 
@@ -22,6 +23,7 @@ from orchestrator.security_utils import public_error_message
 from orchestrator.stt_backends import SttBackend, detect_stt_backend
 from orchestrator.stt_streaming import (
     SSE_MEDIA_TYPE,
+    TranscriptionOptions,
     build_generate_kwargs,
     encode_sse_event,
     iter_transcription_sse,
@@ -160,32 +162,49 @@ def _parse_word_timestamps(raw: Optional[str]) -> bool:
     return str(raw).strip().lower() in {"1", "true", "yes", "on"}
 
 
-def _run_transcription(
-    stt_model: object,
-    waveform: np.ndarray,
-    *,
-    task: str,
-    effective_language: Optional[str],
-    effective_chunk: float,
-    word_timestamps: bool,
-    prompt: Optional[str],
-    temperature: Optional[float],
-    backend: SttBackend,
-) -> dict[str, Any]:
-    generate_kwargs = build_generate_kwargs(
+@dataclass(frozen=True)
+class SpeechForm:
+    """Form fields shared by the three audio routes, as sent by the client."""
+
+    chunk_duration: Optional[float]
+    word_timestamps: Optional[str]
+    prompt: Optional[str]
+    temperature: Optional[str]
+
+
+def _speech_form(
+    chunk_duration: Annotated[Optional[float], Form()] = None,
+    word_timestamps: Annotated[Optional[str], Form()] = None,
+    prompt: Annotated[Optional[str], Form()] = None,
+    temperature: Annotated[Optional[str], Form()] = None,
+) -> SpeechForm:
+    return SpeechForm(chunk_duration, word_timestamps, prompt, temperature)
+
+
+def _transcription_options(
+    form: SpeechForm, *, task: str, language: Optional[str]
+) -> TranscriptionOptions:
+    """Read the form and fill the gaps with the server defaults."""
+    defaults = _defaults()
+    return TranscriptionOptions(
         task=task,
-        effective_language=effective_language,
-        effective_chunk=effective_chunk,
-        word_timestamps=word_timestamps,
-        prompt=prompt,
-        temperature=temperature,
-        stream=False,
-        backend=backend,
+        language=language or defaults.language,
+        chunk_duration=(
+            form.chunk_duration if form.chunk_duration is not None else defaults.chunk_duration
+        ),
+        word_timestamps=_parse_word_timestamps(form.word_timestamps),
+        prompt=form.prompt,
+        temperature=_parse_optional_float(form.temperature, "temperature"),
+        backend=_active_backend(),
     )
 
-    model_input = _waveform_for_backend(waveform, backend)
-    result = stt_model.generate(model_input, **generate_kwargs)
-    return _transcription_payload_from_result(result, task=task)
+
+def _run_transcription(
+    stt_model: object, waveform: np.ndarray, options: TranscriptionOptions
+) -> dict[str, Any]:
+    model_input = _waveform_for_backend(waveform, options.backend)
+    result = stt_model.generate(model_input, **build_generate_kwargs(options, stream=False))
+    return _transcription_payload_from_result(result, task=options.task)
 
 
 def _build_stt_response(payload: dict[str, Any], response_format: str) -> Response:
@@ -202,15 +221,7 @@ def _build_stt_response(payload: dict[str, Any], response_format: str) -> Respon
 
 
 async def _create_stt_response(
-    *,
-    file: UploadFile,
-    task: str,
-    language: Optional[str],
-    response_format: str,
-    chunk_duration: Optional[float],
-    word_timestamps: bool,
-    prompt: Optional[str],
-    temperature: Optional[float],
+    file: UploadFile, options: TranscriptionOptions, response_format: str
 ) -> Response:
     stt_model = _state.get("model")
     if stt_model is None:
@@ -221,28 +232,13 @@ async def _create_stt_response(
     except SttFormatError as exc:
         raise InferenceApiError(400, str(exc)) from exc
 
-    defaults = _defaults()
-    effective_language = language or defaults.language
-    effective_chunk = chunk_duration if chunk_duration is not None else defaults.chunk_duration
-
     audio_bytes = await file.read()
     if not audio_bytes:
         raise InferenceApiError(400, "Empty audio file.")
 
-    backend = _active_backend()
     try:
         waveform = _decode_uploaded_audio(audio_bytes)
-        payload = _run_transcription(
-            stt_model,
-            waveform,
-            task=task,
-            effective_language=effective_language,
-            effective_chunk=effective_chunk,
-            word_timestamps=word_timestamps,
-            prompt=prompt,
-            temperature=temperature,
-            backend=backend,
-        )
+        payload = _run_transcription(stt_model, waveform, options)
     except InferenceApiError:
         raise
     except Exception as exc:
@@ -255,23 +251,11 @@ async def _create_stt_response(
 
 
 async def _create_stt_stream_response(
-    *,
-    file: UploadFile,
-    task: str,
-    language: Optional[str],
-    chunk_duration: Optional[float],
-    word_timestamps: bool,
-    prompt: Optional[str],
-    temperature: Optional[float],
+    file: UploadFile, options: TranscriptionOptions
 ) -> StreamingResponse:
     stt_model = _state.get("model")
     if stt_model is None:
         raise InferenceApiError(503, "STT model not loaded.")
-
-    defaults = _defaults()
-    effective_language = language or defaults.language
-    effective_chunk = chunk_duration if chunk_duration is not None else defaults.chunk_duration
-    backend = _active_backend()
 
     audio_bytes = await file.read()
     if not audio_bytes:
@@ -279,7 +263,7 @@ async def _create_stt_stream_response(
 
     try:
         waveform = _decode_uploaded_audio(audio_bytes)
-        model_input = _waveform_for_backend(waveform, backend)
+        model_input = _waveform_for_backend(waveform, options.backend)
     except InferenceApiError:
         raise
     except Exception as exc:
@@ -293,14 +277,8 @@ async def _create_stt_stream_response(
             yield from iter_transcription_sse(
                 stt_model,
                 model_input,
-                task=task,
-                effective_language=effective_language,
-                effective_chunk=effective_chunk,
-                word_timestamps=word_timestamps,
-                prompt=prompt,
-                temperature=temperature,
+                options,
                 payload_from_result=_transcription_payload_from_result,
-                backend=backend,
             )
         except Exception:
             logger.exception("Live transcription failed")
@@ -323,24 +301,16 @@ async def _create_stt_stream_response(
 )
 async def create_transcription(
     file: Annotated[UploadFile, File()],
+    form: Annotated[SpeechForm, Depends(_speech_form)],
     model: Annotated[str, Form()] = "default_model",
     language: Annotated[Optional[str], Form()] = None,
     response_format: Annotated[str, Form()] = "json",
-    chunk_duration: Annotated[Optional[float], Form()] = None,
-    word_timestamps: Annotated[Optional[str], Form()] = None,
-    prompt: Annotated[Optional[str], Form()] = None,
-    temperature: Annotated[Optional[str], Form()] = None,
 ) -> Response:
     try:
         return await _create_stt_response(
-            file=file,
-            task="transcribe",
-            language=language,
-            response_format=response_format,
-            chunk_duration=chunk_duration,
-            word_timestamps=_parse_word_timestamps(word_timestamps),
-            prompt=prompt,
-            temperature=_parse_optional_float(temperature, "temperature"),
+            file,
+            _transcription_options(form, task="transcribe", language=language),
+            response_format,
         )
     except InferenceApiError as exc:
         raise to_http_exception(exc) from exc
@@ -354,12 +324,9 @@ async def create_transcription(
 )
 async def create_translation(
     file: Annotated[UploadFile, File()],
+    form: Annotated[SpeechForm, Depends(_speech_form)],
     model: Annotated[str, Form()] = "default_model",
     response_format: Annotated[str, Form()] = "json",
-    chunk_duration: Annotated[Optional[float], Form()] = None,
-    word_timestamps: Annotated[Optional[str], Form()] = None,
-    prompt: Annotated[Optional[str], Form()] = None,
-    temperature: Annotated[Optional[str], Form()] = None,
 ) -> Response:
     try:
         if _active_backend() != "whisper":
@@ -368,14 +335,9 @@ async def create_translation(
                 "Audio translation is only supported for Whisper STT models.",
             )
         return await _create_stt_response(
-            file=file,
-            task="translate",
-            language=None,
-            response_format=response_format,
-            chunk_duration=chunk_duration,
-            word_timestamps=_parse_word_timestamps(word_timestamps),
-            prompt=prompt,
-            temperature=_parse_optional_float(temperature, "temperature"),
+            file,
+            _transcription_options(form, task="translate", language=None),
+            response_format,
         )
     except InferenceApiError as exc:
         raise to_http_exception(exc) from exc
@@ -389,22 +351,14 @@ async def create_translation(
 )
 async def create_transcription_stream(
     file: Annotated[UploadFile, File()],
+    form: Annotated[SpeechForm, Depends(_speech_form)],
     model: Annotated[str, Form()] = "default_model",
     language: Annotated[Optional[str], Form()] = None,
-    chunk_duration: Annotated[Optional[float], Form()] = None,
-    word_timestamps: Annotated[Optional[str], Form()] = None,
-    prompt: Annotated[Optional[str], Form()] = None,
-    temperature: Annotated[Optional[str], Form()] = None,
 ) -> StreamingResponse:
     try:
         return await _create_stt_stream_response(
-            file=file,
-            task="transcribe",
-            language=language,
-            chunk_duration=chunk_duration,
-            word_timestamps=_parse_word_timestamps(word_timestamps),
-            prompt=prompt,
-            temperature=_parse_optional_float(temperature, "temperature"),
+            file,
+            _transcription_options(form, task="transcribe", language=language),
         )
     except InferenceApiError as exc:
         raise to_http_exception(exc) from exc

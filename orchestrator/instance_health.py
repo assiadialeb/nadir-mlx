@@ -122,23 +122,21 @@ def evaluate_instance_health(instance: InferenceInstance) -> HealthStatus:
     if instance.status in ("STOPPED", "FAILED"):
         return "DOWN" if instance.status == "FAILED" else "UNKNOWN"
 
-    if instance.status == "LOADING":
-        if is_instance_process(instance.pid, instance.port):
-            return "DEGRADED"
-        return "DOWN"
-
     pid_alive = is_instance_process(instance.pid, instance.port)
-    port_listening = bool(_find_listener_pids(instance.port))
+    if instance.status == "LOADING":
+        return "DEGRADED" if pid_alive else "DOWN"
 
+    port_listening = bool(_find_listener_pids(instance.port))
     if not pid_alive and not port_listening:
         return "DOWN"
-    if not pid_alive or not port_listening:
-        return "DEGRADED"
-    if not probe_http_health(instance):
-        return "DEGRADED"
-    if _should_probe_generation(instance) and not probe_generation_health(instance):
-        return "DEGRADED"
-    return "HEALTHY"
+
+    healthy = (
+        pid_alive
+        and port_listening
+        and probe_http_health(instance)
+        and (not _should_probe_generation(instance) or probe_generation_health(instance))
+    )
+    return "HEALTHY" if healthy else "DEGRADED"
 
 
 def refresh_instance_health(instance: InferenceInstance) -> HealthStatus:

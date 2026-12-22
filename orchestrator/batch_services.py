@@ -172,39 +172,42 @@ def list_batch_jobs(*, limit: int = 100) -> list[GatewayBatchJob]:
     )
 
 
+_FINISHED_STATUSES = frozenset(
+    {
+        GatewayBatchJob.STATUS_COMPLETED,
+        GatewayBatchJob.STATUS_FAILED,
+        GatewayBatchJob.STATUS_CANCELLED,
+    }
+)
+
+
+def _request_cancellation(job: GatewayBatchJob) -> bool:
+    """Cancel a waiting job, or ask a running one to stop; False if neither."""
+    jobs = GatewayBatchJob.objects.filter(pk=job.pk)
+    now = datetime.now(timezone.utc)
+    if jobs.filter(status=GatewayBatchJob.STATUS_VALIDATING).update(
+        status=GatewayBatchJob.STATUS_CANCELLED, cancelled_at=now
+    ):
+        return True
+    return bool(
+        jobs.filter(status=GatewayBatchJob.STATUS_IN_PROGRESS).update(
+            status=GatewayBatchJob.STATUS_CANCELLING
+        )
+    )
+
+
 def cancel_batch_job(batch_id: str) -> GatewayBatchJob | BatchServiceError:
     job = get_batch_job(batch_id)
     if job is None:
         return BatchServiceError("No such batch.", status_code=404)
-    if job.status in {
-        GatewayBatchJob.STATUS_COMPLETED,
-        GatewayBatchJob.STATUS_FAILED,
-        GatewayBatchJob.STATUS_CANCELLED,
-    }:
-        return BatchServiceError("Batch already finished.", status_code=400)
     if job.status == GatewayBatchJob.STATUS_CANCELLING:
         return job
-    now = datetime.now(timezone.utc)
-    if GatewayBatchJob.objects.filter(
-        pk=job.pk,
-        status=GatewayBatchJob.STATUS_VALIDATING,
-    ).update(status=GatewayBatchJob.STATUS_CANCELLED, cancelled_at=now):
-        refreshed = get_batch_job(batch_id)
-        return refreshed if refreshed is not None else job
-
-    if GatewayBatchJob.objects.filter(
-        pk=job.pk,
-        status=GatewayBatchJob.STATUS_IN_PROGRESS,
-    ).update(status=GatewayBatchJob.STATUS_CANCELLING):
-        refreshed = get_batch_job(batch_id)
-        return refreshed if refreshed is not None else job
-
-    job.refresh_from_db()
-    if job.status in {
-        GatewayBatchJob.STATUS_COMPLETED,
-        GatewayBatchJob.STATUS_FAILED,
-        GatewayBatchJob.STATUS_CANCELLED,
-    }:
+    if job.status not in _FINISHED_STATUSES:
+        if _request_cancellation(job):
+            return get_batch_job(batch_id) or job
+        # The worker changed the status in between.
+        job.refresh_from_db()
+    if job.status in _FINISHED_STATUSES:
         return BatchServiceError("Batch already finished.", status_code=400)
     return job
 
