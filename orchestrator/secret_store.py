@@ -121,7 +121,7 @@ def secret_value(name: str) -> str:
         try:
             value = _keychain_read(account)
         except SecretStoreError as exc:
-            logger.warning("%s cannot be read: %s", name, exc)
+            logger.warning("An API key cannot be read, requests that need it are refused: %s", exc)
             value = ""
         _cache[name] = _Cached(account, value, time.monotonic())
         return value
