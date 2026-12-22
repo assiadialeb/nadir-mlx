@@ -195,8 +195,19 @@ This installs `lm-eval[api]`, plus `langdetect` and `immutabledict` (IFEval task
 |-------------|---------|
 | `requirements.txt` only | Dashboard, gateway, perf benchmarks, platform quality suites |
 | `+ requirements-quality.txt` | Industry presets (`industry_lite`: IFEval + GSM8K ×100) |
+| `+ requirements-image.txt` | IMAGE mode (mflux), see below |
 
 See [docs/usage/quality-benchmarks.md](docs/usage/quality-benchmarks.md) for presets, runtime expectations, and troubleshooting.
+
+#### Install image generation (optional)
+
+Required only for **IMAGE** mode (mflux):
+
+```bash
+pip install --no-deps -r requirements-image.txt
+```
+
+> **Not guaranteed for now.** mflux 0.25.x officially requires `mlx<0.33` and `huggingface_hub<2.0`, older than the versions in `requirements.txt`. Keep `--no-deps`: without it pip downgrades or refuses the core stack.
 
 ### 5. Configure environment
 
@@ -406,6 +417,7 @@ nadir-mlx/
 ├── models/                   # Downloaded weights (gitignored)
 ├── logs/                     # Instance & benchmark logs (gitignored)
 ├── requirements.txt          # Core stack (required)
+├── requirements-image.txt    # Optional image generation (install with --no-deps)
 └── requirements-quality.txt  # Optional lm-eval industry benchmarks
 ```
 

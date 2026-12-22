@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from orchestrator.huggingface_client import huggingface_get
-from orchestrator.image_model_profiles import parse_readme_inference_hints_from_text
+from orchestrator.image_readme_hints import parse_readme_inference_hints_from_text
 from orchestrator.model_registry import REGISTRY_PATH, load_model_registry
 from orchestrator.model_utils import get_folder_name, validate_hf_repo_id
 from orchestrator.security_utils import validate_huggingface_api_url

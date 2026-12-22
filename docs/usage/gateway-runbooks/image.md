@@ -5,6 +5,7 @@ Validate `POST /v1/images/generations` through Nadir Gateway (`:11380`) for a **
 ## Prerequisites
 
 - Django + gateway running
+- mflux installed: `pip install --no-deps -r requirements-image.txt` (optional, see [Installation](../../installation.md))
 - IMAGE instance **Running** with gateway alias (e.g. `Flux-1`)
 - Confirm exact alias via `GET /v1/models` — aliases are **case-sensitive**
 
