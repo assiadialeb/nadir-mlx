@@ -5,13 +5,13 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from orchestrator.secret_store import GATEWAY_API_KEY, MCP_API_KEY, expected_key
+from orchestrator.secret_store import GATEWAY_KEY_NAME, MCP_KEY_NAME, expected_key
 from orchestrator.security_utils import api_keys_match, is_loopback_bind_host
 
 
 def configured_mcp_api_key() -> str:
     """Return the expected MCP API key (falls back to the gateway key)."""
-    return expected_key(MCP_API_KEY) or expected_key(GATEWAY_API_KEY)
+    return expected_key(MCP_KEY_NAME) or expected_key(GATEWAY_KEY_NAME)
 
 
 def extract_api_key_from_headers(headers: list[tuple[bytes, bytes]]) -> str | None:

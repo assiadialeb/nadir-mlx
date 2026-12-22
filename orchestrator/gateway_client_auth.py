@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from orchestrator.secret_store import GATEWAY_API_KEY, secret_value
+from orchestrator.secret_store import GATEWAY_KEY_NAME, secret_value
 
 
 def gateway_api_key() -> str:
     """Return the gateway API key when configured (empty when auth is off)."""
-    return secret_value(GATEWAY_API_KEY)
+    return secret_value(GATEWAY_KEY_NAME)
 
 
 def gateway_auth_headers() -> dict[str, str]:

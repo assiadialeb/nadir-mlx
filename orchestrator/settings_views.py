@@ -19,8 +19,8 @@ from . import app_settings, secret_store
 from .serve_supervisor import request_stack_restart, supervising_serve_pid
 
 _KEYS = {
-    "gateway": (secret_store.GATEWAY_API_KEY, "Gateway API key"),
-    "mcp": (secret_store.MCP_API_KEY, "MCP API key"),
+    "gateway": (secret_store.GATEWAY_KEY_NAME, "Gateway API key"),
+    "mcp": (secret_store.MCP_KEY_NAME, "MCP API key"),
 }
 _KEY_HELP = {
     "gateway": "Your applications send it to use the models. A new key applies to the next request.",

@@ -25,7 +25,7 @@ from orchestrator.mcp.auth_middleware import configured_mcp_api_key
 
 pytestmark = [pytest.mark.ticket("MLX-152")]
 
-KEY = secret_store.GATEWAY_API_KEY
+KEY = secret_store.GATEWAY_KEY_NAME
 
 
 class FakeKeychain:
@@ -58,7 +58,7 @@ class FakeKeychain:
 def settings_path(tmp_path, monkeypatch) -> Path:
     path = tmp_path / "settings.json"
     monkeypatch.setenv(user_settings.SETTINGS_FILE_ENV, str(path))
-    for key in (*user_settings.MANAGED_KEYS, KEY, secret_store.MCP_API_KEY, user_settings.APPLIED_ENV):
+    for key in (*user_settings.MANAGED_KEYS, KEY, secret_store.MCP_KEY_NAME, user_settings.APPLIED_ENV):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setattr(secret_store, "_cache", {})
     monkeypatch.setattr(secret_store, "_stored_accounts", (None, {}))
