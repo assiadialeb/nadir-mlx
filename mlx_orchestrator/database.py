@@ -2,10 +2,17 @@
 
 from __future__ import annotations
 
+import logging
 import os
+import time
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlparse
+
+
+logger = logging.getLogger(__name__)
+
+SQLITE_LOCK_TIMEOUT_SECONDS = 20
 
 
 def _env_bool(name: str) -> bool:
@@ -65,5 +72,43 @@ def build_database_config(base_dir: Path) -> dict[str, dict[str, Any]]:
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
             "NAME": base_dir / "db.sqlite3",
+            "OPTIONS": {
+                # The UI, the gateway and MCP write from separate processes: wait
+                # for the lock, and take it at BEGIN so that waiting works.
+                "timeout": SQLITE_LOCK_TIMEOUT_SECONDS,
+                "transaction_mode": "IMMEDIATE",
+                # Safe against corruption with the WAL journal, and much faster.
+                "init_command": "PRAGMA synchronous=NORMAL",
+            },
         }
     }
+
+
+def enable_sqlite_wal(connection: Any, *, timeout_seconds: float = 5.0) -> bool:
+    """Let readers work during a write. Return True when the WAL journal is active.
+
+    The journal mode is stored in the file, so this changes it once. SQLite does not
+    wait for its lock timeout here: retry while another process uses the database.
+    """
+    from django.db import OperationalError
+
+    if connection.vendor != "sqlite" or connection.is_in_memory_db():
+        return False
+    deadline = time.monotonic() + timeout_seconds
+    while True:
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute("PRAGMA journal_mode")
+                mode = cursor.fetchone()[0]
+                if mode != "wal":
+                    cursor.execute("PRAGMA journal_mode=WAL")
+                    mode = cursor.fetchone()[0]
+            break
+        except OperationalError as exc:
+            if time.monotonic() >= deadline:
+                logger.warning("SQLite stays without the WAL journal: %s", exc)
+                return False
+            time.sleep(0.05)
+    if mode != "wal":
+        logger.warning("SQLite cannot use the WAL journal here (journal mode: %s)", mode)
+    return mode == "wal"

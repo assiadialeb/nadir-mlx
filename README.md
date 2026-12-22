@@ -429,7 +429,7 @@ nadir-mlx/
 |------|---------|
 | `./models/` | Hugging Face model checkpoints |
 | `./logs/` | Server stdout and benchmark JSON results |
-| `./db.sqlite3` | Django ORM (downloads, instances, benchmarks) |
+| `./db.sqlite3` | Django ORM (downloads, instances, benchmarks); `-wal` and `-shm` files next to it belong to it |
 | `./venv/` | Python virtual environment |
 
 Port range for inference instances defaults to **11400–11500**. The orchestrator UI runs on **8000** by default. The Nadir Gateway runs on **11380** (`NADIR_GATEWAY_PORT`).
