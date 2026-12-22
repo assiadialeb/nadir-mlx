@@ -2,6 +2,7 @@ import json
 import os
 import re
 import shutil
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Any, Literal, Optional
 
@@ -288,10 +289,8 @@ def get_model_type(model_path: os.PathLike[str] | str) -> Optional[str]:
     return config.get("model_type")
 
 
-def supports_multimodal_mode(model_path: os.PathLike[str] | str) -> bool:
-    """Return True when the model can be served with mlx_vlm."""
-    path = coerce_model_path(model_path)
-    config = _read_model_config(path)
+def _is_multimodal_model(path: Path, config: dict[str, Any]) -> bool:
+    """Return True when the checkpoint is one mlx_vlm is meant to serve."""
     model_type = config.get("model_type", "")
 
     if model_type == "gemma4_unified":
@@ -303,6 +302,46 @@ def supports_multimodal_mode(model_path: os.PathLike[str] | str) -> bool:
     if model_type == "gemma4" and (path / "processor_config.json").is_file():
         return True
     return is_native_mistral_vision_model(path)
+
+
+def _mlx_vlm_supports_config(config: dict[str, Any]) -> bool:
+    """Return True unless the installed mlx-vlm has no implementation for this architecture.
+
+    Resolves the name like mlx-vlm does, but only looks the module up: importing it would
+    load the model code in the web process. Without mlx-vlm or a model_type, or with
+    custom model code, nothing is ruled out.
+    """
+    if not config.get("model_type") or config.get("model_file"):
+        return True
+    try:
+        from mlx_vlm.utils import get_model_type as resolve_vlm_model_type
+
+        module_name = resolve_vlm_model_type(config)
+        return any(
+            find_spec(f"{package}.{module_name}") is not None
+            for package in ("mlx_vlm.models", "mlx_vlm.speculative.drafters")
+        )
+    except Exception:
+        return True
+
+
+def supports_multimodal_mode(model_path: os.PathLike[str] | str) -> bool:
+    """Return True when the installed mlx_vlm can serve the model."""
+    path = coerce_model_path(model_path)
+    config = _read_model_config(path)
+    return _is_multimodal_model(path, config) and _mlx_vlm_supports_config(config)
+
+
+def unsupported_multimodal_message(model_path: os.PathLike[str] | str) -> str:
+    """Explain why the model cannot be launched in Multimodal mode."""
+    path = coerce_model_path(model_path)
+    config = _read_model_config(path)
+    if not _is_multimodal_model(path, config) or _mlx_vlm_supports_config(config):
+        return "This model does not support multimodal inference."
+    return (
+        f"The installed mlx-vlm does not support model type '{config['model_type']}', "
+        "so this model cannot run in Multimodal mode. Use a conversion in a supported format."
+    )
 
 
 def _mlx_lm_supports_config(config: dict[str, Any]) -> bool:

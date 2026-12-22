@@ -40,6 +40,7 @@ from .model_utils import (
     supports_embedding_mode,
     supports_image_mode,
     supports_multimodal_mode,
+    unsupported_multimodal_message,
     supports_rerank_mode,
     supports_stt_mode,
     supports_tts_mode,
@@ -651,6 +652,8 @@ def _prepare_model_for_launch(model_path: str, launch_mode: LaunchMode) -> None:
 
     supports_fn, error_message = check
     if not supports_fn(model_path):
+        if launch_mode == "MULTIMODAL":
+            error_message = unsupported_multimodal_message(model_path)
         raise ValueError(error_message)
 
     if launch_mode == "MULTIMODAL":
