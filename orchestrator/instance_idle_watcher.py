@@ -18,12 +18,12 @@ from orchestrator.lifecycle_selectors import instance_idle_minutes, is_on_demand
 from orchestrator.lifecycle_services import instance_activity_at, is_wake_in_progress
 from orchestrator.instance_locks import InstanceSlotBusy
 from orchestrator.models import InferenceInstance
+from orchestrator.process_state import OncePerProcess
 from orchestrator.server_manager import is_stop_in_progress, stop_instance
 
 logger = logging.getLogger(__name__)
 
-_idle_watcher_started = False
-_idle_watcher_lock = threading.Lock()
+_idle_watcher = OncePerProcess()
 
 
 def idle_offload_enabled() -> bool:
@@ -126,21 +126,19 @@ def _idle_watcher_loop() -> None:
 
 def start_idle_watcher_if_needed() -> None:
     """Start a daemon thread for idle offload (once per process)."""
-    global _idle_watcher_started
-
     if not idle_offload_enabled():
         return
     if should_skip_watchdog():
         return
 
-    with _idle_watcher_lock:
-        if _idle_watcher_started:
+    with _idle_watcher.lock:
+        if _idle_watcher.done:
             return
         import sys
 
         if "runserver" in sys.argv and os.environ.get("RUN_MAIN") != "true":
             return
-        _idle_watcher_started = True
+        _idle_watcher.done = True
         thread = threading.Thread(
             target=_idle_watcher_loop,
             name="mlx-instance-idle-watcher",

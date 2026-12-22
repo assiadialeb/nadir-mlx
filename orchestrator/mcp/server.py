@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from typing import Any, AsyncIterator
 
 from mcp.server.fastmcp import FastMCP
@@ -69,8 +70,16 @@ mcp = FastMCP(
 )
 register_tools(mcp)
 
-_mcp_http_application: Any | None = None
-_session_manager_ready = False
+
+@dataclass
+class _HttpState:
+    """ASGI handler and session manager, created on first use."""
+
+    application: Any | None = None
+    session_manager_ready: bool = False
+
+
+_http = _HttpState()
 
 
 def mcp_django_mount_enabled() -> bool:
@@ -104,11 +113,10 @@ def mcp_http_mount_path() -> str:
 
 def ensure_mcp_session_manager() -> None:
     """Initialize the Streamable HTTP session manager (idempotent)."""
-    global _session_manager_ready
-    if _session_manager_ready:
+    if _http.session_manager_ready:
         return
     mcp.streamable_http_app()
-    _session_manager_ready = True
+    _http.session_manager_ready = True
 
 
 @asynccontextmanager
@@ -125,16 +133,14 @@ async def mcp_session_lifespan() -> AsyncIterator[None]:
 
 def get_mcp_http_application() -> Any:
     """Return the authenticated Streamable HTTP ASGI handler."""
-    global _mcp_http_application
-    if _mcp_http_application is None:
+    if _http.application is None:
         ensure_mcp_session_manager()
         handler = StreamableHTTPASGIApp(mcp.session_manager)
-        _mcp_http_application = NadirMcpAuthMiddleware(handler)
-    return _mcp_http_application
+        _http.application = NadirMcpAuthMiddleware(handler)
+    return _http.application
 
 
 def reset_mcp_http_application_cache() -> None:
     """Clear the cached ASGI handler (tests only)."""
-    global _mcp_http_application, _session_manager_ready
-    _mcp_http_application = None
-    _session_manager_ready = False
+    _http.application = None
+    _http.session_manager_ready = False

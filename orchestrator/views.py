@@ -83,17 +83,17 @@ from .benchmark_selectors import (
     runs_for_chart_filters,
     benchmark_history_model_query,
 )
+from .process_state import OncePerProcess
 from .security_utils import benchmark_compare_export_filename, build_models_redirect_url
 
-_startup_reconciled = False
+_startup_downloads = OncePerProcess()
 
 
 def ensure_downloads_reconciled() -> None:
-    global _startup_reconciled
-    if _startup_reconciled or folder_problem():
+    if _startup_downloads.done or folder_problem():
         return
     reconcile_stale_downloads()
-    _startup_reconciled = True
+    _startup_downloads.done = True
 
 
 # Authentication Views

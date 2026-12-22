@@ -106,7 +106,7 @@ class RequestTimingPersistenceTests(TestCase):
         import orchestrator.gateway_telemetry_services as telemetry
 
         with patch.object(telemetry, "_PRUNE_EVERY_N", 2):
-            with patch.object(telemetry, "_inserts_since_prune", 0):
+            with patch.object(telemetry._inserts, "count", 0):
                 with patch.dict("os.environ", {"NADIR_GATEWAY_TELEMETRY_RETAIN": "2"}):
                     for index in range(4):
                         collector = RequestTimingCollector(

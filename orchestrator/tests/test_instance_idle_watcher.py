@@ -209,7 +209,7 @@ class IdleWatcherStartupTests(TestCase):
     def setUp(self) -> None:
         import orchestrator.instance_idle_watcher as module
 
-        module._idle_watcher_started = False
+        module._idle_watcher.done = False
 
     @patch.dict(os.environ, {"NADIR_IDLE_OFFLOAD_ENABLED": "false"}, clear=False)
     def test_start_idle_watcher_respects_disabled_env(self) -> None:

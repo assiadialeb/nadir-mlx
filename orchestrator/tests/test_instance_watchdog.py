@@ -205,7 +205,7 @@ class InstanceWatchdogStartupTests(TestCase):
     def setUp(self) -> None:
         import orchestrator.instance_watchdog as module
 
-        module._watchdog_started = False
+        module._watchdog.done = False
 
     @override_settings(INSTANCE_WATCHDOG_ENABLED=False)
     def test_start_watchdog_if_needed_respects_disabled_setting(self) -> None:

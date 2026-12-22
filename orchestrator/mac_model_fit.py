@@ -92,31 +92,36 @@ class MacFitAssessment:
     interactive_score: int
 
 
-_cached_profile: MacHardwareProfile | None = None
-_cached_profile_at: float = 0.0
+@dataclass
+class _ProfileCache:
+    """Last detected profile and when it was read."""
+
+    profile: MacHardwareProfile | None = None
+    read_at: float = 0.0
+
+
+_profile_cache = _ProfileCache()
 
 
 def clear_mac_hardware_profile_cache() -> None:
     """Tests / process refresh."""
-    global _cached_profile, _cached_profile_at
-    _cached_profile = None
-    _cached_profile_at = 0.0
+    _profile_cache.profile = None
+    _profile_cache.read_at = 0.0
 
 
 def load_mac_hardware_profile(*, force_refresh: bool = False) -> MacHardwareProfile:
     """Detect unified RAM and a coarse memory-bandwidth class from the host."""
-    global _cached_profile, _cached_profile_at
     now = time.monotonic()
     if (
         not force_refresh
-        and _cached_profile is not None
-        and (now - _cached_profile_at) < _PROFILE_CACHE_TTL_SECONDS
+        and _profile_cache.profile is not None
+        and (now - _profile_cache.read_at) < _PROFILE_CACHE_TTL_SECONDS
     ):
-        return _cached_profile
+        return _profile_cache.profile
 
     profile = _detect_mac_hardware_profile()
-    _cached_profile = profile
-    _cached_profile_at = now
+    _profile_cache.profile = profile
+    _profile_cache.read_at = now
     return profile
 
 

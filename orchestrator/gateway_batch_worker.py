@@ -16,22 +16,21 @@ from orchestrator.batch_services import (
 from orchestrator.env_utils import env_float
 from orchestrator.instance_health import should_skip_watchdog
 from orchestrator.instance_locks import BatchWorkerBusy, gateway_batch_worker_lock
+from orchestrator.process_state import OncePerProcess
 
 logger = logging.getLogger(__name__)
 
-_worker_started = False
-_worker_lock = threading.Lock()
-_reconcile_stale_pending = True
+_worker = OncePerProcess()
+_stale_reconcile = OncePerProcess()
 
 
 def run_gateway_batch_worker_cycle() -> None:
     """Process one validating batch if the cross-process worker lock is free."""
-    global _reconcile_stale_pending
     try:
         with gateway_batch_worker_lock(blocking=False):
-            if _reconcile_stale_pending:
+            if not _stale_reconcile.done:
                 reconcile_stale_in_progress_jobs()
-                _reconcile_stale_pending = False
+                _stale_reconcile.done = True
             try:
                 purge_expired_batch_jobs()
             except Exception:
@@ -56,20 +55,19 @@ def _batch_worker_loop() -> None:
 
 def start_gateway_batch_worker_if_needed() -> None:
     """Start a daemon thread that drains validating batch jobs (once per process)."""
-    global _worker_started
     if not getattr(settings, "NADIR_GATEWAY_BATCH_WORKER_ENABLED", True):
         return
     if should_skip_watchdog():
         return
-    with _worker_lock:
-        if _worker_started:
+    with _worker.lock:
+        if _worker.done:
             return
         import os
         import sys
 
         if "runserver" in sys.argv and os.environ.get("RUN_MAIN") != "true":
             return
-        _worker_started = True
+        _worker.done = True
         thread = threading.Thread(
             target=_batch_worker_loop,
             name="mlx-gateway-batch-worker",

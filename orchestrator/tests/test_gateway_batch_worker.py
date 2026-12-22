@@ -30,7 +30,7 @@ class GatewayBatchWorkerTests(SimpleTestCase):
     ) -> None:
         import orchestrator.gateway_batch_worker as worker_module
 
-        worker_module._reconcile_stale_pending = True
+        worker_module._stale_reconcile.done = False
         lock_mock.return_value.__enter__.return_value = None
         lock_mock.return_value.__exit__.return_value = None
         run_gateway_batch_worker_cycle()
@@ -49,7 +49,7 @@ class GatewayBatchWorkerTests(SimpleTestCase):
 def test_worker_first_cycle_reconciles_stale_in_progress(batch_files_tmp) -> None:
     import orchestrator.gateway_batch_worker as worker_module
 
-    worker_module._reconcile_stale_pending = True
+    worker_module._stale_reconcile.done = False
     record = create_batch_file(
         purpose="batch",
         filename="in.jsonl",

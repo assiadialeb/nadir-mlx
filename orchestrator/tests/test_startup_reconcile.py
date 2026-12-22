@@ -125,7 +125,7 @@ class StartupReconcileThreadTests(TestCase):
     def setUp(self) -> None:
         import orchestrator.startup_reconcile as module
 
-        module._reconcile_started = False
+        module._reconcile.done = False
 
     @override_settings(INSTANCE_STARTUP_RECONCILE_ENABLED=False)
     def test_start_respects_disabled_setting(self) -> None:
