@@ -242,7 +242,7 @@
             type: 'bar',
             data: {
                 labels,
-                datasets: [{ label, data: values, backgroundColor: color, borderRadius: 6 }],
+                datasets: [{ label, data: values, backgroundColor: () => nadirTheme.color(color, 0.75), borderRadius: 6 }],
             },
             options: {
                 responsive: true,
@@ -329,7 +329,7 @@
                 data.quality_chart.labels,
                 data.quality_chart.values,
                 'Score (%)',
-                'rgba(99, 102, 241, 0.75)',
+                'chart-violet',
                 100,
             );
         }
@@ -370,8 +370,8 @@
         if (charts) charts.classList.remove('hidden');
         renderPerfTable(summaries);
         if (data.perf_chart && data.perf_chart.labels) {
-            renderBarChart('detail-chart-ttft', data.perf_chart.labels, data.perf_chart.ttft_p50_ms, 'TTFT p50 (ms)', 'rgba(79, 70, 229, 0.75)');
-            renderBarChart('detail-chart-tps', data.perf_chart.labels, data.perf_chart.aggregate_tps, 'Aggregate tok/s', 'rgba(5, 150, 105, 0.75)');
+            renderBarChart('detail-chart-ttft', data.perf_chart.labels, data.perf_chart.ttft_p50_ms, 'TTFT p50 (ms)', 'chart-indigo');
+            renderBarChart('detail-chart-tps', data.perf_chart.labels, data.perf_chart.aggregate_tps, 'Aggregate tok/s', 'chart-emerald');
         }
     }
 

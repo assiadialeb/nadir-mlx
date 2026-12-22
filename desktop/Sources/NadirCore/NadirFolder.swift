@@ -9,7 +9,7 @@ public struct NadirFolder: Equatable, Sendable {
         public var errorDescription: String? {
             switch self {
             case .notNadir(let path):
-                return "\(path) is not a Nadir folder: manage.py was not found."
+                return "\(path) is not a Nadir-MLX folder: manage.py was not found."
             case .noPython(let path):
                 return "No virtual environment in \(path). Create one in \"venv\" and install requirements.txt."
             }

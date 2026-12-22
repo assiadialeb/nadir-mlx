@@ -4,11 +4,11 @@ import NadirCore
 extension NadirStack.State {
     var title: String {
         switch self {
-        case .stopped: return "Nadir is stopped"
-        case .starting: return "Nadir is starting…"
-        case .running: return "Nadir is running"
-        case .stopping: return "Nadir is stopping…"
-        case .failed: return "Nadir has a problem"
+        case .stopped: return "Nadir-MLX is stopped"
+        case .starting: return "Nadir-MLX is starting…"
+        case .running: return "Nadir-MLX is running"
+        case .stopping: return "Nadir-MLX is stopping…"
+        case .failed: return "Nadir-MLX has a problem"
         }
     }
 
@@ -35,7 +35,7 @@ final class StatusMenu {
             return entry
         }
         browser = entry("Open in Browser", #selector(AppDelegate.openInBrowser))
-        start = entry("Start Nadir", #selector(AppDelegate.startNadir))
+        start = entry("Start Nadir-MLX", #selector(AppDelegate.startNadir))
         let menu = NSMenu()
         menu.autoenablesItems = false
         status.isEnabled = false
@@ -47,9 +47,9 @@ final class StatusMenu {
             start,
             .separator(),
             entry("Show Logs", #selector(AppDelegate.showLogs)),
-            entry("Choose Nadir Folder…", #selector(AppDelegate.chooseFolder)),
+            entry("Choose Nadir-MLX Folder…", #selector(AppDelegate.chooseFolder)),
             .separator(),
-            NSMenuItem(title: "Quit Nadir", action: #selector(NSApplication.terminate), keyEquivalent: "q"),
+            NSMenuItem(title: "Quit Nadir-MLX", action: #selector(NSApplication.terminate), keyEquivalent: "q"),
         ]
         item.menu = menu
         let image = Bundle.main.image(forResource: "MenuIcon")
@@ -57,12 +57,12 @@ final class StatusMenu {
         image?.size = NSSize(width: 18, height: 18)
         image?.isTemplate = true
         item.button?.image = image
-        item.button?.setAccessibilityLabel("Nadir")
+        item.button?.setAccessibilityLabel("Nadir-MLX")
         update(nil)
     }
 
     func update(_ state: NadirStack.State?) {
-        status.title = state?.title ?? "No Nadir folder chosen"
+        status.title = state?.title ?? "No Nadir-MLX folder chosen"
         item.button?.toolTip = status.title
         item.button?.appearsDisabled = state != .running
         browser.isEnabled = state == .running
@@ -75,10 +75,10 @@ final class StatusMenu {
 enum MainMenu {
     static func make() -> NSMenu {
         let main = NSMenu()
-        add(to: main, "Nadir", [
-            NSMenuItem(title: "Hide Nadir", action: #selector(NSApplication.hide), keyEquivalent: "h"),
+        add(to: main, "Nadir-MLX", [
+            NSMenuItem(title: "Hide Nadir-MLX", action: #selector(NSApplication.hide), keyEquivalent: "h"),
             .separator(),
-            NSMenuItem(title: "Quit Nadir", action: #selector(NSApplication.terminate), keyEquivalent: "q"),
+            NSMenuItem(title: "Quit Nadir-MLX", action: #selector(NSApplication.terminate), keyEquivalent: "q"),
         ])
         let redo = NSMenuItem(title: "Redo", action: Selector(("redo:")), keyEquivalent: "z")
         redo.keyEquivalentModifierMask = [.command, .shift]

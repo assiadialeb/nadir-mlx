@@ -67,7 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
-        panel.message = "Choose the Nadir folder, the one that contains manage.py."
+        panel.message = "Choose the Nadir-MLX folder, the one that contains manage.py."
         panel.prompt = "Use This Folder"
         panel.directoryURL = savedFolder
         NSApp.activate(ignoringOtherApps: true)
@@ -90,7 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 use(folder)
                 refresh()
             } catch {
-                show("The current Nadir could not be stopped", error.localizedDescription)
+                show("The current Nadir-MLX could not be stopped", error.localizedDescription)
             }
         }
     }
@@ -121,7 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if FileManager.default.fileExists(atPath: log.path) {
             NSWorkspace.shared.open(log)
         } else {
-            show("No log yet", "The log starts when this app starts Nadir. It is saved in \(log.path).")
+            show("No log yet", "The log starts when this app starts Nadir-MLX. It is saved in \(log.path).")
         }
     }
 
@@ -164,8 +164,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if await Activity.modelSeemsBusy(),
            !confirm(
                "A model seems to be answering",
-               "Quitting Nadir stops every model server and interrupts the current requests.",
-               action: "Quit Nadir"
+               "Quitting Nadir-MLX stops every model server and interrupts the current requests.",
+               action: "Quit Nadir-MLX"
            ) {
             return
         }
@@ -173,7 +173,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             try await stack.stop()
         } catch {
             let leave = confirm(
-                "Nadir could not be stopped completely",
+                "Nadir-MLX could not be stopped completely",
                 error.localizedDescription,
                 action: "Quit Anyway"
             )

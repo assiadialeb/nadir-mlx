@@ -1,18 +1,19 @@
 #!/bin/bash
-# Build desktop/build/Nadir.app. Needs the Xcode command line tools, not Xcode.
+# Build desktop/build/Nadir-MLX.app. Needs the Xcode command line tools, not Xcode.
 set -euo pipefail
 
 desktop="$(cd "$(dirname "$0")/.." && pwd)"
 checkout="$(dirname "$desktop")"
-app="$desktop/build/Nadir.app"
+app="$desktop/build/Nadir-MLX.app"
 logo="$checkout/orchestrator/static/orchestrator/icons/nadir-mlx-logo.png"
 
 swift build --package-path "$desktop" -c release --product Nadir
 binary="$(swift build --package-path "$desktop" -c release --show-bin-path)/Nadir"
 
-rm -rf "$app"
+# Nadir.app is the former name: two copies with the same identifier confuse macOS.
+rm -rf "$app" "$desktop/build/Nadir.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp "$binary" "$app/Contents/MacOS/Nadir"
+cp "$binary" "$app/Contents/MacOS/Nadir-MLX"
 sips -z 36 36 "$logo" --out "$app/Contents/Resources/MenuIcon.png" >/dev/null
 
 iconset="$desktop/build/Nadir.iconset"
