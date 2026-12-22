@@ -238,7 +238,7 @@ def models_root_path() -> Path:
     return Path(settings.MODELS_DIR).resolve()
 
 
-_MODELS_REDIRECT_KEYS = frozenset({"tab", "q", "cap", "sort"})
+_MODELS_REDIRECT_KEYS = frozenset({"tab", "q", "cap", "sort", "fits_mac", "mlx_community"})
 
 
 def _sanitize_models_redirect_value(key: str, raw_value: str) -> str | None:
@@ -250,6 +250,8 @@ def _sanitize_models_redirect_value(key: str, raw_value: str) -> str | None:
         return None
     if key == "tab":
         return value if value in ("installed", "hub") else None
+    if key in ("fits_mac", "mlx_community"):
+        return "1" if value == "1" else None
     if key == "q":
         try:
             value = sanitize_hf_search_query(value)

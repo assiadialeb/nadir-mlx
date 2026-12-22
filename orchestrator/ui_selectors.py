@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Mapping
 from typing import Any, Literal
 from urllib.parse import urlencode
 
@@ -37,6 +38,7 @@ InstalledSort = Literal[
 
 HF_FETCH_LIMIT_DEFAULT = 24
 HF_FETCH_LIMIT_FILTERED = 100
+MLX_COMMUNITY_AUTHOR = "mlx-community"
 
 # HF ``expand`` replaces the default field set — request every field we use.
 HF_HUB_MODEL_EXPAND_FIELDS: tuple[str, ...] = (
@@ -262,6 +264,8 @@ def parse_hf_model_from_api(
     parsed: dict[str, Any] = {
         "repo_id": repo_id,
         "name": name,
+        "author": repo_id.split("/")[0],
+        "is_mlx": _is_mlx_repo(repo_id, tags, str(model_data.get("library_name") or "")),
         "param_size": _format_param_size_label(param_size),
         "param_size_b": param_size,
         "bits": f"{bits}bit",
@@ -287,40 +291,72 @@ def parse_hf_model_from_api(
     return parsed
 
 
-def fetch_hf_models(query: str = "", *, limit: int = HF_FETCH_LIMIT_DEFAULT) -> list[dict[str, Any]]:
-    """Fetch mlx-community models from the Hugging Face API."""
-    safe_query = sanitize_hf_search_query(query)
+def _is_mlx_repo(repo_id: str, tags: list[str], library_name: str) -> bool:
+    """Return True when the publisher is mlx-community or the repo is tagged MLX."""
+    if repo_id.split("/")[0] == MLX_COMMUNITY_AUTHOR:
+        return True
+    return "mlx" in {str(tag).lower() for tag in tags} or library_name.lower() == "mlx"
+
+
+def _request_hf_models(query: str, limit: int, scope: dict[str, str]) -> list[dict[str, Any]]:
+    """Run one Hugging Face model search, most downloaded first."""
     params: dict[str, Any] = {
-        "author": "mlx-community",
         "sort": "downloads",
         "direction": "-1",
         "limit": limit,
         "expand": list(HF_HUB_MODEL_EXPAND_FIELDS),
+        **scope,
     }
-    if safe_query:
-        params["search"] = safe_query
+    if query:
+        params["search"] = query
 
     api_url = validate_huggingface_api_url("https://huggingface.co/api/models")
     response = huggingface_get(api_url, params=params, timeout=8)
     response.raise_for_status()
+    return response.json()
 
-    payload = response.json()
-    repo_ids = [str(item.get("id") or "").strip() for item in payload if item.get("id")]
+
+def fetch_hf_models(
+    query: str = "",
+    *,
+    limit: int = HF_FETCH_LIMIT_DEFAULT,
+    mlx_community: bool = False,
+) -> list[dict[str, Any]]:
+    """Search Hugging Face models, optionally limited to mlx-community.
+
+    A text search covers every publisher and format. MLX repos are requested
+    separately so that more downloaded formats (GGUF…) cannot push them out of
+    the page. Without text, only MLX-tagged repos are listed.
+    """
+    safe_query = sanitize_hf_search_query(query)
+    if mlx_community:
+        scopes: list[dict[str, str]] = [{"author": MLX_COMMUNITY_AUTHOR}]
+    elif safe_query:
+        scopes = [{"filter": "mlx"}, {}]
+    else:
+        scopes = [{"filter": "mlx"}]
+
+    payload_by_repo: dict[str, dict[str, Any]] = {}
+    for scope in scopes:
+        for item in _request_hf_models(safe_query, limit, scope):
+            repo_id = str(item.get("id") or "").strip()
+            if repo_id:
+                payload_by_repo.setdefault(repo_id, item)
+
     download_records = {
         record.repo_id: record
-        for record in ModelDownload.objects.filter(repo_id__in=repo_ids)
+        for record in ModelDownload.objects.filter(repo_id__in=list(payload_by_repo))
     }
     profile = load_mac_hardware_profile()
+    return [
+        parse_hf_model_from_api(model_data, download_records, profile=profile)
+        for model_data in payload_by_repo.values()
+    ]
 
-    models: list[dict[str, Any]] = []
-    for model_data in payload:
-        repo_id = str(model_data.get("id") or "").strip()
-        if not repo_id:
-            continue
-        models.append(
-            parse_hf_model_from_api(model_data, download_records, profile=profile)
-        )
-    return models
+
+def mlx_models_first(models: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Move MLX repos ahead of other formats, keeping the current order otherwise."""
+    return sorted(models, key=lambda model: not model.get("is_mlx"))
 
 
 def _model_size_bytes(model: dict[str, Any]) -> int:
@@ -381,6 +417,11 @@ def parse_installed_models_query(
         "on",
     }
     return query, capability, sort, fits_mac
+
+
+def parse_mlx_community_param(params: Mapping[str, Any]) -> bool:
+    """Return True when the hub search is limited to mlx-community."""
+    return str(params.get("mlx_community") or "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def filter_installed_models(
