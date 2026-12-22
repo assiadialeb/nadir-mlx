@@ -1,16 +1,22 @@
 # Spectra Quality Gate — CI/CD integration
-# Runs on PR→main, push to main, version tags (v*), published releases, or workflow_dispatch.
+# Runs on PR→main, push to main, version tags (v*), published releases, or
+# workflow_dispatch.
 # Posts a quality summary as a PR comment with a link to the detailed analysis.
 #
 # Required GitHub configuration:
-#   vars.SPECTRA_URL          — Spectra instance URL (e.g. https://spectra.vela-labs.net)
-#   secrets.SPECTRA_CI_KEY    — API key from Spectra → Code Analysis → repo Settings
-#   vars.REPORTPORTAL_URL    — ReportPortal base URL, no trailing slash
-#   secrets.REPORTPORTAL_API_KEY — API key that can write to the project "nadir-mlx"
-# When the URL variable and the API key are both set, pytest publishes the launch. Otherwise results stay on the runner.
+#   vars.SPECTRA_URL — Spectra instance URL
+#     (e.g. https://spectra.vela-labs.net)
+#   secrets.SPECTRA_CI_KEY — API key from Spectra → Code Analysis → repo
+#     Settings
+#   vars.REPORTPORTAL_URL — ReportPortal base URL, no trailing slash
+#   secrets.REPORTPORTAL_API_KEY — API key that can write to the project
+#     "nadir-mlx"
+# When the URL variable and the API key are both set, pytest publishes the
+# launch. Otherwise results stay on the runner.
 #
-# Quality comes from the Spectra linters provider only (full Spectra mode, MLX-139):
-# coverage exclusions live in the Spectra CI repo settings, not in this workflow.
+# Quality comes from the Spectra linters provider only (full Spectra mode,
+# MLX-139): coverage exclusions live in the Spectra CI repo settings, not in
+# this workflow.
 name: Spectra Quality Gate
 
 on:
@@ -21,16 +27,20 @@ on:
     tags:
       - "v*"
   release:
-    # published = draft→publish or direct publish; released = non-prerelease publish
+    # published = draft→publish or direct publish
+    # released = non-prerelease publish
     types: [published, released]
   workflow_dispatch:
     inputs:
       pull_request_number:
-        description: "PR number (optional — scans as a PR and posts a comment on the PR)"
+        description: >-
+          PR number (optional — scans as a PR and posts a comment on the PR)
         required: false
         type: string
       reportportal_launch_name:
-        description: "Optional ReportPortal launch name. Empty = fixed name per event (pull request, merge, commit, tag, release, manual)"
+        description: >-
+          Optional ReportPortal launch name. Empty = fixed name per event
+          (pull request, merge, commit, tag, release, manual)
         required: false
         type: string
 
@@ -47,7 +57,9 @@ jobs:
   quality-gate:
     runs-on: ubuntu-latest
     env:
-      CI_PR_NUMBER: ${{ github.event.pull_request.number || github.event.inputs.pull_request_number || '' }}
+      CI_PR_NUMBER: >-
+        ${{ github.event.pull_request.number ||
+        github.event.inputs.pull_request_number || '' }}
       CI_BASE_REF: ${{ github.event.pull_request.base.ref || 'main' }}
       CI_SCM_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
       CI_TRIGGERED_BY: ${{ github.event_name }}
@@ -55,7 +67,8 @@ jobs:
       RP_API_KEY: ${{ secrets.REPORTPORTAL_API_KEY }}
       RP_ENDPOINT: ${{ vars.REPORTPORTAL_URL }}
       RP_PROJECT: nadir-mlx
-      RP_LAUNCH_DESCRIPTION: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      RP_LAUNCH_DESCRIPTION: "${{ github.server_url }}/${{ github.repository }}\
+        /actions/runs/${{ github.run_id }}"
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
@@ -76,18 +89,25 @@ jobs:
           LAUNCH_OVERRIDE: ${{ github.event.inputs.reportportal_launch_name }}
           COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        # Fixed launch name per CI event + attributes (MLX-135): orchestrator/rp_marks.py
+        # Fixed launch name per CI event + attributes (MLX-135):
+        # orchestrator/rp_marks.py
         run: python3 orchestrator/rp_marks.py
 
       - name: Install dependencies
         run: |
-          # MLX/mflux are Apple Silicon–only; CI runs on ubuntu-latest with import stubs.
-          grep -vE '^(mlx|mlx-|mflux)' requirements.txt | grep -v '^#' | grep -v '^[[:space:]]*$' > /tmp/requirements-ci.txt
+          # MLX/mflux are Apple Silicon–only; CI runs on ubuntu-latest with
+          # import stubs.
+          grep -vE '^(mlx|mlx-|mflux)' requirements.txt \
+            | grep -v '^#' \
+            | grep -v '^[[:space:]]*$' > /tmp/requirements-ci.txt
           pip install -r /tmp/requirements-ci.txt
-          # mflux is pure-Python metadata for image profiles; avoid mlx CUDA wheels on Linux.
+          # mflux is pure-Python metadata for image profiles; avoid mlx CUDA
+          # wheels on Linux.
           pip install "mflux==0.18.0" --no-deps
-          # --no-deps skips mflux transitive deps; platformdirs is required at import time.
-          pip install "platformdirs>=4.0,<5.0" "toml>=0.10.2,<1.0" "piexif>=1.1.3,<2.0"
+          # --no-deps skips mflux transitive deps; platformdirs is required at
+          # import time.
+          pip install "platformdirs>=4.0,<5.0" "toml>=0.10.2,<1.0" \
+            "piexif>=1.1.3,<2.0"
           pip install -r requirements-test.txt
 
       - name: OpenAPI contract tests (MLX-72)
@@ -106,9 +126,11 @@ jobs:
           export MLX_DISABLE_INSTANCE_WATCHDOG=1
           export NADIR_CI_STUB_MLX=1
           if [ -n "$RP_API_KEY" ] && [ -n "$RP_ENDPOINT" ]; then
-            pytest orchestrator/tests --cov=. --cov-report=xml:coverage.xml --reportportal
+            pytest orchestrator/tests --cov=. --cov-report=xml:coverage.xml \
+              --reportportal
           else
-            echo "ReportPortal URL or API key is unset; test results stay on the runner."
+            echo "ReportPortal URL or API key is unset;" \
+              "test results stay on the runner."
             pytest orchestrator/tests --cov=. --cov-report=xml:coverage.xml
           fi
 
@@ -120,13 +142,16 @@ jobs:
           fi
           echo "coverage.xml size: $(wc -c < coverage.xml) bytes"
           if grep -qE '<source>/|<class filename="/' coverage.xml; then
-            echo "WARNING: absolute paths detected in coverage.xml; Spectra may fail to match files."
+            echo "WARNING: absolute paths detected in coverage.xml;" \
+              "Spectra may fail to match files."
             head -20 coverage.xml
           fi
           covered_files=$(grep -c '<class ' coverage.xml || true)
           echo "Cobertura classes in report: $covered_files"
-          if ! grep -qE 'filename="(orchestrator|mlx_orchestrator)/' coverage.xml; then
-            echo "WARNING: coverage.xml paths may not match the repo (expected orchestrator/ or mlx_orchestrator/ prefix)."
+          if ! grep -qE 'filename="(orchestrator|mlx_orchestrator)/' \
+              coverage.xml; then
+            echo "WARNING: coverage.xml paths may not match the repo" \
+              "(expected orchestrator/ or mlx_orchestrator/ prefix)."
             grep -o 'filename="[^"]*"' coverage.xml | head -5
           fi
 
@@ -145,7 +170,9 @@ jobs:
           sast-mode: pack
 
       - name: Post PR comment
-        if: always() && steps.spectra.outputs.scan_id != '' && env.CI_PR_NUMBER != ''
+        if: >-
+          always() && steps.spectra.outputs.scan_id != '' &&
+          env.CI_PR_NUMBER != ''
         env:
           GH_TOKEN: ${{ github.token }}
           SPECTRA_URL: ${{ vars.SPECTRA_URL }}
@@ -171,7 +198,8 @@ jobs:
           TOTAL_SMELLS=$(echo "$DATA" | jq -r '.total_code_smells // "—"')
 
           RELIABILITY=$(echo "$DATA" | jq -r '.reliability_rating // "—"')
-          MAINTAINABILITY=$(echo "$DATA" | jq -r '.maintainability_rating // "—"')
+          MAINTAINABILITY=$(echo "$DATA" \
+            | jq -r '.maintainability_rating // "—"')
 
           if [ -n "$NEW_COV" ]; then
             COVERAGE_LABEL="Coverage on New Code"
@@ -194,7 +222,8 @@ jobs:
 
           FAILED_CONDITIONS=$(echo "$DATA" | jq -r '
             if (.failed_conditions | length) > 0
-            then "\n**Failed conditions:**\n" + (.failed_conditions | map("- " + .) | join("\n"))
+            then "\n**Failed conditions:**\n"
+              + (.failed_conditions | map("- " + .) | join("\n"))
             else "" end')
 
           BODY=$(cat <<EOF
