@@ -226,7 +226,7 @@ python manage.py serve
 # optional MCP: python manage.py serve --with-mcp
 ```
 
-`serve` runs `migrate` and `collectstatic` automatically, then starts the Django UI (**8000**) and the OpenAI-compatible gateway (**11380**). Ctrl+C stops both. Create an admin when ready: `python manage.py createsuperuser`. Separate `runserver` / `run_gateway` terminals still work if you prefer (`collectstatic` is required when `DJANGO_DEBUG=false`).
+`serve` runs `migrate` and `collectstatic` automatically, then starts the Django UI (**8000**) and the OpenAI-compatible gateway (**11380**). Ctrl+C stops both but keeps the model servers running; `python manage.py stop` stops everything. Create an admin when ready: `python manage.py createsuperuser`. Separate `runserver` / `run_gateway` terminals still work if you prefer (`collectstatic` is required when `DJANGO_DEBUG=false`).
 
 Open **http://127.0.0.1:8000** and sign in with your superuser account.
 

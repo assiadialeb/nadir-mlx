@@ -315,6 +315,11 @@ def _collect_stop_targets(instance: InferenceInstance) -> set[int]:
     return _owned_port_pids(instance.port, extra_root=instance.pid)
 
 
+def instance_needs_stop(instance: InferenceInstance) -> bool:
+    """True when the row is active or a Nadir process still runs on its port."""
+    return instance.status in _ACTIVE_INSTANCE_STATUSES or bool(_collect_stop_targets(instance))
+
+
 def _force_stop_pids(pids: set[int], grace_seconds: float = 2.0) -> set[int]:
     """Terminate processes gracefully, then SIGKILL any survivors."""
     if not pids:
