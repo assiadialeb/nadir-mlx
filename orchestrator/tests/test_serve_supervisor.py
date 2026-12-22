@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -195,3 +197,23 @@ def test_wait_for_exit_returns_none_when_stop_requested() -> None:
             return None
 
     assert wait_for_exit([_FakeProc()], should_stop=lambda: True) is None
+
+
+@pytest.mark.ticket("MLX-155")
+@pytest.mark.ac("MLX-155:AC4")
+def test_listener_pids_keeps_only_process_ids() -> None:
+    from orchestrator.serve_supervisor import _listener_pids
+
+    listing = SimpleNamespace(stdout="  4242\n\nlsof: warning\n77\n")
+    with patch("orchestrator.serve_supervisor.subprocess.run", return_value=listing):
+        assert _listener_pids(8000) == [4242, 77]
+
+
+@pytest.mark.ticket("MLX-155")
+@pytest.mark.ac("MLX-155:AC4")
+@pytest.mark.parametrize("failure", [FileNotFoundError("lsof"), subprocess.TimeoutExpired("lsof", 2)])
+def test_listener_pids_is_empty_when_lsof_fails(failure: Exception) -> None:
+    from orchestrator.serve_supervisor import _listener_pids
+
+    with patch("orchestrator.serve_supervisor.subprocess.run", side_effect=failure):
+        assert _listener_pids(8000) == []
