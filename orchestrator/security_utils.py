@@ -241,24 +241,27 @@ def models_root_path() -> Path:
 _MODELS_REDIRECT_KEYS = frozenset({"tab", "q", "cap", "sort", "fits_mac", "mlx_community"})
 
 
+_MODELS_REDIRECT_CHOICES = {
+    "tab": frozenset({"installed", "hub"}),
+    "fits_mac": frozenset({"1"}),
+    "mlx_community": frozenset({"1"}),
+}
+
+
 def _sanitize_models_redirect_value(key: str, raw_value: str) -> str | None:
     """Return a safe query value for /models redirects, or None to skip."""
     if key not in _MODELS_REDIRECT_KEYS:
         return None
     value = str(raw_value).strip()
-    if not value:
+    choices = _MODELS_REDIRECT_CHOICES.get(key)
+    if choices is not None and value not in choices:
         return None
-    if key == "tab":
-        return value if value in ("installed", "hub") else None
-    if key in ("fits_mac", "mlx_community"):
-        return "1" if value == "1" else None
-    if key == "q":
+    if key == "q" and value:
         try:
             value = sanitize_hf_search_query(value)
         except ValueError:
             return None
-        return value or None
-    return value
+    return value or None
 
 
 def build_models_redirect_url(params: Mapping[str, str]) -> str:

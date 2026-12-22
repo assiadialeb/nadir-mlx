@@ -7,6 +7,7 @@ import socket
 import subprocess
 import signal
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, Optional
@@ -452,6 +453,89 @@ def _append_cli_args(command: list[str], flags: dict[str, Any]) -> None:
         command.extend([f"--{flag}", str(value)])
 
 
+_LAUNCHER_BY_MODE: dict[str, str] = {
+    "MULTIMODAL": "orchestrator.mlx_vlm_launcher",
+    "EMBEDDING": "orchestrator.mlx_embedding_launcher",
+    "RERANKER": "orchestrator.mlx_reranker_launcher",
+    "IMAGE": "orchestrator.mlx_image_launcher",
+    "TTS": "orchestrator.mlx_tts_launcher",
+    "STT": "orchestrator.mlx_stt_launcher",
+}
+_TEXT_LAUNCHER = "orchestrator.mlx_launcher"
+
+
+def _multimodal_cli_args(
+    server_config: dict[str, Any], advanced: dict[str, Any]
+) -> dict[str, Any]:
+    return {
+        "max-tokens": server_config.get("max_tokens"),
+        "max-kv-size": server_config.get("max_kv_size"),
+        "trust-remote-code": server_config.get("trust_remote_code"),
+        "adapter-path": advanced.get("adapter_path"),
+        "draft-model": advanced.get("draft_model"),
+        "draft-kind": advanced.get("draft_kind"),
+        "draft-block-size": advanced.get("draft_block_size"),
+        "kv-bits": advanced.get("kv_bits"),
+        "kv-quant-scheme": advanced.get("kv_quant_scheme"),
+        "kv-group-size": advanced.get("kv_group_size"),
+        "enable-thinking": advanced.get("enable_thinking"),
+        "thinking-budget": advanced.get("thinking_budget"),
+    }
+
+
+def _reranker_cli_args(
+    server_config: dict[str, Any], _advanced: dict[str, Any]
+) -> dict[str, Any]:
+    return {"disable-batching": bool(server_config.get("disable_batching"))}
+
+
+def _image_cli_args(_server_config: dict[str, Any], advanced: dict[str, Any]) -> dict[str, Any]:
+    return {"quantize-override": advanced.get("quantize_override")}
+
+
+def _tts_cli_args(server_config: dict[str, Any], advanced: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "default-voice": server_config.get("voice_id"),
+        "default-speed": server_config.get("speaking_rate"),
+        "default-lang-code": server_config.get("lang_code"),
+        "default-response-format": advanced.get("response_format"),
+    }
+
+
+def _stt_cli_args(server_config: dict[str, Any], _advanced: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "default-language": server_config.get("language"),
+        "default-chunk-duration": server_config.get("chunk_duration"),
+    }
+
+
+def _text_cli_args(server_config: dict[str, Any], advanced: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "max-tokens": server_config.get("max_tokens"),
+        "trust-remote-code": server_config.get("trust_remote_code"),
+        "adapter-path": advanced.get("adapter_path"),
+        "draft-model": advanced.get("draft_model"),
+        "num-draft-tokens": advanced.get("num_draft_tokens"),
+        "chat-template-args": advanced.get("chat_template_args"),
+        "temp": advanced.get("temp"),
+        "top-p": advanced.get("top_p"),
+        "top-k": advanced.get("top_k"),
+        "min-p": advanced.get("min_p"),
+        "decode-concurrency": advanced.get("decode_concurrency"),
+        "prompt-concurrency": advanced.get("prompt_concurrency"),
+        "prefill-step-size": advanced.get("prefill_step_size"),
+    }
+
+
+_CLI_ARGS_BY_MODE: dict[str, Callable[[dict[str, Any], dict[str, Any]], dict[str, Any]]] = {
+    "MULTIMODAL": _multimodal_cli_args,
+    "RERANKER": _reranker_cli_args,
+    "IMAGE": _image_cli_args,
+    "TTS": _tts_cli_args,
+    "STT": _stt_cli_args,
+}
+
+
 def _build_launch_command(
     model_path: str,
     port: int,
@@ -465,137 +549,14 @@ def _build_launch_command(
     host = _config_host(server_config)
     safe_port = validated_launch_port(port)
     model_id = _config_model_id(server_config, model_name)
-    advanced = server_config.get("advanced") or {}
-    adapter_path = validated_optional_model_filesystem_ref(advanced.get("adapter_path"))
-    draft_model = validated_optional_model_filesystem_ref(advanced.get("draft_model"))
-    python_bin = _get_python_bin()
-
-    if launch_mode == "MULTIMODAL":
-        command = [
-            python_bin,
-            "-m",
-            "orchestrator.mlx_vlm_launcher",
-            "--model",
-            safe_model_path,
-            "--host",
-            host,
-            "--port",
-            str(safe_port),
-        ]
-        _append_cli_args(command, {
-            "model-id": model_id,
-            "max-tokens": server_config.get("max_tokens"),
-            "max-kv-size": server_config.get("max_kv_size"),
-            "trust-remote-code": server_config.get("trust_remote_code"),
-            "adapter-path": adapter_path,
-            "draft-model": draft_model,
-            "draft-kind": advanced.get("draft_kind"),
-            "draft-block-size": advanced.get("draft_block_size"),
-            "kv-bits": advanced.get("kv_bits"),
-            "kv-quant-scheme": advanced.get("kv_quant_scheme"),
-            "kv-group-size": advanced.get("kv_group_size"),
-            "enable-thinking": advanced.get("enable_thinking"),
-            "thinking-budget": advanced.get("thinking_budget"),
-        })
-        return command
-
-    if launch_mode == "EMBEDDING":
-        return [
-            python_bin,
-            "-m",
-            "orchestrator.mlx_embedding_launcher",
-            "--model",
-            safe_model_path,
-            "--host",
-            host,
-            "--port",
-            str(safe_port),
-            "--model-id",
-            model_id,
-        ]
-
-    if launch_mode == "RERANKER":
-        command = [
-            python_bin,
-            "-m",
-            "orchestrator.mlx_reranker_launcher",
-            "--model",
-            safe_model_path,
-            "--host",
-            host,
-            "--port",
-            str(safe_port),
-        ]
-        if server_config.get("disable_batching"):
-            command.append("--disable-batching")
-        command.extend(["--model-id", model_id])
-        return command
-
-    if launch_mode == "IMAGE":
-        command = [
-            python_bin,
-            "-m",
-            "orchestrator.mlx_image_launcher",
-            "--model",
-            safe_model_path,
-            "--host",
-            host,
-            "--port",
-            str(safe_port),
-            "--model-id",
-            model_id,
-        ]
-        _append_cli_args(command, {
-            "quantize-override": advanced.get("quantize_override"),
-        })
-        return command
-
-    if launch_mode == "TTS":
-        command = [
-            python_bin,
-            "-m",
-            "orchestrator.mlx_tts_launcher",
-            "--model",
-            safe_model_path,
-            "--host",
-            host,
-            "--port",
-            str(safe_port),
-            "--model-id",
-            model_id,
-        ]
-        _append_cli_args(command, {
-            "default-voice": server_config.get("voice_id"),
-            "default-speed": server_config.get("speaking_rate"),
-            "default-lang-code": server_config.get("lang_code"),
-            "default-response-format": advanced.get("response_format"),
-        })
-        return command
-
-    if launch_mode == "STT":
-        command = [
-            python_bin,
-            "-m",
-            "orchestrator.mlx_stt_launcher",
-            "--model",
-            safe_model_path,
-            "--host",
-            host,
-            "--port",
-            str(safe_port),
-            "--model-id",
-            model_id,
-        ]
-        _append_cli_args(command, {
-            "default-language": server_config.get("language"),
-            "default-chunk-duration": server_config.get("chunk_duration"),
-        })
-        return command
+    advanced = dict(server_config.get("advanced") or {})
+    for key in ("adapter_path", "draft_model"):
+        advanced[key] = validated_optional_model_filesystem_ref(advanced.get(key))
 
     command = [
-        python_bin,
+        _get_python_bin(),
         "-m",
-        "orchestrator.mlx_launcher",
+        _LAUNCHER_BY_MODE.get(launch_mode, _TEXT_LAUNCHER),
         "--model",
         safe_model_path,
         "--host",
@@ -605,21 +566,13 @@ def _build_launch_command(
         "--model-id",
         model_id,
     ]
-    _append_cli_args(command, {
-        "max-tokens": server_config.get("max_tokens"),
-        "trust-remote-code": server_config.get("trust_remote_code"),
-        "adapter-path": adapter_path,
-        "draft-model": draft_model,
-        "num-draft-tokens": advanced.get("num_draft_tokens"),
-        "chat-template-args": advanced.get("chat_template_args"),
-        "temp": advanced.get("temp"),
-        "top-p": advanced.get("top_p"),
-        "top-k": advanced.get("top_k"),
-        "min-p": advanced.get("min_p"),
-        "decode-concurrency": advanced.get("decode_concurrency"),
-        "prompt-concurrency": advanced.get("prompt_concurrency"),
-        "prefill-step-size": advanced.get("prefill_step_size"),
-    })
+    if launch_mode in _LAUNCHER_BY_MODE:
+        mode_args = _CLI_ARGS_BY_MODE.get(launch_mode)
+        if mode_args is not None:
+            _append_cli_args(command, mode_args(server_config, advanced))
+        return command
+
+    _append_cli_args(command, _text_cli_args(server_config, advanced))
     from orchestrator.mlx_lm_capabilities import text_kv_quantization_enabled
     from orchestrator.prompt_cache import resolve_prompt_cache_cli_flags
 
