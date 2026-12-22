@@ -860,6 +860,7 @@ function createTextConfigInput(field, existingValue) {
     if (field.placeholder) input.placeholder = field.placeholder;
     if (field.min != null) input.min = field.min;
     if (field.max != null) input.max = field.max;
+    if (field.step != null) input.step = field.step;
     input.value = resolveTextConfigValue(field, existingValue);
     return input;
 }

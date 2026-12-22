@@ -105,7 +105,7 @@ These are **not** part of `advanced`; use the main form.
 | Field | Type | Description |
 |-------|------|-------------|
 | `voice_id` | string | Default voice when the client omits `voice`. |
-| `speaking_rate` | float (0.25–4.0) | Speed multiplier. |
+| `speaking_rate` | float (0.25–4.0) | Speed multiplier, by steps of 0.05 in the UI. |
 | `lang_code` | string | Kokoro phonetic language code (e.g. `a`, `f`). |
 
 ### STT (Whisper / Parakeet)
@@ -113,7 +113,7 @@ These are **not** part of `advanced`; use the main form.
 | Field | Type | Description |
 |-------|------|-------------|
 | `language` | string | ISO code (`en`, `fr`, …). Empty = auto-detect (Whisper; ignored by Parakeet). |
-| `chunk_duration` | float (1–120) | Audio window in seconds. |
+| `chunk_duration` | float (1–120) | Audio window in seconds, by steps of 0.5 in the UI. |
 
 ### Lifecycle (`ops`)
 

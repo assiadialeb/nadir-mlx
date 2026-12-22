@@ -54,6 +54,8 @@ class ConfigFieldSpec:
     choices: tuple[tuple[str, str], ...] = ()
     min_value: int | float | None = None
     max_value: int | float | None = None
+    # Browsers count steps of 1 from min_value when unset, which rejects decimals.
+    step: int | float | None = None
     advanced_only: bool = False
     resource_type: str = ""
 
@@ -186,6 +188,7 @@ MODE_FIELDS: tuple[ConfigFieldSpec, ...] = (
         placeholder="1.0",
         min_value=0.25,
         max_value=4.0,
+        step=0.05,
         help_text="Speed multiplier (TTS backend dependent).",
     ),
     ConfigFieldSpec(
@@ -214,6 +217,7 @@ MODE_FIELDS: tuple[ConfigFieldSpec, ...] = (
         placeholder="30",
         min_value=1.0,
         max_value=120.0,
+        step=0.5,
         help_text="STT audio window size in seconds (Whisper / Parakeet).",
     ),
 )
@@ -835,6 +839,7 @@ def config_fields_for_ui_json() -> str:
                     "choices": [{"value": v, "label": lbl} for v, lbl in field.choices],
                     "min": field.min_value,
                     "max": field.max_value,
+                    "step": field.step,
                     "section": "ops" if field.name in OPS_FIELD_NAMES else "config",
                 }
             )
