@@ -15,6 +15,15 @@ from orchestrator.stt_streaming import (
     iter_transcription_sse,
 )
 
+DEFAULT_OPTIONS = TranscriptionOptions(
+    task="transcribe",
+    language=None,
+    chunk_duration=30.0,
+    word_timestamps=False,
+    prompt=None,
+    temperature=None,
+)
+
 
 def _parse_sse_events(raw: bytes) -> list[tuple[str, dict]]:
     events: list[tuple[str, dict]] = []
@@ -48,14 +57,7 @@ class SttStreamingTests(SimpleTestCase):
             iter_transcription_sse(
                 mock_model,
                 np.zeros(1600, dtype=np.float32),
-                TranscriptionOptions(
-                    task="transcribe",
-                    language=None,
-                    chunk_duration=30.0,
-                    word_timestamps=False,
-                    prompt=None,
-                    temperature=None,
-                ),
+                DEFAULT_OPTIONS,
                 payload_from_result=MagicMock(),
             ),
         )
@@ -82,14 +84,7 @@ class SttStreamingTests(SimpleTestCase):
             iter_transcription_sse(
                 mock_model,
                 np.zeros(1600, dtype=np.float32),
-                TranscriptionOptions(
-                    task="transcribe",
-                    language=None,
-                    chunk_duration=30.0,
-                    word_timestamps=False,
-                    prompt=None,
-                    temperature=None,
-                ),
+                DEFAULT_OPTIONS,
                 payload_from_result=payload_from_result,
             ),
         )

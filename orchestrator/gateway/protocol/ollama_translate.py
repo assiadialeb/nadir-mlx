@@ -237,6 +237,23 @@ class OllamaUsage(NamedTuple):
     eval_count: int
 
 
+def _encode_stream_line(
+    payload: dict[str, Any],
+    *,
+    done_reason: str | None,
+    usage: OllamaUsage | None,
+    error: str | None,
+) -> bytes:
+    """Add the optional end-of-stream fields and encode one NDJSON line."""
+    if payload["done"] and done_reason is not None:
+        payload["done_reason"] = done_reason
+    if usage is not None:
+        payload.update(usage._asdict())
+    if error:
+        payload["error"] = error
+    return (json.dumps(payload, separators=(",", ":")) + "\n").encode()
+
+
 def ollama_chat_stream_chunk(
     *,
     client_model_alias: str,
@@ -257,13 +274,7 @@ def ollama_chat_stream_chunk(
         "message": {"role": "assistant", "content": content, **(message_extra or {})},
         "done": done,
     }
-    if done and done_reason is not None:
-        payload["done_reason"] = done_reason
-    if usage is not None:
-        payload.update(usage._asdict())
-    if error:
-        payload["error"] = error
-    return (json.dumps(payload, separators=(",", ":")) + "\n").encode()
+    return _encode_stream_line(payload, done_reason=done_reason, usage=usage, error=error)
 
 
 def ollama_generate_stream_chunk(
@@ -281,13 +292,7 @@ def ollama_generate_stream_chunk(
         "response": content,
         "done": done,
     }
-    if done and done_reason is not None:
-        payload["done_reason"] = done_reason
-    if usage is not None:
-        payload.update(usage._asdict())
-    if error:
-        payload["error"] = error
-    return (json.dumps(payload, separators=(",", ":")) + "\n").encode()
+    return _encode_stream_line(payload, done_reason=done_reason, usage=usage, error=error)
 
 
 def _require_model(body: dict[str, Any]) -> str:

@@ -48,6 +48,20 @@ def test_last_ollama_line_holds_the_token_counts(stream_chunk, text_field) -> No
     assert (line["prompt_eval_count"], line["eval_count"]) == (12, 0)
 
 
+def test_ollama_error_is_sent_to_the_client() -> None:
+    line = json.loads(
+        ollama_generate_stream_chunk(
+            client_model_alias="demo",
+            content="",
+            done=True,
+            done_reason="error",
+            error="upstream failed",
+        )
+    )
+
+    assert (line["done_reason"], line["error"]) == ("error", "upstream failed")
+
+
 def test_ollama_line_without_usage_has_no_token_count() -> None:
     line = json.loads(
         ollama_chat_stream_chunk(
