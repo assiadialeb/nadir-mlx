@@ -31,7 +31,7 @@ class Command(BaseCommand):
     def add_arguments(self, parser) -> None:
         parser.add_argument(
             "--sqlite-path",
-            default=str(Path(settings.BASE_DIR) / "db.sqlite3"),
+            default=str(Path(settings.NADIR_HOME) / "db.sqlite3"),
             help="Path to the source SQLite database (default: project db.sqlite3).",
         )
         parser.add_argument(

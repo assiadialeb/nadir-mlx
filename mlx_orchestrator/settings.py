@@ -18,10 +18,12 @@ from django.core.exceptions import ImproperlyConfigured
 
 from mlx_orchestrator.database import build_database_config
 from mlx_orchestrator.local_secret import resolve_django_secret_key
+from mlx_orchestrator.paths import CODE_DIR, nadir_home
 from mlx_orchestrator.user_settings import apply_settings_file, forget_applied_settings
 
-# Build paths inside the project like this: BASE_DIR / 'subdir'.
-BASE_DIR = Path(__file__).resolve().parent.parent
+# The code. Everything Nadir writes goes under NADIR_HOME, the same folder by default.
+BASE_DIR = CODE_DIR
+NADIR_HOME = nadir_home()
 
 _INSECURE_DEFAULT_SECRET_KEY = (
     "django-insecure-k8k&vy*1mu4iuaa*=jz9mx^+qkwi(0$qf^inbqz44j)+4v22om"
@@ -35,7 +37,7 @@ def _load_dotenv_file() -> None:
         from dotenv import load_dotenv
     except ImportError:
         return
-    load_dotenv(BASE_DIR / ".env", override=False)
+    load_dotenv(NADIR_HOME / ".env", override=False)
 
 
 forget_applied_settings(os.environ)
@@ -82,7 +84,7 @@ DEBUG = _env_bool("DJANGO_DEBUG", False)
 # Fresh installs: generate + persist under data/django_secret_key (mode 600)
 # when DJANGO_SECRET_KEY is unset — enables `pip install && manage.py serve`.
 _raw_secret = resolve_django_secret_key(
-    data_dir=BASE_DIR / "data",
+    data_dir=NADIR_HOME / "data",
     allow_generate=not _RUNNING_TESTS,
 )
 if _raw_secret:
@@ -159,7 +161,7 @@ WSGI_APPLICATION = 'mlx_orchestrator.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
 
-DATABASES = build_database_config(BASE_DIR)
+DATABASES = build_database_config(NADIR_HOME)
 
 
 # Password validation
@@ -199,7 +201,7 @@ USE_TZ = True
 # `manage.py serve` runs collectstatic so a fresh clone still gets the logo.
 
 STATIC_URL = 'static/'
-STATIC_ROOT = BASE_DIR / 'staticfiles'
+STATIC_ROOT = NADIR_HOME / 'staticfiles'
 STORAGES = {
     "default": {
         "BACKEND": "django.core.files.storage.FileSystemStorage",
@@ -226,8 +228,8 @@ LOGIN_REDIRECT_URL = 'servers'
 LOGOUT_REDIRECT_URL = 'login'
 
 # MLX Model Orchestrator Path Settings
-MODELS_DIR = BASE_DIR / Path(os.environ.get('NADIR_MODELS_DIR', '').strip() or 'models').expanduser()
-LOGS_DIR = BASE_DIR / 'logs'
+MODELS_DIR = NADIR_HOME / Path(os.environ.get('NADIR_MODELS_DIR', '').strip() or 'models').expanduser()
+LOGS_DIR = NADIR_HOME / 'logs'
 
 # Inference plane defaults — always loopback unless explicitly overridden.
 # mlx-lm / mlx-vlm have no auth; never bind 0.0.0.0 just because DEBUG is on.
@@ -251,7 +253,7 @@ MLX_INSTANCE_READY_TIMEOUT_SECONDS = float(
 )
 # Cross-process lock files and route-cache generation stamp (UI / gateway / MCP).
 NADIR_RUNTIME_STATE_DIR = Path(
-    os.environ.get("NADIR_RUNTIME_STATE_DIR", str(BASE_DIR / "data" / "runtime"))
+    os.environ.get("NADIR_RUNTIME_STATE_DIR", str(NADIR_HOME / "data" / "runtime"))
 )
 
 # MLX inference instance ports (auto-assigned by server_manager.get_free_port)
@@ -347,7 +349,8 @@ NADIR_BENCHMARK_ENDPOINT_ENABLED = _env_bool(
     DEBUG,
 )
 
-IMAGE_OUTPUT_DIR = BASE_DIR / "data" / "generated_images"
+IMAGE_OUTPUT_DIR = NADIR_HOME / "data" / "generated_images"
+NADIR_BATCH_FILES_DIR = NADIR_HOME / "data" / "batch_files"
 IMAGE_OUTPUT_TTL_SECONDS = int(os.environ.get("IMAGE_OUTPUT_TTL_SECONDS", "3600"))
 
 if not DEBUG:

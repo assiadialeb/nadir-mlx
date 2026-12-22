@@ -9,13 +9,10 @@ import time
 import uuid
 from pathlib import Path
 
+from mlx_orchestrator.paths import nadir_home
 from orchestrator.security_utils import safe_path_under_root
 
 _FILE_ID_PATTERN = re.compile(r"^[a-f0-9]{32}$")
-
-
-def _project_base_dir() -> Path:
-    return Path(__file__).resolve().parent.parent
 
 
 def image_output_dir() -> Path:
@@ -29,7 +26,7 @@ def image_output_dir() -> Path:
 
             path = Path(settings.IMAGE_OUTPUT_DIR)
         except Exception:
-            path = _project_base_dir() / "data" / "generated_images"
+            path = nadir_home() / "data" / "generated_images"
     path.mkdir(parents=True, exist_ok=True)
     return path
 

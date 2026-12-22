@@ -303,7 +303,7 @@ def test_value_from_the_environment_is_locked(admin, settings_path, monkeypatch)
 def test_origin_names_the_env_file(tmp_path, monkeypatch) -> None:
     (tmp_path / ".env").write_text("NADIR_MCP_PORT=12000\n")
     monkeypatch.setenv("NADIR_MCP_PORT", "12000")
-    with patch.object(app_settings.settings, "BASE_DIR", tmp_path):
+    with patch.object(app_settings.settings, "NADIR_HOME", tmp_path):
         assert app_settings.locked_by("NADIR_MCP_PORT") == "the .env file"
 
 

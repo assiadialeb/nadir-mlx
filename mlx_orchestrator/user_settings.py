@@ -16,6 +16,8 @@ from collections.abc import MutableMapping
 from pathlib import Path
 from typing import Any
 
+from mlx_orchestrator.paths import nadir_home
+
 logger = logging.getLogger(__name__)
 
 SETTINGS_FILE_ENV = "NADIR_SETTINGS_FILE"
@@ -44,7 +46,7 @@ _PUBLIC_URL = "NADIR_GATEWAY_PUBLIC_BASE_URL"
 
 def settings_file() -> Path:
     custom = os.environ.get(SETTINGS_FILE_ENV, "").strip()
-    return Path(custom) if custom else Path(__file__).resolve().parents[1] / "data" / "settings.json"
+    return Path(custom) if custom else nadir_home() / "data" / "settings.json"
 
 
 def read_settings_file(path: Path | None = None) -> dict[str, Any]:
