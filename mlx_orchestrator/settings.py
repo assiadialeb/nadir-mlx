@@ -17,6 +17,7 @@ import sys
 from django.core.exceptions import ImproperlyConfigured
 
 from mlx_orchestrator.database import build_database_config
+from mlx_orchestrator.user_settings import apply_settings_file, forget_applied_settings
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -36,7 +37,10 @@ def _load_dotenv_file() -> None:
     load_dotenv(BASE_DIR / ".env", override=False)
 
 
+forget_applied_settings(os.environ)
 _load_dotenv_file()
+if not _RUNNING_TESTS:
+    apply_settings_file(os.environ)
 
 
 def _env_csv(name: str) -> list[str]:

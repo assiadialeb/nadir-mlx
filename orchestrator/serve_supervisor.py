@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import signal
@@ -14,8 +15,11 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from collections.abc import Callable, Sequence
 
+from orchestrator.env_utils import env_bool
+
 BACKGROUND_OWNER_ENV = "NADIR_BACKGROUND_OWNER"
 SERVE_PARENT_PID_ENV = "NADIR_SERVE_PARENT_PID"
+RESTART_SIGNAL = signal.SIGUSR1
 _STACK_COMMAND_PATTERN = re.compile(
     r"manage\.py\s+(serve|runserver|run_gateway|run_mcp)(\s|$)|-m\s+orchestrator\.gateway(\s|$)"
 )
@@ -51,7 +55,7 @@ def default_serve_spec(*, with_mcp: bool = False) -> ServeSpec:
     return ServeSpec(
         ui_host=ui_host,
         ui_port=ui_port,
-        with_mcp=with_mcp,
+        with_mcp=with_mcp or env_bool("NADIR_SERVE_WITH_MCP", False),
         mcp_host=mcp_host,
         mcp_port=mcp_port,
         project_root=Path(__file__).resolve().parents[1],
@@ -77,7 +81,7 @@ def required_bind_services(spec: ServeSpec) -> list[BoundService]:
     return services
 
 
-def _port_in_use(host: str, port: int) -> bool:
+def port_in_use(host: str, port: int) -> bool:
     """Return True when a real listener blocks ``host:port``.
 
     Uses ``SO_REUSEADDR`` like Django/uvicorn so a leftover TIME_WAIT socket
@@ -122,7 +126,7 @@ def _listener_pids(port: int) -> list[int]:
 def assert_serve_ports_free(spec: ServeSpec) -> None:
     """Raise SystemExit with a clear message when a serve port is occupied."""
     for service in required_bind_services(spec):
-        if not _port_in_use(service.host, service.port):
+        if not port_in_use(service.host, service.port):
             continue
         pids = _listener_pids(service.port)
         if pids:
@@ -139,6 +143,45 @@ def assert_serve_ports_free(spec: ServeSpec) -> None:
             "Nadir seems already running — stop the existing process or change the port."
             f"{kill_hint}"
         )
+
+
+def _running_stack_file() -> Path:
+    from django.conf import settings
+
+    return Path(settings.NADIR_RUNTIME_STATE_DIR) / "serve.json"
+
+
+def record_running_stack(spec: ServeSpec) -> None:
+    """Note the ports in use: the saved ones may differ until the next restart."""
+    path = _running_stack_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    record = {"pid": os.getpid(), "ui_host": spec.ui_host, "ui_port": spec.ui_port}
+    path.write_text(json.dumps(record), encoding="utf-8")
+
+
+def forget_running_stack() -> None:
+    _running_stack_file().unlink(missing_ok=True)
+
+
+def _recorded_serve_pid(project_root: Path) -> int | None:
+    """PID of the ``serve`` that wrote the record, if it still runs."""
+    try:
+        pid = int(json.loads(_running_stack_file().read_text(encoding="utf-8"))["pid"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return pid if pid > 1 and _is_project_stack_process(pid, project_root) else None
+
+
+def supervising_serve_pid() -> int | None:
+    """PID of the ``serve`` that started this process, or None."""
+    raw = os.environ.get(SERVE_PARENT_PID_ENV, "").strip()
+    return int(raw) if raw.isdigit() and int(raw) == os.getppid() else None
+
+
+def request_stack_restart() -> bool:
+    """Ask ``serve`` to restart the UI, the gateway and MCP. Models keep running."""
+    pid = supervising_serve_pid()
+    return pid is not None and _safe_signal_pid(pid, RESTART_SIGNAL)
 
 
 def build_child_commands(spec: ServeSpec, python_executable: str | None = None) -> list[list[str]]:
@@ -327,10 +370,10 @@ def _wait_until_port_free(host: str, port: int, *, timeout_seconds: float = 2.0)
     """Poll until the port is free or ``timeout_seconds`` elapses."""
     deadline = time.monotonic() + timeout_seconds
     while time.monotonic() < deadline:
-        if not _port_in_use(host, port):
+        if not port_in_use(host, port):
             return True
         time.sleep(0.1)
-    return not _port_in_use(host, port)
+    return not port_in_use(host, port)
 
 
 def _signal_nadir_orphans(
@@ -383,7 +426,7 @@ def reclaim_stale_serve_ports(spec: ServeSpec) -> list[int]:
     """SIGTERM/SIGKILL leftover listeners on serve ports (orphans after bad Ctrl+C)."""
     reclaimed: list[int] = []
     for service in required_bind_services(spec):
-        if not _port_in_use(service.host, service.port):
+        if not port_in_use(service.host, service.port):
             continue
         _reclaim_port_listeners(
             service.host,
@@ -523,6 +566,10 @@ def find_stack_pids(spec: ServeSpec) -> tuple[set[int], set[int]]:
             root = _stack_root_pid(pid, spec.project_root)
             roots.add(root)
             known.update({pid, root})
+    recorded = _recorded_serve_pid(spec.project_root)
+    if recorded is not None:
+        roots.add(recorded)
+        known.add(recorded)
     return roots, known
 
 

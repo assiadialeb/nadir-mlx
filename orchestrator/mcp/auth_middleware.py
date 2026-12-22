@@ -3,19 +3,15 @@
 from __future__ import annotations
 
 import json
-import os
 from typing import Any
 
+from orchestrator.secret_store import GATEWAY_API_KEY, MCP_API_KEY, expected_key
 from orchestrator.security_utils import api_keys_match, is_loopback_bind_host
 
 
 def configured_mcp_api_key() -> str:
     """Return the expected MCP API key (falls back to the gateway key)."""
-    return (
-        os.environ.get("NADIR_MCP_API_KEY")
-        or os.environ.get("NADIR_GATEWAY_API_KEY")
-        or ""
-    ).strip()
+    return expected_key(MCP_API_KEY) or expected_key(GATEWAY_API_KEY)
 
 
 def extract_api_key_from_headers(headers: list[tuple[bytes, bytes]]) -> str | None:

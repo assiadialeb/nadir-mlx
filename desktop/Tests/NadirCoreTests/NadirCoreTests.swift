@@ -78,6 +78,23 @@ private func wait(_ stack: NadirStack, until condition: (NadirStack.State) -> Bo
         #expect(folder.dashboardURL(environment: [:]).absoluteString == "http://127.0.0.1:8000/")
     }
 
+    @Test func addressFollowsTheSettingsPage() throws {
+        let root = try FakeCheckout().root
+        let folder = try NadirFolder(root)
+        let runtime = root.appendingPathComponent("data/runtime")
+        try FileManager.default.createDirectory(at: runtime, withIntermediateDirectories: true)
+        try Data(#"{"values": {"DJANGO_HTTP_PORT": "8200"}}"#.utf8)
+            .write(to: root.appendingPathComponent("data/settings.json"))
+        #expect(folder.dashboardURL(environment: [:]).port == 8200)
+        #expect(folder.dashboardURL(environment: ["DJANGO_HTTP_PORT": "9000"]).port == 9000)
+
+        let record = runtime.appendingPathComponent("serve.json")
+        try Data("{\"pid\": \(getpid()), \"ui_port\": 8100}".utf8).write(to: record)
+        #expect(folder.dashboardURL(environment: [:]).port == 8100)
+        try Data(#"{"pid": 99999999, "ui_port": 8100}"#.utf8).write(to: record)
+        #expect(folder.dashboardURL(environment: [:]).port == 8200)
+    }
+
     @Test func onlyRequestedKeysAreRead() {
         #expect(NadirFolder.values(in: "A=1\nB=2\n#A=3", keys: ["A"]) == ["A": "1"])
     }
