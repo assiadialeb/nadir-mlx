@@ -9,7 +9,9 @@ from typing import Any
 
 from django.core.management import call_command
 from django.core.management.base import BaseCommand
+from django.db import connection
 
+from mlx_orchestrator.database import enable_sqlite_wal
 from orchestrator.serve_supervisor import (
     assert_serve_ports_free,
     build_child_commands,
@@ -62,6 +64,9 @@ class Command(BaseCommand):
             spec = replace(spec, ui_host=str(options["ui_host"]).strip() or spec.ui_host)
         if options["ui_port"] is not None:
             spec = replace(spec, ui_port=int(options["ui_port"]))
+
+        # Once, before the children open the database at the same time.
+        enable_sqlite_wal(connection)
 
         if not options["skip_migrate"]:
             self.stdout.write("Running migrate…")

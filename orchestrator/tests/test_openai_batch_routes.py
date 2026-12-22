@@ -11,12 +11,14 @@ from fastapi.testclient import TestClient
 from orchestrator.gateway.app import create_app
 
 
+# Real transactions: the gateway writes from its own thread, and an open test
+# transaction would hold the SQLite write lock (BEGIN IMMEDIATE).
 @pytest.fixture
 def gateway_client(batch_files_tmp):
     return TestClient(create_app())
 
 
-@pytest.mark.django_db
+@pytest.mark.django_db(transaction=True)
 def test_upload_and_list_files(gateway_client) -> None:
     files = {
         "file": ("batch.jsonl", io.BytesIO(b"{}\n"), "application/jsonl"),
@@ -32,7 +34,7 @@ def test_upload_and_list_files(gateway_client) -> None:
     assert file_id in ids
 
 
-@pytest.mark.django_db
+@pytest.mark.django_db(transaction=True)
 def test_create_batch_endpoint(gateway_client) -> None:
     upload = gateway_client.post(
         "/v1/files",
