@@ -13,6 +13,7 @@ from django.core.management.base import BaseCommand
 from django.db import connection
 
 from mlx_orchestrator.database import enable_sqlite_wal
+from orchestrator.models_folder import use_default_on_new_install
 from orchestrator.serve_supervisor import (
     RESTART_SIGNAL,
     assert_serve_ports_free,
@@ -76,6 +77,9 @@ class Command(BaseCommand):
             self.stdout.write("Running migrate…")
             self.stdout.flush()
             call_command("migrate", interactive=False, verbosity=1)
+            default_folder = use_default_on_new_install()
+            if default_folder:
+                self.stdout.write(f"Models will be stored in {default_folder}")
 
         if not options["skip_collectstatic"]:
             self.stdout.write("Collecting static files…")

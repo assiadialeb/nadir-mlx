@@ -188,8 +188,10 @@ def form_fields(section: str, submitted: Mapping[str, str] | None = None, errors
 
 def restart_needed() -> bool:
     """True when a saved value differs from the one this process started with."""
+    from orchestrator.models_folder import restart_pending
+
     saved = read_settings_file()["values"]
-    return any(not _same(f, _saved_value(f, saved), _running_value(f)) for f in FIELDS)
+    return restart_pending() or any(not _same(f, _saved_value(f, saved), _running_value(f)) for f in FIELDS)
 
 
 def gateway_is_open_to_network() -> bool:

@@ -104,6 +104,14 @@ def _isolate_runtime_dirs(tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def _isolate_user_settings(tmp_path, monkeypatch):
+    """Never read or write the settings, or the models folder, of the developer."""
+    monkeypatch.setenv("NADIR_SETTINGS_FILE", str(tmp_path / "settings.json"))
+    monkeypatch.delenv("NADIR_MODELS_DIR", raising=False)
+    monkeypatch.setattr("orchestrator.models_folder.NEW_INSTALL_FOLDER", tmp_path / "home" / "Nadir" / "Models")
+
+
+@pytest.fixture(autouse=True)
 def _isolate_gateway_env_from_dotenv(monkeypatch):
     """Keep developer .env gateway values from overriding @override_settings."""
     for key in (

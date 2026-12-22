@@ -628,7 +628,10 @@ def requires_relaxed_weight_loading(model_path: os.PathLike[str] | str) -> bool:
 def sync_model_download_status() -> None:
     """Reconcile ModelDownload records with the actual filesystem state."""
     from .models import ModelDownload
+    from .models_folder import folder_problem
 
+    if folder_problem():
+        return
     for record in ModelDownload.objects.all():
         try:
             local_path = coerce_model_path(record.local_path)
@@ -643,7 +646,10 @@ def sync_model_download_status() -> None:
 def reconcile_stale_downloads() -> None:
     """Mark interrupted downloads as failed; promote completed ones after a restart."""
     from .models import ModelDownload
+    from .models_folder import folder_problem
 
+    if folder_problem():
+        return
     for record in ModelDownload.objects.filter(status="DOWNLOADING"):
         try:
             local_path = coerce_model_path(record.local_path)

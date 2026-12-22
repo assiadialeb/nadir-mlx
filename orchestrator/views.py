@@ -12,6 +12,7 @@ from django.views.decorators.http import require_POST
 from .models import InferenceInstance, BenchmarkRun, ModelDownload
 from .downloader import start_model_download
 from .model_lifecycle import delete_installed_model
+from .models_folder import folder_problem
 from .model_utils import reconcile_stale_downloads, sync_model_download_status, validate_model_folder_name
 from .server_manager import (
     parse_launch_mode,
@@ -86,9 +87,9 @@ from .security_utils import benchmark_compare_export_filename, build_models_redi
 _startup_reconciled = False
 
 
-def _ensure_downloads_reconciled() -> None:
+def ensure_downloads_reconciled() -> None:
     global _startup_reconciled
-    if _startup_reconciled:
+    if _startup_reconciled or folder_problem():
         return
     reconcile_stale_downloads()
     _startup_reconciled = True
@@ -156,7 +157,7 @@ def search_view(request):
 
 @login_required
 def models_view(request):
-    _ensure_downloads_reconciled()
+    ensure_downloads_reconciled()
     sync_model_download_status()
     active_tab = request.GET.get('tab', 'installed')
     if active_tab not in ('installed', 'hub'):
@@ -312,7 +313,7 @@ def dashboard_view(request):
 
 @login_required
 def servers_view(request):
-    _ensure_downloads_reconciled()
+    ensure_downloads_reconciled()
     installed_models = list_installed_models()
     installed_names = [model["name"] for model in installed_models]
     instances = InferenceInstance.objects.all().order_by('-created_at')

@@ -23,7 +23,9 @@ SETTINGS_FILE_ENV = "NADIR_SETTINGS_FILE"
 # would take the value of its parent for one set by the user in the environment.
 APPLIED_ENV = "NADIR_APPLIED_USER_SETTINGS"
 
+MODELS_DIR_KEY = "NADIR_MODELS_DIR"
 MANAGED_KEYS = (
+    MODELS_DIR_KEY,
     "DJANGO_HTTP_PORT",
     "NADIR_GATEWAY_HOST",
     "NADIR_GATEWAY_ALLOWED_HOSTS",

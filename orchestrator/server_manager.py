@@ -117,7 +117,10 @@ _LOG_FAILURE_PATTERNS = (
 def get_downloaded_models() -> list[str]:
     """Scan the models directory for complete, ready-to-serve model folders."""
     from .model_utils import sync_model_download_status
+    from .models_folder import folder_problem
 
+    if folder_problem():
+        return []
     sync_model_download_status()
 
     models_dir = settings.MODELS_DIR
@@ -775,9 +778,12 @@ def _get_or_create_instance(
 
 
 def _validated_model_path(safe_model_name: str, launch_mode: LaunchMode) -> str:
+    from .models_folder import assert_available
+
+    assert_available()
     model_path = str(resolve_model_dir(safe_model_name))
     if not os.path.isdir(model_path):
-        raise ValueError(f"Model folder '{safe_model_name}' was not found in ./models.")
+        raise ValueError(f"Model folder '{safe_model_name}' was not found in {settings.MODELS_DIR}.")
     if not is_model_complete(model_path):
         raise ValueError(
             f"Model '{safe_model_name}' is incomplete. Wait for the download to finish."

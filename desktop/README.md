@@ -23,7 +23,9 @@ The app is signed for this Mac only. Sharing it with other Macs needs an Apple d
 - **Logging out or shutting down** the Mac stops Nadir without a question.
 - **Links to other sites** open in the default browser.
 
-The port and the address come from `.env` (`DJANGO_HTTP_PORT`, `DJANGO_BIND_HOST`). The app reads no other value of that file and stores no secret.
+- **Models folder:** `Choose…` in the settings page opens the macOS folder picker.
+
+The port and the address come from `.env` (`DJANGO_HTTP_PORT`, `DJANGO_BIND_HOST`), then from the settings page. The app reads no other value of that file and stores no secret.
 
 The log is `~/Library/Logs/Nadir/nadir.log`; the previous run is `nadir.previous.log`. A Nadir started from a terminal logs in that terminal.
 

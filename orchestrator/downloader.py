@@ -5,6 +5,7 @@ from huggingface_hub import snapshot_download
 from django.conf import settings
 
 from .models import ModelDownload
+from .models_folder import assert_available
 from .model_utils import (
     get_folder_name,
     get_model_path,
@@ -18,6 +19,8 @@ def _download_thread(repo_id: str, download_id: int) -> None:
     local_dir = record.local_path
 
     try:
+        # Checked here too: never create a folder in place of an unplugged disk.
+        assert_available()
         os.makedirs(settings.MODELS_DIR, exist_ok=True)
 
         snapshot_download(
@@ -66,6 +69,7 @@ def _reject_folder_used_by_other_repo(repo_id: str, local_dir: str) -> None:
 
 def start_model_download(repo_id: str) -> ModelDownload:
     validate_hf_repo_id(repo_id)
+    assert_available()
     folder_name = get_folder_name(repo_id)
     local_dir = str(get_model_path(folder_name))
 

@@ -57,7 +57,7 @@ async def nadir_instance_stop(instance_id: int) -> str:
 
 
 async def nadir_models_list() -> str:
-    """List downloaded model folders under ./models with capability flags."""
+    """List downloaded model folders with capability flags."""
     rows = await services.list_downloaded_models()
     return _json_result({"data": rows, "error": None, "meta": {"total": len(rows)}})
 
