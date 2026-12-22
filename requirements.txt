@@ -61,9 +61,7 @@ mlx-audio==0.6.12
 mlx-embeddings==0.1.0
 mlx-lm==0.32.2
 mlx-metal==0.32.5
-# MLX-144 (trial): mlx-vlm 0.8.5 + Mistral 5 (NemoChonk) support from the open PR
-# Blaizzy/mlx-vlm#3013. Back to a PyPI release once it ships.
-mlx-vlm @ git+https://github.com/Neywa-Labs/mlx-vlm.git@9f940f1206be45051044b75d2b27f6a42832ae7d
+mlx-vlm==0.8.6
 mpmath==1.3.0
 multidict==7.3.0
 multiprocess==0.70.19

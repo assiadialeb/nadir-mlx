@@ -155,7 +155,7 @@ def test_ac3_config_json_vlm_keeps_multimodal_capability(models_dir: Path) -> No
 
 
 @pytest.mark.ac("MLX-144:AC4")
-def test_ac4_requirements_pin_mlx_vlm_to_mistral5_pr_without_touching_mlx_or_mflux() -> None:
+def test_ac4_requirements_pin_mlx_vlm_release_with_mistral5_without_touching_mlx_or_mflux() -> None:
     lines = [
         line.strip()
         for line in (REPO_ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()
@@ -163,10 +163,7 @@ def test_ac4_requirements_pin_mlx_vlm_to_mistral5_pr_without_touching_mlx_or_mfl
     ]
     vlm = [line for line in lines if re.match(r"^mlx-vlm\b", line)]
 
-    assert vlm == [
-        "mlx-vlm @ git+https://github.com/Neywa-Labs/mlx-vlm.git"
-        "@9f940f1206be45051044b75d2b27f6a42832ae7d"
-    ]
+    assert vlm == ["mlx-vlm==0.8.6"]
     assert "mlx==0.32.5" in lines
     assert "mlx-metal==0.32.5" in lines
     assert "mflux==0.25.0" in lines
