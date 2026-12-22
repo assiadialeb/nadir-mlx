@@ -588,20 +588,22 @@ def format_disk_size(size_bytes: int) -> str:
     return f"{size:.1f} {units[unit_index]}"
 
 
+# First match wins: a model can have several capabilities.
+_LAUNCH_MODE_BY_CAPABILITY = (
+    ("supports_image", "IMAGE"),
+    ("supports_tts", "TTS"),
+    ("supports_stt", "STT"),
+    ("supports_rerank", "RERANKER"),
+    ("supports_embedding", "EMBEDDING"),
+    ("supports_multimodal", "MULTIMODAL"),
+)
+
+
 def _primary_launch_mode(model_name: str) -> str:
     caps = get_model_capabilities(model_name)
-    if caps.get("supports_image"):
-        return "IMAGE"
-    if caps.get("supports_tts"):
-        return "TTS"
-    if caps.get("supports_stt"):
-        return "STT"
-    if caps.get("supports_rerank"):
-        return "RERANKER"
-    if caps.get("supports_embedding"):
-        return "EMBEDDING"
-    if caps.get("supports_multimodal"):
-        return "MULTIMODAL"
+    for capability, launch_mode in _LAUNCH_MODE_BY_CAPABILITY:
+        if caps.get(capability):
+            return launch_mode
     return "TEXT"
 
 

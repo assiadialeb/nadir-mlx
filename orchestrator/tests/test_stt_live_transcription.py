@@ -13,7 +13,11 @@ from fastapi.testclient import TestClient
 
 from orchestrator import stt_server
 from orchestrator.inference_auth import require_inference_api_key
-from orchestrator.stt_streaming import WHISPER_LIVE_MAX_CHUNK_SECONDS, build_generate_kwargs
+from orchestrator.stt_streaming import (
+    TranscriptionOptions,
+    WHISPER_LIVE_MAX_CHUNK_SECONDS,
+    build_generate_kwargs,
+)
 
 pytestmark = pytest.mark.ticket("MLX-147")
 
@@ -85,12 +89,14 @@ def test_whisper_live_transcription_works_with_every_form_field(transcribe) -> N
 def test_live_options_are_accepted_by_the_installed_mlx_audio() -> None:
     whisper = pytest.importorskip("mlx_audio.stt.models.whisper.whisper")
     options = build_generate_kwargs(
-        task="transcribe",
-        effective_language="fr",
-        effective_chunk=1.0,
-        word_timestamps=True,
-        prompt="Nadir",
-        temperature=0.2,
+        TranscriptionOptions(
+            task="transcribe",
+            language="fr",
+            chunk_duration=1.0,
+            word_timestamps=True,
+            prompt="Nadir",
+            temperature=0.2,
+        ),
         stream=True,
     )
 

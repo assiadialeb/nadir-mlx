@@ -32,6 +32,7 @@ class SttTranscriptionPayloadTests(SimpleTestCase):
 
     def test_run_transcription_passes_translate_task(self) -> None:
         from orchestrator.stt_server import _run_transcription
+        from orchestrator.stt_streaming import TranscriptionOptions
 
         mock_model = MagicMock()
         mock_model.generate.return_value = SimpleNamespace(
@@ -44,13 +45,15 @@ class SttTranscriptionPayloadTests(SimpleTestCase):
         payload = _run_transcription(
             mock_model,
             waveform,
-            task="translate",
-            effective_language=None,
-            effective_chunk=30.0,
-            word_timestamps=False,
-            prompt="context",
-            temperature=0.2,
-            backend="whisper",
+            TranscriptionOptions(
+                task="translate",
+                language=None,
+                chunk_duration=30.0,
+                word_timestamps=False,
+                prompt="context",
+                temperature=0.2,
+                backend="whisper",
+            ),
         )
 
         self.assertEqual(payload["task"], "translate")

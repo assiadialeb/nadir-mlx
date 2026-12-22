@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, NamedTuple
 
 from orchestrator.gateway.protocol.chat_sse import (  # noqa: F401 — re-export
     chat_sse_delta_text,
@@ -230,37 +230,51 @@ def ollama_version_payload(version: str = _DEFAULT_OLLAMA_VERSION) -> dict[str, 
     return {"version": version}
 
 
+class OllamaUsage(NamedTuple):
+    """Token counts sent with the last stream line."""
+
+    prompt_eval_count: int
+    eval_count: int
+
+
+def _encode_stream_line(
+    payload: dict[str, Any],
+    *,
+    done_reason: str | None,
+    usage: OllamaUsage | None,
+    error: str | None,
+) -> bytes:
+    """Add the optional end-of-stream fields and encode one NDJSON line."""
+    if payload["done"] and done_reason is not None:
+        payload["done_reason"] = done_reason
+    if usage is not None:
+        payload.update(usage._asdict())
+    if error:
+        payload["error"] = error
+    return (json.dumps(payload, separators=(",", ":")) + "\n").encode()
+
+
 def ollama_chat_stream_chunk(
     *,
     client_model_alias: str,
     content: str,
     done: bool,
     done_reason: str | None = None,
-    tool_calls: list[dict[str, Any]] | None = None,
-    thinking: str | None = None,
-    prompt_eval_count: int | None = None,
-    eval_count: int | None = None,
+    message_extra: dict[str, Any] | None = None,
+    usage: OllamaUsage | None = None,
     error: str | None = None,
 ) -> bytes:
-    """Encode one Ollama ``/api/chat`` NDJSON stream line."""
+    """Encode one Ollama ``/api/chat`` NDJSON stream line.
+
+    ``message_extra`` holds the optional message fields ``thinking`` and
+    ``tool_calls``.
+    """
     payload: dict[str, Any] = {
         "model": client_model_alias,
-        "message": {"role": "assistant", "content": content},
+        "message": {"role": "assistant", "content": content, **(message_extra or {})},
         "done": done,
     }
-    if thinking:
-        payload["message"]["thinking"] = thinking
-    if tool_calls:
-        payload["message"]["tool_calls"] = tool_calls
-    if done and done_reason is not None:
-        payload["done_reason"] = done_reason
-    if prompt_eval_count is not None:
-        payload["prompt_eval_count"] = prompt_eval_count
-    if eval_count is not None:
-        payload["eval_count"] = eval_count
-    if error:
-        payload["error"] = error
-    return (json.dumps(payload, separators=(",", ":")) + "\n").encode()
+    return _encode_stream_line(payload, done_reason=done_reason, usage=usage, error=error)
 
 
 def ollama_generate_stream_chunk(
@@ -269,8 +283,7 @@ def ollama_generate_stream_chunk(
     content: str,
     done: bool,
     done_reason: str | None = None,
-    prompt_eval_count: int | None = None,
-    eval_count: int | None = None,
+    usage: OllamaUsage | None = None,
     error: str | None = None,
 ) -> bytes:
     """Encode one Ollama ``/api/generate`` NDJSON stream line."""
@@ -279,15 +292,7 @@ def ollama_generate_stream_chunk(
         "response": content,
         "done": done,
     }
-    if done and done_reason is not None:
-        payload["done_reason"] = done_reason
-    if prompt_eval_count is not None:
-        payload["prompt_eval_count"] = prompt_eval_count
-    if eval_count is not None:
-        payload["eval_count"] = eval_count
-    if error:
-        payload["error"] = error
-    return (json.dumps(payload, separators=(",", ":")) + "\n").encode()
+    return _encode_stream_line(payload, done_reason=done_reason, usage=usage, error=error)
 
 
 def _require_model(body: dict[str, Any]) -> str:

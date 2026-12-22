@@ -14,7 +14,11 @@ from django.test import SimpleTestCase, override_settings
 
 from orchestrator.model_utils import is_stt_focused_model, supports_stt_mode
 from orchestrator.stt_backends import detect_stt_backend, is_stt_backend_name
-from orchestrator.stt_streaming import build_generate_kwargs, iter_transcription_sse
+from orchestrator.stt_streaming import (
+    TranscriptionOptions,
+    build_generate_kwargs,
+    iter_transcription_sse,
+)
 from orchestrator.whisper_assets import is_stt_servable
 
 
@@ -91,14 +95,16 @@ class SttBackendDetectionTests(SimpleTestCase):
 class SttGenerateKwargsTests(SimpleTestCase):
     def test_build_generate_kwargs_whisper_keeps_legacy_fields(self) -> None:
         kwargs = build_generate_kwargs(
-            task="transcribe",
-            effective_language="fr",
-            effective_chunk=30.0,
-            word_timestamps=True,
-            prompt="hello",
-            temperature=0.2,
+            TranscriptionOptions(
+                task="transcribe",
+                language="fr",
+                chunk_duration=30.0,
+                word_timestamps=True,
+                prompt="hello",
+                temperature=0.2,
+                backend="whisper",
+            ),
             stream=False,
-            backend="whisper",
         )
         self.assertEqual(kwargs["task"], "transcribe")
         self.assertEqual(kwargs["language"], "fr")
@@ -108,14 +114,16 @@ class SttGenerateKwargsTests(SimpleTestCase):
 
     def test_build_generate_kwargs_parakeet_omits_whisper_only_fields(self) -> None:
         kwargs = build_generate_kwargs(
-            task="transcribe",
-            effective_language="fr",
-            effective_chunk=15.0,
-            word_timestamps=True,
-            prompt="hello",
-            temperature=0.2,
+            TranscriptionOptions(
+                task="transcribe",
+                language="fr",
+                chunk_duration=15.0,
+                word_timestamps=True,
+                prompt="hello",
+                temperature=0.2,
+                backend="parakeet",
+            ),
             stream=False,
-            backend="parakeet",
         )
         self.assertEqual(kwargs, {"chunk_duration": 15.0, "stream": False})
 
@@ -130,14 +138,16 @@ class SttGenerateKwargsTests(SimpleTestCase):
             iter_transcription_sse(
                 mock_model,
                 np.zeros(1600, dtype=np.float32),
-                task="transcribe",
-                effective_language=None,
-                effective_chunk=5.0,
-                word_timestamps=False,
-                prompt=None,
-                temperature=None,
+                TranscriptionOptions(
+                    task="transcribe",
+                    language=None,
+                    chunk_duration=5.0,
+                    word_timestamps=False,
+                    prompt=None,
+                    temperature=None,
+                    backend="parakeet",
+                ),
                 payload_from_result=MagicMock(),
-                backend="parakeet",
             ),
         )
         self.assertIn(b"Hi there", chunks)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -90,38 +91,40 @@ def load_image_model(model_path: Path, profile: ImageModelProfile) -> Any:
     raise ValueError(f"Unknown image model family: {profile.family}")
 
 
-def generate_image_bytes(
-    model: Any,
-    profile: ImageModelProfile,
-    *,
-    prompt: str,
-    seed: int,
-    num_inference_steps: int,
-    width: int,
-    height: int,
-    guidance: float,
-    negative_prompt: str | None = None,
-) -> bytes:
+@dataclass(frozen=True)
+class ImageRequest:
+    """What to draw, once the defaults of the model are applied."""
+
+    prompt: str
+    seed: int
+    num_inference_steps: int
+    width: int
+    height: int
+    guidance: float
+    negative_prompt: str | None = None
+
+
+def generate_image_bytes(model: Any, profile: ImageModelProfile, request: ImageRequest) -> bytes:
     """Run inference and return PNG bytes."""
     kwargs: dict[str, Any] = {
-        "seed": seed,
-        "prompt": prompt,
-        "num_inference_steps": num_inference_steps,
-        "width": width,
-        "height": height,
+        "seed": request.seed,
+        "prompt": request.prompt,
+        "num_inference_steps": request.num_inference_steps,
+        "width": request.width,
+        "height": request.height,
         "scheduler": profile.scheduler,
     }
-    if profile.use_guidance and guidance > 0:
-        kwargs["guidance"] = guidance
-    if negative_prompt:
-        kwargs["negative_prompt"] = negative_prompt
+    if profile.use_guidance and request.guidance > 0:
+        kwargs["guidance"] = request.guidance
+    if request.negative_prompt:
+        kwargs["negative_prompt"] = request.negative_prompt
 
     generated = model.generate_image(**kwargs)
     generation_time = getattr(generated, "generation_time", None)
     if generation_time is not None:
         print(
             f"[image] inference finished in {generation_time:.1f}s "
-            f"({num_inference_steps} steps)",
+            f"({request.num_inference_steps} steps)",
             flush=True,
         )
     buffer = io.BytesIO()

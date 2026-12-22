@@ -36,7 +36,7 @@ def threads(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, list[i
         seen["load"].append(threading.get_ident())
         return object()
 
-    def generate(model, profile, **kwargs):
+    def generate(model, profile, request):
         seen["generate"].append(threading.get_ident())
         return b"png"
 

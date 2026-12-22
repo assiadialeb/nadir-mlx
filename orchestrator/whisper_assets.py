@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -36,30 +37,26 @@ def is_legacy_mlx_whisper_checkpoint(model_path: Path) -> bool:
     return True
 
 
+# First match wins: English-only names also contain the multilingual ones.
+_PROCESSOR_REPO_BY_NAME = (
+    (re.compile(r"small[.-]en"), "openai/whisper-small.en"),
+    (re.compile(r"tiny[.-]en"), "openai/whisper-tiny.en"),
+    (re.compile(r"base[.-]en"), "openai/whisper-base.en"),
+    (re.compile(r"medium[.-]en"), "openai/whisper-medium.en"),
+    (re.compile(r"large[-_]v3|\blarge\b"), "openai/whisper-large-v3"),
+    (re.compile(r"\bmedium\b"), "openai/whisper-medium"),
+    (re.compile(r"\bsmall\b"), "openai/whisper-small"),
+    (re.compile(r"\btiny\b"), "openai/whisper-tiny"),
+    (re.compile(r"\bbase\b"), "openai/whisper-base"),
+)
+
+
 def resolve_legacy_whisper_processor_repo(folder_name: str) -> str | None:
     """Map mlx-community legacy Whisper folder names to OpenAI processor repos."""
     name = folder_name.lower()
-
-    if re.search(r"small\.en|small-en", name):
-        return "openai/whisper-small.en"
-    if re.search(r"tiny\.en|tiny-en", name):
-        return "openai/whisper-tiny.en"
-    if re.search(r"base\.en|base-en", name):
-        return "openai/whisper-base.en"
-    if re.search(r"medium\.en|medium-en", name):
-        return "openai/whisper-medium.en"
-    if "large-v3" in name or "large_v3" in name:
-        return "openai/whisper-large-v3"
-    if re.search(r"\blarge\b", name):
-        return "openai/whisper-large-v3"
-    if re.search(r"\bmedium\b", name):
-        return "openai/whisper-medium"
-    if re.search(r"\bsmall\b", name):
-        return "openai/whisper-small"
-    if re.search(r"\btiny\b", name):
-        return "openai/whisper-tiny"
-    if re.search(r"\bbase\b", name):
-        return "openai/whisper-base"
+    for pattern, repo in _PROCESSOR_REPO_BY_NAME:
+        if pattern.search(name):
+            return repo
     return None
 
 
@@ -103,21 +100,20 @@ def ensure_whisper_hf_assets(model_path: Path | str) -> None:
         )
 
 
+def _has_readable_config(path: Path) -> bool:
+    try:
+        json.loads((path / CONFIG_JSON).read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return False
+    return True
+
+
 def is_stt_servable(model_path: Path | str) -> bool:
     """Return True when mlx-audio can transcribe with this local folder."""
     from orchestrator.stt_backends import detect_stt_backend, has_stt_weights
 
     path = Path(model_path)
-    if not path.is_dir() or not (path / CONFIG_JSON).is_file():
-        return False
-    if not has_stt_weights(path):
-        return False
-
-    try:
-        import json
-
-        json.loads((path / CONFIG_JSON).read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError):
+    if not has_stt_weights(path) or not _has_readable_config(path):
         return False
 
     backend = detect_stt_backend(path)
@@ -126,10 +122,7 @@ def is_stt_servable(model_path: Path | str) -> bool:
     if backend != "whisper":
         return False
 
-    if has_whisper_processor_assets(path):
-        return True
-
-    return (
+    return has_whisper_processor_assets(path) or (
         is_legacy_mlx_whisper_checkpoint(path)
         and resolve_legacy_whisper_processor_repo(path.name) is not None
     )

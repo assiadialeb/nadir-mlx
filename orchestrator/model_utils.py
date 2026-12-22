@@ -464,30 +464,21 @@ def supports_rerank_mode(model_path: os.PathLike[str] | str) -> bool:
 def supports_embedding_mode(model_path: os.PathLike[str] | str) -> bool:
     """Return True when the model can be served with mlx-embeddings."""
     path = coerce_model_path(model_path)
-    if not is_model_complete(path):
-        return False
-
-    if is_rerank_focused_model(path):
+    if not is_model_complete(path) or is_rerank_focused_model(path):
         return False
 
     config = _read_model_config(path)
     if not config:
         return False
 
-    folder_name = path.name
     model_type = config.get("model_type", "").replace("-", "_")
     architectures = " ".join(config.get("architectures", [])).lower()
-
-    if EMBEDDING_NAME_PATTERN.search(folder_name):
-        return _mlx_embeddings_supports_config(config)
-
-    if model_type in EMBEDDING_MODEL_TYPES:
-        return _mlx_embeddings_supports_config(config)
-
-    if "embedding" in architectures or "embed" in architectures:
-        return _mlx_embeddings_supports_config(config)
-
-    return False
+    looks_like_embedding = (
+        EMBEDDING_NAME_PATTERN.search(path.name) is not None
+        or model_type in EMBEDDING_MODEL_TYPES
+        or "embed" in architectures
+    )
+    return looks_like_embedding and _mlx_embeddings_supports_config(config)
 
 
 def is_embedding_focused_model(model_path: os.PathLike[str] | str) -> bool:

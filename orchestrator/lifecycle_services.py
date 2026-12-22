@@ -251,6 +251,19 @@ def ensure_instance_ready(alias: str) -> GatewayTarget:
         return _ensure_under_wake_lock(instance, cleaned)
 
 
+def _wants_speculative_wake(instance: InferenceInstance) -> bool:
+    """True for a stopped on_demand instance that allows speculative wakes.
+
+    Discovery probes are not usage: clients polling /v1/models must not pin a
+    model in memory; the real request refreshes last_used_at.
+    """
+    return (
+        speculative_wake_enabled(instance.server_config)
+        and is_on_demand_lifecycle(instance.server_config)
+        and instance.status in ("STOPPED", "FAILED", "LOADING")
+    )
+
+
 def maybe_speculative_wake(alias: str) -> None:
     """Best-effort background wake for stopped on_demand instances (MLX-126).
 
@@ -261,17 +274,7 @@ def maybe_speculative_wake(alias: str) -> None:
     if not cleaned:
         return
     instance = find_instance_by_gateway_alias(cleaned)
-    if instance is None:
-        return
-    if not speculative_wake_enabled(instance.server_config):
-        return
-    if not is_on_demand_lifecycle(instance.server_config):
-        return
-    # Discovery probes are not usage: clients polling /v1/models must not pin
-    # a model in memory; the real request refreshes last_used_at.
-    if instance.status == "RUNNING" and probe_http_health(instance):
-        return
-    if instance.status not in ("STOPPED", "FAILED", "LOADING"):
+    if instance is None or not _wants_speculative_wake(instance):
         return
 
     alias_key = cleaned.casefold()

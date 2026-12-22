@@ -17,6 +17,7 @@ from orchestrator.gateway.protocol.chat_sse import (
     tool_calls_as_ollama,
 )
 from orchestrator.gateway.protocol.ollama_translate import (
+    OllamaUsage,
     models_list_to_ollama_ps,
     models_list_to_ollama_tags,
     ollama_chat_stream_chunk,
@@ -280,7 +281,7 @@ def _events_for_ollama_line(
             stream_chunk(
                 client_model_alias=client_model_alias,
                 content="",
-                thinking=parsed.reasoning,
+                message_extra={"thinking": parsed.reasoning},
                 done=False,
             )
         )
@@ -306,9 +307,11 @@ def _final_ollama_chunk(
         "content": "",
         "done": True,
         "done_reason": state.done_reason or "stop",
-        "prompt_eval_count": int(state.usage.get("prompt_tokens") or 0),
-        "eval_count": int(state.usage.get("completion_tokens") or 0),
+        "usage": OllamaUsage(
+            prompt_eval_count=int(state.usage.get("prompt_tokens") or 0),
+            eval_count=int(state.usage.get("completion_tokens") or 0),
+        ),
     }
     if tool_calls and stream_chunk is ollama_chat_stream_chunk:
-        kwargs["tool_calls"] = tool_calls
+        kwargs["message_extra"] = {"tool_calls": tool_calls}
     return stream_chunk(**kwargs)

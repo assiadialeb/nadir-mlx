@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from typing import Any, Iterator
 
 from orchestrator.stt_backends import SttBackend
@@ -14,53 +15,56 @@ SSE_MEDIA_TYPE = "text/event-stream"
 WHISPER_LIVE_MAX_CHUNK_SECONDS = 5.0
 
 
+@dataclass(frozen=True)
+class TranscriptionOptions:
+    """Options of one transcription, once the server defaults are applied."""
+
+    task: str
+    language: str | None
+    chunk_duration: float
+    word_timestamps: bool = False
+    prompt: str | None = None
+    temperature: float | None = None
+    backend: SttBackend = "whisper"
+
+
 def encode_sse_event(event: str, payload: dict[str, Any]) -> bytes:
     """Format one Server-Sent Events frame."""
     body = json.dumps(payload, ensure_ascii=False)
     return f"event: {event}\ndata: {body}\n\n".encode("utf-8")
 
 
-def build_generate_kwargs(
-    *,
-    task: str,
-    effective_language: str | None,
-    effective_chunk: float,
-    word_timestamps: bool,
-    prompt: str | None,
-    temperature: float | None,
-    stream: bool,
-    backend: SttBackend = "whisper",
-) -> dict[str, object]:
+def build_generate_kwargs(options: TranscriptionOptions, *, stream: bool) -> dict[str, object]:
     """Build mlx-audio generate() kwargs for the active STT backend."""
-    if backend == "parakeet":
+    if options.backend == "parakeet":
         return {
-            "chunk_duration": effective_chunk,
+            "chunk_duration": options.chunk_duration,
             "stream": stream,
         }
 
     if stream:
         # generate_streaming() has no prompt, temperature or timestamp options.
         live_kwargs: dict[str, object] = {
-            "chunk_duration": min(effective_chunk, WHISPER_LIVE_MAX_CHUNK_SECONDS),
-            "task": task,
+            "chunk_duration": min(options.chunk_duration, WHISPER_LIVE_MAX_CHUNK_SECONDS),
+            "task": options.task,
         }
-        if effective_language:
-            live_kwargs["language"] = effective_language
+        if options.language:
+            live_kwargs["language"] = options.language
         return live_kwargs
 
     generate_kwargs: dict[str, object] = {
-        "chunk_duration": effective_chunk,
+        "chunk_duration": options.chunk_duration,
         "stream": stream,
-        "task": task,
-        "word_timestamps": word_timestamps,
+        "task": options.task,
+        "word_timestamps": options.word_timestamps,
         "return_timestamps": True,
     }
-    if effective_language:
-        generate_kwargs["language"] = effective_language
-    if prompt:
-        generate_kwargs["initial_prompt"] = prompt
-    if temperature is not None:
-        generate_kwargs["temperature"] = temperature
+    if options.language:
+        generate_kwargs["language"] = options.language
+    if options.prompt:
+        generate_kwargs["initial_prompt"] = options.prompt
+    if options.temperature is not None:
+        generate_kwargs["temperature"] = options.temperature
     return generate_kwargs
 
 
@@ -131,53 +135,24 @@ def _resolve_stream_chunks(
 def iter_transcription_sse(
     stt_model: object,
     waveform: Any,
+    options: TranscriptionOptions,
     *,
-    task: str,
-    effective_language: str | None,
-    effective_chunk: float,
-    word_timestamps: bool,
-    prompt: str | None,
-    temperature: float | None,
     payload_from_result: Any,
-    backend: SttBackend = "whisper",
 ) -> Iterator[bytes]:
     """Yield SSE frames with partial and final transcript payloads."""
-    generate_kwargs = build_generate_kwargs(
-        task=task,
-        effective_language=effective_language,
-        effective_chunk=effective_chunk,
-        word_timestamps=word_timestamps,
-        prompt=prompt,
-        temperature=temperature,
-        stream=True,
-        backend=backend,
-    )
-
     stream_chunks = _resolve_stream_chunks(
         stt_model,
         waveform,
-        backend=backend,
-        generate_kwargs=generate_kwargs,
+        backend=options.backend,
+        generate_kwargs=build_generate_kwargs(options, stream=True),
     )
     if stream_chunks is not None:
-        yield from _iter_chunk_sse(stream_chunks, task=task)
+        yield from _iter_chunk_sse(stream_chunks, task=options.task)
         return
 
     payload = payload_from_result(
-        stt_model.generate(
-            waveform,
-            **build_generate_kwargs(
-                task=task,
-                effective_language=effective_language,
-                effective_chunk=effective_chunk,
-                word_timestamps=word_timestamps,
-                prompt=prompt,
-                temperature=temperature,
-                stream=False,
-                backend=backend,
-            ),
-        ),
-        task=task,
+        stt_model.generate(waveform, **build_generate_kwargs(options, stream=False)),
+        task=options.task,
     )
     yield encode_sse_event(
         "transcript",
@@ -185,7 +160,7 @@ def iter_transcription_sse(
             "object": "stt.transcript.completed",
             "text": payload.get("text", ""),
             "is_final": True,
-            "task": task,
+            "task": options.task,
             "language": payload.get("language"),
             "duration": payload.get("duration"),
             "segments": payload.get("segments") or [],
