@@ -25,6 +25,7 @@ class ImageProgressLogger:
         config: Config,
         canny_image: PIL.Image.Image | None = None,
         depth_image: PIL.Image.Image | None = None,
+        **_newer_mflux_arguments: Any,
     ) -> None:
         del seed, prompt, latents, config, canny_image, depth_image
         self._started_at = time.monotonic()
@@ -37,6 +38,7 @@ class ImageProgressLogger:
         latents: mx.array,
         config: Config,
         time_steps: Any = None,
+        **_newer_mflux_arguments: Any,
     ) -> None:
         del seed, prompt, latents, time_steps
         if self._started_at is None:
