@@ -115,7 +115,7 @@ def _dotenv_value(key: str) -> str:
         from dotenv import dotenv_values
     except ImportError:
         return ""
-    return (dotenv_values(Path(settings.BASE_DIR) / ".env").get(key) or "").strip()
+    return (dotenv_values(Path(settings.NADIR_HOME) / ".env").get(key) or "").strip()
 
 
 def _saved_value(field: Field, saved: Mapping[str, str]) -> str:

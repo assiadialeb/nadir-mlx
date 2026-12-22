@@ -4,12 +4,11 @@ from __future__ import annotations
 
 import os
 import subprocess
-import sys
 import time
 from dataclasses import dataclass
 from typing import Iterable
 
-from django.conf import settings
+from mlx_orchestrator.paths import python_executable
 
 TEXT_KV_CLI_FLAGS: tuple[str, ...] = ("kv-bits", "kv-quant-scheme", "kv-group-size")
 _PROBE_FAILURE_TTL_SECONDS = 300.0
@@ -28,10 +27,7 @@ _cache = _FlagCache()
 
 def _python_for_mlx_lm() -> str:
     """Same interpreter as inference launch (``server_manager._get_python_bin``)."""
-    venv_python = os.path.join(settings.BASE_DIR, "venv", "bin", "python")
-    if os.path.exists(venv_python):
-        return venv_python
-    return sys.executable
+    return python_executable()
 
 
 def mlx_lm_server_cli_flags() -> frozenset[str]:

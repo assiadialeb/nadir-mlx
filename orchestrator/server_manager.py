@@ -15,6 +15,7 @@ from typing import Any, Literal, Optional
 from django.conf import settings
 from django.utils import timezone
 
+from mlx_orchestrator.paths import python_executable
 from orchestrator.gateway.route_cache import clear_gateway_route_cache
 
 from .gateway_aliases import validate_instance_gateway_aliases
@@ -406,10 +407,7 @@ def _detect_log_failure(log_file_path: str) -> Optional[str]:
 
 
 def _get_python_bin() -> str:
-    python_bin = os.path.join(settings.BASE_DIR, "venv", "bin", "python")
-    if os.path.exists(python_bin):
-        return python_bin
-    return "python"
+    return python_executable()
 
 
 def _resolve_server_config(

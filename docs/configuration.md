@@ -72,6 +72,7 @@ Keep the database on a local disk: the WAL journal does not work on a network sh
 | `MLX_INSTANCE_STARTUP_RECONCILE_ENABLED` | `true` | Restore `always_on` instances after process/host restart |
 | `MLX_STOP_PORT_RELEASE_TIMEOUT_SECONDS` | `12` | Max wait for port release after stop |
 | `MLX_INSTANCE_READY_TIMEOUT_SECONDS` | `300` | Max wait for `/health` after spawn before the start is marked `FAILED` |
+| `NADIR_HOME` | folder of the code | Absolute path of the folder where Nadir writes: `.env`, database, `data`, `logs`, static files. Set it in the environment, not in `.env`. |
 | `NADIR_RUNTIME_STATE_DIR` | `data/runtime` | Cross-process slot locks and route-cache generation stamp (share it between UI, gateway and MCP) |
 | `MLX_DISABLE_INSTANCE_WATCHDOG` | — | Set `1` to disable watchdog (tests) |
 

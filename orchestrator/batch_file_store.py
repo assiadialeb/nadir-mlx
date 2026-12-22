@@ -7,6 +7,8 @@ import re
 import uuid
 from pathlib import Path
 
+from django.conf import settings
+
 from orchestrator.env_utils import env_float
 from orchestrator.security_utils import safe_path_under_root
 
@@ -20,14 +22,7 @@ def batch_files_dir() -> Path:
     if raw:
         path = Path(raw)
     else:
-        try:
-            from django.conf import settings
-
-            path = Path(getattr(settings, "NADIR_BATCH_FILES_DIR", ""))
-            if not str(path):
-                raise ValueError
-        except Exception:
-            path = Path(__file__).resolve().parent.parent / "data" / "batch_files"
+        path = Path(settings.NADIR_BATCH_FILES_DIR)
     path.mkdir(parents=True, exist_ok=True)
     return path
 
@@ -53,8 +48,10 @@ def is_valid_batch_file_id(file_id: str) -> bool:
 def storage_path_for_name(storage_name: str) -> Path | None:
     if not _STORAGE_NAME_PATTERN.match(storage_name):
         return None
-    root = batch_files_dir()
-    return safe_path_under_root(root, storage_name)
+    path = safe_path_under_root(batch_files_dir(), storage_name)
+    # Before MLX-156 the files were written in the folder of the checkout.
+    former = safe_path_under_root(Path(settings.BASE_DIR), storage_name)
+    return former if not path.exists() and former.is_file() else path
 
 
 def write_upload_bytes(storage_name: str, data: bytes) -> Path:
