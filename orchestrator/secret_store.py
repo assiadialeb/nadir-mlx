@@ -25,8 +25,8 @@ from mlx_orchestrator.user_settings import (
 
 logger = logging.getLogger(__name__)
 
-GATEWAY_API_KEY = "NADIR_GATEWAY_API_KEY"
-MCP_API_KEY = "NADIR_MCP_API_KEY"
+GATEWAY_KEY_NAME = "NADIR_GATEWAY_API_KEY"
+MCP_KEY_NAME = "NADIR_MCP_API_KEY"
 
 _SECURITY = "/usr/bin/security"
 _SERVICE = "Nadir MLX"

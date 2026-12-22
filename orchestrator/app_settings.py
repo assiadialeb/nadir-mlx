@@ -257,8 +257,8 @@ def _port_errors(values: Mapping[str, str]) -> dict[str, str]:
     return errors
 
 
-def save_settings(submitted: Mapping[str, str]) -> dict[str, str]:
-    """Check and save the form. Return the errors by field; nothing is saved if any."""
+def _clean_all(submitted: Mapping[str, str]) -> tuple[dict[str, str], dict[str, str]]:
+    """Return the values to save and the errors, by field."""
     errors: dict[str, str] = {}
     values: dict[str, str] = {}
     for field in FIELDS:
@@ -269,13 +269,24 @@ def save_settings(submitted: Mapping[str, str]) -> dict[str, str]:
             values[field.key] = _clean(field, submitted.get(field.key, "").strip())
         except ValueError as exc:
             errors[field.key] = str(exc)
-    errors = {**_port_errors(values), **errors}
-    if values.get("NADIR_GATEWAY_HOST") == NETWORK_HOST:
-        if not secret_store.is_configured(secret_store.GATEWAY_API_KEY):
-            errors.setdefault("NADIR_GATEWAY_HOST", "Create a gateway API key first.")
-        if not values.get("NADIR_GATEWAY_ALLOWED_HOSTS"):
-            errors.setdefault("NADIR_GATEWAY_ALLOWED_HOSTS", "Enter at least one address of this Mac.")
-    errors = {key: text for key, text in errors.items() if not locked_by(key)}
+    errors = {**_network_errors(values), **_port_errors(values), **errors}
+    return values, {key: text for key, text in errors.items() if not locked_by(key)}
+
+
+def _network_errors(values: Mapping[str, str]) -> dict[str, str]:
+    errors: dict[str, str] = {}
+    if values.get("NADIR_GATEWAY_HOST") != NETWORK_HOST:
+        return errors
+    if not secret_store.is_configured(secret_store.GATEWAY_KEY_NAME):
+        errors["NADIR_GATEWAY_HOST"] = "Create a gateway API key first."
+    if not values.get("NADIR_GATEWAY_ALLOWED_HOSTS"):
+        errors["NADIR_GATEWAY_ALLOWED_HOSTS"] = "Enter at least one address of this Mac."
+    return errors
+
+
+def save_settings(submitted: Mapping[str, str]) -> dict[str, str]:
+    """Check and save the form. Return the errors by field; nothing is saved if any."""
+    values, errors = _clean_all(submitted)
     if errors:
         return errors
     with SETTINGS_LOCK:

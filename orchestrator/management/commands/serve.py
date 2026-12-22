@@ -16,6 +16,7 @@ from mlx_orchestrator.database import enable_sqlite_wal
 from orchestrator.models_folder import use_default_on_new_install
 from orchestrator.serve_supervisor import (
     RESTART_SIGNAL,
+    ServeSpec,
     assert_serve_ports_free,
     build_child_commands,
     default_serve_spec,
@@ -110,6 +111,10 @@ class Command(BaseCommand):
         self.stdout.flush()
         sys.stdout.flush()
 
+        self._supervise(spec, commands)
+
+    def _supervise(self, spec: ServeSpec, commands: list[list[str]]) -> None:
+        """Run the children until one exits, or a stop or a restart is asked."""
         # Flag-only signal handlers: do not stop children inside the handler
         # (unsafe / can leave UI:8000 listening after Ctrl+C on macOS).
         stop_requested = False
