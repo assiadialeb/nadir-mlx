@@ -1,6 +1,6 @@
 from django.urls import path
 from django.shortcuts import redirect
-from . import settings_views, views
+from . import app_access_views, settings_views, views
 
 def root_redirect(request):
     if request.user.is_authenticated:
@@ -11,6 +11,8 @@ urlpatterns = [
     path('', root_redirect, name='root'),
     path('login/', views.login_view, name='login'),
     path('logout/', views.logout_view, name='logout'),
+    path('app/link/', app_access_views.create_link_view, name='app_link'),
+    path('app/open/<str:token>/', app_access_views.open_link_view, name='app_open'),
     path('servers/', views.servers_view, name='servers'),
     path('models/', views.models_view, name='models'),
     path('settings/', settings_views.settings_view, name='settings'),

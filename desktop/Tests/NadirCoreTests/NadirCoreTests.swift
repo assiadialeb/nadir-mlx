@@ -7,6 +7,7 @@ import Testing
 private struct FakeCheckout {
     let root: URL
     let log: LogFile
+    var secretFile: SecretFile { SecretFile(folder: root.appendingPathComponent("support")) }
     let port = Int.random(in: 20000...29999)
 
     init(python script: String = "exit 0", venv: String = "venv") throws {
@@ -27,11 +28,36 @@ private struct FakeCheckout {
         NadirStack(
             folder: try NadirFolder(root),
             log: log,
+            secretFile: secretFile,
             environment: ["DJANGO_HTTP_PORT": "\(port)", "PATH": "/usr/bin:/bin"],
             readyTimeout: readyTimeout,
             watchInterval: 0.2
         )
     }
+
+    /// Like `working`, and gives a link only to the app that knows the secret.
+    static let withoutAccount = """
+        case "$2" in
+        serve)
+          echo $$ > pid
+          exec /usr/bin/python3 -c '
+        import hashlib, http.server, os
+        class Page(http.server.BaseHTTPRequestHandler):
+            def answer(self, status, body):
+                self.send_response(status); self.end_headers(); self.wfile.write(body)
+            def do_GET(self): self.answer(200, b"Nadir MLX")
+            def do_POST(self):
+                sent = self.headers["Authorization"].removeprefix("Bearer ")
+                form = self.headers["X-CSRFToken"]
+                known = hashlib.sha256(sent.encode()).hexdigest() == os.environ["NADIR_APP_SECRET_SHA256"]
+                safe = len(form) == 32 and self.headers["Cookie"] == "csrftoken=" + form
+                ok = known and safe and self.path == "/app/link/" and sent not in str(os.environ)
+                self.answer(200 if ok else 403, b"{\\"path\\": \\"/app/open/abc/\\"}")
+            def log_message(self, *args): pass
+        http.server.HTTPServer(("127.0.0.1", int(os.environ["DJANGO_HTTP_PORT"])), Page).serve_forever()' ;;
+        stop) kill "$(cat pid)"; sleep 0.3 ;;
+        esac
+        """
 
     /// `serve` answers like the dashboard until `stop` ends it.
     static func working(title: String = "Nadir MLX") -> String {
@@ -127,6 +153,41 @@ private func wait(_ stack: NadirStack, until condition: (NadirStack.State) -> Bo
         try await second.stop()
         await wait(first) { $0 != .running }
         #expect(first.state != .running)
+    }
+
+    @Test func opensTheDashboardWithoutAnAccount() async throws {
+        let checkout = try FakeCheckout(python: FakeCheckout.withoutAccount)
+        let stack = try checkout.stack()
+        await stack.start()
+        #expect(await stack.signInLink()?.absoluteString == "http://127.0.0.1:\(checkout.port)/app/open/abc/")
+        let file = checkout.secretFile.url
+        let mode = try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int
+        #expect(mode == 0o600)
+
+        let afterForcedQuit = try checkout.stack()
+        await afterForcedQuit.start()
+        #expect(await afterForcedQuit.signInLink() != nil)
+
+        try Data("another secret".utf8).write(to: file)
+        let stranger = try checkout.stack()
+        await stranger.start()
+        #expect(await stranger.signInLink() == nil)
+
+        try await stack.stop()
+        #expect(await stack.signInLink() == nil)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+    }
+
+    @Test func aNadirStartedElsewhereKeepsItsSignInPage() async throws {
+        let checkout = try FakeCheckout(python: FakeCheckout.working())
+        let terminal = try checkout.stack()
+        await terminal.start()
+        checkout.secretFile.remove()
+        let stack = try checkout.stack()
+        await stack.start()
+        #expect(stack.state == .running)
+        #expect(await stack.signInLink() == nil)
+        try await stack.stop()
     }
 
     @Test func anotherProgramOnThePortIsNotTakenForNadir() async throws {

@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusMenu = StatusMenu(target: self)
         window = DashboardWindow(target: self)
         window?.currentDashboard = { [weak self] in self?.stack?.dashboard }
+        window?.signInLink = { [weak self] in await self?.stack?.signInLink() }
         loadStack(askIfMissing: true)
         openDashboard(nil)
     }
@@ -106,7 +107,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func openInBrowser(_ sender: Any?) {
-        if let stack { NSWorkspace.shared.open(stack.dashboard) }
+        guard let stack else { return }
+        Task { NSWorkspace.shared.open(await stack.signInLink() ?? stack.dashboard) }
     }
 
     @objc func startNadir(_ sender: Any?) {

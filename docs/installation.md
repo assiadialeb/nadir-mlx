@@ -118,7 +118,7 @@ python manage.py stop
 
 `stop` only touches processes of this checkout. `always_on` instances that were running are started again by the next `serve`; instances you stopped yourself stay stopped.
 
-On a Mac you can also use the **desktop app**: a menu bar icon, the dashboard in its own window, and a menu entry that quits everything. Build it with `desktop/scripts/build.sh`; see [desktop/README.md](https://github.com/assiadialeb/nadir-mlx/blob/main/desktop/README.md).
+On a Mac you can also use the **desktop app**: a menu bar icon, the dashboard in its own window, and a menu entry that quits everything. It needs no account. Build it with `desktop/scripts/build.sh`; see [desktop/README.md](https://github.com/assiadialeb/nadir-mlx/blob/main/desktop/README.md).
 
 Open **http://127.0.0.1:8000** and sign in with your superuser account.
 

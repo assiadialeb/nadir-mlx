@@ -13,6 +13,7 @@ from django.core.management.base import BaseCommand
 from django.db import connection
 
 from mlx_orchestrator.database import enable_sqlite_wal
+from orchestrator.app_access import refuse_on_network
 from orchestrator.models_folder import use_default_on_new_install
 from orchestrator.serve_supervisor import (
     RESTART_SIGNAL,
@@ -70,6 +71,14 @@ class Command(BaseCommand):
             spec = replace(spec, ui_host=str(options["ui_host"]).strip() or spec.ui_host)
         if options["ui_port"] is not None:
             spec = replace(spec, ui_port=int(options["ui_port"]))
+
+        if refuse_on_network(spec.ui_host):
+            self.stdout.write(
+                self.style.WARNING(
+                    "The dashboard is open to the network: sign in with an account "
+                    "(create one with manage.py createsuperuser)."
+                )
+            )
 
         # Once, before the children open the database at the same time.
         enable_sqlite_wal(connection)
