@@ -110,6 +110,14 @@ python manage.py serve --with-mcp
 
 Ctrl+C stops every supervised process (cleanup runs on the main thread, then reclaim any orphaned listeners on the UI/gateway ports). Background reconcile / watchdog / idle-offload run only in the gateway child. If `serve` is killed with `SIGKILL`, children exit shortly after (parent-PID watch); the next `serve` also reclaims stale `manage.py` listeners before binding. You can still run `runserver` / `run_gateway` / `run_mcp` in separate terminals if you prefer.
 
+Ctrl+C leaves the model servers running, so they stay warm for the next start. To stop **everything**, model servers included, from any terminal:
+
+```bash
+python manage.py stop
+```
+
+`stop` only touches processes of this checkout. `always_on` instances that were running are started again by the next `serve`; instances you stopped yourself stay stopped.
+
 Open **http://127.0.0.1:8000** and sign in with your superuser account.
 
 Health check:

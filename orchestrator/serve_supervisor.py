@@ -3,18 +3,22 @@
 from __future__ import annotations
 
 import os
+import re
 import signal
 import socket
 import subprocess
 import sys
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from collections.abc import Callable, Sequence
 
 BACKGROUND_OWNER_ENV = "NADIR_BACKGROUND_OWNER"
 SERVE_PARENT_PID_ENV = "NADIR_SERVE_PARENT_PID"
+_STACK_COMMAND_PATTERN = re.compile(
+    r"manage\.py\s+(serve|runserver|run_gateway|run_mcp)(\s|$)|-m\s+orchestrator\.gateway(\s|$)"
+)
 
 
 @dataclass(frozen=True)
@@ -439,3 +443,119 @@ def wait_for_exit(
             if code is not None:
                 return int(code)
         time.sleep(0.25)
+
+
+def _process_cwd(pid: int) -> Path | None:
+    """Return the working directory of ``pid``, or None when unknown."""
+    try:
+        result = subprocess.run(
+            ["lsof", "-a", "-p", str(pid), "-d", "cwd", "-Fn"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=5,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    for line in result.stdout.splitlines():
+        if line.startswith("n"):
+            return Path(line[1:])
+    return None
+
+
+def _is_python_process(pid: int) -> bool:
+    """True when the executable itself is Python, not a shell or script wrapper.
+
+    The first word of the command line is checked too: Linux names a process after
+    the script it runs, and macOS paths may contain spaces.
+    """
+    try:
+        result = subprocess.run(
+            ["ps", "-p", str(pid), "-o", "comm="],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=5,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    first_word = next(iter(_process_command(pid).split()), "")
+    return any(
+        Path(executable).name.lower().startswith("python")
+        for executable in (result.stdout.strip(), first_word)
+    )
+
+
+def _is_project_stack_process(pid: int, project_root: Path) -> bool:
+    """True for a UI / gateway / MCP / ``serve`` process of *this* checkout.
+
+    A command typed in a terminal has a relative path (``python manage.py serve``),
+    so the working directory is what tells two checkouts apart. A shell that runs
+    such a command also shows it in its own command line: it must not be stopped.
+    """
+    command = _process_command(pid)
+    root = project_root.resolve()
+    if not _STACK_COMMAND_PATTERN.search(command) or not _is_python_process(pid):
+        return False
+    if str(root / "manage.py").lower() in command:
+        return True
+    return _process_cwd(pid) == root
+
+
+def _stack_root_pid(pid: int, project_root: Path) -> int:
+    """Climb from a listener to the process that supervises it (``serve``, reloader)."""
+    current = pid
+    while True:
+        parent = _process_ppid(current)
+        if parent in (None, 0, 1) or not _is_project_stack_process(parent, project_root):
+            return current
+        current = parent
+
+
+def find_stack_pids(spec: ServeSpec) -> tuple[set[int], set[int]]:
+    """Return ``(root pids, every known pid)`` of the running UI / gateway / MCP."""
+    roots: set[int] = set()
+    known: set[int] = set()
+    for service in required_bind_services(replace(spec, with_mcp=True)):
+        for pid in _listener_pids(service.port):
+            if not _is_project_stack_process(pid, spec.project_root):
+                continue
+            root = _stack_root_pid(pid, spec.project_root)
+            roots.add(root)
+            known.update({pid, root})
+    return roots, known
+
+
+def _wait_until_pids_exit(pids: set[int], timeout_seconds: float) -> set[int]:
+    """Wait for ``pids`` to exit; return the ones still alive after the timeout."""
+    deadline = time.monotonic() + timeout_seconds
+    alive = {pid for pid in pids if _pid_is_alive(pid)}
+    while alive and time.monotonic() < deadline:
+        time.sleep(0.2)
+        alive = {pid for pid in alive if _pid_is_alive(pid)}
+    return alive
+
+
+def stop_running_stack(spec: ServeSpec, *, grace_seconds: float = 30.0) -> bool:
+    """Stop a UI / gateway / MCP started by any other process of this checkout.
+
+    Returns:
+        True when something was stopped, False when nothing was running.
+
+    Raises:
+        RuntimeError: a process is still alive after SIGKILL.
+    """
+    roots, known = find_stack_pids(spec)
+    if not roots:
+        return False
+    # Signal the supervisor only: it stops its own children cleanly.
+    for pid in roots:
+        _safe_signal_pid(pid, signal.SIGTERM)
+    survivors = _wait_until_pids_exit(known, grace_seconds)
+    for pid in survivors:
+        _safe_signal_pid(pid, signal.SIGKILL)
+    survivors = _wait_until_pids_exit(survivors, 5.0)
+    if survivors:
+        pid_list = ", ".join(str(pid) for pid in sorted(survivors))
+        raise RuntimeError(f"Nadir processes could not be stopped (PID: {pid_list}).")
+    return True
