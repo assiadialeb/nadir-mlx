@@ -6,56 +6,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Nadir MLX{% endblock %}</title>
     <link rel="icon" type="image/png" href="{% static 'orchestrator/icons/nadir-mlx-logo.png' %}">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ['Outfit', 'sans-serif'],
-                    },
-                    fontSize: {
-                        xxs: ['0.625rem', { lineHeight: '1.45' }],
-                    },
-                }
-            }
-        }
-    </script>
-    <style>
-        body {
-            font-family: 'Outfit', sans-serif;
-        }
-
-        /* Secondary hint text under form fields — smaller and lighter than labels (text-xs). */
-        .field-hint {
-            font-size: 0.625rem;
-            line-height: 1.45;
-            font-weight: 400;
-            color: #94a3b8;
-        }
-
-        .field-hint--warning {
-            color: #b45309;
-        }
-
-        .custom-scrollbar::-webkit-scrollbar {
-            width: 8px;
-            height: 8px;
-        }
-        .custom-scrollbar::-webkit-scrollbar-track {
-            background: #f1f5f9;
-        }
-        .custom-scrollbar::-webkit-scrollbar-thumb {
-            background: #cbd5e1;
-            border-radius: 4px;
-        }
-        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-            background: #94a3b8;
-        }
-    </style>
+    <link rel="preload" href="{% static 'orchestrator/fonts/outfit-latin.woff2' %}" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="{% static 'orchestrator/css/nadir.min.css' %}">
+    <script src="{% static 'orchestrator/js/theme.js' %}"></script>
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-full flex flex-col selection:bg-indigo-200 selection:text-indigo-900">
 
@@ -82,8 +35,9 @@
                     {% endif %}
                 </nav>
 
-                {% if not user.is_desktop_app %}
                 <div class="flex items-center space-x-4">
+                    {% include 'orchestrator/partials/theme_select.html' %}
+                    {% if not user.is_desktop_app %}
                     <div class="hidden sm:flex flex-col text-right">
                         <span class="text-xs text-slate-500">Signed in as</span>
                         {% if user.is_staff %}
@@ -100,8 +54,8 @@
                             Sign out
                         </button>
                     </form>
+                    {% endif %}
                 </div>
-                {% endif %}
             </div>
         </div>
     </header>

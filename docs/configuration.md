@@ -13,6 +13,10 @@ For administrators (staff users). It covers the gateway API key, the models fold
 - **When it applies:** a new API key applies to the next request. The other settings apply after a restart, which the page offers when Nadir runs with `manage.py serve`. Models keep running.
 - **Network access:** the gateway cannot be opened to the network without an API key. If the Keychain cannot be read, requests are refused.
 
+## Theme
+
+The menu in the header offers **Light**, **Dark** and **System** (the default, which follows macOS). The choice is stored in the browser, so each browser has its own; the desktop app keeps one too, and its window follows.
+
 ## Models folder
 
 | Installation | Folder |

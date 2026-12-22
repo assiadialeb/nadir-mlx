@@ -5,9 +5,9 @@
     <key>CFBundleIdentifier</key>
     <string>net.vela-labs.nadir-mlx</string>
     <key>CFBundleName</key>
-    <string>Nadir</string>
+    <string>Nadir-MLX</string>
     <key>CFBundleExecutable</key>
-    <string>Nadir</string>
+    <string>Nadir-MLX</string>
     <key>CFBundleIconFile</key>
     <string>Nadir</string>
     <key>CFBundlePackageType</key>
@@ -23,15 +23,15 @@
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSRemovableVolumesUsageDescription</key>
-    <string>Nadir stores its models in the folder you chose.</string>
+    <string>Nadir-MLX stores its models in the folder you chose.</string>
     <key>NSNetworkVolumesUsageDescription</key>
-    <string>Nadir stores its models in the folder you chose.</string>
+    <string>Nadir-MLX stores its models in the folder you chose.</string>
     <key>NSDocumentsFolderUsageDescription</key>
-    <string>Nadir stores its models in the folder you chose.</string>
+    <string>Nadir-MLX stores its models in the folder you chose.</string>
     <key>NSDownloadsFolderUsageDescription</key>
-    <string>Nadir stores its models in the folder you chose.</string>
+    <string>Nadir-MLX stores its models in the folder you chose.</string>
     <key>NSDesktopFolderUsageDescription</key>
-    <string>Nadir stores its models in the folder you chose.</string>
+    <string>Nadir-MLX stores its models in the folder you chose.</string>
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsLocalNetworking</key>

@@ -26,6 +26,20 @@ Documentation build dependencies:
 pip install -r requirements-docs.txt
 ```
 
+## Styles of the web interface
+
+The pages load nothing from another site: the style sheet (Tailwind CSS) and the Outfit font are in `orchestrator/static/orchestrator/`.
+
+After you use a new class in a template, or change `theme/`, build the style sheet and commit it:
+
+```bash
+scripts/build_css.sh
+```
+
+The first run downloads Tailwind's standalone program and checks its SHA-256; Node is not needed. A test fails when a class is missing from the committed file.
+
+Colours are in `theme/tailwind.config.js`: the light theme uses Tailwind's values, the dark ones are in one table. Use the usual classes (`bg-white`, `text-slate-600`), without a `dark:` variant: they change with the theme. In a chart, use `nadirTheme.color('chart-indigo')`.
+
 ## Running tests
 
 ```bash

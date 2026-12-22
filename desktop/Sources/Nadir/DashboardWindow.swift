@@ -19,7 +19,7 @@ final class DashboardWindow: NSWindowController, NSWindowDelegate {
 
     init(target: AppDelegate) {
         web = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
-        start = NSButton(title: "Start Nadir", target: target, action: #selector(AppDelegate.startNadir))
+        start = NSButton(title: "Start Nadir-MLX", target: target, action: #selector(AppDelegate.startNadir))
         logs = NSButton(title: "Show Logs", target: target, action: #selector(AppDelegate.showLogs))
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1280, height: 860),
@@ -27,7 +27,7 @@ final class DashboardWindow: NSWindowController, NSWindowDelegate {
             backing: .buffered,
             defer: true
         )
-        window.title = "Nadir"
+        window.title = "Nadir-MLX"
         window.minSize = NSSize(width: 720, height: 480)
         window.isReleasedWhenClosed = false
         window.center()
@@ -42,6 +42,14 @@ final class DashboardWindow: NSWindowController, NSWindowDelegate {
             contentWorld: .page,
             name: "chooseFolder"
         )
+        web.configuration.userContentController.add(
+            ThemeFollower { [weak self] page, theme in
+                guard let self, self.isDashboard(page) else { return }
+                self.apply(theme)
+            },
+            name: "theme"
+        )
+        apply(Self.savedTheme)
         layOut(in: window)
     }
 
@@ -74,6 +82,18 @@ final class DashboardWindow: NSWindowController, NSWindowDelegate {
         window.contentView = content
     }
 
+    /// Kept for the next launch: the window is drawn before the page can tell its theme.
+    private static var savedTheme: WindowTheme {
+        UserDefaults.standard.string(forKey: "Theme").flatMap(WindowTheme.init) ?? .system
+    }
+
+    private func apply(_ theme: WindowTheme) {
+        UserDefaults.standard.set(theme.rawValue, forKey: "Theme")
+        window?.appearance = theme.appearanceName.flatMap { NSAppearance(named: .init($0)) }
+        // The color shown until the page is drawn.
+        web.underPageBackgroundColor = .windowBackgroundColor
+    }
+
     func show() {
         // A Dock icon and the menus only while the window is open.
         NSApp.setActivationPolicy(.regular)
@@ -101,12 +121,12 @@ final class DashboardWindow: NSWindowController, NSWindowDelegate {
         let isBusy = state == .starting || state == .stopping
         if isBusy { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
         start.isHidden = isBusy
-        start.title = state == nil ? "Choose Nadir Folder…" : "Start Nadir"
+        start.title = state == nil ? "Choose Nadir-MLX Folder…" : "Start Nadir-MLX"
         if case .failed(let reason) = state {
             message.stringValue = reason
             logs.isHidden = false
         } else {
-            message.stringValue = state?.title ?? "Choose the Nadir folder to begin."
+            message.stringValue = state?.title ?? "Choose the Nadir-MLX folder to begin."
             logs.isHidden = true
         }
     }
@@ -114,6 +134,8 @@ final class DashboardWindow: NSWindowController, NSWindowDelegate {
     private func loadDashboard() {
         guard let dashboard else { return }
         isLoaded = true
+        // An empty web view is white: the window shows through until a page is drawn.
+        web.alphaValue = 0
         lastSignIn = Date()
         Task {
             let link = await signInLink?()
@@ -162,9 +184,22 @@ private final class FolderPicker: NSObject, WKScriptMessageHandlerWithReply {
         open.canChooseDirectories = true
         open.canChooseFiles = false
         open.canCreateDirectories = true
-        open.message = "Choose the folder where Nadir stores its models."
+        open.message = "Choose the folder where Nadir-MLX stores its models."
         open.prompt = "Use This Folder"
         replyHandler(open.runModal() == .OK ? open.url?.path : nil, nil)
+    }
+}
+
+/// The page tells which theme was chosen; the window takes the same one.
+private final class ThemeFollower: NSObject, WKScriptMessageHandler {
+    private let follow: @MainActor (URL, WindowTheme) -> Void
+
+    init(follow: @escaping @MainActor (URL, WindowTheme) -> Void) { self.follow = follow }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, let page = message.frameInfo.request.url,
+              let theme = (message.body as? String).flatMap(WindowTheme.init) else { return }
+        follow(page, theme)
     }
 }
 
@@ -196,6 +231,18 @@ extension DashboardWindow: WKNavigationDelegate, WKDownloadDelegate {
         let header = (response.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition")
         let isAttachment = header?.lowercased().hasPrefix("attachment") ?? false
         decisionHandler(isAttachment || !response.canShowMIMEType ? .download : .allow)
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        webView.alphaValue = 1
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        didFailProvisionalNavigation navigation: WKNavigation!,
+        withError error: any Error
+    ) {
+        webView.alphaValue = 1
     }
 
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {

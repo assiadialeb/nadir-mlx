@@ -18,7 +18,7 @@
             </p>
             {% if started_by_app %}
             <p class="mt-2 text-sm text-slate-600">
-                No account? Choose Open in Browser in the Nadir menu, in the menu bar.
+                No account? Choose Open in Browser in the Nadir-MLX menu, in the menu bar.
             </p>
             {% endif %}
         </div>
@@ -49,6 +49,9 @@
                 </button>
             </div>
         </form>
+        <div class="relative z-10 flex justify-center">
+            {% include 'orchestrator/partials/theme_select.html' %}
+        </div>
     </div>
 </div>
 {% endblock %}

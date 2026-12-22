@@ -244,8 +244,8 @@ function buildLineChart(canvasId, label, values, color) {
             datasets: [{
                 label,
                 data: values,
-                borderColor: color,
-                backgroundColor: color + '33',
+                borderColor: () => nadirTheme.color(color),
+                backgroundColor: () => nadirTheme.color(color, 0.2),
                 tension: 0.25,
                 spanGaps: true,
             }],
@@ -255,7 +255,7 @@ function buildLineChart(canvasId, label, values, color) {
             maintainAspectRatio: false,
             plugins: { legend: { display: false } },
             scales: {
-                y: { beginAtZero: true, grid: { color: '#f1f5f9' } },
+                y: { beginAtZero: true, grid: { color: () => nadirTheme.color('chart-grid') } },
                 x: { grid: { display: false } },
             },
         },
@@ -265,10 +265,10 @@ function buildLineChart(canvasId, label, values, color) {
 document.addEventListener('DOMContentLoaded', () => {
     if (!chartPayload.labels || chartPayload.labels.length < 2) return;
     const ds = chartPayload.datasets || {};
-    buildLineChart('chart-ttft', 'TTFT p50', ds.ttft_p50_ms, '#4f46e5');
-    buildLineChart('chart-tps', 'Aggregate tok/s', ds.aggregate_tps, '#059669');
-    buildLineChart('chart-latency-p50', 'Latency p50', ds.latency_p50_ms, '#64748b');
-    buildLineChart('chart-latency-p95', 'Latency p95', ds.latency_p95_ms, '#b45309');
+    buildLineChart('chart-ttft', 'TTFT p50', ds.ttft_p50_ms, 'chart-indigo');
+    buildLineChart('chart-tps', 'Aggregate tok/s', ds.aggregate_tps, 'chart-emerald');
+    buildLineChart('chart-latency-p50', 'Latency p50', ds.latency_p50_ms, 'chart-slate');
+    buildLineChart('chart-latency-p95', 'Latency p95', ds.latency_p95_ms, 'chart-amber');
 });
 </script>
 {% include 'orchestrator/partials/benchmark_delete_modal.html' %}

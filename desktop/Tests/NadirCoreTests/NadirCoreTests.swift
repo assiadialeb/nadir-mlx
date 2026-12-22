@@ -131,6 +131,21 @@ private func wait(_ stack: NadirStack, until condition: (NadirStack.State) -> Bo
     }
 }
 
+@Suite struct WindowThemeTests {
+    @Test func windowTakesTheThemeOfThePage() {
+        #expect(WindowTheme(rawValue: "light")?.appearanceName == "NSAppearanceNameAqua")
+        #expect(WindowTheme(rawValue: "dark")?.appearanceName == "NSAppearanceNameDarkAqua")
+    }
+
+    @Test func systemFollowsMacOS() throws {
+        #expect(try #require(WindowTheme(rawValue: "system")).appearanceName == nil)
+    }
+
+    @Test func anUnknownThemeIsIgnored() {
+        #expect(WindowTheme(rawValue: "blue") == nil)
+    }
+}
+
 @Suite @MainActor struct StackTests {
     @Test func startsThenStops() async throws {
         let stack = try FakeCheckout(python: FakeCheckout.working()).stack()

@@ -61,7 +61,7 @@ public final class NadirStack {
             access = secretFile.load()
             becomeRunning()
         case .otherProgram:
-            state = .failed("Another program already uses \(dashboard.absoluteString), or Nadir is too slow to answer.")
+            state = .failed("Another program already uses \(dashboard.absoluteString), or Nadir-MLX is too slow to answer.")
         case .nothing:
             await launch()
         }
@@ -94,7 +94,7 @@ public final class NadirStack {
             }
             try process.run()
         } catch {
-            state = .failed("Nadir could not be started. \(error.localizedDescription)")
+            state = .failed("Nadir-MLX could not be started. \(error.localizedDescription)")
             return
         }
         serve = process
@@ -107,7 +107,7 @@ public final class NadirStack {
             try? await Task.sleep(for: .milliseconds(500))
         }
         if state == .starting {
-            state = .failed("Nadir did not answer within \(Int(readyTimeout)) seconds.")
+            state = .failed("Nadir-MLX did not answer within \(Int(readyTimeout)) seconds.")
         }
     }
 
@@ -119,7 +119,7 @@ public final class NadirStack {
         if state == .running, status == 0 {
             state = .stopped  // Stopped on purpose, for example with `manage.py stop`.
         } else {
-            state = .failed("Nadir stopped unexpectedly (code \(status)).\n\n\(log.lastLines())")
+            state = .failed("Nadir-MLX stopped unexpectedly (code \(status)).\n\n\(log.lastLines())")
         }
     }
 
@@ -135,7 +135,7 @@ public final class NadirStack {
                 misses = await Dashboard.probe(self.dashboard) == .nadir ? 0 : misses + 1
                 guard misses >= 3, self.state == .running else { continue }
                 // A Nadir started elsewhere has no exit code to read.
-                self.state = self.serve == nil ? .stopped : .failed("Nadir no longer answers.")
+                self.state = self.serve == nil ? .stopped : .failed("Nadir-MLX no longer answers.")
                 return
             }
         }
@@ -155,13 +155,13 @@ public final class NadirStack {
                 environment: NadirFolder.childEnvironment(from: environment)
             )
         } catch {
-            throw failStop("Nadir could not be stopped. \(error.localizedDescription)")
+            throw failStop("Nadir-MLX could not be stopped. \(error.localizedDescription)")
         }
         guard result.status == 0 else {
             throw failStop(String(result.output.suffix(600)))
         }
         guard await Dashboard.probe(dashboard) != .nadir else {
-            throw failStop("The Nadir that answers at \(dashboard.absoluteString) runs from another folder.")
+            throw failStop("The Nadir-MLX that answers at \(dashboard.absoluteString) runs from another folder.")
         }
         access = nil
         secretFile.remove()
