@@ -116,6 +116,17 @@ def test_python_detection_uses_the_executable() -> None:
         shell.wait()
 
 
+def test_python_is_detected_when_the_process_has_the_name_of_its_script(monkeypatch) -> None:
+    monkeypatch.setattr(
+        f"{_SUPERVISOR}.subprocess.run",
+        lambda *args, **kwargs: subprocess.CompletedProcess(args, 0, stdout="pytest\n"),
+    )
+    monkeypatch.setattr(f"{_SUPERVISOR}._process_command", lambda pid: "/opt/bin/python3.12 pytest")
+    assert serve_supervisor._is_python_process(1234)
+    monkeypatch.setattr(f"{_SUPERVISOR}._process_command", lambda pid: "/bin/sh -c python")
+    assert not serve_supervisor._is_python_process(1234)
+
+
 def test_stuck_processes_get_sigkill(install) -> None:
     table = install(FakeProcesses(ignores_term=True))
     assert serve_supervisor.stop_running_stack(_spec(), grace_seconds=0) is True

@@ -464,7 +464,11 @@ def _process_cwd(pid: int) -> Path | None:
 
 
 def _is_python_process(pid: int) -> bool:
-    """True when the executable itself is Python, not a shell or script wrapper."""
+    """True when the executable itself is Python, not a shell or script wrapper.
+
+    The first word of the command line is checked too: Linux names a process after
+    the script it runs, and macOS paths may contain spaces.
+    """
     try:
         result = subprocess.run(
             ["ps", "-p", str(pid), "-o", "comm="],
@@ -475,7 +479,11 @@ def _is_python_process(pid: int) -> bool:
         )
     except (OSError, subprocess.TimeoutExpired):
         return False
-    return Path(result.stdout.strip()).name.lower().startswith("python")
+    first_word = next(iter(_process_command(pid).split()), "")
+    return any(
+        Path(executable).name.lower().startswith("python")
+        for executable in (result.stdout.strip(), first_word)
+    )
 
 
 def _is_project_stack_process(pid: int, project_root: Path) -> bool:
