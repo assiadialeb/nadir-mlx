@@ -49,13 +49,19 @@ def _reject_folder_used_by_other_repo(repo_id: str, local_dir: str) -> None:
     Folders are named after the repo without its publisher, so two publishers
     can share one: files would mix, or the wrong model would pass as installed.
     """
-    for other in ModelDownload.objects.filter(local_path=local_dir).exclude(repo_id=repo_id):
-        # Test the recorded path, not the one built from the request.
-        if os.path.isdir(other.local_path):
-            raise ValueError(
-                f"The folder {get_folder_name(repo_id)} already holds {other.repo_id}. "
-                "Delete that model before downloading this one."
-            )
+    # Compare against a listing so no path is opened from the submitted repo id.
+    models_dir = settings.MODELS_DIR
+    existing_folders = os.listdir(models_dir) if os.path.isdir(models_dir) else []
+    folder_name = get_folder_name(repo_id)
+    if folder_name not in existing_folders:
+        return
+
+    other = ModelDownload.objects.filter(local_path=local_dir).exclude(repo_id=repo_id).first()
+    if other:
+        raise ValueError(
+            f"The folder {folder_name} already holds {other.repo_id}. "
+            "Delete that model before downloading this one."
+        )
 
 
 def start_model_download(repo_id: str) -> ModelDownload:
