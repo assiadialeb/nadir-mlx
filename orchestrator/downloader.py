@@ -43,10 +43,33 @@ def _download_thread(repo_id: str, download_id: int) -> None:
         record.save(update_fields=["status", "error_message"])
 
 
+def _reject_folder_used_by_other_repo(repo_id: str, local_dir: str) -> None:
+    """Refuse a download whose folder already holds another publisher's model.
+
+    Folders are named after the repo without its publisher, so two publishers
+    can share one: files would mix, or the wrong model would pass as installed.
+    """
+    # Compare against a listing so no path is opened from the submitted repo id.
+    models_dir = settings.MODELS_DIR
+    existing_folders = os.listdir(models_dir) if os.path.isdir(models_dir) else []
+    folder_name = get_folder_name(repo_id)
+    if folder_name not in existing_folders:
+        return
+
+    other = ModelDownload.objects.filter(local_path=local_dir).exclude(repo_id=repo_id).first()
+    if other:
+        raise ValueError(
+            f"The folder {folder_name} already holds {other.repo_id}. "
+            "Delete that model before downloading this one."
+        )
+
+
 def start_model_download(repo_id: str) -> ModelDownload:
     validate_hf_repo_id(repo_id)
     folder_name = get_folder_name(repo_id)
     local_dir = str(get_model_path(folder_name))
+
+    _reject_folder_used_by_other_repo(repo_id, local_dir)
 
     if is_model_complete(local_dir):
         record, _ = ModelDownload.objects.update_or_create(

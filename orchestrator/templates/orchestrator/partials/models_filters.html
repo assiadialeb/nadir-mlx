@@ -28,6 +28,11 @@
                 class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
             Fits my Mac
         </label>
+        <label class="inline-flex items-center gap-2 text-sm text-slate-700 pb-2 lg:pb-0">
+            <input type="checkbox" name="mlx_community" value="1" {% if filter_mlx_community %}checked{% endif %}
+                class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+            mlx-community only
+        </label>
         {% endif %}
         <button type="submit"
             class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-lg transition-all">
@@ -38,12 +43,12 @@
     <div>
         <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">Capability</p>
         <div class="flex flex-wrap gap-2">
-            <a href="{% url 'models' %}?tab={{ filter_tab }}{% if filter_query %}&q={{ filter_query|urlencode }}{% endif %}{% if filter_sort != 'name_asc' %}&sort={{ filter_sort }}{% endif %}{% if filter_tab == 'hub' and filter_fits_mac %}&fits_mac=1{% endif %}"
+            <a href="{% url 'models' %}?tab={{ filter_tab }}{% if filter_query %}&q={{ filter_query|urlencode }}{% endif %}{% if filter_sort != 'name_asc' %}&sort={{ filter_sort }}{% endif %}{% if filter_tab == 'hub' and filter_fits_mac %}&fits_mac=1{% endif %}{% if filter_tab == 'hub' and filter_mlx_community %}&mlx_community=1{% endif %}"
                 class="px-2.5 py-1 rounded-full text-xxs font-semibold border transition-all {% if not filter_cap %}bg-indigo-50 text-indigo-700 border-indigo-200{% else %}bg-white text-slate-600 border-slate-200 hover:border-slate-300{% endif %}">
                 All
             </a>
             {% for cap in capability_filters %}
-            <a href="{% url 'models' %}?tab={{ filter_tab }}&cap={{ cap.id }}{% if filter_query %}&q={{ filter_query|urlencode }}{% endif %}{% if filter_sort != 'name_asc' %}&sort={{ filter_sort }}{% endif %}{% if filter_tab == 'hub' and filter_fits_mac %}&fits_mac=1{% endif %}"
+            <a href="{% url 'models' %}?tab={{ filter_tab }}&cap={{ cap.id }}{% if filter_query %}&q={{ filter_query|urlencode }}{% endif %}{% if filter_sort != 'name_asc' %}&sort={{ filter_sort }}{% endif %}{% if filter_tab == 'hub' and filter_fits_mac %}&fits_mac=1{% endif %}{% if filter_tab == 'hub' and filter_mlx_community %}&mlx_community=1{% endif %}"
                 class="px-2.5 py-1 rounded-full text-xxs font-semibold border transition-all {% if filter_cap == cap.id %}bg-indigo-50 text-indigo-700 border-indigo-200{% else %}bg-white text-slate-600 border-slate-200 hover:border-slate-300{% endif %}">
                 {{ cap.short_label }}
             </a>
@@ -58,7 +63,10 @@
         {{ filter_total }} model{{ filter_total|pluralize }}{% if filter_tab == 'installed' %} installed{% endif %}
         {% endif %}
         {% if filter_tab == 'hub' and filter_fetch_limit %}
-        · showing the first {{ filter_fetch_limit }} HF results
+        · showing the first {{ filter_fetch_limit }} HF results{% if filter_query and not filter_mlx_community %} per search (MLX, then all formats){% endif %}
+        {% endif %}
+        {% if filter_tab == 'hub' and not filter_mlx_community %}
+        · {% if filter_query %}MLX models first, then other formats, which may not run in Nadir{% else %}MLX models from all publishers; type a name to search all of Hugging Face{% endif %}
         {% endif %}
     </p>
 </div>

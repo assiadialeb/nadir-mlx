@@ -1,6 +1,14 @@
 # Mac-aware model catalog
 
-The **Models → Hugging Face** tab badges each `mlx-community` checkpoint against your local Mac profile (unified RAM and a coarse bandwidth class derived from the CPU brand string).
+The **Models → Hugging Face** tab badges each checkpoint against your local Mac profile (unified RAM and a coarse bandwidth class derived from the CPU brand string).
+
+## Search scope
+
+- **Search text** covers all publishers and formats on Hugging Face. MLX repos come first; the others are badged *Not tagged MLX* and may not run in Nadir.
+- **No search text** lists the most downloaded MLX repos, from all publishers.
+- **mlx-community only** limits both to the `mlx-community` publisher.
+
+Local folders are named after the repo without its publisher, so Nadir refuses to download a model whose folder already holds another publisher's model. Delete the first one, then download the other.
 
 ## Footprint estimate (MLX-127)
 

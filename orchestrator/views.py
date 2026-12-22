@@ -38,6 +38,8 @@ from .lifecycle_selectors import enrich_instance_lifecycle_ui
 from .ui_selectors import (
     apply_installed_models_filters,
     fetch_hf_models,
+    mlx_models_first,
+    parse_mlx_community_param,
     hf_fetch_limit_for_filters,
     hub_mac_context,
     list_installed_models,
@@ -165,6 +167,7 @@ def models_view(request):
     filter_cap = ""
     filter_sort = "name_asc"
     filter_fits_mac = False
+    filter_mlx_community = False
     filter_total = 0
     filter_count = 0
     filter_has_filters = False
@@ -199,6 +202,7 @@ def models_view(request):
         filter_query, filter_cap, filter_sort, filter_fits_mac = (
             parse_installed_models_query(request.GET)
         )
+        filter_mlx_community = parse_mlx_community_param(request.GET)
         filter_fetch_limit = hf_fetch_limit_for_filters(
             filter_query,
             filter_cap,
@@ -210,7 +214,11 @@ def models_view(request):
         )
         hub_mac = hub_mac_context()
         try:
-            hf_models_all = fetch_hf_models(filter_query, limit=filter_fetch_limit)
+            hf_models_all = fetch_hf_models(
+                filter_query,
+                limit=filter_fetch_limit,
+                mlx_community=filter_mlx_community,
+            )
             hf_models = apply_installed_models_filters(
                 hf_models_all,
                 query=filter_query,
@@ -218,6 +226,7 @@ def models_view(request):
                 sort=filter_sort,
                 fits_mac=filter_fits_mac,
             )
+            hf_models = mlx_models_first(hf_models)
             filter_total = len(hf_models_all)
             filter_count = len(hf_models)
         except Exception as exc:
@@ -231,6 +240,7 @@ def models_view(request):
         'filter_cap': filter_cap,
         'filter_sort': filter_sort,
         'filter_fits_mac': filter_fits_mac,
+        'filter_mlx_community': filter_mlx_community,
         'filter_total': filter_total,
         'filter_count': filter_count,
         'filter_has_filters': filter_has_filters,
@@ -287,7 +297,7 @@ def download_model_view(request):
             messages.error(request, "No model identifier specified.")
     tab = request.POST.get('tab', 'hub')
     params: dict[str, str] = {'tab': tab}
-    for key in ('q', 'cap', 'sort'):
+    for key in ('q', 'cap', 'sort', 'fits_mac', 'mlx_community'):
         value = (request.POST.get(key) or '').strip()
         if value:
             params[key] = value
