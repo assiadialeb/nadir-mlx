@@ -64,6 +64,11 @@
                 <div class="flex flex-wrap gap-1.5 mt-3">
                     {% include 'orchestrator/partials/capability_badges.html' %}
                 </div>
+                {% if not model.has_launch_mode %}
+                <p class="mt-3 field-hint field-hint--warning">
+                    Cannot be served: the installed MLX libraries do not support this model{% if model.model_type %} (type <code>{{ model.model_type }}</code>){% endif %}.
+                </p>
+                {% endif %}
                 {% if model.instance_count %}
                 <p class="mt-3 field-hint field-hint--warning">
                     {{ model.instance_count }} linked server{{ model.instance_count|pluralize }} — will be stopped and removed.

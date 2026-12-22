@@ -16,7 +16,12 @@ from orchestrator.model_registry import (
     resolve_model_registry_profile,
     resolve_registry_family,
 )
-from orchestrator.model_utils import get_model_capabilities, get_model_folder_size_bytes
+from orchestrator.model_utils import (
+    get_model_capabilities,
+    get_model_folder_size_bytes,
+    get_model_path,
+    get_model_type,
+)
 from orchestrator.models import InferenceInstance, ModelDownload
 from orchestrator.registry_builder import infer_family_id
 from orchestrator.huggingface_client import huggingface_get
@@ -380,13 +385,16 @@ def list_installed_models() -> list[dict[str, Any]]:
     models = []
     for model_name in get_downloaded_models():
         disk_size_bytes = get_model_folder_size_bytes(model_name)
+        capabilities = get_model_capabilities(model_name)
         models.append(
             {
                 "name": model_name,
                 "instance_count": instance_counts.get(model_name, 0),
                 "disk_size_bytes": disk_size_bytes,
                 "disk_size_label": format_disk_size(disk_size_bytes),
-                **get_model_capabilities(model_name),
+                **capabilities,
+                "has_launch_mode": any(capabilities.values()),
+                "model_type": get_model_type(get_model_path(model_name)) or "",
                 "registry": resolve_model_registry_profile(
                     model_name,
                     _primary_launch_mode(model_name),
