@@ -16,12 +16,12 @@ from orchestrator.lifecycle_selectors import (
 from orchestrator.instance_locks import InstanceSlotBusy
 from orchestrator.models import InferenceInstance
 from orchestrator.models_folder import unavailable_reason
+from orchestrator.process_state import OncePerProcess
 from orchestrator.server_manager import is_stop_in_progress, restart_instance
 
 logger = logging.getLogger(__name__)
 
-_reconcile_started = False
-_reconcile_lock = threading.Lock()
+_reconcile = OncePerProcess()
 _RESTARTABLE_STATUSES = ("FAILED", "STOPPED")
 
 
@@ -108,19 +108,18 @@ def _reconcile_once() -> None:
 
 def start_startup_reconcile_if_needed() -> None:
     """Run always_on restore once in a background thread (same guards as watchdog)."""
-    global _reconcile_started
     from django.conf import settings
 
     if not getattr(settings, "INSTANCE_STARTUP_RECONCILE_ENABLED", True):
         return
     if should_skip_watchdog():
         return
-    with _reconcile_lock:
-        if _reconcile_started:
+    with _reconcile.lock:
+        if _reconcile.done:
             return
         if "runserver" in sys.argv and os.environ.get("RUN_MAIN") != "true":
             return
-        _reconcile_started = True
+        _reconcile.done = True
         thread = threading.Thread(
             target=_reconcile_once,
             name="mlx-startup-reconcile",

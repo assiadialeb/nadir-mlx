@@ -16,12 +16,12 @@ from orchestrator.instance_locks import InstanceSlotBusy
 from orchestrator.lifecycle_selectors import is_manual_lifecycle
 from orchestrator.models import InferenceInstance
 from orchestrator.models_folder import unavailable_reason
+from orchestrator.process_state import OncePerProcess
 from orchestrator.server_manager import is_stop_in_progress, restart_instance, stop_instance
 
 logger = logging.getLogger(__name__)
 
-_watchdog_started = False
-_watchdog_lock = threading.Lock()
+_watchdog = OncePerProcess()
 _models_were_unavailable = threading.Event()
 
 
@@ -233,22 +233,21 @@ def _watchdog_loop() -> None:
 
 def start_watchdog_if_needed() -> None:
     """Start a daemon thread for periodic health checks (once per process)."""
-    global _watchdog_started
     from django.conf import settings
 
     if not getattr(settings, "INSTANCE_WATCHDOG_ENABLED", True):
         return
     if should_skip_watchdog():
         return
-    with _watchdog_lock:
-        if _watchdog_started:
+    with _watchdog.lock:
+        if _watchdog.done:
             return
         import os
         import sys
 
         if "runserver" in sys.argv and os.environ.get("RUN_MAIN") != "true":
             return
-        _watchdog_started = True
+        _watchdog.done = True
         thread = threading.Thread(target=_watchdog_loop, name="mlx-instance-watchdog", daemon=True)
         thread.start()
         logger.info("Instance watchdog started (interval=%ss)", getattr(settings, "INSTANCE_HEALTH_CHECK_INTERVAL_SECONDS", 30))

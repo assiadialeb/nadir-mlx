@@ -16,6 +16,7 @@ from pathlib import Path
 from collections.abc import Callable, Sequence
 
 from orchestrator.env_utils import env_bool
+from orchestrator.process_state import OncePerProcess
 
 BACKGROUND_OWNER_ENV = "NADIR_BACKGROUND_OWNER"
 SERVE_PARENT_PID_ENV = "NADIR_SERVE_PARENT_PID"
@@ -221,13 +222,11 @@ def supervised_child_env(
     return env
 
 
-_parent_watch_started = False
-_parent_watch_lock = threading.Lock()
+_parent_watch = OncePerProcess()
 
 
 def start_parent_death_watch_if_needed() -> None:
     """Exit this process if the supervising ``serve`` parent disappears."""
-    global _parent_watch_started
     raw = (os.environ.get(SERVE_PARENT_PID_ENV) or "").strip()
     if not raw:
         return
@@ -237,10 +236,10 @@ def start_parent_death_watch_if_needed() -> None:
         return
     if parent_pid <= 0 or parent_pid == os.getpid():
         return
-    with _parent_watch_lock:
-        if _parent_watch_started:
+    with _parent_watch.lock:
+        if _parent_watch.done:
             return
-        _parent_watch_started = True
+        _parent_watch.done = True
 
         def _watch() -> None:
             while True:

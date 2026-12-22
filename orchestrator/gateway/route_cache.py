@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from django.conf import settings
 
@@ -29,10 +29,17 @@ class RouteCacheSnapshot:
     models_payload: dict[str, object]
 
 
-_CACHE_LOCK = threading.Lock()
-_CACHED_SNAPSHOT: RouteCacheSnapshot | None = None
-_CACHE_EXPIRES_AT: float = 0.0
-_CACHED_GENERATION: int = -1
+@dataclass
+class _RouteCache:
+    """Current snapshot; read and write it while holding ``lock``."""
+
+    snapshot: RouteCacheSnapshot | None = None
+    expires_at: float = 0.0
+    generation: int = -1
+    lock: threading.Lock = field(default_factory=threading.Lock)
+
+
+_cache = _RouteCache()
 _GENERATION_FILENAME = "route-cache.generation"
 
 
@@ -71,29 +78,27 @@ def gateway_route_cache_ttl_seconds() -> float:
 
 def clear_gateway_route_cache() -> None:
     """Drop the cached snapshot here and signal other processes to drop theirs."""
-    global _CACHED_SNAPSHOT, _CACHE_EXPIRES_AT
-    with _CACHE_LOCK:
-        _CACHED_SNAPSHOT = None
-        _CACHE_EXPIRES_AT = 0.0
+    with _cache.lock:
+        _cache.snapshot = None
+        _cache.expires_at = 0.0
     _bump_route_generation()
 
 
 def get_route_snapshot(*, force_refresh: bool = False) -> RouteCacheSnapshot:
     """Return a fresh or cached routing snapshot."""
-    global _CACHED_SNAPSHOT, _CACHE_EXPIRES_AT, _CACHED_GENERATION
     from orchestrator.gateway.selectors import build_route_snapshot_from_db
 
     now = time.monotonic()
     generation = _read_route_generation()
-    with _CACHE_LOCK:
+    with _cache.lock:
         if (
             not force_refresh
-            and _CACHED_SNAPSHOT is not None
-            and now < _CACHE_EXPIRES_AT
-            and generation == _CACHED_GENERATION
+            and _cache.snapshot is not None
+            and now < _cache.expires_at
+            and generation == _cache.generation
         ):
-            return _CACHED_SNAPSHOT
-        _CACHED_SNAPSHOT = build_route_snapshot_from_db()
-        _CACHE_EXPIRES_AT = now + gateway_route_cache_ttl_seconds()
-        _CACHED_GENERATION = generation
-        return _CACHED_SNAPSHOT
+            return _cache.snapshot
+        _cache.snapshot = build_route_snapshot_from_db()
+        _cache.expires_at = now + gateway_route_cache_ttl_seconds()
+        _cache.generation = generation
+        return _cache.snapshot

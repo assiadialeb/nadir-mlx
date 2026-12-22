@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import time
+from dataclasses import dataclass
 from typing import Iterable
 
 from django.conf import settings
@@ -13,8 +14,16 @@ from django.conf import settings
 TEXT_KV_CLI_FLAGS: tuple[str, ...] = ("kv-bits", "kv-quant-scheme", "kv-group-size")
 _PROBE_FAILURE_TTL_SECONDS = 300.0
 
-_cached_cli_flags: frozenset[str] | None = None
-_probe_failed_until: float = 0.0
+
+@dataclass
+class _FlagCache:
+    """Flags of the last good probe, or when to try again after a failure."""
+
+    flags: frozenset[str] | None = None
+    failed_until: float = 0.0
+
+
+_cache = _FlagCache()
 
 
 def _python_for_mlx_lm() -> str:
@@ -32,17 +41,16 @@ def mlx_lm_server_cli_flags() -> frozenset[str]:
     cached briefly (``_PROBE_FAILURE_TTL_SECONDS``) so a missing/broken mlx-lm
     does not re-run ``--help`` on every form validation or schema render.
     """
-    global _cached_cli_flags, _probe_failed_until
-    if _cached_cli_flags is not None:
-        return _cached_cli_flags
-    if time.monotonic() < _probe_failed_until:
+    if _cache.flags is not None:
+        return _cache.flags
+    if time.monotonic() < _cache.failed_until:
         return frozenset()
     flags = _probe_mlx_lm_server_cli_flags()
     if flags:
-        _cached_cli_flags = flags
-        _probe_failed_until = 0.0
+        _cache.flags = flags
+        _cache.failed_until = 0.0
         return flags
-    _probe_failed_until = time.monotonic() + _PROBE_FAILURE_TTL_SECONDS
+    _cache.failed_until = time.monotonic() + _PROBE_FAILURE_TTL_SECONDS
     return frozenset()
 
 
@@ -64,9 +72,8 @@ def text_kv_quantization_enabled() -> bool:
 
 def clear_mlx_lm_capability_cache() -> None:
     """Tests only."""
-    global _cached_cli_flags, _probe_failed_until
-    _cached_cli_flags = None
-    _probe_failed_until = 0.0
+    _cache.flags = None
+    _cache.failed_until = 0.0
 
 
 def _probe_mlx_lm_server_cli_flags() -> frozenset[str]:

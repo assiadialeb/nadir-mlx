@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import time
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from typing import AsyncIterator
 
 from django.conf import settings
@@ -27,7 +28,15 @@ MSG_QUEUE_TIMEOUT = (
     "NADIR_GATEWAY_MAX_CONCURRENT_GLOBAL or the instance override."
 )
 
-_coordinator: GatewayUpstreamScheduler | None = None
+
+@dataclass
+class _CoordinatorHolder:
+    """The process-wide coordinator, once created."""
+
+    current: GatewayUpstreamScheduler | None = None
+
+
+_shared = _CoordinatorHolder()
 
 
 def _read_positive_int(raw_value: object) -> int | None:
@@ -116,21 +125,22 @@ def resolve_max_concurrent_upstream(target: GatewayTarget) -> int | None:
 
 
 def _get_coordinator() -> GatewayUpstreamScheduler:
-    global _coordinator
     global_limit = global_max_concurrent_upstream()
     share = batch_max_share()
-    if _coordinator is None:
-        _coordinator = GatewayUpstreamScheduler(global_limit, batch_max_share=share)
-        return _coordinator
-    if _coordinator.global_limit != global_limit or _coordinator.batch_max_share != share:
-        _coordinator = GatewayUpstreamScheduler(global_limit, batch_max_share=share)
-    return _coordinator
+    current = _shared.current
+    if (
+        current is None
+        or current.global_limit != global_limit
+        or current.batch_max_share != share
+    ):
+        current = GatewayUpstreamScheduler(global_limit, batch_max_share=share)
+        _shared.current = current
+    return current
 
 
 def reset_upstream_coordinator_for_tests() -> None:
     """Drop the process-wide coordinator (tests only)."""
-    global _coordinator
-    _coordinator = None
+    _shared.current = None
 
 
 @asynccontextmanager

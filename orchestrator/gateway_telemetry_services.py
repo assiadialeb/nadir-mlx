@@ -6,10 +6,12 @@ import asyncio
 import logging
 import queue
 import threading
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from django.db import transaction
 
+from orchestrator.process_state import OncePerProcess
 if TYPE_CHECKING:
     from orchestrator.gateway.request_timing import RequestTimingSnapshot
 
@@ -17,12 +19,20 @@ logger = logging.getLogger(__name__)
 
 # Prune every N inserts so retain cleanup is not on the hot path each request.
 _PRUNE_EVERY_N = 10
-_inserts_since_prune = 0
-_inserts_lock = threading.Lock()
+
+
+@dataclass
+class _InsertCounter:
+    """Rows inserted since the last prune."""
+
+    count: int = 0
+    lock: threading.Lock = field(default_factory=threading.Lock)
+
+
+_inserts = _InsertCounter()
 
 _write_queue: queue.Queue = queue.Queue()
-_writer_started = False
-_writer_lock = threading.Lock()
+_writer = OncePerProcess()
 _FLUSH_SENTINEL = object()
 
 
@@ -85,11 +95,10 @@ def record_gateway_request_timing(snapshot: RequestTimingSnapshot) -> None:
         create_kwargs["instance_id"] = snapshot.instance_id
     GatewayRequestMetric.objects.create(**create_kwargs)
     should_prune = False
-    global _inserts_since_prune
-    with _inserts_lock:
-        _inserts_since_prune += 1
-        if _inserts_since_prune >= _PRUNE_EVERY_N:
-            _inserts_since_prune = 0
+    with _inserts.lock:
+        _inserts.count += 1
+        if _inserts.count >= _PRUNE_EVERY_N:
+            _inserts.count = 0
             should_prune = True
     if should_prune:
         prune_gateway_timing_rows()
@@ -146,9 +155,8 @@ def prompt_cache_hit_rate(
 
 
 def _ensure_writer() -> None:
-    global _writer_started
-    with _writer_lock:
-        if _writer_started:
+    with _writer.lock:
+        if _writer.done:
             return
         thread = threading.Thread(
             target=_writer_loop,
@@ -156,7 +164,7 @@ def _ensure_writer() -> None:
             daemon=True,
         )
         thread.start()
-        _writer_started = True
+        _writer.done = True
 
 
 def _writer_loop() -> None:
