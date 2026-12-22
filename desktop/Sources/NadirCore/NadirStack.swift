@@ -24,6 +24,8 @@ public final class NadirStack {
     public var dashboard: URL { folder.dashboardURL(environment: environment) }
     public let log: LogFile
 
+    private let secretFile: SecretFile
+    private var access: AppAccess?
     private let environment: [String: String]
     private let readyTimeout: TimeInterval
     private let watchInterval: TimeInterval
@@ -33,12 +35,14 @@ public final class NadirStack {
     public init(
         folder: NadirFolder,
         log: LogFile = .standard,
+        secretFile: SecretFile = .standard,
         environment: [String: String] = ProcessInfo.processInfo.environment,
         readyTimeout: TimeInterval = 120,
         watchInterval: TimeInterval = 15
     ) {
         self.folder = folder
         self.log = log
+        self.secretFile = secretFile
         self.environment = environment
         self.readyTimeout = readyTimeout
         self.watchInterval = watchInterval
@@ -53,6 +57,8 @@ public final class NadirStack {
         state = .starting
         switch await Dashboard.probe(dashboard) {
         case .nadir:
+            // Useful after a forced quit; a Nadir started elsewhere refuses it.
+            access = secretFile.load()
             becomeRunning()
         case .otherProgram:
             state = .failed("Another program already uses \(dashboard.absoluteString), or Nadir is too slow to answer.")
@@ -61,14 +67,24 @@ public final class NadirStack {
         }
     }
 
+    /// A link that opens the dashboard without an account, once. Nil when Nadir asks for one.
+    public func signInLink() async -> URL? {
+        await access?.link(to: dashboard)
+    }
+
     private func launch() async {
         let process = Process()
+        let access = AppAccess.create()
+        secretFile.save(access)
+        self.access = access
         do {
             let output = try log.startNew()
             process.executableURL = folder.python
             process.arguments = ["manage.py", "serve"]
             process.currentDirectoryURL = folder.url
-            process.environment = NadirFolder.childEnvironment(from: environment)
+            var childEnvironment = NadirFolder.childEnvironment(from: environment)
+            childEnvironment[AppAccess.environmentKey] = access.fingerprint
+            process.environment = childEnvironment
             process.standardInput = FileHandle.nullDevice
             process.standardOutput = output
             process.standardError = output
@@ -147,6 +163,8 @@ public final class NadirStack {
         guard await Dashboard.probe(dashboard) != .nadir else {
             throw failStop("The Nadir that answers at \(dashboard.absoluteString) runs from another folder.")
         }
+        access = nil
+        secretFile.remove()
         state = .stopped
     }
 

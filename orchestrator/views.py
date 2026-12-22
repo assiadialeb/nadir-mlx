@@ -13,6 +13,7 @@ from .models import InferenceInstance, BenchmarkRun, ModelDownload
 from .downloader import start_model_download
 from .model_lifecycle import delete_installed_model
 from .models_folder import folder_problem
+from . import app_access
 from .model_utils import reconcile_stale_downloads, sync_model_download_status, validate_model_folder_name
 from .server_manager import (
     parse_launch_mode,
@@ -109,6 +110,7 @@ def login_view(request):
     if request.user.is_authenticated:
         return redirect('servers')
 
+    context = {'started_by_app': app_access.is_enabled()}
     if request.method == 'POST':
         from django.core.cache import cache
 
@@ -118,7 +120,7 @@ def login_view(request):
         attempts = int(cache.get(throttle_key) or 0)
         if attempts >= _LOGIN_THROTTLE_LIMIT:
             messages.error(request, "Too many login attempts. Try again later.")
-            return render(request, 'orchestrator/login.html')
+            return render(request, 'orchestrator/login.html', context)
 
         user = authenticate(request, username=username, password=password)
         if user is not None:
@@ -133,7 +135,7 @@ def login_view(request):
         )
         messages.error(request, "Invalid username or password.")
 
-    return render(request, 'orchestrator/login.html')
+    return render(request, 'orchestrator/login.html', context)
 
 
 @require_POST

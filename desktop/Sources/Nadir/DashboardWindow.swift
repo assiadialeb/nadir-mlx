@@ -13,6 +13,8 @@ final class DashboardWindow: NSWindowController, NSWindowDelegate {
     private let panel = NSStackView()
     private var dashboard: URL?
     var currentDashboard: (() -> URL?)?
+    var signInLink: (() async -> URL?)?
+    private var lastSignIn = Date.distantPast
     private var isLoaded = false
 
     init(target: AppDelegate) {
@@ -112,7 +114,16 @@ final class DashboardWindow: NSWindowController, NSWindowDelegate {
     private func loadDashboard() {
         guard let dashboard else { return }
         isLoaded = true
-        web.load(URLRequest(url: dashboard))
+        lastSignIn = Date()
+        Task {
+            let link = await signInLink?()
+            web.load(URLRequest(url: link ?? dashboard))
+        }
+    }
+
+    /// The session ended: sign in again, unless the sign-in page is the answer to a recent try.
+    private func shouldSignInAgain(_ request: URLRequest) -> Bool {
+        request.url?.path == "/login" && request.httpMethod == "GET" && lastSignIn.timeIntervalSinceNow < -10
     }
 
     @objc func reloadPage(_ sender: Any?) {
@@ -168,7 +179,9 @@ extension DashboardWindow: WKNavigationDelegate, WKDownloadDelegate {
         if action.shouldPerformDownload { return decisionHandler(.download) }
         guard let url = action.request.url, ["http", "https"].contains(url.scheme ?? ""),
               action.targetFrame?.isMainFrame ?? true, !isDashboard(url) else {
-            return decisionHandler(.allow)
+            guard shouldSignInAgain(action.request) else { return decisionHandler(.allow) }
+            decisionHandler(.cancel)
+            return loadDashboard()
         }
         // Hugging Face, documentation…: other sites belong in the browser.
         NSWorkspace.shared.open(url)

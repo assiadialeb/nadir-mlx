@@ -216,6 +216,12 @@ STORAGES = {
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # Authentication configurations
+AUTHENTICATION_BACKENDS = [
+    'django.contrib.auth.backends.ModelBackend',
+    'orchestrator.app_access.AppBackend',
+]
+# Set by the desktop app when it starts Nadir; empty for a server installation.
+NADIR_APP_SECRET_SHA256 = os.environ.get('NADIR_APP_SECRET_SHA256', '')
 LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'servers'
 LOGOUT_REDIRECT_URL = 'login'

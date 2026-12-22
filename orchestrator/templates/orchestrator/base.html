@@ -82,6 +82,7 @@
                     {% endif %}
                 </nav>
 
+                {% if not user.is_desktop_app %}
                 <div class="flex items-center space-x-4">
                     <div class="hidden sm:flex flex-col text-right">
                         <span class="text-xs text-slate-500">Signed in as</span>
@@ -100,6 +101,7 @@
                         </button>
                     </form>
                 </div>
+                {% endif %}
             </div>
         </div>
     </header>
