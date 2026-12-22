@@ -10,7 +10,7 @@ from unittest.mock import MagicMock, call, patch
 import pytest
 from django.core.management import call_command
 
-pytestmark = [pytest.mark.ticket("MLX-STATICS")]
+pytestmark = [pytest.mark.ticket("MLX-STATICS"), pytest.mark.django_db]
 
 _SERVE = "orchestrator.management.commands.serve"
 

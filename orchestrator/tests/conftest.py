@@ -11,9 +11,9 @@ from unittest.mock import MagicMock
 
 import pytest
 
-pytest_plugins = ("orchestrator.tests.plugins.vela_rp_marks",)
-
 from orchestrator.batch_file_store import batch_files_dir
+
+pytest_plugins = ("orchestrator.tests.plugins.vela_rp_marks",)
 
 # reportportal-client posts usage data to Google Analytics unless this is set.
 os.environ["AGENT_NO_ANALYTICS"] = "1"
@@ -51,7 +51,6 @@ def _stub_mlx_runtime() -> None:
     mlx_core.array = MagicMock(name="mlx.array")
     sys.modules[MLX_CORE_MODULE] = mlx_core
     mlx.core = mlx_core
-    setattr(mlx, "core", mlx_core)
 
     for package_name in (
         "mlx.nn",
@@ -129,3 +128,12 @@ def batch_files_tmp(tmp_path, monkeypatch):
     monkeypatch.setenv("NADIR_BATCH_FILES_DIR", str(tmp_path / "batch_files"))
     batch_files_dir().mkdir(parents=True, exist_ok=True)
     return tmp_path
+
+
+@pytest.fixture
+def no_mlx_lm_option_probe(monkeypatch):
+    """For tests that replace ``Popen``: the probe would run ``--help`` through it."""
+    monkeypatch.setattr(
+        "orchestrator.mlx_lm_capabilities.mlx_lm_server_cli_flags",
+        frozenset,
+    )

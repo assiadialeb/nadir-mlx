@@ -166,6 +166,7 @@ def execute_perf_benchmark(run: BenchmarkRun) -> None:
 
         result = subprocess.run(
             _build_command(run, output_path),
+            check=False,
             capture_output=True,
             text=True,
             encoding="utf-8",

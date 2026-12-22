@@ -6,7 +6,10 @@ repo_name: assiadialeb/nadir-mlx
 repo_url: https://github.com/assiadialeb/nadir-mlx
 edit_uri: edit/main/docs/
 
-copyright: Copyright &copy; 2026 assia_dialeb — <a href="https://github.com/assiadialeb/nadir-mlx/blob/main/LICENSE">AGPL-3.0</a>
+copyright: >-
+  Copyright &copy; 2026 assia_dialeb —
+  <a
+  href="https://github.com/assiadialeb/nadir-mlx/blob/main/LICENSE">AGPL-3.0</a>
 
 # GitHub Pages project site — use .html URLs for reliable static hosting
 use_directory_urls: false

@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest import TestCase
 from unittest.mock import MagicMock, patch
 
+import pytest
 from django.test import TestCase as DjangoTestCase, override_settings
 
 from orchestrator.models import InferenceInstance
@@ -211,6 +212,7 @@ _LAUNCH_PATCHES = (
 )
 
 
+@pytest.mark.usefixtures("no_mlx_lm_option_probe")
 class LaunchLifecycleTests(DjangoTestCase):
     """Two-phase start, intent (desired_state) and idempotency."""
 
@@ -360,6 +362,7 @@ class QueuedStopConvergenceTests(DjangoTestCase):
         self.assertEqual(instance.status, "RUNNING")
 
 
+@pytest.mark.usefixtures("no_mlx_lm_option_probe")
 class StartInstanceTests(DjangoTestCase):
     @patch("orchestrator.server_manager.clear_gateway_route_cache")
     @patch("orchestrator.instance_warmup.maybe_run_load_warmup", return_value=None)
