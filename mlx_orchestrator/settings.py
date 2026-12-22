@@ -17,6 +17,7 @@ import sys
 from django.core.exceptions import ImproperlyConfigured
 
 from mlx_orchestrator.database import build_database_config
+from mlx_orchestrator.local_secret import resolve_django_secret_key
 from mlx_orchestrator.user_settings import apply_settings_file, forget_applied_settings
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -80,8 +81,6 @@ DEBUG = _env_bool("DJANGO_DEBUG", False)
 # SECURITY WARNING: keep the secret key used in production secret!
 # Fresh installs: generate + persist under data/django_secret_key (mode 600)
 # when DJANGO_SECRET_KEY is unset — enables `pip install && manage.py serve`.
-from mlx_orchestrator.local_secret import resolve_django_secret_key
-
 _raw_secret = resolve_django_secret_key(
     data_dir=BASE_DIR / "data",
     allow_generate=not _RUNNING_TESTS,
