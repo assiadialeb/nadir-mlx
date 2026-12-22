@@ -78,22 +78,24 @@ class _Cached:
 
 
 _cache: dict[str, _Cached] = {}
-_stored_accounts: tuple[tuple[str, int, int] | None, dict[str, str]] = (None, {})
+# By settings file: its modification stamp, and the keys it records.
+_stored_accounts: dict[str, tuple[tuple[int, int], dict[str, str]]] = {}
 _lock = threading.Lock()
 
 
 def _accounts() -> dict[str, str]:
     """Recorded keys, read again only when the settings file changes."""
-    global _stored_accounts
     path = settings_file()
     try:
         info = path.stat()
-        stamp = (str(path), info.st_mtime_ns, info.st_ino)
+        stamp = (info.st_mtime_ns, info.st_ino)
     except OSError:
         return {}
-    if _stored_accounts[0] != stamp:
-        _stored_accounts = (stamp, read_settings_file(path)["secrets"])
-    return _stored_accounts[1]
+    stored = _stored_accounts.get(str(path))
+    if stored is None or stored[0] != stamp:
+        stored = (stamp, read_settings_file(path)["secrets"])
+        _stored_accounts[str(path)] = stored
+    return stored[1]
 
 
 def environment_value(name: str) -> str:

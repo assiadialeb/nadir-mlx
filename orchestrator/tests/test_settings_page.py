@@ -61,7 +61,7 @@ def settings_path(tmp_path, monkeypatch) -> Path:
     for key in (*user_settings.MANAGED_KEYS, KEY, secret_store.MCP_KEY_NAME, user_settings.APPLIED_ENV):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setattr(secret_store, "_cache", {})
-    monkeypatch.setattr(secret_store, "_stored_accounts", (None, {}))
+    monkeypatch.setattr(secret_store, "_stored_accounts", {})
     monkeypatch.setattr(serve_supervisor, "port_in_use", lambda host, port: False)
     return path
 
@@ -113,7 +113,7 @@ def _load_settings(env: dict[str, str]) -> dict[str, str]:
     # Empty values stand for the developer's .env, which must not decide the result.
     clean = {k: v for k, v in os.environ.items() if not k.startswith(("NADIR_", "DJANGO_", "PYTEST"))}
     result = subprocess.run(
-        [sys.executable, "-c", code], cwd=settings.BASE_DIR, capture_output=True, text=True, timeout=60,
+        [sys.executable, "-c", code], cwd=settings.BASE_DIR, capture_output=True, text=True, timeout=60, check=False,
         env={**clean, "DJANGO_SETTINGS_MODULE": "mlx_orchestrator.settings", "DJANGO_SECRET_KEY": "test-only", **env},
     )
     assert result.returncode == 0, result.stderr

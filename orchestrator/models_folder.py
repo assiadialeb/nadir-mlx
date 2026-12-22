@@ -175,7 +175,7 @@ def clean_new_folder(raw: str) -> Path:
 # --- Change
 
 
-_worker: threading.Thread | None = None
+_WORKER_NAME = "nadir-models-folder"
 _worker_lock = threading.Lock()
 
 
@@ -208,7 +208,7 @@ def move_state() -> dict[str, Any]:
 
 def _is_working(pid: int) -> bool:
     if pid == os.getpid():
-        return _worker is not None and _worker.is_alive()
+        return any(thread.name == _WORKER_NAME for thread in threading.enumerate())
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -222,7 +222,6 @@ def start_change(raw_folder: str, *, move: bool) -> None:
     """Check the request, then change the folder in the background."""
     from orchestrator.app_settings import locked_by
 
-    global _worker
     if locked_by(MODELS_DIR_KEY):
         raise FolderError("Change the models folder where it is set.")
     folder = clean_new_folder(raw_folder)
@@ -237,9 +236,9 @@ def start_change(raw_folder: str, *, move: bool) -> None:
             if folder_problem():
                 raise FolderError("The current folder is not available, so its models cannot be moved.")
             _plan(current_folder().resolve(), folder)
-        _worker = threading.Thread(target=_run_change, args=(folder, move), name="nadir-models-folder", daemon=True)
+        worker = threading.Thread(target=_run_change, args=(folder, move), name=_WORKER_NAME, daemon=True)
         _write_state(state="running", copied=0, total=0)
-        _worker.start()
+        worker.start()
 
 
 def _run_change(folder: Path, move: bool) -> None:
@@ -388,29 +387,29 @@ def _delete_sources(source: Path, names: list[str]) -> list[str]:
     return kept
 
 
+def _with_moved_paths(value: Any, roots: set[str], target: Path) -> Any:
+    """Return the value with each path inside a former root pointing into the target."""
+    if isinstance(value, dict):
+        return {key: _with_moved_paths(item, roots, target) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_with_moved_paths(item, roots, target) for item in value]
+    if isinstance(value, str):
+        root = next((root for root in roots if value.startswith(f"{root}/")), None)
+        return value if root is None else f"{target}{value[len(root):]}"
+    return value
+
+
 def _record_move(source: Path, target: Path) -> None:
     """Save the new folder, and the paths that point into the former one."""
     roots = {str(source), str(current_folder())}
-
-    def moved(value: Any) -> Any:
-        if isinstance(value, dict):
-            return {key: moved(item) for key, item in value.items()}
-        if isinstance(value, list):
-            return [moved(item) for item in value]
-        if isinstance(value, str):
-            for root in roots:
-                if value.startswith(f"{root}/"):
-                    return f"{target}{value[len(root):]}"
-        return value
-
     with transaction.atomic():
         for download in ModelDownload.objects.all():
-            path = moved(download.local_path)
+            path = _with_moved_paths(download.local_path, roots, target)
             if path != download.local_path:
                 download.local_path = path
                 download.save(update_fields=["local_path"])
         for instance in InferenceInstance.objects.select_for_update():
-            config = moved(instance.server_config)
+            config = _with_moved_paths(instance.server_config, roots, target)
             if config != instance.server_config:
                 instance.server_config = config
                 instance.save(update_fields=["server_config"])

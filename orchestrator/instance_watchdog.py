@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 _watchdog_started = False
 _watchdog_lock = threading.Lock()
-_models_were_unavailable = False
+_models_were_unavailable = threading.Event()
 
 
 def _ops_config(instance: InferenceInstance) -> dict[str, Any]:
@@ -191,14 +191,13 @@ def _wait_for_models_folder() -> bool:
 
     Always-on servers start again when the folder is back.
     """
-    global _models_were_unavailable
     if unavailable_reason():
-        _models_were_unavailable = True
+        _models_were_unavailable.set()
         return True
-    if _models_were_unavailable:
+    if _models_were_unavailable.is_set():
         from orchestrator.startup_reconcile import reconcile_instances_on_startup
 
-        _models_were_unavailable = False
+        _models_were_unavailable.clear()
         reconcile_instances_on_startup()
     return False
 

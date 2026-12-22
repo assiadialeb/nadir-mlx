@@ -45,7 +45,7 @@ def old(tmp_path, monkeypatch):
     user_settings.write_settings_file({"values": {KEY: str(folder)}})
     monkeypatch.setenv(KEY, str(folder))
     monkeypatch.setenv(user_settings.APPLIED_ENV, KEY)
-    monkeypatch.setattr(instance_watchdog, "_models_were_unavailable", False)
+    monkeypatch.setattr(instance_watchdog, "_models_were_unavailable", threading.Event())
     with override_settings(MODELS_DIR=folder):
         yield folder
 
@@ -133,7 +133,7 @@ def test_django_reads_the_folder(value, expected) -> None:
     clean = {k: v for k, v in os.environ.items() if not k.startswith(("NADIR_", "DJANGO_", "PYTEST"))}
     result = subprocess.run(
         [sys.executable, "-c", "from django.conf import settings; print(settings.MODELS_DIR)"],
-        cwd=settings.BASE_DIR, capture_output=True, text=True, timeout=60,
+        cwd=settings.BASE_DIR, capture_output=True, text=True, timeout=60, check=False,
         env={**clean, "DJANGO_SETTINGS_MODULE": "mlx_orchestrator.settings", "DJANGO_SECRET_KEY": "test-only",
              "NADIR_SETTINGS_FILE": "/nonexistent/settings.json", KEY: value},
     )
