@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from orchestrator.env_utils import env_str
+from orchestrator.secret_store import GATEWAY_KEY_NAME, secret_value
 
 
 def gateway_api_key() -> str:
-    """Return ``NADIR_GATEWAY_API_KEY`` when configured (empty when auth is off)."""
-    return env_str("NADIR_GATEWAY_API_KEY", "").strip()
+    """Return the gateway API key when configured (empty when auth is off)."""
+    return secret_value(GATEWAY_KEY_NAME)
 
 
 def gateway_auth_headers() -> dict[str, str]:

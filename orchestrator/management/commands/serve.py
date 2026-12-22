@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import signal
 import sys
 from dataclasses import replace
@@ -13,11 +14,15 @@ from django.db import connection
 
 from mlx_orchestrator.database import enable_sqlite_wal
 from orchestrator.serve_supervisor import (
+    RESTART_SIGNAL,
+    ServeSpec,
     assert_serve_ports_free,
     build_child_commands,
     default_serve_spec,
+    forget_running_stack,
     gateway_bind_from_env,
     reclaim_stale_serve_ports,
+    record_running_stack,
     start_children,
     stop_children,
     wait_for_exit,
@@ -102,6 +107,10 @@ class Command(BaseCommand):
         self.stdout.flush()
         sys.stdout.flush()
 
+        self._supervise(spec, commands)
+
+    def _supervise(self, spec: ServeSpec, commands: list[list[str]]) -> None:
+        """Run the children until one exits, or a stop or a restart is asked."""
         # Flag-only signal handlers: do not stop children inside the handler
         # (unsafe / can leave UI:8000 listening after Ctrl+C on macOS).
         stop_requested = False
@@ -117,9 +126,29 @@ class Command(BaseCommand):
         signal.signal(signal.SIGINT, _request_stop)
         signal.signal(signal.SIGTERM, _request_stop)
 
+        restart_requested = False
+
+        def _request_restart(_signum: int, _frame: Any) -> None:
+            nonlocal restart_requested
+            restart_requested = True
+
+        signal.signal(RESTART_SIGNAL, _request_restart)
+
         processes = start_children(commands)
+        record_running_stack(spec)
         try:
-            exit_code = wait_for_exit(processes, should_stop=lambda: stop_requested)
+            exit_code = wait_for_exit(
+                processes, should_stop=lambda: stop_requested or restart_requested
+            )
+            if restart_requested and not stop_requested:
+                self.stdout.write("Restarting to apply the settings…")
+                self.stdout.flush()
+                # Ignored until the new program is ready: by default it would end it.
+                signal.signal(RESTART_SIGNAL, signal.SIG_IGN)
+                stop_children(processes, spec=spec)
+            if restart_requested and not stop_requested:
+                # Same PID: whoever started serve keeps following it.
+                os.execv(sys.executable, [sys.executable, *sys.argv])
             if stop_requested:
                 stop_children(processes, spec=spec)
                 return
@@ -133,4 +162,5 @@ class Command(BaseCommand):
             if exit_code not in (0, None):
                 raise SystemExit(exit_code)
         finally:
+            forget_running_stack()
             stop_children(processes, spec=spec)

@@ -102,7 +102,7 @@ def test_assert_serve_ports_free_raises_when_busy() -> None:
         mcp_port=11381,
         project_root=Path("/tmp/nadir"),
     )
-    with patch("orchestrator.serve_supervisor._port_in_use", return_value=True):
+    with patch("orchestrator.serve_supervisor.port_in_use", return_value=True):
         with patch("orchestrator.serve_supervisor._listener_pids", return_value=[999]):
             with patch(
                 "orchestrator.serve_supervisor._process_command",
@@ -114,7 +114,7 @@ def test_assert_serve_ports_free_raises_when_busy() -> None:
 
 def test_port_in_use_allows_bind_with_reuseaddr_after_busy_connect() -> None:
     """TIME_WAIT must not look like a live listener (servers use SO_REUSEADDR)."""
-    from orchestrator.serve_supervisor import _port_in_use
+    from orchestrator.serve_supervisor import port_in_use
 
     import socket as socket_mod
 
@@ -129,7 +129,7 @@ def test_port_in_use_allows_bind_with_reuseaddr_after_busy_connect() -> None:
     client.close()
     server.close()
     # Port may be in TIME_WAIT; our check should still report free.
-    assert _port_in_use("127.0.0.1", port) is False
+    assert port_in_use("127.0.0.1", port) is False
 
 
 def test_reclaim_stale_serve_ports_signals_manage_py_listeners() -> None:
@@ -145,7 +145,7 @@ def test_reclaim_stale_serve_ports_signals_manage_py_listeners() -> None:
     )
     busy_ports = {8000}
 
-    def port_in_use(host: str, port: int) -> bool:
+    def fake_port_in_use(host: str, port: int) -> bool:
         del host
         return port in busy_ports
 
@@ -154,7 +154,7 @@ def test_reclaim_stale_serve_ports_signals_manage_py_listeners() -> None:
         if pid == 4242:
             busy_ports.discard(8000)
 
-    with patch("orchestrator.serve_supervisor._port_in_use", side_effect=port_in_use):
+    with patch("orchestrator.serve_supervisor.port_in_use", side_effect=fake_port_in_use):
         with patch("orchestrator.serve_supervisor._listener_pids", return_value=[4242]):
             with patch(
                 "orchestrator.serve_supervisor._is_reclaimable_nadir_orphan",

@@ -20,7 +20,8 @@ public final class NadirStack {
     }
     public var onChange: ((State) -> Void)?
     public let folder: NadirFolder
-    public let dashboard: URL
+    /// Read each time: the port can change when Nadir restarts from its settings page.
+    public var dashboard: URL { folder.dashboardURL(environment: environment) }
     public let log: LogFile
 
     private let environment: [String: String]
@@ -41,7 +42,6 @@ public final class NadirStack {
         self.environment = environment
         self.readyTimeout = readyTimeout
         self.watchInterval = watchInterval
-        dashboard = folder.dashboardURL(environment: environment)
     }
 
     /// Connect to a running Nadir, or start one.

@@ -34,12 +34,13 @@ public struct NadirFolder: Equatable, Sendable {
         self.python = python
     }
 
-    /// Dashboard address, read like Nadir does: the environment wins over `.env`.
+    /// Dashboard address, read like Nadir does: the environment, `.env`, then the settings page.
+    /// While Nadir runs, its own port counts: a saved one only applies after a restart.
     public func dashboardURL(environment: [String: String] = ProcessInfo.processInfo.environment) -> URL {
         let text = (try? String(contentsOf: url.appendingPathComponent(".env"), encoding: .utf8)) ?? ""
         let file = Self.values(in: text, keys: ["DJANGO_HTTP_PORT", "DJANGO_BIND_HOST"])
         func value(_ key: String) -> String? { environment[key] ?? file[key] }
-        let port = value("DJANGO_HTTP_PORT").flatMap(Int.init) ?? 8000
+        let port = runningPort ?? value("DJANGO_HTTP_PORT").flatMap(Int.init) ?? savedPort ?? 8000
         var host = value("DJANGO_BIND_HOST") ?? "127.0.0.1"
         if host.isEmpty || host == "0.0.0.0" || host == "::" { host = "127.0.0.1" }
         var components = URLComponents()
@@ -48,6 +49,23 @@ public struct NadirFolder: Equatable, Sendable {
         components.port = port
         components.path = "/"
         return components.url ?? URL(string: "http://127.0.0.1:8000/")!
+    }
+
+    private var savedPort: Int? {
+        let values = json("data/settings.json")?["values"] as? [String: Any]
+        return (values?["DJANGO_HTTP_PORT"] as? String).flatMap(Int.init)
+    }
+
+    /// Port written by the `serve` that runs now.
+    private var runningPort: Int? {
+        guard let record = json("data/runtime/serve.json"),
+              let pid = record["pid"] as? Int32, pid > 1, kill(pid, 0) == 0 else { return nil }
+        return record["ui_port"] as? Int
+    }
+
+    private func json(_ path: String) -> [String: Any]? {
+        guard let data = try? Data(contentsOf: url.appendingPathComponent(path)) else { return nil }
+        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
     }
 
     /// Read only the requested keys: `.env` also holds secrets the app has no use for.

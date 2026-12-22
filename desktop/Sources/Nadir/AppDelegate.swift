@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = MainMenu.make()
         statusMenu = StatusMenu(target: self)
         window = DashboardWindow(target: self)
+        window?.currentDashboard = { [weak self] in self?.stack?.dashboard }
         loadStack(askIfMissing: true)
         openDashboard(nil)
     }

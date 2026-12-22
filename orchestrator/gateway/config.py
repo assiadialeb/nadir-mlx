@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from django.conf import settings
 
 from orchestrator.env_utils import env_int, env_str
+from orchestrator.secret_store import GATEWAY_KEY_NAME, is_configured
 from orchestrator.security_utils import is_loopback_bind_host
 
 
@@ -20,7 +21,7 @@ def assert_gateway_bind_safe(host: str) -> None:
     """Refuse non-loopback binds when the gateway API key is unset."""
     if is_loopback_bind_host(host):
         return
-    if env_str("NADIR_GATEWAY_API_KEY", ""):
+    if is_configured(GATEWAY_KEY_NAME):
         return
     raise SystemExit(
         "Refusing to bind Nadir Gateway to a non-loopback address "

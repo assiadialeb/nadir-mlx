@@ -1,6 +1,17 @@
 # Configuration
 
-Environment variables are loaded from `.env` at the project root (see `.env.example`).
+No configuration file is needed: Nadir starts with good defaults, and the **Settings** page changes the values that belong to the user.
+
+For a server or a scripted installation, environment variables are loaded from `.env` at the project root (see `.env.example`).
+
+## Settings page
+
+For administrators (staff users). It covers the gateway API key, network access, memory to keep free, idle models, simultaneous requests, image retention, ports and the MCP server.
+
+- **Priority:** the environment, then `.env`, then the Settings page, then the default. A value set in the environment or `.env` is shown as locked, with its origin.
+- **Storage:** `data/settings.json` (mode 600). API keys are in the macOS Keychain, under "Nadir MLX", never in this file. On a system without a Keychain, set them in `.env`.
+- **When it applies:** a new API key applies to the next request. The other settings apply after a restart, which the page offers when Nadir runs with `manage.py serve`. Models keep running.
+- **Network access:** the gateway cannot be opened to the network without an API key. If the Keychain cannot be read, requests are refused.
 
 ## Django
 
@@ -100,6 +111,7 @@ Local `/v1/files` + `/v1/batches` for chat JSONL (privacy-first overnight eval).
 
 | Variable | Default | Description |
 |----------|---------|-------------|
+| `NADIR_SERVE_WITH_MCP` | `false` | Start MCP with `manage.py serve`, like `--with-mcp` |
 | `NADIR_MCP_HOST` | `127.0.0.1` | Bind address for `manage.py run_mcp` |
 | `NADIR_MCP_PORT` | `11381` | Bind port for `manage.py run_mcp` |
 | `NADIR_MCP_PATH` | `/mcp` | URL path (Streamable HTTP) |

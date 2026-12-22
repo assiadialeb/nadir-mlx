@@ -12,6 +12,7 @@ final class DashboardWindow: NSWindowController, NSWindowDelegate {
     private let logs: NSButton
     private let panel = NSStackView()
     private var dashboard: URL?
+    var currentDashboard: (() -> URL?)?
     private var isLoaded = false
 
     init(target: AppDelegate) {
@@ -117,7 +118,13 @@ final class DashboardWindow: NSWindowController, NSWindowDelegate {
     @objc func goForward(_ sender: Any?) { web.goForward() }
 
     private func isDashboard(_ url: URL) -> Bool {
-        url.host == dashboard?.host && url.port == dashboard?.port
+        if url.host == dashboard?.host && url.port == dashboard?.port { return true }
+        // Nadir may just have restarted on another port.
+        guard let current = currentDashboard?(), url.host == current.host, url.port == current.port else {
+            return false
+        }
+        dashboard = current
+        return true
     }
 }
 
