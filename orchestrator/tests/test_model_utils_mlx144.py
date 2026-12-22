@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -154,19 +157,31 @@ def test_ac3_config_json_vlm_keeps_multimodal_capability(models_dir: Path) -> No
     assert supports_multimodal_mode(folder)
 
 
-@pytest.mark.ac("MLX-144:AC4")
-def test_ac4_requirements_pin_mlx_vlm_to_mistral5_pr_without_touching_mlx_or_mflux() -> None:
-    lines = [
-        line.strip()
-        for line in (REPO_ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()
-        if line.strip() and not line.lstrip().startswith("#")
-    ]
-    vlm = [line for line in lines if re.match(r"^mlx-vlm\b", line)]
+def _pins(filename: str) -> list[str]:
+    lines = (REPO_ROOT / filename).read_text(encoding="utf-8").splitlines()
+    return [line.strip() for line in lines if line.strip() and not line.lstrip().startswith("#")]
 
-    assert vlm == [
-        "mlx-vlm @ git+https://github.com/Neywa-Labs/mlx-vlm.git"
-        "@9f940f1206be45051044b75d2b27f6a42832ae7d"
-    ]
-    assert "mlx==0.32.5" in lines
-    assert "mlx-metal==0.32.5" in lines
-    assert "mflux==0.25.0" in lines
+
+@pytest.mark.ac("MLX-144:AC4")
+def test_ac4_mlx_vlm_is_a_pypi_release_and_mflux_is_optional() -> None:
+    core = _pins("requirements.txt")
+    vlm = [line for line in core if re.match(r"^mlx-vlm\b", line)]
+
+    # 0.8.6 is the first release with the Mistral 5 architecture.
+    assert vlm == ["mlx-vlm==0.8.6"]
+    # mflux caps mlx and huggingface_hub, so it must stay out of the core resolution.
+    assert not [line for line in core if line.startswith("mflux")]
+    assert [line for line in _pins("requirements-image.txt") if line.startswith("mflux==")]
+
+
+@pytest.mark.ac("MLX-144:AC4")
+def test_ac4_dashboard_code_imports_without_mflux() -> None:
+    code = (
+        "import sys; sys.modules['mflux'] = None; import django; django.setup(); "
+        "import orchestrator.views, orchestrator.registry_builder, orchestrator.server_manager"
+    )
+    env = {**os.environ, "DJANGO_SETTINGS_MODULE": "mlx_orchestrator.settings"}
+    result = subprocess.run(
+        [sys.executable, "-c", code], cwd=REPO_ROOT, env=env, capture_output=True, text=True, timeout=60
+    )
+    assert result.returncode == 0, result.stderr

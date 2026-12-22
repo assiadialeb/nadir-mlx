@@ -1,7 +1,8 @@
 # Target runtime: Python 3.12.x
-# Frozen/updated from venv on 2026-12-18 (pip freeze subset).
-# MLX stack ceiling: mlx 0.32.5 (mflux 0.25.x requires mlx<0.33 on macOS).
-# huggingface_hub must stay <2.0 (mflux). mcp must stay <2 (orchestrator FastMCP).
+# Frozen/updated from venv on 2026-12-22 (pip freeze subset).
+# mflux (IMAGE mode) is optional, in requirements-image.txt: 0.25.x still declares
+# mlx<0.33 and huggingface_hub<2.0, which transformers>=5.25 (CVE-2026-145808) excludes.
+# mcp must stay <2 (orchestrator FastMCP).
 # Recreate:
 #   python3.12 -m venv venv
 #   source venv/bin/activate
@@ -24,6 +25,8 @@ click==8.5.1
 datasets==5.2.0
 dill==0.4.1
 Django==6.1.4
+kernels==0.19.3
+tomlkit==0.15.3
 whitenoise==6.12.0
 psycopg[binary]==3.3.10
 einops==0.8.2
@@ -37,7 +40,7 @@ hf-xet==1.8.2
 httpcore==1.0.9
 httptools==0.9.0
 httpx==0.29.0
-huggingface_hub==1.33.0
+huggingface_hub==2.8.0
 idna==3.22
 Jinja2==3.1.6
 joblib==1.6.0
@@ -55,15 +58,12 @@ phonemizer-fork==3.3.2
 spacy==3.8.21
 spacy-curated-transformers==0.3.1
 en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
-mflux==0.25.0
-mlx==0.32.5
-mlx-audio==0.6.12
+mlx==0.33.0
+mlx-audio==0.6.13
 mlx-embeddings==0.1.0
 mlx-lm==0.32.2
-mlx-metal==0.32.5
-# MLX-144 (trial): mlx-vlm 0.8.5 + Mistral 5 (NemoChonk) support from the open PR
-# Blaizzy/mlx-vlm#3013. Back to a PyPI release once it ships.
-mlx-vlm @ git+https://github.com/Neywa-Labs/mlx-vlm.git@9f940f1206be45051044b75d2b27f6a42832ae7d
+mlx-metal==0.33.0
+mlx-vlm==0.8.6
 mpmath==1.3.0
 multidict==7.3.0
 multiprocess==0.70.19
@@ -106,7 +106,7 @@ threadpoolctl==3.8.0
 tokenizers==0.23.3
 torch==2.13.0
 tqdm==4.70.2
-transformers==5.24.1
+transformers==5.27.1
 typer==0.29.5
 typing-inspection==0.4.5
 typing_extensions==4.16.0
