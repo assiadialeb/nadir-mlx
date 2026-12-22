@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" class="h-full">
 <head>
-    {% load static %}
+    {% load static models_folder %}
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Nadir MLX{% endblock %}</title>
@@ -106,6 +106,9 @@
     {% endif %}
 
     <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {% if user.is_authenticated %}{% models_folder_problem as folder_problem %}{% if folder_problem %}
+        <div class="mb-6 p-4 rounded-xl border bg-amber-50 border-amber-200 text-amber-900 text-sm" role="alert">{{ folder_problem }}{% if user.is_staff %} <a href="{% url 'settings' %}" class="underline font-semibold">Settings</a>{% endif %}</div>
+        {% endif %}{% endif %}
         {% if messages %}
         <div class="mb-6 space-y-3">
             {% for message in messages %}

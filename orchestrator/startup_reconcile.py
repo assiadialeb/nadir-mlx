@@ -15,6 +15,7 @@ from orchestrator.lifecycle_selectors import (
 )
 from orchestrator.instance_locks import InstanceSlotBusy
 from orchestrator.models import InferenceInstance
+from orchestrator.models_folder import unavailable_reason
 from orchestrator.server_manager import is_stop_in_progress, restart_instance
 
 logger = logging.getLogger(__name__)
@@ -69,6 +70,11 @@ def reconcile_instances_on_startup() -> dict[str, int]:
     On-demand instances are left alone — gateway wake-on-request handles them.
     """
     refresh_all_instance_health()
+    reason = unavailable_reason()
+    if reason:
+        # The watchdog calls this again when the models are back.
+        logger.warning("Always-on servers are not started. %s", reason)
+        return {"restored": 0, "skipped": InferenceInstance.objects.count(), "failed": 0}
 
     restored = 0
     skipped = 0

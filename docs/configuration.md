@@ -6,12 +6,25 @@ For a server or a scripted installation, environment variables are loaded from `
 
 ## Settings page
 
-For administrators (staff users). It covers the gateway API key, network access, memory to keep free, idle models, simultaneous requests, image retention, ports and the MCP server.
+For administrators (staff users). It covers the gateway API key, the models folder, network access, memory to keep free, idle models, simultaneous requests, image retention, ports and the MCP server.
 
 - **Priority:** the environment, then `.env`, then the Settings page, then the default. A value set in the environment or `.env` is shown as locked, with its origin.
 - **Storage:** `data/settings.json` (mode 600). API keys are in the macOS Keychain, under "Nadir MLX", never in this file. On a system without a Keychain, set them in `.env`.
 - **When it applies:** a new API key applies to the next request. The other settings apply after a restart, which the page offers when Nadir runs with `manage.py serve`. Models keep running.
 - **Network access:** the gateway cannot be opened to the network without an API key. If the Keychain cannot be read, requests are refused.
+
+## Models folder
+
+| Installation | Folder |
+|---|---|
+| New | `~/Nadir/Models`, chosen at the first `manage.py serve` |
+| Existing (a model, a download or a server) | `models/` in the checkout, as before |
+| Chosen by the user | Settings page, or `NADIR_MODELS_DIR` in the environment or `.env` |
+
+- **Changing it:** the Settings page moves the installed models or leaves them. Running models are stopped, then Nadir restarts and always-on models start again. Without `manage.py serve`, restart Nadir yourself.
+- **Moving to another disk:** everything is copied and checked before the former copy is deleted. If the move is interrupted, start it again with the same folder.
+- **Unplugged disk:** Nadir starts and says so. Models, servers and downloads keep their records, no folder is created in its place, and always-on models start when the disk is back.
+- **Permissions:** for the desktop app, macOS may ask to allow access to an external disk or to Documents. It can be changed in System Settings > Privacy & Security > Files and Folders.
 
 ## Django
 

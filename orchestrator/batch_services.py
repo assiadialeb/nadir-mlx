@@ -6,7 +6,8 @@ import json
 import logging
 import threading
 import uuid
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from collections.abc import Iterator
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, BinaryIO
@@ -343,6 +344,14 @@ def _record_batch_line_result(
     return False
 
 
+def _completed_in_order(futures: list[Future[Any]]) -> Iterator[Future[Any]]:
+    """Like ``as_completed``, but lines that are ready together keep the input order."""
+    pending = set(futures)
+    while pending:
+        done, pending = wait(pending, return_when=FIRST_COMPLETED)
+        yield from (future for future in futures if future in done)
+
+
 def _execute_batch_lines(
     job_pk: int,
     lines: list[dict[str, Any]],
@@ -361,7 +370,7 @@ def _execute_batch_lines(
             pool.submit(_run_batch_line_task, idx, line, cancel_event=cancel_event)
             for idx, line in enumerate(lines)
         ]
-        for future in as_completed(futures):
+        for future in _completed_in_order(futures):
             try:
                 index, result = future.result()
             except Exception:

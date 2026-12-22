@@ -115,6 +115,7 @@ def test_commands_enable_wal_before_they_start(command) -> None:
         patch("mlx_orchestrator.database.enable_sqlite_wal", lambda _: order.append("wal")),
         patch(f"{module}.enable_sqlite_wal", lambda _: order.append("wal")),
         patch(f"{module}.call_command", lambda name, **_: order.append(name)),
+        patch(f"{module}.use_default_on_new_install", return_value=None),
         patch(f"{module}.reclaim_stale_serve_ports", return_value=[]),
         patch(f"{module}.assert_serve_ports_free"),
         patch(f"{module}.start_children", lambda _: order.append("start") or []),

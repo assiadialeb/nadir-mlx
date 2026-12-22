@@ -1,0 +1,39 @@
+<div class="p-6 space-y-4" id="models-folder">
+    <div>
+        <h2 class="text-sm font-semibold text-slate-900">Models folder</h2>
+        <p class="text-sm text-slate-800 mt-1 font-mono break-all">{{ models.path }}</p>
+        {% if not models.problem %}
+        <p class="text-xs text-slate-500 mt-1">{{ models.count }} model{{ models.count|pluralize }}, {{ models.size }}{% if models.free %} · {{ models.free }} free on this disk{% endif %}</p>
+        {% endif %}
+    </div>
+    {% if models.change.state == 'running' %}
+    <div data-models-progress data-url="{% url 'settings_models_status' %}">
+        <progress class="w-full max-w-md" aria-label="Moving the models"></progress>
+        <p class="text-sm text-slate-700" role="status">Changing the models folder…</p>
+        <p class="text-xs text-slate-500">Models cannot be used until the end. If this is interrupted, no model is lost.</p>
+    </div>
+    {% elif models.locked_by %}
+    <p class="text-xs text-amber-700">Set by {{ models.locked_by }}. Change it there.</p>
+    {% elif not models.pending %}
+    {% if models.change.message %}
+    <p class="text-sm {% if models.change.state == 'failed' %}text-rose-700{% else %}text-slate-700{% endif %} break-words">{{ models.change.message }}</p>
+    {% endif %}
+    <form method="post" action="{% url 'settings_models_folder' %}" class="space-y-3" data-confirm="Change the models folder? Running models are stopped, then Nadir restarts. Always-on models start again.">
+        {% csrf_token %}
+        <div>
+            <label for="id_folder" class="text-sm text-slate-900">New folder</label>
+            <div class="flex flex-wrap gap-2 mt-1">
+                <input type="text" id="id_folder" name="folder" value="{{ models.submitted }}" required placeholder="/Volumes/My Disk/Models" autocapitalize="off" autocorrect="off" spellcheck="false" class="flex-1 min-w-0 max-w-md px-3 py-2 rounded-lg border {% if models.error %}border-rose-500{% else %}border-slate-300{% endif %} text-sm text-slate-900">
+                <button type="button" id="choose-folder" hidden class="px-3 py-2 rounded-lg text-xs font-semibold text-slate-700 border border-slate-300 hover:bg-slate-100">Choose…</button>
+            </div>
+            {% if models.error %}<p class="text-xs text-rose-700 mt-1" role="alert">{{ models.error }}</p>{% endif %}
+        </div>
+        <fieldset class="space-y-1 text-sm text-slate-800">
+            <legend class="sr-only">Models already installed</legend>
+            <label class="flex items-center gap-2"><input type="radio" name="existing" value="move" {% if models.problem %}disabled{% else %}checked{% endif %}> Move my models to the new folder</label>
+            <label class="flex items-center gap-2"><input type="radio" name="existing" value="leave" {% if models.problem %}checked{% endif %}> Leave them where they are; Nadir no longer shows them</label>
+        </fieldset>
+        <button type="submit" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100">Change folder</button>
+    </form>
+    {% endif %}
+</div>

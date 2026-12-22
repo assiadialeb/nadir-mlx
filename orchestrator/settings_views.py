@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import shutil
 import threading
 from functools import wraps
 
@@ -13,10 +15,14 @@ from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from mlx_orchestrator.user_settings import read_settings_file
+from mlx_orchestrator.user_settings import MODELS_DIR_KEY, read_settings_file
 
-from . import app_settings, secret_store
+from . import app_settings, models_folder, secret_store
+from .model_utils import get_model_folder_size_bytes
 from .serve_supervisor import request_stack_restart, supervising_serve_pid
+from .server_manager import get_downloaded_models
+from .ui_selectors import format_disk_size
+from .views import ensure_downloads_reconciled
 
 _KEYS = {
     "gateway": (secret_store.GATEWAY_KEY_NAME, "Gateway API key"),
@@ -57,11 +63,30 @@ def _key_rows() -> list[dict]:
     ]
 
 
-def _render(request, *, submitted=None, errors=None, status=200):
+def _models_folder_context(submitted: str = "", error: str = "") -> dict:
+    folder = models_folder.current_folder()
+    context = {
+        "path": folder, "submitted": submitted, "error": error,
+        "locked_by": app_settings.locked_by(MODELS_DIR_KEY),
+        "problem": models_folder.folder_problem(),
+        "pending": models_folder.restart_pending(),
+        "change": models_folder.move_state(),
+    }
+    if not context["problem"]:
+        names = get_downloaded_models()
+        context["count"] = len(names)
+        context["size"] = format_disk_size(sum(get_model_folder_size_bytes(name) for name in names))
+        with contextlib.suppress(OSError):
+            context["free"] = format_disk_size(shutil.disk_usage(folder).free)
+    return context
+
+
+def _render(request, *, submitted=None, errors=None, status=200, models=None):
     keys = _key_rows()
     return render(request, "orchestrator/settings.html", {
         "gateway_key": keys[0],
         "mcp_key": keys[1],
+        "models": models or _models_folder_context(),
         "main_fields": app_settings.form_fields("main", submitted, errors),
         "advanced_fields": app_settings.form_fields("advanced", submitted, errors),
         "advanced_open": any(
@@ -129,6 +154,29 @@ def reveal_key_view(request, slug: str):
     if not value:
         return JsonResponse({"error": "The key cannot be read. Is the Keychain unlocked?"}, status=409)
     return JsonResponse({"key": value})
+
+
+@staff_only
+@require_POST
+def change_models_folder_view(request):
+    folder = request.POST.get("folder", "")
+    ensure_downloads_reconciled()
+    try:
+        models_folder.start_change(folder, move=request.POST.get("existing") != "leave")
+    except ValueError as exc:
+        messages.error(request, "The models folder was not changed.")
+        return _render(request, models=_models_folder_context(folder, str(exc)), status=400)
+    return redirect("settings")
+
+
+@staff_only
+def models_folder_status_view(request):
+    """Progress of a change, polled by the page."""
+    return JsonResponse({
+        **models_folder.move_state(),
+        "restarting": models_folder.restart_pending() and supervising_serve_pid() is not None,
+        "port": app_settings.saved_dashboard_port(read_settings_file()["values"]),
+    })
 
 
 @staff_only

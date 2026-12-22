@@ -15,12 +15,14 @@ from orchestrator.instance_health import refresh_all_instance_health, should_ski
 from orchestrator.instance_locks import InstanceSlotBusy
 from orchestrator.lifecycle_selectors import is_manual_lifecycle
 from orchestrator.models import InferenceInstance
+from orchestrator.models_folder import unavailable_reason
 from orchestrator.server_manager import is_stop_in_progress, restart_instance, stop_instance
 
 logger = logging.getLogger(__name__)
 
 _watchdog_started = False
 _watchdog_lock = threading.Lock()
+_models_were_unavailable = threading.Event()
 
 
 def _ops_config(instance: InferenceInstance) -> dict[str, Any]:
@@ -184,10 +186,29 @@ def _converge_stopped_intents() -> None:
         _converge_stop_intent(instance)
 
 
+def _wait_for_models_folder() -> bool:
+    """True while no model can start: a restart would fail and count as an attempt.
+
+    Always-on servers start again when the folder is back.
+    """
+    if unavailable_reason():
+        _models_were_unavailable.set()
+        return True
+    if _models_were_unavailable.is_set():
+        from orchestrator.startup_reconcile import reconcile_instances_on_startup
+
+        _models_were_unavailable.clear()
+        reconcile_instances_on_startup()
+    return False
+
+
 def run_watchdog_cycle() -> None:
     """Health pass, queued-stop convergence, then auto-restart for eligible instances."""
     refresh_all_instance_health()
     _converge_stopped_intents()
+    if _wait_for_models_folder():
+        _fail_orphaned_benchmarks()
+        return
     candidates = InferenceInstance.objects.filter(
         status="FAILED",
         desired_state=InferenceInstance.DESIRED_STATE_RUNNING,

@@ -35,6 +35,11 @@ final class DashboardWindow: NSWindowController, NSWindowDelegate {
         web.navigationDelegate = self
         web.uiDelegate = self
         web.allowsBackForwardNavigationGestures = true
+        web.configuration.userContentController.addScriptMessageHandler(
+            FolderPicker { [weak self] in self?.isDashboard($0) ?? false },
+            contentWorld: .page,
+            name: "chooseFolder"
+        )
         layOut(in: window)
     }
 
@@ -125,6 +130,30 @@ final class DashboardWindow: NSWindowController, NSWindowDelegate {
         }
         dashboard = current
         return true
+    }
+}
+
+/// Lets the settings page open the macOS folder picker. It only returns a path.
+private final class FolderPicker: NSObject, WKScriptMessageHandlerWithReply {
+    private let isAllowed: @MainActor (URL) -> Bool
+
+    init(isAllowed: @escaping @MainActor (URL) -> Bool) { self.isAllowed = isAllowed }
+
+    func userContentController(
+        _ controller: WKUserContentController,
+        didReceive message: WKScriptMessage,
+        replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void
+    ) {
+        guard message.frameInfo.isMainFrame, let page = message.frameInfo.request.url, isAllowed(page) else {
+            return replyHandler(nil, "Not allowed.")
+        }
+        let open = NSOpenPanel()
+        open.canChooseDirectories = true
+        open.canChooseFiles = false
+        open.canCreateDirectories = true
+        open.message = "Choose the folder where Nadir stores its models."
+        open.prompt = "Use This Folder"
+        replyHandler(open.runModal() == .OK ? open.url?.path : nil, nil)
     }
 }
 

@@ -20,6 +20,7 @@ def _patched_serve_runtime() -> Iterator[dict[str, MagicMock]]:
     """Patch serve side effects; return mocks keyed by role."""
     with (
         patch(f"{_SERVE}.call_command") as mock_call_command,
+        patch(f"{_SERVE}.use_default_on_new_install", return_value=None),
         patch(f"{_SERVE}.reclaim_stale_serve_ports", return_value=[]),
         patch(f"{_SERVE}.assert_serve_ports_free"),
         patch(

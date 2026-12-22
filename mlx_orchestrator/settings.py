@@ -221,7 +221,7 @@ LOGIN_REDIRECT_URL = 'servers'
 LOGOUT_REDIRECT_URL = 'login'
 
 # MLX Model Orchestrator Path Settings
-MODELS_DIR = BASE_DIR / 'models'
+MODELS_DIR = BASE_DIR / Path(os.environ.get('NADIR_MODELS_DIR', '').strip() or 'models').expanduser()
 LOGS_DIR = BASE_DIR / 'logs'
 
 # Inference plane defaults — always loopback unless explicitly overridden.
