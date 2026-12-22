@@ -162,9 +162,11 @@ curl -N http://127.0.0.1:11380/v1/audio/transcriptions/stream \
 | `done` | `{"object":"stt.transcript.done"}` |
 | `error` | `{"object":"stt.transcript.error","message":"…"}` |
 
+A `delta` event contains only the **new** text since the previous one, spaces included: join them to follow the transcript. The `completed` event contains the whole text.
+
 Whisper uses `generate_streaming` when available; Parakeet uses `generate(stream=True)`. Otherwise the server emits one completed transcript after batch `generate()`.
 
-Multipart fields shared on the stream route: `language`, `chunk_duration`, `word_timestamps`, `prompt`, `temperature` (Parakeet only applies `chunk_duration`). `response_format` is ignored on the stream route (JSON-shaped events only).
+Multipart fields shared on the stream route: `language`, `chunk_duration`, `word_timestamps`, `prompt`, `temperature`. Live transcription ignores some of them: Whisper applies `language` and `chunk_duration` (5 seconds at most, so that no word is lost between chunks); Parakeet only applies `chunk_duration`. `response_format` is ignored on the stream route (JSON-shaped events only).
 
 Direct upstream:
 

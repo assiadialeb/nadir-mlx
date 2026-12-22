@@ -124,7 +124,7 @@ class SttGenerateKwargsTests(SimpleTestCase):
         del mock_model.generate_streaming
         mock_model.generate.return_value = [
             SimpleNamespace(text="Hi", is_final=False),
-            SimpleNamespace(text="Hi there", is_final=True),
+            SimpleNamespace(text=" there", is_final=True),
         ]
         chunks = b"".join(
             iter_transcription_sse(

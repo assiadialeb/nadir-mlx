@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import io
+import logging
 import os
 import time
 from pathlib import Path
@@ -31,6 +32,8 @@ from orchestrator.stt_response_formats import (
     render_stt_response_body,
     segments_duration_seconds,
 )
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI(title="MLX STT Server")
 _state: dict[str, object] = {}
@@ -300,6 +303,7 @@ async def _create_stt_stream_response(
                 backend=backend,
             )
         except Exception:
+            logger.exception("Live transcription failed")
             yield encode_sse_event(
                 "error",
                 {

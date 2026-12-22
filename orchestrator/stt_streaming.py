@@ -9,6 +9,10 @@ from orchestrator.stt_backends import SttBackend
 
 SSE_MEDIA_TYPE = "text/event-stream"
 
+# Whisper live decoding keeps a 30 s audio window and holds back the last words of each
+# chunk until the next one: chunks must be much shorter than the window to keep them.
+WHISPER_LIVE_MAX_CHUNK_SECONDS = 5.0
+
 
 def encode_sse_event(event: str, payload: dict[str, Any]) -> bytes:
     """Format one Server-Sent Events frame."""
@@ -34,6 +38,16 @@ def build_generate_kwargs(
             "stream": stream,
         }
 
+    if stream:
+        # generate_streaming() has no prompt, temperature or timestamp options.
+        live_kwargs: dict[str, object] = {
+            "chunk_duration": min(effective_chunk, WHISPER_LIVE_MAX_CHUNK_SECONDS),
+            "task": task,
+        }
+        if effective_language:
+            live_kwargs["language"] = effective_language
+        return live_kwargs
+
     generate_kwargs: dict[str, object] = {
         "chunk_duration": effective_chunk,
         "stream": stream,
@@ -52,10 +66,10 @@ def build_generate_kwargs(
 
 def _partial_text(chunk: object) -> str:
     if hasattr(chunk, "text"):
-        return str(getattr(chunk, "text", "")).strip()
+        return str(getattr(chunk, "text", "") or "")
     if isinstance(chunk, dict):
-        return str(chunk.get("text") or "").strip()
-    return str(chunk).strip()
+        return str(chunk.get("text") or "")
+    return str(chunk)
 
 
 def _chunk_is_final(chunk: object) -> bool:
@@ -67,12 +81,13 @@ def _chunk_is_final(chunk: object) -> bool:
 
 
 def _iter_chunk_sse(chunks: Any, *, task: str) -> Iterator[bytes]:
-    last_text = ""
+    """Yield each chunk's new text as a delta, then the whole text."""
+    full_text = ""
     for chunk in chunks:
         text = _partial_text(chunk)
-        if not text or text == last_text:
+        if not text:
             continue
-        last_text = text
+        full_text += text
         yield encode_sse_event(
             "transcript",
             {
@@ -82,12 +97,13 @@ def _iter_chunk_sse(chunks: Any, *, task: str) -> Iterator[bytes]:
                 "task": task,
             },
         )
-    if last_text:
+    full_text = full_text.strip()
+    if full_text:
         yield encode_sse_event(
             "transcript",
             {
                 "object": "stt.transcript.completed",
-                "text": last_text,
+                "text": full_text,
                 "is_final": True,
                 "task": task,
             },
