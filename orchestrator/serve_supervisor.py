@@ -117,9 +117,9 @@ def _listener_pids(port: int) -> list[int]:
         return []
     pids: list[int] = []
     for line in result.stdout.splitlines():
-        line = line.strip()
-        if line.isdigit():
-            pids.append(int(line))
+        pid = line.strip()
+        if pid.isdigit():
+            pids.append(int(pid))
     return pids
 
 

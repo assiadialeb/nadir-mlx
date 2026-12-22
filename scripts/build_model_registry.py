@@ -28,11 +28,10 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from orchestrator.registry_builder import build_registry_file
-from orchestrator.model_registry import REGISTRY_PATH
-
 
 def _parse_args() -> argparse.Namespace:
+    from orchestrator.model_registry import REGISTRY_PATH
+
     parser = argparse.ArgumentParser(
         description="Build model_registry.json from Hugging Face mlx-community metadata.",
     )
@@ -78,6 +77,8 @@ def _parse_args() -> argparse.Namespace:
 
 
 def main() -> int:
+    from orchestrator.registry_builder import build_registry_file
+
     args = _parse_args()
     if args.limit < 1:
         print("Error: --limit must be >= 1.", file=sys.stderr)

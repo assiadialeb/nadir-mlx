@@ -10,7 +10,6 @@ from fastapi.testclient import TestClient
 from orchestrator.gateway.app import create_app
 from orchestrator.gateway.router import (
     EMBEDDINGS_PATH,
-    GatewayRouteError,
     GatewayTarget,
     IMAGES_PATH,
     RERANK_PATH,

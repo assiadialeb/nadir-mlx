@@ -12,7 +12,6 @@ from django.test import SimpleTestCase
 
 from orchestrator.vendor.lm_eval_runner import (
     build_lm_eval_command,
-    missing_industry_dependencies,
     normalize_lm_eval_results,
     parse_lm_eval_output,
     run_lm_eval,

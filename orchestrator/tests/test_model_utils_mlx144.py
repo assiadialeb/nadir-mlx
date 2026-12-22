@@ -182,6 +182,12 @@ def test_ac4_dashboard_code_imports_without_mflux() -> None:
     )
     env = {**os.environ, "DJANGO_SETTINGS_MODULE": "mlx_orchestrator.settings"}
     result = subprocess.run(
-        [sys.executable, "-c", code], cwd=REPO_ROOT, env=env, capture_output=True, text=True, timeout=60
+        [sys.executable, "-c", code],
+        check=False,
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
     )
     assert result.returncode == 0, result.stderr

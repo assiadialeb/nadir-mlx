@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from unittest.mock import patch
 
@@ -182,7 +181,7 @@ def test_is_reclaimable_requires_this_manage_py_and_dead_parent(tmp_path: Path) 
         with patch("orchestrator.serve_supervisor._process_ppid", return_value=4242):
             with patch("orchestrator.serve_supervisor._pid_is_alive", return_value=True):
                 assert _is_reclaimable_nadir_orphan(99, tmp_path) is False
-    other = f"python /other/project/manage.py runserver 127.0.0.1:8000"
+    other = "python /other/project/manage.py runserver 127.0.0.1:8000"
     with patch("orchestrator.serve_supervisor._process_command", return_value=other):
         with patch("orchestrator.serve_supervisor._process_ppid", return_value=1):
             assert _is_reclaimable_nadir_orphan(99, tmp_path) is False

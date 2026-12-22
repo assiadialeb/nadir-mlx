@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
+import pytest
 from django.conf import settings
 from django.test import TransactionTestCase
 from fastapi.testclient import TestClient
@@ -41,6 +42,7 @@ def _wire_async_http_client(mock_client_cls: MagicMock, upstream: MagicMock) -> 
     return mock_client
 
 
+@pytest.mark.usefixtures("no_mlx_lm_option_probe")
 class LifecycleE2ETests(TransactionTestCase):
     def setUp(self) -> None:
         clear_gateway_route_cache()
