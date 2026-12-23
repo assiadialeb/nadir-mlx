@@ -19,6 +19,7 @@ from django.views.decorators.http import require_POST
 from mlx_orchestrator.user_settings import MODELS_DIR_KEY, read_settings_file
 
 from . import app_settings, models_folder, secret_store
+from .mcp.relay import claude_configuration
 from .model_utils import get_model_folder_size_bytes
 from .serve_supervisor import request_stack_restart, supervising_serve_pid
 from .server_manager import get_downloaded_models
@@ -88,6 +89,7 @@ def _render(request, *, submitted=None, errors=None, status=200, models=None):
     return render(request, "orchestrator/settings.html", {
         "gateway_key": keys[0],
         "mcp_key": keys[1],
+        "claude_configuration": claude_configuration(),
         "models": models or _models_folder_context(),
         "access_fields": app_settings.form_fields("access", submitted, errors),
         "memory_fields": app_settings.form_fields("memory", submitted, errors),

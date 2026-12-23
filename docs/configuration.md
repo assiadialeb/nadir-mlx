@@ -132,6 +132,7 @@ Local `/v1/files` + `/v1/batches` for chat JSONL (privacy-first overnight eval).
 | `NADIR_SERVE_WITH_MCP` | `false` | Start MCP with `manage.py serve`, like `--with-mcp` |
 | `NADIR_MCP_HOST` | `127.0.0.1` | Bind address for `manage.py run_mcp` |
 | `NADIR_MCP_PORT` | `11381` | Bind port for `manage.py run_mcp` |
+| `NADIR_MCP_CAN_CHANGE_OPTIONS` | `false` | Let the assistant change the options of the models |
 | `NADIR_MCP_PATH` | `/mcp` | URL path (Streamable HTTP) |
 | `NADIR_MCP_API_KEY` | — | Auth for MCP; falls back to `NADIR_GATEWAY_API_KEY` |
 | `NADIR_MCP_ENABLED` | `false` | Opt-in mount of `/mcp` on Django ASGI (not required for `run_mcp`) |

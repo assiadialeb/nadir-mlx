@@ -52,7 +52,7 @@ To contribute, or to run Nadir without the app: [installation from source](docs/
 | **Nadir Gateway** | Single `:11380/v1` entry; alias routing; `on_demand` wake + idle offload; global concurrency queue with **interactive-before-batch** priority |
 | **Batch API** | OpenAI-compatible `/v1/files` + `/v1/batches` for chat JSONL; streaming upload; incremental output; auto worker |
 | **Gateway façades** | Anthropic Messages, OpenAI Responses, Ollama `/api/*` on the same port as chat |
-| **MCP server** | Streamable HTTP tools to list/start/stop instances (`run_mcp` / `serve --with-mcp`) |
+| **MCP server** | Claude, Cursor and others can start, stop, tune and measure the models (`serve --with-mcp`) |
 | **Mac-fit & memory** | Download RAM estimates; layer-aware footprint before load; LRU eviction of unpinned `on_demand` instances |
 | **Auth** | Django session login for the dashboard; optional gateway API key (required off loopback) |
 

@@ -96,6 +96,18 @@
         });
     });
 
+    document.querySelectorAll('[data-copy-row]').forEach(row => {
+        const message = row.querySelector('[data-copy-message]');
+        row.querySelector('[data-copy-text]').addEventListener('click', async () => {
+            try {
+                await navigator.clipboard.writeText(row.querySelector('pre').textContent);
+                message.textContent = 'Copied.';
+            } catch {
+                message.textContent = 'Select the text and copy it.';
+            }
+        });
+    });
+
     // --- Restart, and move of the models ---
 
     const pause = delay => new Promise(resolve => setTimeout(resolve, delay));

@@ -48,6 +48,7 @@
         <div class="border-t border-slate-200">
             {% for row in advanced_fields %}{% include 'orchestrator/partials/settings_field.html' %}{% endfor %}
             {% include 'orchestrator/partials/settings_key.html' with key=mcp_key %}
+            {% include 'orchestrator/partials/settings_claude.html' %}
         </div>
     </details>
 

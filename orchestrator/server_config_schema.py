@@ -741,6 +741,8 @@ def validate_and_normalize_server_config(
     enable_thinking = raw.pop("enable_thinking", None)
     existing_ops = raw.pop("ops", None)
     normalized = build_default_server_config(launch_mode, model_name)
+    # Kept in the advanced part only: here, its default would win at the next check.
+    normalized.pop("enable_thinking", None)
 
     for field in get_config_fields_for_mode(launch_mode):
         if field.name in ("gateway_aliases", "enable_thinking"):
