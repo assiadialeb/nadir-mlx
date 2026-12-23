@@ -83,7 +83,7 @@ def _profile_matches_model(
     profile_family = str(profile.get("family") or "").strip()
     if profile_family and profile_family != family_id:
         return False
-    if not _pattern_matches(folder_name, profile):
+    if (profile.get("match") or not profile_family) and not _pattern_matches(folder_name, profile):
         return False
     return not profile.get("needs_native_mtp") or folder_includes_mtp(folder_name)
 

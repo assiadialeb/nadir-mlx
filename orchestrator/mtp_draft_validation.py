@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from orchestrator.model_utils import resolve_model_dir, validate_model_folder_name
-from orchestrator.native_mtp import includes_mtp, is_qwen4
+from orchestrator.native_mtp import lacks_mtp
 from orchestrator.security_utils import assert_path_under_directory, models_root_path
 
 _QUANTIZED_DRAFT_NAME_RE = re.compile(r"(qat|[-_]4bit|[-_]8bit)", re.IGNORECASE)
@@ -23,8 +23,8 @@ _MTP_ORDERED_ASSISTANT_ERROR = (
 
 
 _NO_NATIVE_MTP_ERROR = (
-    "draft_model: this version of the Qwen4 model does not include the accelerator. "
-    "Choose a version whose name ends with -mtp."
+    "draft_model: this version of the model does not include the accelerator. "
+    "For Qwen4, choose a version whose name ends with -mtp. For Mistral 5, choose the original version."
 )
 
 
@@ -99,7 +99,7 @@ def validate_mtp_draft_advanced(launch_mode: str, advanced: dict[str, Any]) -> N
         config = _read_model_config(draft_dir)
         if config and is_incompatible_mtp_ordered_assistant(config):
             raise ValueError(_MTP_ORDERED_ASSISTANT_ERROR)
-        if is_qwen4(draft_dir) and not includes_mtp(draft_dir):
+        if lacks_mtp(draft_dir):
             raise ValueError(_NO_NATIVE_MTP_ERROR)
         return
 
