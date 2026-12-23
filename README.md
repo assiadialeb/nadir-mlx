@@ -191,8 +191,7 @@ nadir-mlx/
 ├── models/                   # Downloaded weights (gitignored)
 ├── logs/                     # Instance & benchmark logs (gitignored)
 ├── requirements.txt          # Core stack (required)
-├── requirements-image.txt    # Optional image generation (install with --no-deps)
-└── requirements-quality.txt  # Optional lm-eval industry benchmarks
+└── requirements-image.txt    # Optional image generation (install with --no-deps)
 ```
 
 ---
@@ -233,7 +232,7 @@ Three modes are available from the benchmark form:
 | **Quality** | Industry tasks + Nadir platform suites |
 | **Both** | Speed first, then quality on the same instance |
 
-Industry metrics need an [installation from source](docs/from-source.md) with `requirements-quality.txt`. Platform suites (regex, JSON schema, contains checks) run with the core install only.
+The industry tasks (IFEval, GSM8K) are included, also in the Mac app. The first time, Nadir downloads their questions (about 20 MB).
 
 Industry tasks use the Nadir gateway chat-completions API (`local-chat-completions`); MMLU and other loglikelihood tasks are excluded from `industry_lite`. A full quality run can take **30+ minutes** on a Mac Studio.
 

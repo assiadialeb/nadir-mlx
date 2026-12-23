@@ -5,25 +5,21 @@ Nadir supports three benchmark modes against **TEXT** or **MULTIMODAL** instance
 | Mode | Description |
 |------|-------------|
 | **PERF** | Latency and throughput via vendored `llmbench.py` (default) |
-| **QUALITY** | Industry tasks (optional `lm-eval`) + platform suites (`qualitybench`) |
+| **QUALITY** | Industry tasks (`lm-eval`) + platform suites (`qualitybench`) |
 | **COMPLETE** | Runs **PERF** then **QUALITY** sequentially on the same instance |
 
 !!! note "Privacy-first"
-    All evaluation traffic stays on loopback. No cloud APIs. Platform fixtures live under `orchestrator/data/quality_suites/`.
+    The questions go to your model on this Mac, and the answers stay here. No cloud APIs. Only the questions of the industry tasks are downloaded, the first time. Platform fixtures live under `orchestrator/data/quality_suites/`.
 
 ## Prerequisites
 
-Core Nadir install is enough for **PERF** and **platform quality** suites.
+Nothing to install: the Mac app and an installation from source contain everything.
 
-For **industry** metrics (IFEval, GSM8K), install the optional extra:
-
-```bash
-pip install -r requirements-quality.txt
-```
+The first **industry** test (IFEval, GSM8K) downloads about 20 MB: the questions from Hugging Face, and a language file of [NLTK](https://www.nltk.org/) from GitHub. The next ones work without the internet.
 
 The Nadir runner passes `--apply_chat_template` to lm-eval (required for `local-chat-completions` against the gateway).
 
-This pulls in [lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness) with API backends, plus `langdetect` and `immutabledict` required by IFEval.
+The industry tasks run with [lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness).
 
 !!! warning "Chat-completions API"
     Industry tasks use `local-chat-completions` against the Nadir gateway. Tasks that require **loglikelihood** scoring (e.g. MMLU) are excluded from `industry_lite` because the chat API does not support them.
@@ -48,7 +44,7 @@ The test sends the gateway API key by itself, and never gives it to another prog
 
 Parameters: `temperature=0`, `num_concurrent=1`, `limit=100`, gateway chat-completions URL with `--apply_chat_template`.
 
-If `lm_eval` is not installed, industry tasks are **skipped** with a clear reason; platform suites still run.
+In an old installation without `lm_eval`, industry tasks are **skipped** with a clear reason; platform suites still run.
 
 ## Platform suites
 

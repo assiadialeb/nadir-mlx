@@ -44,18 +44,11 @@ pip install -r requirements.txt
     pip install -r requirements.txt --ignore-requires-python
     ```
 
-## 4. Install quality benchmarks (optional)
-
-Required only for **industry** quality tasks (IFEval, GSM8K via [lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness)). Platform quality suites run without this extra.
-
-```bash
-pip install -r requirements-quality.txt
-```
+## 4. Choose what to install
 
 | Install set | Enables |
 |-------------|---------|
-| `requirements.txt` only | Dashboard, gateway, perf benchmarks, platform quality suites |
-| `+ requirements-quality.txt` | Industry presets (`industry_lite`: IFEval + GSM8K) |
+| `requirements.txt` only | Dashboard, gateway, speed and quality benchmarks |
 | `+ requirements-image.txt` | IMAGE mode (mflux), see below |
 
 See [Quality benchmarks](usage/quality-benchmarks.md) for presets and troubleshooting.

@@ -228,3 +228,11 @@ def test_fields_and_buttons_share_one_height() -> None:
     own_height = re.compile(r'<(?:input|select|button)\b[^>]*class="[^"]*\b(?:py-|h-(?:7|8|9|10)\b)[^"]*"')
     templates = (ROOT / "templates").rglob("*.html")
     assert not [path.name for path in templates if own_height.search(path.read_text())]
+
+
+@pytest.mark.ticket("MLX-180")
+@pytest.mark.ac("MLX-180:AC5")
+def test_the_page_says_that_the_questions_are_downloaded(client) -> None:
+    client.force_login(get_user_model().objects.create_user("reader"))
+    page = client.get(reverse("benchmark")).content.decode()
+    assert "The first time, it downloads their questions" in page

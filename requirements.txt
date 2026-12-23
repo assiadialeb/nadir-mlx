@@ -83,7 +83,7 @@ pydantic==2.14.4
 pydantic-settings==2.16.4
 pydantic_core==2.50.5
 Pygments==2.21.0
-python-dateutil==4.0.0
+python-dateutil==2.9.0.post0
 python-dotenv==1.2.4
 python-multipart==0.0.37
 PyYAML==6.0.5
@@ -118,3 +118,32 @@ websockets==17.4
 xgrammar==0.2.9
 xxhash==4.1.0
 yarl==1.25.1
+# Public quality tests of Benchmarks (IFEval, GSM8K): lm-eval and what it needs.
+# Its typepy needs python-dateutil<3.
+absl-py==2.5.1
+chardet==6.0.0.post1
+colorama==0.4.6
+DataProperty==1.1.1
+defusedxml==0.7.1
+evaluate==0.4.6
+immutabledict==4.3.1
+langdetect==1.0.9
+lm-eval==0.4.13
+lxml==6.2.1
+mbstrdecoder==1.1.5
+more_itertools==11.2.1
+nltk==3.10.4
+pathvalidate==3.3.1
+portalocker==4.5.0
+pytablewriter==1.2.1
+pytz==2026.6
+rouge-score==0.1.2
+sacrebleu==2.6.0
+sqlitedict==2.1.0
+tabledata==1.3.5
+tabulate==0.10.0
+tcolorpy==0.1.7
+tenacity==9.2.1
+tiktoken==0.14.0
+typepy==1.3.5
+word2number==1.1

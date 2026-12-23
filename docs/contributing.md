@@ -16,12 +16,6 @@ cp .env.example .env
 python manage.py migrate
 ```
 
-Optional quality benchmark dependencies:
-
-```bash
-pip install -r requirements-quality.txt
-```
-
 Documentation build dependencies:
 
 ```bash
