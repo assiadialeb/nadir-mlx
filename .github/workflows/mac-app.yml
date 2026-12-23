@@ -61,7 +61,15 @@ jobs:
 
       - name: Swift tests
         if: runner.environment == 'self-hosted'
-        run: swift test --package-path desktop
+        # That machine has the command line tools, not Xcode: Swift does not
+        # find their testing library alone.
+        run: |
+          tools="$(xcode-select -p)/Library/Developer"
+          swift test --package-path desktop \
+            -Xswiftc -F -Xswiftc "$tools/Frameworks" \
+            -Xlinker -F -Xlinker "$tools/Frameworks" \
+            -Xlinker -rpath -Xlinker "$tools/Frameworks" \
+            -Xlinker -rpath -Xlinker "$tools/usr/lib"
 
       - name: Build the .dmg
         env:
