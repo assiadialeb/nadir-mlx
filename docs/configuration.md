@@ -6,7 +6,7 @@ For a server or a scripted installation, environment variables are loaded from `
 
 ## Settings page
 
-For administrators (staff users). It covers the gateway API key, the models folder, network access, memory to keep free, idle models, simultaneous requests, image retention, ports and the MCP server.
+For administrators (staff users). It covers the gateway API key, the models folder, the Hugging Face key, network access, memory to keep free, idle models, simultaneous requests, image retention, fastest downloads, ports and the MCP server.
 
 - **Priority:** the environment, then `.env`, then the Settings page, then the default. A value set in the environment or `.env` is shown as locked, with its origin.
 - **Storage:** `data/settings.json` (mode 600). API keys are in the macOS Keychain, under "Nadir MLX", never in this file. On a system without a Keychain, set them in `.env`.
@@ -29,6 +29,19 @@ The menu at the bottom of the sidebar offers **Light**, **Dark** and **System** 
 - **Moving to another disk:** everything is copied and checked before the former copy is deleted. If the move is interrupted, start it again with the same folder.
 - **Unplugged disk:** Nadir starts and says so. Models, servers and downloads keep their records, no folder is created in its place, and always-on models start when the disk is back.
 - **Permissions:** for the desktop app, macOS may ask to allow access to an external disk or to Documents. It can be changed in System Settings > Privacy & Security > Files and Folders.
+
+## Hugging Face key
+
+Most models need no account. Some ask you to accept conditions first, and others are private: Nadir then needs a key.
+
+1. On huggingface.co, open the page of the model and accept its conditions.
+2. In your account, under **Settings > Access Tokens**, create a key of type **Read**.
+3. In Nadir, open **Settings > Models and memory > Hugging Face key**, and paste it.
+
+- **Storage:** in the macOS Keychain, under "Nadir MLX". Nadir never shows it again, and sends it only to Hugging Face.
+- **Without the page:** `HF_TOKEN` in the environment or `.env` wins over the saved key. Without either, Nadir uses the sign-in of the `hf auth login` command, if there is one.
+- **Search:** it uses the key too, when there is one.
+- **Fastest downloads:** in **Settings > Advanced**, or `HF_XET_HIGH_PERFORMANCE=1`. A download then uses all the network and more of the Mac. It is off by default, and applies after a restart. It replaces `hf-transfer`, which Hugging Face no longer uses.
 
 ## Django
 

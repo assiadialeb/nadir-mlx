@@ -20,6 +20,7 @@ from mlx_orchestrator.user_settings import MODELS_DIR_KEY, read_settings_file
 
 from . import app_settings, models_folder, secret_store
 from .gpu_memory import limit_summary
+from .huggingface_client import save_huggingface_key
 from .mcp.relay import claude_configuration
 from .model_utils import get_model_folder_size_bytes
 from .serve_supervisor import request_stack_restart, supervising_serve_pid
@@ -66,6 +67,15 @@ def _key_rows() -> list[dict]:
     ]
 
 
+def _hugging_face_context() -> dict:
+    name = secret_store.HUGGING_FACE_KEY_NAME
+    return {
+        "configured": secret_store.is_configured(name),
+        "locked_by": app_settings.locked_by(name),
+        "available": secret_store.keychain_available(),
+    }
+
+
 def _models_folder_context(submitted: str = "", error: str = "") -> dict:
     folder = models_folder.current_folder()
     context = {
@@ -90,6 +100,7 @@ def _render(request, *, submitted=None, errors=None, status=200, models=None):
     return render(request, "orchestrator/settings.html", {
         "gateway_key": keys[0],
         "mcp_key": keys[1],
+        "hugging_face": _hugging_face_context(),
         "claude_configuration": claude_configuration(),
         "models": models or _models_folder_context(),
         "access_fields": app_settings.form_fields("access", submitted, errors),
@@ -165,6 +176,45 @@ def reveal_key_view(request, slug: str):
     if not value:
         return JsonResponse({"error": "The key cannot be read. Is the Keychain unlocked?"}, status=409)
     return JsonResponse({"key": value})
+
+
+def _hugging_face_problem() -> str:
+    """Why the page cannot change the Hugging Face key, if it cannot."""
+    name = secret_store.HUGGING_FACE_KEY_NAME
+    if app_settings.locked_by(name):
+        return "Hugging Face key: change it where it is set."
+    if not secret_store.keychain_available():
+        return f"Hugging Face key: set {name} in the .env file on this system."
+    return ""
+
+
+@staff_only
+@require_POST
+def save_hugging_face_key_view(request):
+    """The key is written here, and never sent back to the browser."""
+    problem = _hugging_face_problem()
+    if not problem:
+        try:
+            save_huggingface_key(request.POST.get("key", "").strip())
+        except (ValueError, secret_store.SecretStoreError) as exc:
+            problem = str(exc)
+    if problem:
+        messages.error(request, problem)
+    else:
+        messages.success(request, "Hugging Face key saved.")
+    return redirect("settings")
+
+
+@staff_only
+@require_POST
+def remove_hugging_face_key_view(request):
+    problem = _hugging_face_problem()
+    if problem:
+        messages.error(request, problem)
+    else:
+        secret_store.remove_secret(secret_store.HUGGING_FACE_KEY_NAME)
+        messages.success(request, "Hugging Face key removed.")
+    return redirect("settings")
 
 
 @staff_only

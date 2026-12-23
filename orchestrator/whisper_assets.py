@@ -80,6 +80,8 @@ def ensure_whisper_hf_assets(model_path: Path | str) -> None:
 
     from huggingface_hub import hf_hub_download
 
+    from orchestrator.huggingface_client import huggingface_key
+
     for filename in WHISPER_ASSET_FILENAMES:
         target = path / filename
         if target.is_file():
@@ -89,6 +91,7 @@ def ensure_whisper_hf_assets(model_path: Path | str) -> None:
                 processor_repo,
                 filename,
                 local_dir=str(path),
+                token=huggingface_key(),
             )
         except Exception:
             continue

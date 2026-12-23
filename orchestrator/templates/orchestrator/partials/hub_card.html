@@ -3,7 +3,11 @@
     <div class="flex-1 min-w-0">
         <h3 class="text-sm font-semibold"><button type="button" class="hub-name" data-sheet="hub-{{ number }}" title="{{ card.name }}">{{ card.name }}</button></h3>
         <p class="text-xs text-slate-500 truncate">{{ card.kind }} · {{ card.author }}</p>
-        <p class="text-xs {% if card.is_warning %}text-amber-700{% else %}text-slate-500{% endif %}">{{ card.note }}</p>
+        {% if card.status == 'FAILED' %}
+        <button type="button" class="text-xs text-amber-700 text-left underline" data-sheet="hub-{{ number }}">{{ card.note }}</button>
+        {% else %}
+            <p class="text-xs {% if card.is_warning %}text-amber-700{% else %}text-slate-500{% endif %}">{{ card.note }}</p>
+        {% endif %}
     </div>
     {% if card.status == 'DOWNLOADING' %}
     <span class="text-xs text-slate-500">Downloading…</span>

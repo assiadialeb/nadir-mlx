@@ -27,6 +27,8 @@ logger = logging.getLogger(__name__)
 
 GATEWAY_KEY_NAME = "NADIR_GATEWAY_API_KEY"
 MCP_KEY_NAME = "NADIR_MCP_API_KEY"
+# The name that the Hugging Face library also reads in the environment.
+HUGGING_FACE_KEY_NAME = "HF_TOKEN"
 
 _SECURITY = "/usr/bin/security"
 _SERVICE = "Nadir MLX"

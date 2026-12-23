@@ -39,6 +39,7 @@ MANAGED_KEYS = (
     "NADIR_MEMORY_RESERVE_GB",
     "NADIR_IDLE_OFFLOAD_ENABLED",
     "IMAGE_OUTPUT_TTL_SECONDS",
+    "HF_XET_HIGH_PERFORMANCE",
 )
 # Held while the file is read, changed and written back.
 SETTINGS_LOCK = threading.RLock()
