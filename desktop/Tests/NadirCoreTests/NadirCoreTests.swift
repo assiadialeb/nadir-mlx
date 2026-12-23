@@ -125,9 +125,87 @@ private func wait(_ stack: NadirStack, until condition: (NadirStack.State) -> Bo
         #expect(NadirFolder.values(in: "A=1\nB=2\n#A=3", keys: ["A"]) == ["A": "1"])
     }
 
-    @Test func homebrewIsAddedToThePath() {
-        let path = NadirFolder.childEnvironment(from: ["PATH": "/usr/bin"])["PATH"]
+    @Test func homebrewIsAddedToThePath() throws {
+        let path = try NadirFolder(FakeCheckout().root).childEnvironment(from: ["PATH": "/usr/bin"])["PATH"]
         #expect(path == "/usr/bin:/opt/homebrew/bin:/usr/local/bin")
+    }
+}
+
+/// The resources of an app that contains Nadir, with a shell script in place of Python.
+private struct FakeApp {
+    let resources: URL
+    let data: URL
+
+    init(python script: String = "exit 0") throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("nadir-app-\(UUID().uuidString)")
+        resources = root.appendingPathComponent("Resources")
+        data = root.appendingPathComponent("support/Nadir")
+        let files = FileManager.default
+        for folder in ["nadir", "python/bin"] {
+            try files.createDirectory(at: resources.appendingPathComponent(folder), withIntermediateDirectories: true)
+        }
+        try Data().write(to: resources.appendingPathComponent("nadir/manage.py"))
+        let python = resources.appendingPathComponent("python/bin/python3")
+        try Data("#!/bin/sh\n\(script)\n".utf8).write(to: python)
+        try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: python.path)
+    }
+}
+
+@Suite struct BuiltInTests {
+    @Test func anAppAroundACheckoutHasNoBuiltInNadir() {
+        #expect(NadirFolder(resources: FileManager.default.temporaryDirectory) == nil)
+    }
+
+    @Test func dataStaysOutsideTheApp() throws {
+        let app = try FakeApp()
+        let folder = try #require(NadirFolder(resources: app.resources, data: app.data))
+        #expect(folder.isBuiltIn)
+        let child = folder.childEnvironment(from: ["PYTHONPATH": "/elsewhere", "PYTHONHOME": "/elsewhere"])
+        #expect(child["NADIR_HOME"] == app.data.path)
+        #expect(child["PYTHONPYCACHEPREFIX"]?.hasSuffix("/Library/Caches/Nadir/python") == true)
+        #expect(child["PYTHONPATH"] == nil && child["PYTHONHOME"] == nil)
+
+        try FileManager.default.createDirectory(
+            at: app.data.appendingPathComponent("data"), withIntermediateDirectories: true)
+        try Data(#"{"values": {"DJANGO_HTTP_PORT": "8200"}}"#.utf8)
+            .write(to: app.data.appendingPathComponent("data/settings.json"))
+        #expect(folder.dashboardURL(environment: [:]).port == 8200)
+    }
+
+    @Test func aRecentMacUsesTheFasterMLX() throws {
+        let app = try FakeApp()
+        let faster = app.resources.appendingPathComponent("python/mlx-macos26")
+        try FileManager.default.createDirectory(at: faster, withIntermediateDirectories: true)
+        let folder = try #require(NadirFolder(resources: app.resources, data: app.data))
+        let path = folder.childEnvironment(from: ["PYTHONPATH": "/elsewhere"])["PYTHONPATH"]
+        if #available(macOS 26, *) {
+            #expect(path == faster.path)
+        } else {
+            #expect(path == nil)
+        }
+    }
+
+    @Test func aCheckoutKeepsItsOwnData() throws {
+        let folder = try NadirFolder(FakeCheckout().root)
+        #expect(!folder.isBuiltIn)
+        #expect(folder.childEnvironment(from: [:])["NADIR_HOME"] == nil)
+    }
+
+    @Test @MainActor func startsWithAPrivateDataFolder() async throws {
+        let app = try FakeApp(python: "cd \"$NADIR_HOME\"\n" + FakeCheckout.working())
+        let stack = NadirStack(
+            folder: try #require(NadirFolder(resources: app.resources, data: app.data)),
+            log: LogFile(folder: app.data.appendingPathComponent("logs")),
+            secretFile: SecretFile(folder: app.data),
+            environment: ["DJANGO_HTTP_PORT": "\(Int.random(in: 20000...29999))", "PATH": "/usr/bin:/bin"],
+            readyTimeout: 15
+        )
+        await stack.start()
+        #expect(stack.state == .running)
+        let mode = try FileManager.default.attributesOfItem(atPath: app.data.path)[.posixPermissions] as? Int
+        #expect(mode == 0o700)
+        try await stack.stop()
+        #expect(try FileManager.default.contentsOfDirectory(atPath: app.resources.path + "/nadir") == ["manage.py"])
     }
 }
 
