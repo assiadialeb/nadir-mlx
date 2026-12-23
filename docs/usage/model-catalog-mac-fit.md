@@ -1,10 +1,10 @@
 # Mac-aware model catalog
 
-The **Models → Hugging Face** tab badges each checkpoint against your local Mac profile (unified RAM and a coarse bandwidth class derived from the CPU brand string).
+The **Discover** page compares each checkpoint against your local Mac profile (unified RAM and a coarse bandwidth class derived from the CPU brand string).
 
 ## Search scope
 
-- **Search text** covers all publishers and formats on Hugging Face. MLX repos come first; the others are badged *Not tagged MLX* and may not run in Nadir.
+- **Search text** covers all publishers and formats on Hugging Face. MLX repos come first; the others are marked *Not made for MLX* and may not run in Nadir.
 - **No search text** lists the most downloaded MLX repos, from all publishers.
 - **mlx-community only** limits both to the `mlx-community` publisher.
 
@@ -24,7 +24,7 @@ Parameter count prefers Hugging Face `safetensors.total` when the API returns it
     Names like `30B-A3B` or `235B-A22B` advertise **active** experts for generation bandwidth.
     Resident weights still include **every** expert. Nadir sizes memory from the **total**
     parameter count. The active count only boosts the interactive **speed** score
-    (sort *Recommended for Mac*), never the fit tier.
+    (sort *Best for this Mac*), never the fit tier.
 
 !!! warning "Advisory only"
     Badges **never block** download. Peak runtime memory can exceed the estimate when you raise context, concurrency, multimodal inputs, or prompt-cache limits.
@@ -33,9 +33,9 @@ Parameter count prefers Hugging Face `safetensors.total` when the API returns it
 
 | Tier | UI copy | Meaning |
 |------|---------|---------|
-| Comfortable | Recommended for your Mac | Planned footprint ≤ ~55% of (RAM − reserve) |
-| Tight | May fit — tight | Planned footprint ≤ `min(~85% of budget, ~75% of unified RAM)` |
-| Too large | Likely too large | Above tight threshold |
+| Comfortable | Fits this Mac | Planned footprint ≤ ~55% of (RAM − reserve) |
+| Tight | Tight fit | Planned footprint ≤ `min(~85% of budget, ~75% of unified RAM)` |
+| Too large | Too large for this Mac | Above tight threshold |
 | Unknown | (no badge) | Missing parameter hint or RAM detection failed |
 
 Reserve defaults to `NADIR_MEMORY_RESERVE_GB` (4 GiB). The 75% unified-RAM ceiling mirrors the typical mlx GPU wired pool so a “tight” badge is less likely to exceed what the Metal allocator can hold.
@@ -46,7 +46,7 @@ RAM and chip class are read once per catalog page from the host (`sysctl hw.mems
 
 ## Recommendation scoring (MLX-130)
 
-Sort **Recommended for Mac** boosts models that:
+Sort **Best for this Mac** (the default) boosts models that:
 
 - Fit comfortably or tightly on this machine
 - Are **MoE** (lower active weights → better bandwidth utilization for tok/s)
@@ -55,7 +55,7 @@ Sort **Recommended for Mac** boosts models that:
 
 **TTFT** (time to first token) is driven by cold load, prefill, and thinking — use warm instances, prompt cache, and smaller **active** weights (MoE). **Tok/s** is mostly memory-bandwidth bound; speculative decode / MTP improves generation speed, not first-token latency.
 
-Optional filter **Fits my Mac** hides checkpoints marked *Likely too large*.
+Optional filter **Fits this Mac** hides models marked *Too large for this Mac*.
 
 ## Related
 

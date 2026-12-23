@@ -270,6 +270,16 @@ select:not([multiple]) {
     outline: 2px solid #0a84ff;
 }
 
+/* In a small window, the choices slide instead of wrapping. */
+.seg-scroll {
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.seg-scroll::-webkit-scrollbar {
+    display: none;
+}
+
 .tiles {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -350,6 +360,53 @@ select:not([multiple]) {
     border-top: 1px solid rgb(var(--slate-200));
 }
 
+.setting-name {
+    flex: 1;
+    min-width: 200px;
+}
+
+/* Stays in view while there is something to save. */
+.save-bar {
+    position: sticky;
+    bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 10px 10px 16px;
+    border-radius: 12px;
+    font-size: 0.8125rem;
+    background: rgb(var(--white));
+    box-shadow: 0 0 0 1px rgb(var(--slate-200)), 0 10px 30px rgb(0 0 0 / 0.25);
+}
+
+/* The models of Hugging Face. */
+.hub-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 12px;
+}
+
+.hub-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    padding: 14px;
+}
+
+.hub-name {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow-wrap: anywhere;
+    text-align: left;
+}
+
+.hub-name:hover {
+    text-decoration: underline;
+}
+
 /* Stronger than the display of a button or a row. */
 [hidden] {
     display: none !important;
@@ -364,6 +421,7 @@ select:not([multiple]) {
 }
 
 .switch {
+    appearance: none;
     flex: none;
     width: 38px;
     height: 22px;
@@ -383,10 +441,12 @@ select:not([multiple]) {
     transition: transform 0.15s;
 }
 
+.switch:checked,
 .switch[aria-checked='true'] {
     background: #0071e3;
 }
 
+.switch:checked::before,
 .switch[aria-checked='true']::before {
     transform: translateX(16px);
 }
@@ -418,6 +478,12 @@ select:not([multiple]) {
     height: 36px;
     border-radius: 9px;
     color: #fff;
+}
+
+.tile--card {
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
 }
 
 .tile--large {

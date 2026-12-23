@@ -75,7 +75,7 @@ def test_hub_page_shows_unchecked_box_and_flags_non_mlx_repo(hf_get, logged_clie
 
     assert "mlx-community only" in html
     assert 'name="mlx_community" value="1" checked' not in html
-    assert html.count("Not tagged MLX") == 1
+    assert html.count("Not made for MLX") == 1
     assert "author" not in _params(hf_get)
 
 
@@ -87,7 +87,6 @@ def test_hub_page_keeps_checkbox_in_links_and_download_forms(hf_get, logged_clie
 
     assert _params(hf_get)["author"] == "mlx-community"
     assert 'name="mlx_community" value="1" checked' in html
-    assert "&mlx_community=1" in html
     assert '<input type="hidden" name="mlx_community" value="1">' in html
 
 

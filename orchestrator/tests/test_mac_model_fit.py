@@ -69,7 +69,7 @@ def test_classify_mac_fit_tiers_on_48gb_profile() -> None:
 
     comfortable = classify_mac_fit(int(budget * 0.40), profile)
     assert comfortable.tier == "comfortable"
-    assert comfortable.label == "Recommended for your Mac"
+    assert comfortable.label == "Fits this Mac"
 
     tight = classify_mac_fit(int(budget * 0.70), profile)
     assert tight.tier == "tight"
