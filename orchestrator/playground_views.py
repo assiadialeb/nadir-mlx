@@ -14,8 +14,9 @@ from django.views.decorators.http import require_GET, require_POST
 from .model_rows import model_kind
 from .playground import MAX_TOKENS_LIMIT, MOST_IMAGES, chat_request, chosen_model, playground_models, stream_answer
 from .playground_images import QUALITIES, SIZES, image_request, make_image
+from .playground_voice import LANGUAGES, MOST_SOUND_BYTES, VOICES, sound_request, speak, speech_request, transcribe
 
-# Eight pictures, already made smaller by the page, and a long conversation.
+# Eight pictures, already made smaller by the page, and a long conversation. Or a sound file.
 _MOST_BYTES = 40 * 1024 * 1024
 
 
@@ -29,6 +30,9 @@ def playground_view(request: HttpRequest) -> HttpResponse:
         "most_images": MOST_IMAGES,
         "sizes": SIZES,
         "qualities": QUALITIES,
+        "voices": VOICES,
+        "languages": LANGUAGES,
+        "most_sound_bytes": MOST_SOUND_BYTES,
     })
 
 
@@ -37,6 +41,10 @@ def _answer(data: Any) -> Iterator[dict[str, Any]]:
     instance = chosen_model(data)
     if instance.launch_mode == "IMAGE":
         return make_image(image_request(data, instance))
+    if instance.launch_mode == "TTS":
+        return speak(speech_request(data, instance))
+    if instance.launch_mode == "STT":
+        return transcribe(sound_request(data, instance))
     return stream_answer(chat_request(data, instance))
 
 
@@ -47,7 +55,7 @@ def chat_view(request: HttpRequest) -> HttpResponse:
     # Read here: request.body has a lower limit, made for forms.
     body = request.read(_MOST_BYTES + 1)
     if len(body) > _MOST_BYTES:
-        return JsonResponse({"error": "This conversation is too large. Start a new one."}, status=413)
+        return JsonResponse({"error": "This is too large. Start a new conversation, or choose a smaller file."}, status=413)
     try:
         events = _answer(json.loads(body))
     except ValueError as error:

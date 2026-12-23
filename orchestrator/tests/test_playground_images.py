@@ -7,16 +7,16 @@ import json
 import logging
 import struct
 import threading
-from contextlib import contextmanager
-from unittest.mock import patch
 
 import httpx
 import pytest
 from django.contrib.auth import get_user_model
 
-from orchestrator import playground_images
+from orchestrator import playground_images, playground_work
 from orchestrator.models import InferenceInstance
 from orchestrator.tests.test_playground import make_model as make_any_model
+from orchestrator.tests.test_playground import one_answer as gateway
+from orchestrator.tests.test_playground import send
 
 pytestmark = [pytest.mark.ticket("MLX-176"), pytest.mark.django_db]
 
@@ -27,7 +27,7 @@ MADE = httpx.Response(200, json={"created": 1, "data": [{"b64_json": PNG}]})
 
 @pytest.fixture
 def page(client, monkeypatch):
-    monkeypatch.setattr(playground_images, "_BEAT_SECONDS", 0.01)
+    monkeypatch.setattr(playground_work, "_BEAT_SECONDS", 0.01)
     client.force_login(get_user_model().objects.create_user("painter"))
     return client
 
@@ -36,31 +36,8 @@ def make_model(name="flux", mode="IMAGE", **options) -> InferenceInstance:
     return make_any_model(name, mode, **options)
 
 
-@contextmanager
-def gateway(answer):
-    """A gateway that gives this answer, or raises it, and keeps what it was asked."""
-    asked: list[httpx.Request] = []
-
-    def handle(request: httpx.Request) -> httpx.Response:
-        asked.append(request)
-        if isinstance(answer, Exception):
-            raise answer
-        return answer(request) if callable(answer) else answer
-
-    real = httpx.Client
-    with patch.object(httpx, "Client", lambda **options: real(transport=httpx.MockTransport(handle), **options)):
-        yield asked
-
-
 def ask(page, server, prompt="A red apple", **options) -> tuple[int, list[dict]]:
-    response = page.post(
-        "/playground/chat/", content_type="application/json",
-        data={"model": server.pk, "prompt": prompt, **options},
-    )
-    if not response.streaming:
-        return response.status_code, [response.json()]
-    events = [json.loads(line) for line in b"".join(response.streaming_content).splitlines()]
-    return response.status_code, [event for event in events if event]
+    return send(page, server, prompt=prompt, **options)
 
 
 @pytest.mark.ac("MLX-176:AC1")
@@ -78,7 +55,7 @@ def test_image_models_are_in_the_menu_by_kind(page) -> None:
 @pytest.mark.ac("MLX-176:AC8")
 def test_the_page_tells_what_it_cannot_try(page) -> None:
     make_model()
-    assert "Voice, Transcription, Search and Ranking models cannot be tried here yet." in page.get("/playground/").content.decode()
+    assert "Search and Ranking models cannot be tried here yet." in page.get("/playground/").content.decode()
 
 
 @pytest.mark.ac("MLX-176:AC2")
@@ -122,7 +99,7 @@ def test_a_wrong_request_is_refused_before_the_model(page, prompt, options, reas
 
 @pytest.mark.ac("MLX-176:AC4")
 def test_the_page_can_stop_waiting_while_the_model_works(monkeypatch) -> None:
-    monkeypatch.setattr(playground_images, "_BEAT_SECONDS", 0.01)
+    monkeypatch.setattr(playground_work, "_BEAT_SECONDS", 0.01)
     finish = threading.Event()
     with gateway(lambda _request: finish.wait(20) and MADE):
         events = playground_images.make_image({})
@@ -131,7 +108,7 @@ def test_the_page_can_stop_waiting_while_the_model_works(monkeypatch) -> None:
         assert not finish.is_set()
         finish.set()
         for thread in threading.enumerate():
-            if thread.name == "playground-image":
+            if thread.name == "playground-work":
                 thread.join(5)
 
 
@@ -169,4 +146,4 @@ def test_the_image_can_be_saved() -> None:
     """The Mac app offers to save every link of this kind."""
     source = (playground_images.__file__ or "").replace("playground_images.py", "static/orchestrator/js/playground.js")
     with open(source, encoding="utf-8") as script:
-        assert "save.download = 'nadir-image.png'" in script.read()
+        assert "'Save Image', 'nadir-image.png'" in script.read()

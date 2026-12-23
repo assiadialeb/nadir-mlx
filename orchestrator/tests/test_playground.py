@@ -62,6 +62,31 @@ def gateway(*lines: str | dict, status: int = 200, failure: Exception | None = N
         yield asked
 
 
+@contextmanager
+def one_answer(answer):
+    """A gateway that gives this answer, or raises it, and keeps what it was asked."""
+    asked: list[httpx.Request] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        asked.append(request)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer(request) if callable(answer) else answer
+
+    real = httpx.Client
+    with patch.object(httpx, "Client", lambda **options: real(transport=httpx.MockTransport(handle), **options)):
+        yield asked
+
+
+def send(page, server, **question) -> tuple[int, list[dict]]:
+    """The status, and the events that say something."""
+    response = page.post("/playground/chat/", content_type="application/json", data={"model": server.pk, **question})
+    if not response.streaming:
+        return response.status_code, [response.json()]
+    events = [json.loads(line) for line in b"".join(response.streaming_content).splitlines()]
+    return response.status_code, [event for event in events if event]
+
+
 def delta(finish=None, usage=None, **words) -> dict:
     chunk: dict = {"choices": [{"delta": words, "finish_reason": finish}]}
     return {**chunk, "usage": usage} if usage else chunk
@@ -89,7 +114,7 @@ def test_the_page_lists_the_models_that_can_answer(page) -> None:
     make_model("sleeps", mode="MULTIMODAL", status="STOPPED", port=11401, lifecycle="on_demand")
     make_model("off", status="STOPPED", port=11402)
     make_model("starts", status="LOADING", port=11403)
-    make_model("voice", mode="TTS", port=11404)
+    make_model("search", mode="EMBEDDING", port=11404)
     assert [(row["name"], row["mode"], row["is_asleep"]) for row in playground.playground_models()] == [
         ("on", "TEXT", False), ("sleeps", "MULTIMODAL", True),
     ]
