@@ -46,6 +46,7 @@ When a Swift test or the build fails, nothing is attached and the former release
 
 - **To try without a release:** run the "Mac app" workflow by hand on GitHub; the file stays with the run for 5 days.
 - **On this Mac:** `desktop/scripts/make-dmg.sh 0.5.0` writes it to `desktop/build`.
+- **On a clean virtual Mac, for one release:** see [below](#build-on-a-virtual-mac).
 - **When GitHub has no Mac runner:** the job stops after 15 minutes without starting. Run it again later, or build and attach the file from this Mac, with the [GitHub CLI](https://cli.github.com) signed in:
 
   ```bash
@@ -53,6 +54,47 @@ When a Swift test or the build fails, nothing is attached and the former release
   ```
 
   It takes the code of the tag on GitHub, not the files of this folder, and runs the Swift tests first. It makes the release the latest at the end, like the workflow. It never replaces a file already attached. `--dry-run` does everything except attaching.
+
+### Build on a virtual Mac
+
+GitHub sometimes has no Mac runner for hours. This command makes a virtual Mac on yours with [Tart](https://github.com/openai/tart), gives it one job, then deletes it. Nothing runs the rest of the time.
+
+**Once:**
+
+1. On GitHub, open **Settings > Actions > General**. Under **Approval for running fork pull request workflows from contributors**, choose **Require approval for all external contributors**. The command stops without it.
+2. Install Tart. It needs macOS 26 or later:
+
+   ```bash
+   brew install openai/tools/tart
+   ```
+
+3. Let its network part, Softnet, create the network of the virtual Mac. It starts as root, then gives up that right. Do it again after each update of Softnet:
+
+   ```bash
+   sudo chown root "$(realpath "$(which softnet)")" && sudo chmod u+s "$(realpath "$(which softnet)")"
+   ```
+
+The first run downloads macOS 26 with the Swift tools: about 27 GB, and up to 50 GB on the disk. To get that space back, delete the image with `tart delete` and the name given by `tart list --source oci`.
+
+**At each release,** write the notes in a file, then:
+
+```bash
+desktop/scripts/release-runner.sh v0.6.0 notes.md
+```
+
+It shows the last change on `main` and asks before going on. Then it starts the virtual Mac, publishes the release from that change, deletes the virtual Mac after the build, and waits until the release has all its files. If the virtual Mac does not start, nothing is published.
+
+**To try without a release,** start it without a tag. At "Ready for one job", run the "Mac app" workflow by hand on GitHub.
+
+The virtual Mac runs the Swift tests and builds the `.dmg`. The rest does not change: GitHub attaches the file, signs the update and makes the release the latest.
+
+**To go back to GitHub,** do nothing: the workflow uses the virtual Mac only while the command runs. If the command was killed, delete the variable `MAC_DMG_RUNNER` in **Settings > Secrets and variables > Actions**, then the virtual Mac with `tart delete nadir-release-runner`.
+
+What protects your Mac and your network:
+
+- The virtual Mac has no folder of your Mac, and cannot reach your Mac nor your network. The command checks it each time, and stops if it can.
+- It refuses the jobs of pull requests and pushes. Its name on GitHub is random and used once.
+- The key that connects it to GitHub works for one job. It is never written on your Mac.
 
 ## Updates
 

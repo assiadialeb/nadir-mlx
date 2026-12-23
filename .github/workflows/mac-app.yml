@@ -2,6 +2,10 @@
 #
 # By hand: "Run workflow" builds the .dmg and keeps it with the run for a few
 # days, without touching a release.
+#
+# The .dmg can be built on a virtual Mac of the maintainer: while
+# desktop/scripts/release-runner.sh runs, it gives the name of that machine in the
+# variable MAC_DMG_RUNNER. Never for a pull request or a push.
 name: Mac app
 
 on:
@@ -31,6 +35,10 @@ permissions:
 
 jobs:
   tests:
+    # On the machine of the maintainer, the job "dmg" runs them.
+    if: >-
+      vars.MAC_DMG_RUNNER == '' || (github.event_name != 'release' &&
+      github.event_name != 'workflow_dispatch')
     runs-on: macos-26
     timeout-minutes: 20
     steps:
@@ -41,11 +49,27 @@ jobs:
 
   dmg:
     needs: tests
-    if: github.event_name != 'push'
-    runs-on: macos-26
+    # "tests" may be skipped, but not failed.
+    if: github.event_name != 'push' && !failure() && !cancelled()
+    runs-on: >-
+      ${{ (github.event_name == 'release' ||
+      github.event_name == 'workflow_dispatch') && vars.MAC_DMG_RUNNER ||
+      'macos-26' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Swift tests
+        if: runner.environment == 'self-hosted'
+        # That machine has the command line tools, not Xcode: Swift does not
+        # find their testing library alone.
+        run: |
+          tools="$(xcode-select -p)/Library/Developer"
+          swift test --package-path desktop \
+            -Xswiftc -F -Xswiftc "$tools/Frameworks" \
+            -Xlinker -F -Xlinker "$tools/Frameworks" \
+            -Xlinker -rpath -Xlinker "$tools/Frameworks" \
+            -Xlinker -rpath -Xlinker "$tools/usr/lib"
 
       - name: Build the .dmg
         env:
@@ -66,7 +90,10 @@ jobs:
   # write to the repository.
   attach:
     needs: dmg
-    if: github.event_name == 'release'
+    # Without !failure(), a skipped "tests" would skip this job too.
+    if: >-
+      github.event_name == 'release' && needs.dmg.result == 'success' &&
+      !failure() && !cancelled()
     runs-on: ubuntu-latest
     permissions:
       contents: write
