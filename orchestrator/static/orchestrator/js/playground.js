@@ -1,4 +1,4 @@
-// The Playground: a conversation with a model, or its images. It only lives in this page.
+// The Playground: a conversation with a model, its images, its voice. It only lives in this page.
 (() => {
     const byId = (id) => document.getElementById(id);
     const page = byId('playground');
@@ -10,10 +10,13 @@
     const MOST_IMAGES = Number(page.dataset.mostImages);
     const IMAGE_SIDE = 1280; // Models make pictures smaller anyway.
     const DRAW_MS = 80;
-    const STOPPED = { chat: 'Stopped', image: 'Stopped. The model still finishes this image, then it is free.' };
+    const KINDS = { IMAGE: 'image', TTS: 'speech', STT: 'transcription' }; // The others chat.
+    const HINTS = { chat: 'Message', image: 'Describe an image', speech: 'Text to say' };
+    const WORK = { image: 'Making the image…', speech: 'Making the sound…', transcription: 'Listening to the file…' };
 
     let messages = [];
     let images = [];
+    let sound = null; // The file to transcribe.
     let stopping = null; // Set while an answer is being written.
 
     function add(parent, name, className, content) {
@@ -30,13 +33,14 @@
     // --- What can be used now ---
 
     const mode = () => model.selectedOptions[0]?.dataset.mode;
-    const kind = () => (mode() === 'IMAGE' ? 'image' : 'chat');
+    const kind = () => KINDS[mode()] ?? 'chat';
 
     function refresh() {
         const isWriting = stopping !== null;
         const sees = mode() === 'MULTIMODAL';
-        for (const part of page.querySelectorAll('[data-for]')) part.hidden = part.dataset.for !== kind();
-        text.placeholder = kind() === 'image' ? 'Describe an image' : 'Message';
+        for (const part of page.querySelectorAll('[data-for]')) part.hidden = !part.dataset.for.split(' ').includes(kind());
+        text.placeholder = HINTS[kind()] ?? '';
+        byId('chat-send').textContent = kind() === 'transcription' ? 'Transcribe' : 'Send';
         byId('chat-add-image').hidden = !sees;
         byId('chat-stop').hidden = !isWriting;
         byId('chat-send').hidden = isWriting;
@@ -113,17 +117,56 @@
         addImages(files);
     });
 
+    // --- Sounds ---
+
+    const readFile = (file) => new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.addEventListener('load', () => resolve(reader.result));
+        reader.addEventListener('error', () => reject(reader.error));
+        reader.readAsDataURL(file);
+    });
+
+    async function chooseSound(file) {
+        const most = Number(page.dataset.mostSound);
+        sound = null;
+        if (file.size > most) {
+            note.textContent = `${file.name} is too large: ${most / 1024 / 1024} MB at most.`;
+            return;
+        }
+        try {
+            sound = { name: file.name, url: await readFile(file) };
+            note.textContent = file.name;
+        } catch {
+            note.textContent = `${file.name} cannot be read.`;
+        }
+    }
+
+    byId('chat-add-sound').addEventListener('click', () => byId('chat-sound').click());
+    byId('chat-sound').addEventListener('change', async ({ target }) => {
+        if (target.files.length) await chooseSound(target.files[0]);
+        target.value = '';
+    });
+
+    function player(parent, url) {
+        const audio = add(parent, 'audio', 'chat-sound');
+        audio.controls = true;
+        audio.src = url;
+    }
+
     // --- Messages ---
 
     function showQuestion(message) {
         const bubble = add(list, 'div', 'chat-question');
         for (const image of message.images) add(bubble, 'img').src = image;
         if (message.text) add(bubble, 'p', '', message.text);
+        if (message.sound) player(bubble, message.sound);
     }
 
     function measures(done) {
         const parts = [];
-        if (done.seconds !== undefined) parts.push(`${done.seconds} s`, `${done.width} × ${done.height}`);
+        if (done.seconds !== undefined) parts.push(`Took ${done.seconds} s`);
+        if (done.width !== undefined) parts.push(`${done.width} × ${done.height}`);
+        if (done.sound_seconds !== undefined) parts.push(`${done.sound_seconds} s of sound`);
         if (done.first_token_ms !== undefined) parts.push(`First token ${(done.first_token_ms / 1000).toFixed(2)} s`);
         if (done.tokens_per_second !== undefined) parts.push(`${done.tokens_per_second} tokens/s`);
         if (done.tokens !== undefined) parts.push(`${done.tokens} tokens`);
@@ -137,9 +180,30 @@
         image.src = url;
         image.alt = 'Image made by the model';
         image.addEventListener('load', goToBottom);
-        const save = add(body, 'a', 'btn', 'Save Image');
+        addSave(body, url, 'Save Image', 'nadir-image.png');
+    }
+
+    function addSave(body, url, label, name) {
+        const save = add(body, 'a', 'btn', label);
         save.href = url;
-        save.download = 'nadir-image.png';
+        save.download = name;
+    }
+
+    // What a model gives at the end of its work.
+    function showResult(body, event) {
+        if (event.image) showImage(body, event.image);
+        if (event.sound) {
+            player(body, event.sound);
+            addSave(body, event.sound, 'Save Sound', 'nadir-sound.wav');
+        }
+        if (event.transcript === '') add(body, 'p', '', 'No speech was found in this file.');
+        if (event.transcript) {
+            add(body, 'p', '', event.transcript);
+            const copy = add(body, 'button', 'btn');
+            copy.type = 'button';
+            copy.dataset.copy = event.transcript;
+            add(copy, 'span', '', 'Copy Text');
+        }
     }
 
     // The place of one answer: it is drawn again as the model writes.
@@ -169,12 +233,12 @@
 
         return {
             answer,
-            wait() {
+            wait(work) {
                 const seconds = Math.round((Date.now() - asked) / 1000);
-                if (seconds) foot.textContent = `Making the image… ${seconds} s`;
+                if (seconds) foot.textContent = `${work} ${seconds} s`;
             },
             write(event) {
-                if (event.image) showImage(body, event.image);
+                showResult(body, event);
                 answer.text += event.text ?? '';
                 answer.thought += event.thought ?? '';
                 if (event.text || event.thought) foot.textContent = '';
@@ -216,7 +280,13 @@
         temperature: number('chat-temperature'),
         max_tokens: number('chat-length'),
     });
-    const imageRequest = (prompt) => ({ prompt, size: byId('chat-size').value, quality: byId('chat-quality').value });
+    // Read when the request leaves: "Try Again" takes the options of that moment.
+    const REQUESTS = {
+        chat: chatRequest,
+        image: (turn) => ({ prompt: turn.text, size: byId('chat-size').value, quality: byId('chat-quality').value }),
+        speech: (turn) => ({ text: turn.text, voice: byId('chat-voice').value, speed: number('chat-speed') }),
+        transcription: (turn) => ({ sound: turn.sound, language: byId('chat-language').value }),
+    };
 
     function send(turn, signal) {
         return fetch(page.dataset.url, {
@@ -226,10 +296,7 @@
                 'Content-Type': 'application/json',
                 'X-CSRFToken': page.querySelector('[name=csrfmiddlewaretoken]').value,
             },
-            body: JSON.stringify({
-                model: Number(model.value),
-                ...(turn.kind === 'image' ? imageRequest(turn.text) : chatRequest()),
-            }),
+            body: JSON.stringify({ model: Number(model.value), ...REQUESTS[turn.kind](turn) }),
         });
     }
 
@@ -255,7 +322,7 @@
         }
         for await (const event of events(response)) {
             if (event.error) throw new Error(event.error);
-            if (turn.kind === 'image' && !event.done) view.wait();
+            if (WORK[turn.kind] && !event.done) view.wait(WORK[turn.kind]);
             else view.write(event);
             if (event.done) return measures(event.done);
         }
@@ -272,7 +339,7 @@
         try {
             view.end(await receive(turn, view, control.signal));
         } catch (error) {
-            if (control.signal.aborted) view.end(STOPPED[turn.kind]);
+            if (control.signal.aborted) view.end(WORK[turn.kind] ? 'Stopped. The model still finishes this work, then it is free.' : 'Stopped');
             // The browser gives its own words when Nadir-MLX is closed.
             else view.fail(error instanceof TypeError ? 'Nadir-MLX does not answer. Is it still running?' : error.message, turn);
             if (!control.signal.aborted) return;
@@ -308,17 +375,23 @@
     byId('chat-form').addEventListener('submit', (event) => {
         event.preventDefault();
         const pictures = byId('chat-add-image').hidden ? [] : images;
-        const words = text.value.trim();
+        const file = kind() === 'transcription' ? sound : null;
+        if (kind() === 'transcription' && !file) {
+            note.textContent = 'Choose a sound file first.';
+            return;
+        }
+        const words = file ? file.name : text.value.trim();
         if (stopping || !model.value || (!words && !pictures.length) || !optionsAreValid()) return;
-        const message = { role: 'user', text: words, images: pictures };
-        const turn = { kind: kind(), model: model.value, text: words };
+        const message = { role: 'user', text: words, images: pictures, sound: file?.url };
+        const turn = { kind: kind(), model: model.value, text: words, sound: file?.url };
         // The images are not part of the conversation with a chat model.
         if (turn.kind === 'chat') messages.push(message);
         for (const again of list.querySelectorAll('.chat-error button')) again.remove();
         showQuestion(message);
         images = [];
+        sound = null;
         showImages();
-        text.value = '';
+        if (!file) text.value = '';
         note.textContent = '';
         fit();
         ask(turn);
@@ -330,6 +403,7 @@
         stopping = null;
         messages = [];
         images = [];
+        sound = null;
         showImages();
         list.replaceChildren();
         note.textContent = '';

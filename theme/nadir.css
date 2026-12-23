@@ -700,6 +700,11 @@ label > .field {
     border-radius: 10px;
 }
 
+.chat-sound {
+    width: 360px;
+    max-width: 100%;
+}
+
 .chat-made {
     max-height: 60vh;
     border-radius: 12px;

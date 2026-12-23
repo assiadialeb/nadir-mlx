@@ -20,7 +20,7 @@ from orchestrator.lifecycle_selectors import is_on_demand_lifecycle
 from orchestrator.models import InferenceInstance
 
 # Kinds of models, in the order of the menu.
-MODES = ("TEXT", "MULTIMODAL", "IMAGE")
+MODES = ("TEXT", "MULTIMODAL", "IMAGE", "TTS", "STT")
 MAX_TOKENS_LIMIT = 131_072
 MOST_IMAGES = 8
 # A picture sent by the page itself: an address would make the model fetch it.
@@ -88,9 +88,9 @@ def chat_request(data: dict[str, Any], instance: InferenceInstance) -> dict[str,
         "messages": messages,
         "stream": True,
         "stream_options": {"include_usage": True},
-        "max_tokens": int(_number(data.get("max_tokens"), "The maximum length", 1, MAX_TOKENS_LIMIT) or 2048),
+        "max_tokens": int(number_between(data.get("max_tokens"), "The maximum length", 1, MAX_TOKENS_LIMIT) or 2048),
     }
-    temperature = _number(data.get("temperature"), "The temperature", 0, 2)
+    temperature = number_between(data.get("temperature"), "The temperature", 0, 2)
     if temperature is not None:
         request["temperature"] = temperature
     return request
@@ -117,7 +117,7 @@ def chosen_model(data: Any) -> InferenceInstance:
     raise ValueError(_REASONS["model_not_found"])
 
 
-def _number(value: Any, name: str, lowest: float, highest: float) -> float | None:
+def number_between(value: Any, name: str, lowest: float, highest: float) -> float | None:
     if value is None:
         return None
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not lowest <= value <= highest:

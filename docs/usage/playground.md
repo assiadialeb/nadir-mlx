@@ -2,7 +2,7 @@
 
 Try a model without another app: open **Playground** in the sidebar, choose a model and write a message.
 
-The menu lists the Text, Vision and Images models that are running, and those that are asleep: they wake up at the first message, which takes longer. Voice, Transcription, Search and Ranking models cannot be tried there yet. To use another model, turn it on in **Models** first.
+The menu lists the Text, Vision, Images, Voice and Transcription models that are running, and those that are asleep: they wake up at the first message, which takes longer. Search and Ranking models cannot be tried there yet. To use another model, turn it on in **Models** first.
 
 ## What you can do
 
@@ -22,6 +22,21 @@ Choose an Images model and describe what you want to see. Each message makes one
 - Under the image: the time it took and its size.
 
 If an image takes more than 5 minutes, Nadir gives up: choose a smaller size, or see the timeouts of the [image runbook](gateway-runbooks/image.md).
+
+## Hear a text
+
+Choose a Voice model, write a text and press **Send**: the sound comes with a player.
+
+- **Options** gives the voice and the speed. Choose a voice that speaks the language of your text.
+- **Save Sound** keeps it on your Mac as a WAV file.
+- A text can have 5,000 characters.
+
+## Read a sound
+
+Choose a Transcription model, then **Choose Sound File** and **Transcribe**. **Copy Text** copies the result.
+
+- A file can weigh 25 MB. WAV and MP3 always work; other kinds, such as M4A or a video, need `ffmpeg` (`brew install ffmpeg`).
+- **Options** gives the language spoken in the file. By itself, a model can be wrong on a short sound.
 
 ## Options of the chat
 
