@@ -705,6 +705,43 @@ label > .field {
     max-width: 100%;
 }
 
+.chat-call {
+    padding: 8px 12px;
+    border-radius: 10px;
+    font-size: 0.75rem;
+    margin-top: 8px;
+    background: rgb(var(--white));
+    box-shadow: 0 0 0 1px rgb(var(--slate-200));
+}
+
+.chat-call summary {
+    cursor: pointer;
+}
+
+.chat-call summary span + span {
+    margin-left: 8px;
+}
+
+.chat-call > :not(summary) {
+    margin-top: 8px;
+}
+
+.chat-call pre {
+    max-height: 240px;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: rgb(var(--slate-600));
+}
+
+.chat-agreement {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid rgb(var(--slate-200));
+}
+
 .chat-made {
     max-height: 60vh;
     border-radius: 12px;

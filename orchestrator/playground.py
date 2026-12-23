@@ -16,8 +16,17 @@ import httpx
 
 from orchestrator.batch_services import local_gateway_url
 from orchestrator.gateway_client_auth import gateway_auth_headers
+from orchestrator.gateway.protocol.chat_sse import ToolCallAccumulator
 from orchestrator.lifecycle_selectors import is_on_demand_lifecycle
 from orchestrator.models import InferenceInstance
+from orchestrator.playground_tools import (
+    MOST_CALLS,
+    can_use_tools,
+    chosen_servers,
+    describe_call,
+    tools_notice,
+    tools_request,
+)
 from orchestrator.skills import skills_text
 
 # Kinds of models, in the order of the menu.
@@ -80,8 +89,19 @@ def chat_request(data: dict[str, Any], instance: InferenceInstance) -> dict[str,
     Raises:
         ValueError: with a message for the user.
     """
-    messages = _messages(data.get("messages"), sees_images=instance.launch_mode == "MULTIMODAL")
-    system = "\n\n".join(filter(None, [str(data.get("system") or "").strip(), skills_text(data.get("skills") or [])]))
+    servers = chosen_servers(data, instance)
+    messages = _messages(
+        data.get("messages"),
+        sees_images=instance.launch_mode == "MULTIMODAL",
+        knows_tools=can_use_tools(instance.model_name),
+    )
+    # At the limit, the model has to answer with what it has.
+    has_tools = bool(servers) and calls_left(messages) > 0
+    system = "\n\n".join(filter(None, [
+        str(data.get("system") or "").strip(),
+        skills_text(data.get("skills") or []),
+        tools_notice(instance) if servers else "",
+    ]))
     if system:
         messages.insert(0, {"role": "system", "content": system})
     request: dict[str, Any] = {
@@ -94,7 +114,19 @@ def chat_request(data: dict[str, Any], instance: InferenceInstance) -> dict[str,
     temperature = number_between(data.get("temperature"), "The temperature", 0, 2)
     if temperature is not None:
         request["temperature"] = temperature
+    if has_tools:
+        request["tools"] = tools_request()
     return request
+
+
+def calls_left(messages: list[dict[str, Any]]) -> int:
+    """How many tools the model can still use before the next message of the user."""
+    used = 0
+    for message in reversed(messages):
+        if message["role"] == "user":
+            break
+        used += message["role"] == "tool"
+    return MOST_CALLS - used
 
 
 def model_alias(instance: InferenceInstance) -> str:
@@ -126,23 +158,64 @@ def number_between(value: Any, name: str, lowest: float, highest: float) -> floa
     return value
 
 
-def _messages(items: Any, *, sees_images: bool) -> list[dict[str, Any]]:
+def _messages(items: Any, *, sees_images: bool, knows_tools: bool) -> list[dict[str, Any]]:
     """Messages in the format of the API. Pictures are left out for a model that cannot see."""
     if not isinstance(items, list) or not items:
         raise ValueError("Write a message first.")
     messages: list[dict[str, Any]] = []
     for item in items:
-        role, parts = _message_parts(item)
-        # Two in a row, after an error or a stop: many models refuse that.
-        if messages and messages[-1]["role"] == role:
-            messages[-1]["content"] += parts
-        else:
-            messages.append({"role": role, "content": parts})
-    if sum(part["type"] == "image_url" for message in messages for part in message["content"]) > MOST_IMAGES:
+        _add_message(messages, item, knows_tools=knows_tools)
+    if sum(part["type"] == "image_url" for message in messages for part in _parts(message)) > MOST_IMAGES:
         raise ValueError(f"A conversation can hold {MOST_IMAGES} pictures. Start a new one.")
     for message in messages:
-        message["content"] = _content(message["content"], sees_images=sees_images)
+        if not isinstance(message["content"], str):
+            message["content"] = _content(message["content"], sees_images=sees_images)
     return messages
+
+
+def _add_message(messages: list[dict[str, Any]], item: Any, *, knows_tools: bool) -> None:
+    is_result = isinstance(item, dict) and item.get("role") == "tool"
+    if is_result or (isinstance(item, dict) and item.get("calls")):
+        if knows_tools:
+            messages.append(_tool_message(item))
+            return
+        if is_result:
+            return
+    role, parts = _message_parts(item)
+    # Two in a row, after an error or a stop: many models refuse that.
+    if messages and messages[-1]["role"] == role and "tool_calls" not in messages[-1]:
+        messages[-1]["content"] += parts
+    else:
+        messages.append({"role": role, "content": parts})
+
+
+def _parts(message: dict[str, Any]) -> list[dict[str, Any]]:
+    return message["content"] if isinstance(message["content"], list) else []
+
+
+def _tool_message(item: dict[str, Any]) -> dict[str, Any]:
+    """What the model asked for, or what a tool gave."""
+    text = str(item.get("text") or "")
+    try:
+        if item["role"] == "tool":
+            return {"role": "tool", "tool_call_id": str(item["id"]), "name": str(item["name"]), "content": text}
+        calls = [
+            {"id": str(call["id"]), "type": "function", "function": {
+                "name": str(call["name"]), "arguments": _readable(call["arguments"]),
+            }}
+            for call in item["calls"]
+        ]
+    except (KeyError, TypeError) as error:
+        raise ValueError("The page sent an unexpected message. Reload it.") from error
+    return {"role": "assistant", "content": text, "tool_calls": calls}
+
+
+def _readable(arguments: Any) -> str:
+    """The servers refuse a conversation with values that are not JSON."""
+    try:
+        return arguments if isinstance(json.loads(arguments), dict) else "{}"
+    except (TypeError, ValueError):
+        return "{}"
 
 
 def _message_parts(item: Any) -> tuple[str, list[dict[str, Any]]]:
@@ -210,16 +283,17 @@ def stream_answer(request: dict[str, Any]) -> Iterator[dict[str, Any]]:
                 answer.read()
                 yield {"error": refusal(answer)}
                 return
-            yield from _events(answer.iter_lines(), measure)
+            yield from _events(answer.iter_lines(), measure, most_calls=calls_left(request.get("messages", [])))
     except httpx.ConnectError:
         yield {"error": UNREACHABLE}
     except httpx.HTTPError:
         yield {"error": CUT}
 
 
-def _events(lines: Iterable[str], measure: _Measure) -> Iterator[dict[str, Any]]:
+def _events(lines: Iterable[str], measure: _Measure, *, most_calls: int) -> Iterator[dict[str, Any]]:
     usage: dict[str, Any] = {}
     finish = None
+    calls = ToolCallAccumulator()
     for line in lines:
         chunk = _chunk(line)
         if chunk is None:
@@ -231,14 +305,18 @@ def _events(lines: Iterable[str], measure: _Measure) -> Iterator[dict[str, Any]]
         usage = chunk.get("usage") or usage
         choice = (chunk.get("choices") or [{}])[0]
         finish = choice.get("finish_reason") or finish
-        piece = _piece(choice.get("delta") or {})
+        delta = choice.get("delta") or {}
+        calls.ingest(delta.get("tool_calls") or [])
+        piece = _piece(delta)
         if piece:
             measure.mark()
             yield piece
     if finish is None:
         yield {"error": CUT}
         return
-    yield {"done": {**measure.summary(usage), "is_cut": finish == "length"}}
+    done = {**measure.summary(usage), "is_cut": finish == "length"}
+    asked = [describe_call(call) for call in calls.completed_calls()[:max(most_calls, 0)]]
+    yield {"done": done, "calls": asked} if asked else {"done": done}
 
 
 def _chunk(line: str) -> dict[str, Any] | None:

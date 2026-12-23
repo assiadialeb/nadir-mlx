@@ -44,6 +44,7 @@ Choose a Transcription model, then **Choose Sound File** and **Transcribe**. **C
 |---|---|
 | Instructions | What the model must know or do in the whole conversation (system prompt) |
 | Skills | Instructions kept in Nadir, see below |
+| Tools of Nadir | Let the model read and manage your models, see below |
 | Temperature | From 0 (steady) to 2 (inventive). Empty: the choice of the model |
 | Maximum length | Of one answer, in tokens. The reasoning counts too |
 
@@ -67,6 +68,20 @@ Good to know:
 - Only the instructions are kept. Nadir shows the names of the other files, but the model cannot read them, and Nadir never runs a script.
 - Skills only apply to the playground. The answers that your apps get do not change.
 - They are kept in `data/skills`, with the data of Nadir: an update of the app does not touch them.
+
+## Tools of Nadir
+
+With **Tools of Nadir** on, in **Options**, a model can look at your models and manage them. For example: "Which models are running?" or "Stop the image model and start Whisper".
+
+- The tools are off until you turn them on, in each conversation. They are the [tools of the MCP server](mcp.md#tools), without its key: you do not need to turn it on.
+- Nadir asks you before each action that changes something. It shows the action, the model concerned and the values. Actions that only read run at once.
+- Each action and its result stay in the conversation: click one to read it.
+- **Stop** ends the exchange. An action that has started still ends.
+- For one message, a model can do 10 actions. Then it must answer.
+- A model cannot stop or restart itself, nor start one that does not fit in the free memory.
+- To let it change the options of the models, turn on **Let it change their options** in **Settings > Advanced**.
+
+Only an administrator can use the tools, and only with a model that was taught to call them: for the others, the page says so. A small model can choose the wrong action: read before you allow.
 
 ## Under each answer of a chat
 

@@ -4,14 +4,14 @@
 {% block title %}Playground — Nadir MLX{% endblock %}
 
 {% block page %}
-<div class="chat-page" id="playground" data-url="{% url 'playground_chat' %}" data-skills-url="{% url 'skills_size' %}" data-most-images="{{ most_images }}" data-most-sound="{{ most_sound_bytes }}">
+<div class="chat-page" id="playground" data-url="{% url 'playground_chat' %}" data-tool-url="{% url 'playground_tool' %}" data-skills-url="{% url 'skills_size' %}" data-most-images="{{ most_images }}" data-most-sound="{{ most_sound_bytes }}">
     {% csrf_token %}
     <header class="flex flex-wrap items-center gap-2 px-6 py-3 border-b border-slate-200">
         <h1 class="flex-1 min-w-[110px] text-lg font-bold">Playground</h1>
         <select id="chat-model" aria-label="Model" class="field max-w-[280px]" data-live="models">
             {% regroup models by kind as kinds %}
             {% for kind in kinds %}<optgroup label="{{ kind.grouper }}">
-                {% for model in kind.list %}<option value="{{ model.id }}" data-mode="{{ model.mode }}" data-name="{{ model.name }}"{% if model.id|stringformat:'d' == chosen %} selected{% endif %}>{{ model.name }}{% if model.is_asleep %} (asleep){% endif %}</option>
+                {% for model in kind.list %}<option value="{{ model.id }}" data-mode="{{ model.mode }}" data-name="{{ model.name }}"{% if model.can_use_tools %} data-tools{% endif %}{% if model.id|stringformat:'d' == chosen %} selected{% endif %}>{{ model.name }}{% if model.is_asleep %} (asleep){% endif %}</option>
                 {% endfor %}</optgroup>
             {% empty %}<option value="">No model</option>
             {% endfor %}
@@ -33,6 +33,12 @@
                     {% for skill in skills %}<label class="flex items-center gap-2" title="{{ skill.description }}"><input type="checkbox" value="{{ skill.name }}">{{ skill.name }}</label>
                     {% endfor %}</div>{% endif %}
             </div>
+            {% if user.is_staff %}
+            <div class="setting">
+                <label for="chat-tools" class="setting-name">Tools of Nadir<span class="setting-help" id="chat-tools-help">The model can read the state of your models, and manage them. It asks you before each change. {{ most_calls }} actions at most for one message.</span><span class="setting-help text-amber-700" id="chat-tools-problem" hidden>This model was not taught to use tools. Choose another one.</span></label>
+                <input type="checkbox" role="switch" class="switch" id="chat-tools" autocomplete="off">
+            </div>
+            {% endif %}
             <div class="setting">
                 <label for="chat-temperature" class="setting-name">Temperature<span class="setting-help">From 0 to 2: low is steady, high is inventive. Empty: the choice of the model.</span></label>
                 <input type="number" id="chat-temperature" min="0" max="2" step="any" placeholder="Auto" class="field w-24">
