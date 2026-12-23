@@ -93,7 +93,9 @@ jobs:
 
       - name: Install dependencies
         run: |
-          pip install -r requirements.txt -r requirements-test.txt
+          pip install -r requirements.txt
+          # Apart: reportportal-client needs an older certifi than mlx-audio.
+          pip install -r requirements-test.txt
           # --no-deps: see requirements-image.txt.
           pip install --no-deps -r requirements-image.txt
 
