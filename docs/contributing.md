@@ -4,6 +4,8 @@ Thank you for contributing to Nadir MLX.
 
 ## Development setup
 
+These are the steps of a first installation. [From source](from-source.md) explains each one, with the optional parts.
+
 ```bash
 git clone https://github.com/assiadialeb/nadir-mlx.git
 cd nadir-mlx

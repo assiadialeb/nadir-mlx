@@ -6,7 +6,7 @@ Nadir MLX is a Django control plane that downloads Hugging Face models, launches
 
 ## Why Nadir MLX?
 
-- **Search & download** MLX models from Hugging Face into `./models/`
+- **Search & download** MLX models from Hugging Face
 - **Launch** one or more inference servers on dedicated ports (`11400–11500`)
 - **Monitor** live logs and instance status from the browser
 - **Benchmark** throughput, latency, and optional quality suites
@@ -62,8 +62,9 @@ flowchart TB
 
 | Topic | Page |
 |-------|------|
-| Install on macOS | [Installation](installation.md) |
-| Environment variables | [Configuration](configuration.md) |
+| Install the Mac app | [Installation](installation.md) |
+| Install from source | [From source](from-source.md) |
+| Settings and environment variables | [Configuration](configuration.md) |
 | Gateway & curl examples | [Nadir Gateway](usage/nadir-gateway.md) |
 | Bulk JSONL / batch jobs | [Batch runbook](usage/gateway-runbooks/batch.md) · [Integration recipes](usage/integration-recipes.md#overnight-bulk-jobs-openai-batch-api) |
 | Client integrations | [Integration recipes](usage/integration-recipes.md) |
