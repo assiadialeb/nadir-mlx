@@ -292,6 +292,13 @@ mlx-lm keeps an LRU of **prefix KV caches** (`--prompt-cache-size` / `--prompt-c
 | Anthropic clients | `/v1/messages` maps `cached_tokens` → `usage.cache_read_input_tokens` and sets `input_tokens` to non-cached prompt tokens (Claude Code / SDK parity). |
 | Manual cache replay | `NADIR_GATEWAY_MODEL=<alias> python scripts/gateway_anthropic_cache_replay.py` — three stable-prefix turns; expect high `cache_read_input_tokens` on turns 2–3. |
 
+**Multimodal models** have the same kind of cache, in mlx-vlm. It is on for each server; to turn it off, untick **Remember the start of conversations** in the options of the model.
+
+- **Memory:** at most 1/8 of the Mac, between 1 and 8 GB. Nadir counts it before it starts the model. To choose another limit, set `prompt_cache_bytes` in **All settings (JSON)**.
+- **Disk:** nothing is written. The cache is empty after a restart of the model.
+- **Images:** the same text with another image is never mixed up with the former one.
+- **Small Macs:** when the limit is too low for a long conversation, the model reads it again, as without the cache.
+
 !!! warning "What breaks the cache"
     Per-turn noise in the shared prefix (timestamps in the system prompt, reordered tools, unstable JSON key order in tool schemas) forces a full prefill. Keep system+tools byte-stable; put turn-specific context only in user/assistant messages.
 

@@ -130,6 +130,16 @@ MODE_FIELDS: tuple[ConfigFieldSpec, ...] = (
         help_text="A limit helps with large models.",
     ),
     ConfigFieldSpec(
+        name="prompt_cache",
+        label="Remember the start of conversations",
+        widget="checkbox",
+        modes=("MULTIMODAL",),
+        default=True,
+        help_text=(
+            "The next answers start sooner. Uses more memory; nothing is written on the disk."
+        ),
+    ),
+    ConfigFieldSpec(
         name="trust_remote_code",
         label="Allow the code of the model",
         widget="checkbox",
@@ -313,6 +323,7 @@ ADVANCED_WHITELIST: dict[str, frozenset[str]] = {
         "kv_group_size",
         "enable_thinking",
         "thinking_budget",
+        "prompt_cache_bytes",
     }),
     "EMBEDDING": frozenset(),
     "RERANKER": frozenset(),
@@ -423,7 +434,7 @@ ADVANCED_FIELD_SPECS: dict[str, AdvancedFieldSpec] = {
     ),
     "prompt_cache_bytes": AdvancedFieldSpec(
         value_type="int",
-        modes=frozenset({"TEXT"}),
+        modes=frozenset({"TEXT", "MULTIMODAL"}),
         min_value=1_000_000,
         max_value=64 * 1024**3,
     ),

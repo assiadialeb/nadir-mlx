@@ -113,6 +113,20 @@ def _install_model_alias_patch(local_model_path: Path, api_model_id: str | None 
         anthropic_module.get_cached_model = get_cached_model_with_aliases
 
 
+def _configure_prompt_cache(max_bytes: str | None) -> None:
+    """Set the prefix cache of mlx-vlm, in memory only. Without a size it stays off."""
+    os.environ["APC_ENABLED"] = "1" if max_bytes else "0"
+    # On by default in mlx-vlm: it would keep the conversations on the disk.
+    os.environ["APC_DISK_ENABLED"] = "0"
+    if max_bytes:
+        os.environ["APC_MEMORY_MAX_GB"] = str(int(max_bytes) / 1024**3)
+        # With 2, the default, a long prompt evicts its own start: another question cannot reuse it.
+        os.environ["APC_CHECKPOINT_ENTRIES"] = "8"
+        # The end of a prompt opens the answer, and changes in the next message. With 1, the default,
+        # the state is kept after it and is lost: only the marks set every 2048 tokens are found again.
+        os.environ["APC_CHECKPOINT_GUARD_TOKENS"] = "32"
+
+
 def main() -> None:
     install_auto_fix_mistral_regex()
 
@@ -128,6 +142,8 @@ def main() -> None:
         or None
     )
     _strip_cli_flag("--model-id")
+    _configure_prompt_cache(_parse_cli_arg(argv, "--prompt-cache-bytes"))
+    _strip_cli_flag("--prompt-cache-bytes")
 
     for index, arg in enumerate(sys.argv[1:], start=1):
         if arg == "--model" and index + 1 < len(sys.argv):

@@ -1,4 +1,4 @@
-"""Default mlx-lm prompt-cache sizing from host unified memory (MLX-125)."""
+"""Default prompt-cache sizing from host unified memory (MLX-125, MLX-168)."""
 
 from __future__ import annotations
 
@@ -10,6 +10,12 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 _DEFAULT_CACHE_SIZE = 10
+_GIB = 1024**3
+# mlx-vlm keeps whole states. Measured with Gemma 4 12B and 6600 tokens: 1 GiB is enough for
+# the next message of a conversation, 2 GiB for another conversation with the same start.
+_MULTIMODAL_SHARE = 8
+_MULTIMODAL_MIN_BYTES = 1 * _GIB
+_MULTIMODAL_MAX_BYTES = 8 * _GIB
 
 
 def host_total_bytes() -> int | None:
@@ -57,6 +63,18 @@ def resolve_prompt_cache_cli_flags(advanced: dict[str, Any] | None) -> dict[str,
     if "prompt_cache_bytes" in advanced and advanced["prompt_cache_bytes"] is not None:
         flags["prompt-cache-bytes"] = int(advanced["prompt_cache_bytes"])
     return flags
+
+
+def multimodal_prompt_cache_bytes(server_config: dict[str, Any] | None) -> int:
+    """Memory that a MULTIMODAL server may use for its prompt cache. 0: turned off."""
+    config = server_config or {}
+    if not config.get("prompt_cache", True):
+        return 0
+    explicit = (config.get("advanced") or {}).get("prompt_cache_bytes")
+    if explicit is not None:
+        return int(explicit)
+    share = (host_total_bytes() or 0) // _MULTIMODAL_SHARE
+    return min(_MULTIMODAL_MAX_BYTES, max(_MULTIMODAL_MIN_BYTES, share))
 
 
 def _darwin_total_bytes() -> int | None:
