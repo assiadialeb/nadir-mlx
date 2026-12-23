@@ -141,6 +141,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard isOn || confirm("Turn off \(model.name)?", model.offNote, action: "Turn Off") else { return }
             do {
                 try await stack?.turn(model, on: isOn)
+                window?.modelsChanged()
             } catch {
                 statusMenu?.menu.cancelTracking()
                 show("\(model.name) could not be turned \(isOn ? "on" : "off")", error.localizedDescription)

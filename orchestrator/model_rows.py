@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from typing import Any, Iterable
 
+from orchestrator.instance_locks import is_slot_lock_held_elsewhere
 from orchestrator.lifecycle_selectors import enrich_instance_lifecycle_ui
 from orchestrator.mac_model_fit import load_mac_hardware_profile
 from orchestrator.memory_pressure import host_available_bytes
-from orchestrator.models import InferenceInstance
+from orchestrator.models import InferenceInstance, ModelDownload
 from orchestrator.server_types import SERVER_TYPES
 from orchestrator.ui_selectors import LAUNCH_MODE_CAPABILITY_KEYS, apply_installed_models_filters
 
@@ -98,6 +101,18 @@ def _model_row(model: dict[str, Any]) -> dict[str, Any]:
         "is_available": False,
         **model_kind(modes[0] if modes else "TEXT"),
     }
+
+
+def list_state() -> str:
+    """Changes when the Models page has something new to show, whoever changed it."""
+    servers = [
+        (pk, status, is_slot_lock_held_elsewhere(port), config)
+        for pk, status, port, config in InferenceInstance.objects.order_by("pk").values_list(
+            "pk", "status", "port", "server_config"
+        )
+    ]
+    downloads = list(ModelDownload.objects.filter(status="DOWNLOADING").order_by("pk").values_list("pk", flat=True))
+    return hashlib.sha256(json.dumps([servers, downloads], sort_keys=True).encode()).hexdigest()[:16]
 
 
 def build_rows(

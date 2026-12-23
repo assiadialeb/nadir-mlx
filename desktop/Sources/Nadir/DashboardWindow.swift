@@ -110,6 +110,11 @@ final class DashboardWindow: NSWindowController, NSWindowDelegate {
         if isSignedIn { openNextPage() }
     }
 
+    /// A model was switched from the menu bar: the page need not wait for its next check.
+    func modelsChanged() {
+        web.evaluateJavaScript("dispatchEvent(new Event('nadir:changed'))")
+    }
+
     private func openNextPage() {
         guard let page = nextPage, let dashboard else { return }
         nextPage = nil

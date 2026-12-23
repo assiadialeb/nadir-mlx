@@ -16,6 +16,7 @@ urlpatterns = [
     path('app/menu/', app_menu_views.menu_view, name='app_menu'),
     path('app/menu/<int:instance_id>/', app_menu_views.switch_model_view, name='app_menu_switch'),
     path('servers/', views.servers_view, name='servers'),
+    path('servers/state/', views.servers_state_view, name='servers_state'),
     path('models/', views.models_view, name='models'),
     path('settings/', settings_views.settings_view, name='settings'),
     path('settings/models-folder/', settings_views.change_models_folder_view, name='settings_models_folder'),

@@ -66,6 +66,7 @@ The models and the address only show for a Nadir started by the app: another one
 ## Behaviour
 
 - **Opening the app** starts `manage.py serve`, or connects to a Nadir that already runs, even one started from a terminal.
+- **The window follows the menu:** the Models page shows within two seconds what changed elsewhere, a model that falls asleep included.
 - **Closing the window** leaves Nadir, the gateway and the models running. The menu bar icon stays.
 - **Quit Nadir-MLX** runs `manage.py stop`: the dashboard, the gateway and every model server stop, including those started from a terminal. The app asks first if a client is connected to a model server.
 - **Always on** servers that were running start again with the next launch.

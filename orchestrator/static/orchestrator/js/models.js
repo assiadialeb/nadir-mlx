@@ -1,11 +1,11 @@
 // The Models page: the details panel, and the options, stop and delete sheets.
 (() => {
-    const REFRESH_MS = 4000;
+    const CHECK_MS = 2000;
     const QUANTIZED_DRAFT = /(qat|[-_]4bit|[-_]8bit)/i;
     const GROUPS = { model_id: 'basics', gateway_aliases: 'basics', host: 'network' };
 
     const byId = (id) => document.getElementById(id);
-    const data = JSON.parse(byId('models-page-data').textContent);
+    let data = JSON.parse(byId('models-page-data').textContent);
     const page = byId('models-page');
     const list = page.querySelector('.models-list');
     const form = byId('options-form');
@@ -327,13 +327,11 @@
             askStop(button);
             return;
         }
+        if (button.id === 'details-back') select(remembered('nadir-model'), false);
         const action = Object.keys(actions).find((name) => name in button.dataset);
         if (action) actions[action](button);
     });
 
-    byId('details-back')?.addEventListener('click', () => {
-        select(remembered('nadir-model'), false);
-    });
     byId('options-duplicate').addEventListener('click', duplicate);
     byId('options-save').addEventListener('click', () => { byId('options-restart').disabled = true; });
     byId('options-start').addEventListener('click', () => { byId('options-restart').disabled = false; });
@@ -348,28 +346,90 @@
         warnAboutDraft();
     });
 
-    for (const lifecycle of page.querySelectorAll('[data-lifecycle-form]')) {
-        lifecycle.addEventListener('change', () => lifecycle.requestSubmit());
-    }
+    page.addEventListener('change', (event) => {
+        event.target.closest('[data-lifecycle-form]')?.requestSubmit();
+    });
     const filter = byId('models-filter');
     for (const choice of filter?.querySelectorAll('select') ?? []) {
         choice.addEventListener('change', () => filter.requestSubmit());
     }
 
-    // --- Starts and stops run in the background: the page follows them ---
+    // --- The page follows every change: the menu of the app, a model that falls asleep, a failure… ---
 
-    function followTransitions() {
-        if (!page.querySelector('[data-instance-transition]')) return;
-        setTimeout(() => {
-            if (touched) return;
-            if (document.querySelector('dialog[open]')) followTransitions();
-            else globalThis.location.reload();
-        }, REFRESH_MS);
+    const liveParts = (root) => new Map(
+        [...root.querySelectorAll('[data-live]')].map((part) => [part.dataset.live, part]),
+    );
+
+    /** The row and the rank of the button that has the focus, to give it back after an update. */
+    function focusedButton() {
+        const row = document.activeElement?.closest('[data-row]');
+        return row && [row.dataset.row, [...row.querySelectorAll('button')].indexOf(document.activeElement)];
     }
 
-    page.addEventListener('input', () => { touched = true; });
+    function restore(focused, openDetails) {
+        for (const key of openDetails) {
+            const details = page.querySelector(`[data-details="${CSS.escape(key)}"] details`);
+            if (details) details.open = true;
+        }
+        select(remembered('nadir-model'), page.hasAttribute('data-open'));
+        if (!focused) return;
+        const row = page.querySelector(`[data-row="${CSS.escape(focused[0])}"]`);
+        row?.querySelectorAll('button')[focused[1]]?.focus();
+    }
+
+    /** Replace what changed without loading the page again: the scroll and the search stay. */
+    function show(fresh) {
+        const [before, after] = [liveParts(page), liveParts(fresh)];
+        if (before.size !== after.size) {
+            globalThis.location.reload(); // The first model came, or the last one left.
+            return;
+        }
+        const focused = focusedButton();
+        const openDetails = [...page.querySelectorAll('[data-details] details[open]')]
+            .map((details) => details.closest('[data-details]').dataset.details);
+        for (const [name, part] of before) part.replaceChildren(...after.get(name).childNodes);
+        data = JSON.parse(fresh.getElementById('models-page-data').textContent);
+        page.dataset.state = fresh.getElementById('models-page').dataset.state;
+        restore(focused, openDetails);
+    }
+
+    const isBusy = () => touched || document.hidden || document.querySelector('dialog[open]');
+
+    async function update() {
+        if (isBusy()) return;
+        const answer = await fetch(page.dataset.stateUrl, { cache: 'no-store' });
+        if (answer.redirected) {
+            globalThis.location.reload(); // The session ended.
+            return;
+        }
+        const { state } = await answer.json();
+        // While a model starts or stops, its health is only read with the page.
+        if (state === page.dataset.state && !page.querySelector('[data-instance-transition]')) return;
+        const html = await (await fetch(globalThis.location.href, { cache: 'no-store' })).text();
+        const fresh = new DOMParser().parseFromString(html, 'text/html');
+        // A sheet may have been opened, or a value typed, during the request.
+        if (!isBusy() && fresh.getElementById('models-page')) show(fresh);
+    }
+
+    let updating = null;
+    function check() {
+        updating ??= update()
+            .catch(() => {}) // Nadir-MLX restarts: the next check tells.
+            .finally(() => { updating = null; });
+        return updating;
+    }
+
+    setInterval(check, CHECK_MS);
+    document.addEventListener('visibilitychange', check);
+    globalThis.addEventListener('nadir:changed', async () => {
+        await updating; // It may have read the former state.
+        check();
+    });
+
+    page.addEventListener('input', (event) => {
+        if (event.target.closest('[data-live]')) touched = true;
+    });
     globalThis.addEventListener('pagehide', () => remember('nadir-scroll', String(list.scrollTop)));
     list.scrollTop = Number(remembered('nadir-scroll')) || 0;
     select(remembered('nadir-model'), remembered('nadir-model-open') === '1');
-    followTransitions();
 })();
