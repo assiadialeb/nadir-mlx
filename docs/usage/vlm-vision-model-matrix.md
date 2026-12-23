@@ -30,6 +30,7 @@ Supported MIME types depend on mlx-vlm / Pillow — **JPEG** and **PNG** are the
 |--------|-----------------|-----------|-------|
 | **Gemma 3 VLM** | `gemma-3-4b-it-qat-4bit`, `gemma-3-12b-it-qat-4bit` | ✅ | Default Mac Studio VLM path |
 | **Gemma 4 VLM** | `gemma-4-e2b-it-4bit`, `gemma-4-12B-it-8bit` | ✅ | Unified config patched in `model_utils` |
+| **Qwen4** | `mlx-community/Qwen4-35B-A3B-*`, `mlx-community/Qwen3.8-Flash-Next-*` | Not tried yet | Always Vision, for text too: see the [Qwen4 runbook](gateway-runbooks/qwen4.md) |
 | **Qwen-VL** (when installed) | `mlx-community/Qwen3-VL-*` | ✅ | Strong vision; check RAM |
 
 TEXT-only weights (Llama, Qwen2.5 instruct without vision) must **not** be launched as MULTIMODAL.

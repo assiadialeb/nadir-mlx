@@ -41,7 +41,8 @@ _ADVANCED_HELP = {
     "chat_template_args": "Values for the chat template of the model.",
     "decode_concurrency": "Answers written at the same time.",
     "draft_kind": "How the draft model speeds up the answers.",
-    "draft_model": "Small downloaded model that speeds up the answers: the name of its folder.",
+    "draft_model": "Small downloaded model that speeds up the answers: the name of its folder. "
+        "A Qwen4 model whose name ends with -mtp uses its own folder.",
     "kv_bits": "Compresses the memory of the conversation.",
     "min_p": "Sampling, when the app does not say.",
     "prefill_step_size": "Tokens of the question read at each step.",

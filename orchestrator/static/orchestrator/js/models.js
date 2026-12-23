@@ -175,15 +175,23 @@
             typed.draft_model = assistant;
             writeAdvanced(typed);
         }
-        hint.textContent = `Faster with ${assistant}. You can change it in All settings.`;
+        hint.textContent = assistant === current.name
+            ? 'Faster with the accelerator included in this model.'
+            : `Faster with ${assistant}. You can change it in All settings.`;
     }
 
     function warnAboutDraft() {
         const typed = readAdvanced();
         const isMtp = String(typed?.draft_kind).toLowerCase() === 'mtp';
         const warning = byId('options-mtp-warning');
-        warning.hidden = !(isMtp && QUANTIZED_DRAFT.test(typed.draft_model ?? ''));
+        warning.hidden = !(isMtp && typed.draft_model !== current.name && QUANTIZED_DRAFT.test(typed.draft_model ?? ''));
         warning.textContent = 'This draft_model is compressed (qat, 4bit or 8bit): it stops the server. Choose a bf16 one.';
+    }
+
+    /** Some Qwen4 versions cannot write a conversation without the code that comes with them. */
+    function askForCode() {
+        const allowed = byId('config_trust_remote_code');
+        byId('options-code').hidden = !allowed || allowed.checked || !data.needCode.includes(current.name);
     }
 
     // --- Options sheet ---
@@ -217,6 +225,7 @@
         }
         fillProfiles(mode);
         warnAboutDraft();
+        askForCode();
     }
 
     function showButtons() {
@@ -366,7 +375,9 @@
         applyDefaults(profile?.server_config);
         suggestAssistant(mode);
         warnAboutDraft();
+        askForCode();
     });
+    form.addEventListener('change', askForCode);
 
     page.addEventListener('change', (event) => {
         event.target.closest('[data-lifecycle-form]')?.requestSubmit();
