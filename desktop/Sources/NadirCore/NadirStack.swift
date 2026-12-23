@@ -106,6 +106,7 @@ public final class NadirStack {
             process.currentDirectoryURL = folder.url
             var childEnvironment = folder.childEnvironment(from: environment)
             childEnvironment[AppAccess.environmentKey] = access.fingerprint
+            childEnvironment[LogFile.environmentKey] = log.url.path
             process.environment = childEnvironment
             process.standardInput = FileHandle.nullDevice
             process.standardOutput = output

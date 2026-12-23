@@ -384,11 +384,14 @@ def test_restart_is_offered_only_under_serve(admin, monkeypatch) -> None:
 def test_serve_restarts_itself_after_stopping_its_children() -> None:
     from django.core.management import call_command
 
+    from orchestrator.log_limit import LogLimiter
+
     serve = "orchestrator.management.commands.serve"
     handlers: dict[int, object] = {}
     order: list[str] = []
 
-    def wait(_processes, *, should_stop):
+    def wait(_processes, *, should_stop, on_turn):
+        assert isinstance(on_turn, LogLimiter)
         handlers[signal.SIGUSR1](signal.SIGUSR1, None)
         assert should_stop()
 

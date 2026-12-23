@@ -472,8 +472,11 @@ def wait_for_exit(
     processes: Sequence[subprocess.Popen[bytes]],
     *,
     should_stop: Callable[[], bool] | None = None,
+    on_turn: Callable[[], None] | None = None,
 ) -> int | None:
     """Block until one child exits or ``should_stop`` is true.
+
+    ``on_turn`` is called at each turn of the loop, several times a second.
 
     Returns the child exit code, or ``None`` when stop was requested.
     """
@@ -484,6 +487,8 @@ def wait_for_exit(
             code = process.poll()
             if code is not None:
                 return int(code)
+        if on_turn is not None:
+            on_turn()
         time.sleep(0.25)
 
 

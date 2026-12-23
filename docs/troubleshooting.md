@@ -44,6 +44,10 @@ See [Instance lifecycle](usage/instance-lifecycle.md).
 
 See [Nadir Gateway — Security](usage/nadir-gateway.md#security).
 
+## Size of the logs
+
+Nothing to clean: Nadir keeps each log of a model, and the log of the Mac app, around 10 MB at most. Above that, only the most recent lines are kept (about 5 MB). The check runs every 30 seconds under `manage.py serve` and in the Mac app.
+
 ## Model download stuck
 
 Check `./logs/` and the Downloads section on the dashboard. Incomplete folders in `./models/` are detected automatically on restart.

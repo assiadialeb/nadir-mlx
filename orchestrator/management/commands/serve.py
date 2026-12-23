@@ -14,6 +14,7 @@ from django.db import connection
 
 from mlx_orchestrator.database import back_up_before_migrations, enable_sqlite_wal
 from orchestrator.app_access import refuse_on_network
+from orchestrator.log_limit import LogLimiter
 from orchestrator.models_folder import use_default_on_new_install
 from orchestrator.serve_supervisor import (
     RESTART_SIGNAL,
@@ -154,7 +155,9 @@ class Command(BaseCommand):
         record_running_stack(spec)
         try:
             exit_code = wait_for_exit(
-                processes, should_stop=lambda: stop_requested or restart_requested
+                processes,
+                should_stop=lambda: stop_requested or restart_requested,
+                on_turn=LogLimiter(),
             )
             if restart_requested and not stop_requested:
                 self.stdout.write("Restarting to apply the settings…")

@@ -878,7 +878,9 @@ def _launch_locked(instance: InferenceInstance, plan: InstanceLaunchPlan) -> Inf
     safe_model_name = validate_model_folder_name(instance.model_name)
     log_file_path = resolve_log_file_path(safe_model_name, plan.port)
     try:
-        with open(log_file_path, "w", encoding="utf-8") as log_file:
+        log_file_path.unlink(missing_ok=True)
+        # Append mode: the log can be shortened while the model writes (log_limit.py).
+        with open(log_file_path, "a", encoding="utf-8") as log_file:
             process = _spawn_instance_process(instance, plan, log_file)
         _wait_until_healthy(instance, process, str(log_file_path))
         from orchestrator.instance_warmup import maybe_run_load_warmup
@@ -1029,6 +1031,17 @@ def _ensure_port_released(port: int, timeout_seconds: float) -> list[int]:
 
 def _instance_log_path(instance: InferenceInstance) -> str:
     return os.path.join(settings.LOGS_DIR, f"{instance.model_name}_{instance.port}.log")
+
+
+def _move_log(instance: InferenceInstance, new_port: int) -> None:
+    """Keep the last log with a server that changes port, instead of leaving it behind."""
+    old_path = resolve_log_file_path(instance.model_name, instance.port)
+    try:
+        old_path.replace(resolve_log_file_path(instance.model_name, new_port))
+    except FileNotFoundError:
+        pass
+    except OSError as error:
+        logger.warning("The log %s could not be moved: %s", old_path.name, error)
 
 
 def check_instance_status(instance: InferenceInstance) -> str:
@@ -1237,6 +1250,8 @@ def _update_stopped_instance_locked(
         if not is_port_free(new_port):
             raise ValueError(f"Port {new_port} is already in use.")
 
+    if new_port != instance.port:
+        _move_log(instance, new_port)
     instance.port = new_port
     instance.launch_mode = new_mode
     instance.server_config = new_config
