@@ -29,6 +29,9 @@ _SHORTEST_KEY = 6
 # The app starts with a short PATH.
 _PROGRAM_FOLDERS = ("/opt/homebrew/bin", "/usr/local/bin", "~/.local/bin")
 
+# What the library says when an address gives a 404.
+_NOT_FOUND = "Session terminated"
+
 _Result = TypeVar("_Result")
 
 
@@ -165,8 +168,12 @@ def _reason(causes: list[BaseException], seconds: float) -> str:
             return "Nothing answers at this address. Check it, and the network."
         if isinstance(cause, OSError):
             return "The program cannot start."
+        if isinstance(cause, McpError) and cause.error.message == _NOT_FOUND:
+            return _refusal(404)
         if isinstance(cause, McpError) and "closed" not in cause.error.message.lower():
             return f"The server answered: {cause.error.message[:300]}"
+        if isinstance(cause, (RuntimeError, ValueError)):
+            return "The answer of the server cannot be read."
     return "The server stopped before it answered."
 
 
