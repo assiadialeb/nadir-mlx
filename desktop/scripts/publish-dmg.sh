@@ -49,7 +49,7 @@ gh release upload "$tag" "$build/$file" "$build/$file.sha256"
 # Same sentence as the "Mac app" workflow.
 notes="$(gh release view "$tag" --json body --jq .body)"
 if ! grep -q "not signed by Apple" <<< "$notes"; then
-  printf '%s\n\n%s\n' "$notes" "The Mac app is not signed by Apple yet: macOS asks for a confirmation the first time. See https://assiadialeb.github.io/nadir-mlx/installation/" |
+  printf '%s\n\n%s\n' "$notes" "The Mac app is not signed by Apple yet: macOS asks for a confirmation the first time. See https://assiadialeb.github.io/nadir-mlx/installation.html" |
     gh release edit "$tag" --notes-file -
 fi
 echo "Attached $file to the release $tag."
