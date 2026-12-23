@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import Testing
 import WebKit
 @testable import NadirCore
@@ -67,7 +68,7 @@ struct StatusMenuTests {
         status.show(try content(2))
         #expect(titles(status) == [
             "Ready for your apps", "Model 0", "Model 1", "Open Nadir-MLX", "Copy Address for Apps", "Settings…",
-            "Show Logs", "Choose Nadir-MLX Folder…", "Quit Nadir-MLX",
+            "Open at Login", "Show Logs", "Choose Nadir-MLX Folder…", "Quit Nadir-MLX",
         ])
         let header = try #require(status.menu.items[0].view as? MenuRow)
         #expect(header.detail.stringValue == "67 GB of 256 GB used by models")
@@ -80,7 +81,7 @@ struct StatusMenuTests {
         status.update(.stopped, offersBuiltIn: true)
         #expect(titles(status) == [
             "Nadir-MLX is stopped", "Start Nadir-MLX", "Open Nadir-MLX", "Copy Address for Apps", "Settings…",
-            "Show Logs", "Choose Nadir-MLX Folder…", "Use Built-in Nadir-MLX", "Quit Nadir-MLX",
+            "Open at Login", "Show Logs", "Choose Nadir-MLX Folder…", "Use Built-in Nadir-MLX", "Quit Nadir-MLX",
         ])
         let disabled = status.menu.items.filter { !$0.isEnabled && !$0.isSeparatorItem }.map(\.title)
         #expect(disabled == ["Copy Address for Apps", "Settings…"])
@@ -118,6 +119,21 @@ struct StatusMenuTests {
         #expect(titles(status).suffix(2) == ["Update to 0.6.0…", "Quit Nadir-MLX"])
     }
 
+    @Test func theLoginOptionIsReadEachTimeTheMenuOpens() throws {
+        let status = StatusMenu(target: target)
+        var state = LoginItem.State.on
+        status.loginState = { state }
+        let entry = try #require(status.menu.items.first { $0.title == "Open at Login" })
+        #expect(entry.state == .off)
+        status.menuWillOpen(status.menu)
+        #expect(entry.state == .on)
+        state = .needsApproval
+        status.menuWillOpen(status.menu)
+        #expect(entry.state == .off)
+        #expect(entry.title == "Allow Opening at Login…")
+        status.menuDidClose(status.menu)
+    }
+
     @Test func theAddressComesFromNadir() throws {
         let status = StatusMenu(target: target)
         status.update(.running)
@@ -135,5 +151,53 @@ struct AppUpdaterTests {
         #expect(!AppUpdater.isAvailable(in: ["SUFeedURL": "https://example.com/a.xml"]))
         #expect(!AppUpdater.isAvailable(in: ["SUFeedURL": "https://example.com/a.xml", "SUPublicEDKey": ""]))
         #expect(AppUpdater(bundle: Bundle(for: NSObject.self)) == nil)
+    }
+}
+
+@MainActor
+struct LoginItemTests {
+    private final class FakeService: LoginService {
+        var status = SMAppService.Status.notFound
+        var refuses = false
+        func register() throws {
+            status = refuses ? .requiresApproval : .enabled
+            if refuses { throw CocoaError(.userCancelled) }
+        }
+        func unregister() throws { status = .notRegistered }
+    }
+
+    @Test func theOptionIsOffUntilTheUserTurnsItOn() throws {
+        let item = LoginItem(service: FakeService())
+        #expect(item.state == .off)
+        try item.turn(on: true)
+        #expect(item.state == .on)
+        try item.turn(on: false)
+        #expect(item.state == .off)
+    }
+
+    @Test func aRefusalInSystemSettingsIsAStateAndNotAnError() throws {
+        let service = FakeService()
+        service.refuses = true
+        let item = LoginItem(service: service)
+        try item.turn(on: true)
+        #expect(item.state == .needsApproval)
+    }
+
+    private func openEvent(_ reason: Int?) -> NSAppleEventDescriptor {
+        let event = NSAppleEventDescriptor(
+            eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEOpenApplication),
+            targetDescriptor: nil, returnID: AEReturnID(kAutoGenerateReturnID),
+            transactionID: AETransactionID(kAnyTransactionID))
+        if let reason {
+            event.setParam(.init(enumCode: OSType(reason)), forKeyword: AEKeyword(keyAEPropData))
+        }
+        return event
+    }
+
+    @Test func onlyMacOSOpensTheAppWithoutItsWindow() {
+        #expect(LoginItem.opened(by: openEvent(Int(keyAELaunchedAsLogInItem))))
+        #expect(!LoginItem.opened(by: openEvent(nil)))
+        #expect(!LoginItem.opened(by: openEvent(Int(keyAELaunchedAsServiceItem))))
+        #expect(!LoginItem.opened(by: nil))
     }
 }

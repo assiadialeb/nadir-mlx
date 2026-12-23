@@ -89,6 +89,7 @@ The app holds two versions of MLX. On macOS 26 and later it uses the one that kn
 | Open Nadir-MLX (⌘O) | Opens the window |
 | Copy Address for Apps | Copies the address to enter in your apps |
 | Settings… (⌘,) | Opens the settings page. Also in the menu of the window |
+| Open at Login | Off by default. Becomes "Allow Opening at Login…" when macOS needs your permission, and opens System Settings. Also in the menu of the window |
 | Show Logs | Opens the log of the app |
 | Choose Nadir-MLX Folder… | Uses the Nadir of another folder, for developers |
 | Use Built-in Nadir-MLX | Only when another folder is used |
@@ -96,6 +97,12 @@ The app holds two versions of MLX. On macOS 26 and later it uses the one that kn
 | Quit Nadir-MLX (⌘Q) | Stops everything |
 
 The models and the address only show for a Nadir started by the app: another one does not know its secret.
+
+## Open at login
+
+With **Open at Login**, macOS opens Nadir-MLX when your session opens, not before. Only the icon appears: no window and no question. The gateway starts, models set to **Always on** that were running come back, and the others wake up at the first request.
+
+macOS keeps the choice, and you can also change it in **System Settings > General > Login Items**. When the start fails, the icon becomes a warning triangle.
 
 ## Behaviour
 

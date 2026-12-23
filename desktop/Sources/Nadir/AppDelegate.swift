@@ -1,5 +1,6 @@
 import AppKit
 import NadirCore
+import ServiceManagement
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -10,10 +11,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var window: DashboardWindow?
     private var updater: AppUpdater?
     private var quitApproved = false
+    private let loginItem = LoginItem()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if handOverToRunningCopy() { return }
-        updater = AppUpdater()
+        let isLogin = LoginItem.opened(by: NSAppleEventManager.shared().currentAppleEvent)
+        // Only the option decides, not the windows that macOS opens again after a restart.
+        NSApp.disableRelaunchOnLogin()
+        updater = AppUpdater(asksPermission: !isLogin)
         NSApp.mainMenu = MainMenu.make(offersUpdates: updater != nil)
         statusMenu = StatusMenu(target: self)
         if let updater {
@@ -21,12 +26,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             updater.onChange = { [weak self] in self?.statusMenu?.showUpdates(waiting: $0) }
         }
         statusMenu?.content = { [weak self] in await self?.stack?.menu() }
+        statusMenu?.loginState = { [weak self] in self?.loginItem.state ?? .off }
         statusMenu?.onSwitch = { [weak self] model, isOn in self?.turn(model, on: isOn) }
         window = DashboardWindow(target: self)
         window?.currentDashboard = { [weak self] in self?.stack?.dashboard }
         window?.signInLink = { [weak self] in await self?.stack?.signInLink() }
-        loadStack(askIfMissing: true)
-        openDashboard(nil)
+        // At login, only the icon: no window and no question.
+        loadStack(askIfMissing: !isLogin)
+        if !isLogin { openDashboard(nil) }
     }
 
     private func handOverToRunningCopy() -> Bool {
@@ -143,6 +150,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updater.checksAutomatically.toggle()
     }
 
+    @objc func toggleOpenAtLogin(_ sender: Any?) {
+        let before = loginItem.state
+        guard before != .needsApproval else { return SMAppService.openSystemSettingsLoginItems() }
+        do {
+            try loginItem.turn(on: before == .off)
+        } catch {
+            return show("Open at Login could not be changed", error.localizedDescription)
+        }
+        if loginItem.state == .needsApproval, confirm(
+            "macOS needs your permission",
+            "Allow Nadir-MLX in System Settings > General > Login Items.",
+            action: "Open System Settings"
+        ) {
+            SMAppService.openSystemSettingsLoginItems()
+        }
+    }
+
     @objc func copyAddress(_ sender: NSMenuItem) {
         guard let address = sender.representedObject as? String else { return }
         NSPasteboard.general.clearContents()
@@ -256,6 +280,9 @@ extension AppDelegate: NSMenuItemValidation {
         case #selector(toggleUpdateChecks):
             item.state = updater?.checksAutomatically == true ? .on : .off
             return updater != nil
+        case #selector(toggleOpenAtLogin):
+            loginItem.state.show(in: item)
+            return true
         default:
             return true
         }

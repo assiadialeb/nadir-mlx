@@ -49,6 +49,10 @@ Your apps talk to Nadir-MLX as they would to OpenAI:
 
 See the [Integration recipes](usage/integration-recipes.md) for Open WebUI, Continue, Claude Code and others.
 
+## Open at login
+
+To find your models ready after a restart of the Mac, click **Open at Login** in the menu of the icon. When your session opens, Nadir-MLX starts with its icon only, without a window.
+
 ## Close or quit
 
 Closing the window leaves the models running for your apps. **Quit Nadir-MLX**, in the menu of the icon, stops everything.

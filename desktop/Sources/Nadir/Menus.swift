@@ -34,6 +34,7 @@ enum MainMenu {
         ] + (offersUpdates ? updates : []) + [
             .separator(),
             NSMenuItem(title: "Settings…", action: #selector(AppDelegate.openSettings), keyEquivalent: ","),
+            NSMenuItem(title: "Open at Login", action: #selector(AppDelegate.toggleOpenAtLogin), keyEquivalent: ""),
             .separator(),
             NSMenuItem(title: "Hide Nadir-MLX", action: #selector(NSApplication.hide), keyEquivalent: "h"),
             .separator(),
