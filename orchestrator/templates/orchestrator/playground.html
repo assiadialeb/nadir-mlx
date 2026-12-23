@@ -11,7 +11,7 @@
         <select id="chat-model" aria-label="Model" class="field max-w-[280px]" data-live="models">
             {% regroup models by kind as kinds %}
             {% for kind in kinds %}<optgroup label="{{ kind.grouper }}">
-                {% for model in kind.list %}<option value="{{ model.id }}" data-mode="{{ model.mode }}"{% if model.id|stringformat:'d' == chosen %} selected{% endif %}>{{ model.name }}{% if model.is_asleep %} (asleep){% endif %}</option>
+                {% for model in kind.list %}<option value="{{ model.id }}" data-mode="{{ model.mode }}" data-name="{{ model.name }}"{% if model.id|stringformat:'d' == chosen %} selected{% endif %}>{{ model.name }}{% if model.is_asleep %} (asleep){% endif %}</option>
                 {% endfor %}</optgroup>
             {% empty %}<option value="">No model</option>
             {% endfor %}

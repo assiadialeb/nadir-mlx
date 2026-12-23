@@ -16,6 +16,7 @@ from django.contrib.auth import get_user_model
 
 from orchestrator import playground_images
 from orchestrator.models import InferenceInstance
+from orchestrator.tests.test_playground import make_model as make_any_model
 
 pytestmark = [pytest.mark.ticket("MLX-176"), pytest.mark.django_db]
 
@@ -31,11 +32,8 @@ def page(client, monkeypatch):
     return client
 
 
-def make_model(name="flux", mode="IMAGE", status="RUNNING", port=11400, lifecycle="always_on") -> InferenceInstance:
-    return InferenceInstance.objects.create(
-        model_name=name, port=port, launch_mode=mode, status=status,
-        server_config={"model_id": f"{name}-alias", "ops": {"lifecycle_mode": lifecycle}},
-    )
+def make_model(name="flux", mode="IMAGE", **options) -> InferenceInstance:
+    return make_any_model(name, mode, **options)
 
 
 @contextmanager
@@ -71,7 +69,7 @@ def test_image_models_are_in_the_menu_by_kind(page) -> None:
     make_model("b-off", status="STOPPED", port=11401)
     make_model("z-chat", mode="TEXT", port=11402)
     html = page.get("/playground/").content.decode()
-    menu = html[html.index('<select id="chat-model"'):html.index("</select>")]
+    menu = html.split('<select id="chat-model"')[1].split("</select>")[0]
     assert menu.index('<optgroup label="Text">') < menu.index("z-chat") < menu.index('<optgroup label="Images">')
     assert "a-flux (asleep)" in menu
     assert "b-off" not in menu

@@ -264,7 +264,7 @@
 
     async function ask(turn) {
         const conversation = messages;
-        const view = answerView(model.selectedOptions[0]?.textContent ?? 'No model');
+        const view = answerView(model.selectedOptions[0]?.dataset.name ?? 'No model');
         const control = new AbortController();
         stopping = control;
         refresh();

@@ -107,7 +107,7 @@ def test_the_models_page_opens_the_playground_on_a_model(page, monkeypatch) -> N
     two = make_model("two", port=11401)
     link = f"/playground/?model={two.pk}"
     assert link in page.get("/servers/").content.decode()
-    assert f'<option value="{two.pk}" data-mode="TEXT" selected>two' in page.get(link).content.decode()
+    assert f'<option value="{two.pk}" data-mode="TEXT" data-name="two" selected>two' in page.get(link).content.decode()
 
 
 @pytest.mark.ac("MLX-170:AC7")
