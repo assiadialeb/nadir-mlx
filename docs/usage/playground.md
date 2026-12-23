@@ -78,7 +78,7 @@ With **Nadir**, a model can look at your models and manage them. For example: "W
 - Nadir asks you before each action that changes something. It shows the action, what it is about and the values.
 - Each action and its result stay in the conversation: click one to read it.
 - **Stop** ends the exchange. An action that has started still ends.
-- For one message, a model can do 10 actions. Then it must answer.
+- For one message, a model can do 10 actions. Then it stops: click **Continue** to give it 10 more, or write another message.
 - A model cannot stop or restart itself with these tools, nor start one that does not fit in the free memory.
 - To let it change the options of the models, turn on **Let it change their options** in **Settings > Advanced**.
 

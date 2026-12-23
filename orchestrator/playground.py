@@ -294,11 +294,13 @@ def stream_answer(request: dict[str, Any], servers: Iterable[str] = ()) -> Itera
 
 def _with_calls(event: dict[str, Any], request: dict[str, Any], servers: list[str]) -> dict[str, Any]:
     """What the model asks, as the page shows it, up to the limit."""
-    calls = event["calls"][:max(calls_left(request["messages"]), 0)]
+    left = max(calls_left(request["messages"]), 0)
+    calls = event["calls"][:left]
     if not calls:
         return {"done": event["done"]}
     usable = usable_tools(servers)
-    return {**event, "calls": [describe_call(call, usable) for call in calls]}
+    # After the last one, the page asks the user: without its tools, a model writes its request as a text.
+    return {**event, "calls": [describe_call(call, usable) for call in calls], "is_last": len(calls) == left}
 
 
 def _events(lines: Iterable[str], measure: _Measure) -> Iterator[dict[str, Any]]:

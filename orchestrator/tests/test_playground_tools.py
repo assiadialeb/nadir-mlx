@@ -298,6 +298,26 @@ def test_the_model_must_answer_after_ten_actions(page, talker) -> None:
     assert ["tools" in json.loads(request.content) for request in asked] == [True, True, False, False, True]
 
 
+@pytest.mark.ticket("MLX-178")
+@pytest.mark.ac("MLX-178:AC1")
+def test_the_page_knows_the_last_action(page, talker) -> None:
+    with one_answer(asks_for(("nadir_memory_get", "{}"), ("nadir_memory_get", "{}"))):
+        ends = [send(page, talker, messages=turns(count), servers=["nadir"])[1][-1] for count in (7, 8, 9)]
+    assert [end["is_last"] for end in ends] == [False, True, True]
+    assert 'data-most-calls="10"' in page.get("/playground/").content.decode()
+
+
+@pytest.mark.ticket("MLX-178")
+@pytest.mark.ac("MLX-178:AC2")
+def test_the_model_can_act_again_when_the_user_continues(page, talker) -> None:
+    again = [*turns(10), {"role": "user", "text": "Continue."}]
+    with one_answer(asks_for(("nadir_memory_get", "{}"))) as asked:
+        end = send(page, talker, messages=again, servers=["nadir"])[1][-1]
+    assert len(end["calls"]) == 1
+    assert not end["is_last"]
+    assert "tools" in json.loads(asked[0].content)
+
+
 @pytest.mark.ac("MLX-173:AC4")
 def test_stop_ends_the_actions() -> None:
     script = SCRIPT.read_text()

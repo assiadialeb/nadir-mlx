@@ -6,6 +6,7 @@ import asyncio
 from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
 from mcp.server.transport_security import TransportSecurityMiddleware
 from starlette.requests import Request
 
@@ -165,6 +166,15 @@ def test_mcp_allowed_hosts_includes_loopback(monkeypatch) -> None:
 
 def test_gateway_base_url_from_env(monkeypatch) -> None:
     monkeypatch.setenv("NADIR_GATEWAY_HOST", "127.0.0.1")
+    monkeypatch.setenv("NADIR_GATEWAY_PORT", "11380")
+    assert gateway_base_url() == "http://127.0.0.1:11380"
+
+
+@pytest.mark.ticket("MLX-178")
+@pytest.mark.ac("MLX-178:AC3")
+@pytest.mark.parametrize("host", ["0.0.0.0", "::"])
+def test_gateway_open_to_the_network_is_called_on_this_mac(monkeypatch, host) -> None:
+    monkeypatch.setenv("NADIR_GATEWAY_HOST", host)
     monkeypatch.setenv("NADIR_GATEWAY_PORT", "11380")
     assert gateway_base_url() == "http://127.0.0.1:11380"
 
