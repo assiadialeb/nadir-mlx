@@ -34,6 +34,9 @@
 
     const mode = () => model.selectedOptions[0]?.dataset.mode;
     const kind = () => KINDS[mode()] ?? 'chat';
+    const tools = byId('chat-tools'); // Only there for an administrator.
+    const knowsTools = () => 'tools' in (model.selectedOptions[0]?.dataset ?? {});
+    const servers = () => (tools?.checked && knowsTools() ? ['nadir'] : []);
 
     function refresh() {
         const isWriting = stopping !== null;
@@ -47,6 +50,9 @@
         byId('chat-send').disabled = !model.value;
         byId('chat-hint').hidden = list.children.length > 0 || !model.value;
         byId('chat-images').hidden = !sees;
+        if (!tools) return;
+        tools.disabled = !knowsTools();
+        byId('chat-tools-problem').hidden = knowsTools() || !model.value;
     }
     model.addEventListener('change', refresh);
     // The list of models follows what happens elsewhere: see live.js.
@@ -268,6 +274,7 @@
         }
 
         return {
+            node,
             answer,
             wait(work) {
                 const seconds = Math.round((Date.now() - asked) / 1000);
@@ -306,14 +313,98 @@
         };
     }
 
+    // --- Tools ---
+
+    // Do what the model asks, once the user agrees. Gives what the model must know of it.
+    async function act(parent, call, turn, signal) {
+        const box = add(parent, 'details', 'chat-call');
+        const summary = add(box, 'summary');
+        add(summary, 'span', 'font-semibold', call.name);
+        const state = add(summary, 'span', 'text-slate-500');
+        if (call.what) add(box, 'p', '', call.what);
+        if (call.about) add(box, 'p', 'font-semibold', call.about);
+        add(box, 'pre', '', shown(call.arguments));
+
+        function end(words, text, isWrong = false) {
+            state.textContent = words;
+            box.open = isWrong;
+            add(box, 'pre', '', shown(text));
+            goToBottom();
+            return text;
+        }
+        const stopped = () => end('Stopped', 'The user stopped before the end of this action.');
+
+        if (signal.aborted) return stopped();
+        if (call.asks) {
+            box.open = true;
+            state.textContent = 'Waiting for you';
+            const choice = await agreement(box, call, signal);
+            if (choice === 'stop') return stopped();
+            if (choice === 'refuse') return end('Refused', 'The user refused this action. Do not try it again.');
+        }
+        state.textContent = 'In progress…';
+        try {
+            const result = await run(call, turn, signal);
+            return end(result.error ? `Failed: ${result.error}` : 'Done', result.text, Boolean(result.error));
+        } catch (error) {
+            if (signal.aborted) return end('Stopped. An action that has started still ends.', 'The user stopped before the end of this action.');
+            const reason = error instanceof TypeError ? 'Nadir-MLX does not answer.' : error.message;
+            return end(`Failed: ${reason}`, reason, true);
+        }
+    }
+
+    function shown(text) {
+        try {
+            return JSON.stringify(JSON.parse(text), null, 2);
+        } catch {
+            return text;
+        }
+    }
+
+    function agreement(box, call, signal) {
+        const question = add(box, 'div', 'chat-agreement');
+        add(question, 'p', 'font-semibold', 'Let the model do this?');
+        if (call.warning) add(question, 'p', 'text-amber-700', call.warning);
+        const buttons = add(question, 'div', 'flex gap-2');
+        goToBottom();
+        return new Promise((resolve) => {
+            function choose(choice) {
+                question.remove();
+                resolve(choice);
+            }
+            for (const [label, choice, style] of [['Allow', 'allow', 'btn btn--main'], ['Refuse', 'refuse', 'btn']]) {
+                const button = add(buttons, 'button', style, label);
+                button.type = 'button';
+                button.addEventListener('click', () => choose(choice));
+            }
+            signal.addEventListener('abort', () => choose('stop'), { once: true });
+        });
+    }
+
+    async function run(call, turn, signal) {
+        const response = await fetch(page.dataset.toolUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': page.querySelector('[name=csrfmiddlewaretoken]').value },
+            body: JSON.stringify({
+                model: Number(turn.model), servers: ['nadir'], name: call.name, arguments: call.arguments, agreed: call.asks,
+            }),
+            signal,
+        });
+        if (response.redirected) throw new Error('You are signed out. Reload the page.');
+        const result = await response.json().catch(() => ({ error: 'Nadir-MLX did not answer as expected.' }));
+        if (!response.ok) throw new Error(result.error);
+        return { text: result.error ?? '', ...result };
+    }
+
     // --- The exchange with Nadir-MLX ---
 
     const number = (id) => (byId(id).value === '' ? null : byId(id).valueAsNumber);
 
     const chatRequest = () => ({
-        messages: messages.map(({ role, text: words, images: pictures }) => ({ role, text: words, images: pictures })),
+        messages: messages.map(({ sound: _sound, ...message }) => message),
         system: byId('chat-system').value,
         skills: skills(),
+        servers: servers(),
         temperature: number('chat-temperature'),
         max_tokens: number('chat-length'),
     });
@@ -333,7 +424,7 @@
                 'Content-Type': 'application/json',
                 'X-CSRFToken': page.querySelector('[name=csrfmiddlewaretoken]').value,
             },
-            body: JSON.stringify({ model: Number(model.value), ...REQUESTS[turn.kind](turn) }),
+            body: JSON.stringify({ model: Number(turn.model), ...REQUESTS[turn.kind](turn) }),
         });
     }
 
@@ -361,30 +452,46 @@
             if (event.error) throw new Error(event.error);
             if (WORK[turn.kind] && !event.done) view.wait(WORK[turn.kind]);
             else view.write(event);
-            if (event.done) return measures(event.done);
+            if (event.done) return event;
         }
         throw new Error('The answer stopped before its end.');
     }
 
+    // A model that uses tools answers in several steps: it asks, Nadir-MLX acts, it goes on.
     async function ask(turn) {
         const conversation = messages;
-        const view = answerView(model.selectedOptions[0]?.dataset.name ?? 'No model');
         const control = new AbortController();
+        turn.model = model.value;
+        turn.name = model.selectedOptions[0]?.dataset.name ?? 'No model';
         stopping = control;
         refresh();
+        let goesOn = true;
+        while (goesOn) goesOn = await answer(turn, conversation, control.signal);
+        if (stopping === control) stopping = null;
+        refresh();
+    }
+
+    async function answer(turn, conversation, signal) {
+        const view = answerView(turn.name);
+        let calls = [];
         goToBottom();
         try {
-            view.end(await receive(turn, view, control.signal));
+            const end = await receive(turn, view, signal);
+            view.end(measures(end.done));
+            calls = end.calls ?? [];
         } catch (error) {
-            if (control.signal.aborted) view.end(WORK[turn.kind] ? 'Stopped. The model still finishes this work, then it is free.' : 'Stopped');
-            // The browser gives its own words when Nadir-MLX is closed.
-            else view.fail(error instanceof TypeError ? 'Nadir-MLX does not answer. Is it still running?' : error.message, turn);
-            if (!control.signal.aborted) return;
-        } finally {
-            if (stopping === control) stopping = null;
-            refresh();
+            if (!signal.aborted) {
+                // The browser gives its own words when Nadir-MLX is closed.
+                view.fail(error instanceof TypeError ? 'Nadir-MLX does not answer. Is it still running?' : error.message, turn);
+                return false;
+            }
+            view.end(WORK[turn.kind] ? 'Stopped. The model still finishes this work, then it is free.' : 'Stopped');
         }
-        if (view.answer.text) conversation.push({ role: 'assistant', text: view.answer.text });
+        if (view.answer.text || calls.length) conversation.push({ role: 'assistant', text: view.answer.text, calls });
+        for (const call of calls) {
+            conversation.push({ role: 'tool', id: call.id, name: call.name, text: await act(view.node, call, turn, signal) });
+        }
+        return calls.length > 0 && !signal.aborted;
     }
 
     // --- The form ---

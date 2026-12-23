@@ -19,6 +19,7 @@ urlpatterns = [
     path('servers/state/', views.servers_state_view, name='servers_state'),
     path('playground/', playground_views.playground_view, name='playground'),
     path('playground/chat/', playground_views.chat_view, name='playground_chat'),
+    path('playground/tools/run/', playground_views.run_tool_view, name='playground_tool'),
     path('playground/skills/', skills_views.skills_view, name='skills'),
     path('playground/skills/add/', skills_views.add_skill_view, name='skill_add'),
     path('playground/skills/save/', skills_views.save_skill_view, name='skill_save'),
