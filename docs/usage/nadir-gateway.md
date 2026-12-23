@@ -53,7 +53,7 @@ curl http://127.0.0.1:11380/health
 
 For each model you want to expose:
 
-1. Open **http://127.0.0.1:8000** → **Models** and select the model
+1. Open **<http://127.0.0.1:8000>** → **Models** and select the model
 2. Open **Options…** to choose what it is used as (Text, Search, Images, …)
 3. Note its **Name in your apps** (defaults to the model folder name)
 4. Choose what happens **When not in use**: **Stay ready** (`always_on`) or **Sleep** (`on_demand`, idle offload), then turn the model on

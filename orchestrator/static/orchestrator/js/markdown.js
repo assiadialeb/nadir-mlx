@@ -52,6 +52,12 @@
         return element('hr');
     }
 
+    /** An item goes on with the list when it is deeper, or at the same level and of the same kind. */
+    function goesOn(item, first) {
+        if (!item || item[1].length < first[1].length) return false;
+        return item[1].length > first[1].length || (item[2] === undefined) === (first[2] === undefined);
+    }
+
     function list(lines) {
         const first = ITEM.exec(lines[0]);
         if (!first) return null;
@@ -59,15 +65,14 @@
         const block = element(isNumbered ? 'ol' : 'ul');
         if (isNumbered) block.start = Number(first[2]);
         while (lines.length) {
-            const [, indent, number, text] = ITEM.exec(lines[0]) ?? [];
-            if (text === undefined || indent.length < first[1].length) break;
-            if (indent.length === first[1].length && (number !== undefined) !== isNumbered) break;
-            if (indent.length > first[1].length && block.lastChild) {
+            const item = ITEM.exec(lines[0]);
+            if (!goesOn(item, first)) break;
+            if (item[1].length > first[1].length && block.lastChild) {
                 block.lastChild.append(list(lines));
                 continue;
             }
             lines.shift();
-            block.append(inline(element('li'), text));
+            block.append(inline(element('li'), item[3]));
         }
         return block;
     }

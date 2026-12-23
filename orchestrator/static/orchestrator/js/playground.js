@@ -135,6 +135,13 @@
         node.classList.toggle('text-slate-500', !isWarning);
     }
 
+    function sizeOfSkills(size) {
+        if (size.error) return `. ${size.error}`;
+        const percent = Math.round((size.tokens / size.context) * 100);
+        const share = size.context ? `, ${percent < 1 ? 'less than 1' : percent}% of what this model can read` : '';
+        return ` · ${size.is_exact ? '' : 'about '}${size.tokens.toLocaleString('en')} tokens${share}.`;
+    }
+
     async function showSkills() {
         const used = byId('chat-skills-used');
         const names = skills();
@@ -148,13 +155,7 @@
         const size = await fetch(`${page.dataset.skillsUrl}?${query}`).then((answer) => answer.json()).catch(() => ({}));
         // Another choice was made in the meantime.
         if (measure !== lastMeasure || (!size.tokens && !size.error)) return;
-        if (size.error) {
-            used.textContent = `${label}. ${size.error}`;
-        } else {
-            const percent = Math.round((size.tokens / size.context) * 100);
-            const share = size.context ? `, ${percent < 1 ? 'less than 1' : percent}% of what this model can read` : '';
-            used.textContent = `${label} · ${size.is_exact ? '' : 'about '}${size.tokens.toLocaleString('en')} tokens${share}.`;
-        }
+        used.textContent = label + sizeOfSkills(size);
         warn(used, Boolean(size.error) || size.fits === false);
         if (size.fits === false) used.textContent += ' Too long for this model: use fewer skills, or another model.';
     }
@@ -247,15 +248,19 @@
         if (message.sound) player(bubble, message.sound);
     }
 
+    // Each measure is only shown when it is known.
+    const MEASURES = {
+        seconds: (done) => `Took ${done.seconds} s`,
+        width: (done) => `${done.width} × ${done.height}`,
+        sound_seconds: (done) => `${done.sound_seconds} s of sound`,
+        first_token_ms: (done) => `First token ${(done.first_token_ms / 1000).toFixed(2)} s`,
+        tokens_per_second: (done) => `${done.tokens_per_second} tokens/s`,
+        tokens: (done) => `${done.tokens} tokens`,
+        reused_tokens: (done) => `${done.reused_tokens} of ${done.prompt_tokens} prompt tokens reused`,
+    };
+
     function measures(done) {
-        const parts = [];
-        if (done.seconds !== undefined) parts.push(`Took ${done.seconds} s`);
-        if (done.width !== undefined) parts.push(`${done.width} × ${done.height}`);
-        if (done.sound_seconds !== undefined) parts.push(`${done.sound_seconds} s of sound`);
-        if (done.first_token_ms !== undefined) parts.push(`First token ${(done.first_token_ms / 1000).toFixed(2)} s`);
-        if (done.tokens_per_second !== undefined) parts.push(`${done.tokens_per_second} tokens/s`);
-        if (done.tokens !== undefined) parts.push(`${done.tokens} tokens`);
-        if (done.reused_tokens !== undefined) parts.push(`${done.reused_tokens} of ${done.prompt_tokens} prompt tokens reused`);
+        const parts = Object.keys(MEASURES).filter((name) => done[name] !== undefined).map((name) => MEASURES[name](done));
         if (done.is_cut) parts.push('cut at the maximum length');
         return parts.join(' · ');
     }
@@ -386,6 +391,10 @@
             if (choice === 'refuse') return end('Refused', 'The user refused this action. Do not try it again.');
         }
         state.textContent = 'In progress…';
+        return carryOut(call, turn, signal, end);
+    }
+
+    async function carryOut(call, turn, signal, end) {
         try {
             const result = await run(call, turn, signal);
             return end(result.error ? `Failed: ${result.error}` : 'Done', result.text, Boolean(result.error));
@@ -485,13 +494,16 @@
         }
     }
 
+    async function check(response) {
+        if (response.redirected) throw new Error('You are signed out. Reload the page.');
+        if (response.ok) return;
+        const refusal = await response.json().catch(() => ({}));
+        throw new Error(refusal.error || 'Nadir-MLX did not answer as expected. Reload the page.');
+    }
+
     async function receive(turn, view, signal) {
         const response = await send(turn, signal);
-        if (response.redirected) throw new Error('You are signed out. Reload the page.');
-        if (!response.ok) {
-            const refusal = await response.json().catch(() => ({}));
-            throw new Error(refusal.error || 'Nadir-MLX did not answer as expected. Reload the page.');
-        }
+        await check(response);
         for await (const event of events(response)) {
             if (event.error) throw new Error(event.error);
             if (WORK[turn.kind] && !event.done) view.wait(WORK[turn.kind]);
@@ -535,6 +547,10 @@
         refresh();
     }
 
+    // The browser gives its own words when Nadir-MLX is closed.
+    const failure = (error) => (error instanceof TypeError ? 'Nadir-MLX does not answer. Is it still running?' : error.message);
+    const stopWords = (turn) => (WORK[turn.kind] ? 'Stopped. The model still finishes this work, then it is free.' : 'Stopped');
+
     async function answer(turn, conversation, signal) {
         const view = answerView(turn.name);
         let calls = [];
@@ -547,11 +563,10 @@
             isLast = Boolean(end.is_last);
         } catch (error) {
             if (!signal.aborted) {
-                // The browser gives its own words when Nadir-MLX is closed.
-                view.fail(error instanceof TypeError ? 'Nadir-MLX does not answer. Is it still running?' : error.message, turn);
+                view.fail(failure(error), turn);
                 return false;
             }
-            view.end(WORK[turn.kind] ? 'Stopped. The model still finishes this work, then it is free.' : 'Stopped');
+            view.end(stopWords(turn));
         }
         if (view.answer.text || calls.length) conversation.push({ role: 'assistant', text: view.answer.text, calls });
         for (const call of calls) {
@@ -586,6 +601,13 @@
         return false;
     }
 
+    function addQuestion(message, turn) {
+        // The images are not part of the conversation with a chat model.
+        if (turn.kind === 'chat') messages.push(message);
+        for (const again of list.querySelectorAll('.chat-error button, .chat-pause')) again.remove();
+        showQuestion(message);
+    }
+
     byId('chat-form').addEventListener('submit', (event) => {
         event.preventDefault();
         const pictures = byId('chat-add-image').hidden ? [] : images;
@@ -598,10 +620,7 @@
         if (stopping || !model.value || (!words && !pictures.length) || !optionsAreValid()) return;
         const message = { role: 'user', text: words, images: pictures, sound: file?.url };
         const turn = { kind: kind(), model: model.value, text: words, sound: file?.url };
-        // The images are not part of the conversation with a chat model.
-        if (turn.kind === 'chat') messages.push(message);
-        for (const again of list.querySelectorAll('.chat-error button, .chat-pause')) again.remove();
-        showQuestion(message);
+        addQuestion(message, turn);
         images = [];
         sound = null;
         showImages();

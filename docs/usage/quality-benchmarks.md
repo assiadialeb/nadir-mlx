@@ -81,7 +81,7 @@ print(run_lm_eval('127.0.0.1', 11380, 'my-alias', Path('logs/benchmarks/manual_l
 
 Example summary on the parent run:
 
-```
+```text
 Perf:     aggregate_tps 38 · TTFT p50 420 ms
 Quality:  gsm8k_exact_match 74% · ifeval_strict_acc 72% · text_platform_pass_rate 90%
 ```

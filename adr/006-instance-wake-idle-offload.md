@@ -44,7 +44,7 @@ Add `InferenceInstance.last_used_at` (nullable `DateTimeField`, UTC). Updated by
 
 New service `orchestrator/lifecycle_services.py`:
 
-```
+```text
 ensure_instance_ready(alias) -> GatewayTarget
 ```
 
