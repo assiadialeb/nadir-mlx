@@ -82,7 +82,8 @@ See [Nadir Gateway — Local batch jobs](usage/nadir-gateway.md#local-batch-jobs
 
 ## Quality benchmark failures
 
-- Install `requirements-quality.txt` for industry presets
+- **The public tests were skipped**: only in an old installation from source. Run `pip install -r requirements.txt` again
+- The first test needs the internet, to download the questions
 - Ensure the target instance stays **Running** for the full job
 - See [Quality benchmarks](usage/quality-benchmarks.md)
 

@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from mlx_orchestrator.paths import CODE_DIR
+from orchestrator.vendor.lm_eval_runner import INDUSTRY_LITE_DEPENDENCIES, INDUSTRY_LITE_TASKS
 
 pytestmark = [pytest.mark.ticket("MLX-156"), pytest.mark.ac("MLX-156:AC1")]
 
@@ -46,3 +47,24 @@ def test_a_package_that_does_not_load_stops_the_build(check, monkeypatch, capsys
     monkeypatch.setattr(check, "MODULES", ("json", "no_such_package"))
     with pytest.raises(SystemExit, match="no_such_package: ModuleNotFoundError"):
         check.main(15)
+
+
+@pytest.mark.ticket("MLX-180")
+@pytest.mark.ac("MLX-180:AC2")
+def test_a_missing_quality_test_stops_the_build(check, monkeypatch) -> None:
+    assert set(check.QUALITY_TESTS) == set(INDUSTRY_LITE_TASKS.split(","))
+    assert set(INDUSTRY_LITE_DEPENDENCIES) < set(check.MODULES)
+    monkeypatch.setattr(check, "distributions", list)
+    monkeypatch.setattr(check, "MODULES", ("json",))
+    monkeypatch.setattr(check, "QUALITY_TESTS", ("gsm8k", "no_such_test"))
+    with pytest.raises(SystemExit, match="lm_eval: no test named no_such_test$"):
+        check.main(15)
+
+
+@pytest.mark.ticket("MLX-180")
+@pytest.mark.ac("MLX-180:AC1")
+def test_the_packages_of_the_quality_tests_are_pinned() -> None:
+    lines = (CODE_DIR / "requirements.txt").read_text().splitlines()
+    pinned = {line.split("==")[0].lower() for line in lines if "==" in line}
+    assert {"lm-eval", "nltk", *INDUSTRY_LITE_DEPENDENCIES} <= pinned
+    assert not (CODE_DIR / "requirements-quality.txt").exists()

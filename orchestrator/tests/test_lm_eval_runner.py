@@ -59,6 +59,8 @@ class LmEvalRunnerTests(SimpleTestCase):
     def test_run_lm_eval_skips_when_package_missing(self, _mock_available: object) -> None:
         result = run_lm_eval("127.0.0.1", 11380, "alias", Path("/tmp/out"))
         self.assertTrue(result["skipped"])
+        self.assertIn("were skipped", result["reason"])
+        self.assertNotIn("pip", result["reason"])
 
     @patch("orchestrator.vendor.lm_eval_runner.missing_industry_dependencies", return_value=["langdetect"])
     @patch("orchestrator.vendor.lm_eval_runner.is_lm_eval_available", return_value=True)

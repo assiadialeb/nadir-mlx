@@ -1,4 +1,4 @@
-"""Subprocess wrapper for lm-evaluation-harness (optional dependency)."""
+"""Subprocess wrapper for lm-evaluation-harness."""
 
 from __future__ import annotations
 
@@ -144,7 +144,7 @@ def run_lm_eval(
     if not is_lm_eval_available():
         return {
             "skipped": True,
-            "reason": "lm_eval is not installed. pip install -r requirements-quality.txt",
+            "reason": "The public tests (IFEval, GSM8K) were skipped: this installation does not contain them.",
         }
 
     missing_deps = missing_industry_dependencies()
@@ -153,8 +153,8 @@ def run_lm_eval(
         return {
             "skipped": True,
             "reason": (
-                f"Missing Python packages for industry benchmarks: {packages}. "
-                "pip install -r requirements-quality.txt"
+                "The public tests (IFEval, GSM8K) were skipped: "
+                f"this installation does not contain {packages}."
             ),
         }
 
