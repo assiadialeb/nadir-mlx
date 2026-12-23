@@ -62,17 +62,24 @@
         else input.value = Array.isArray(value) ? value.join(', ') : value ?? '';
     }
 
+    function createChoice(field) {
+        const input = document.createElement('select');
+        for (const { value, label } of field.choices) input.append(new Option(label, value));
+        return input;
+    }
+
+    function createEntry(field) {
+        const input = document.createElement('input');
+        input.type = ['number', 'checkbox'].includes(field.widget) ? field.widget : 'text';
+        if (field.placeholder) input.placeholder = field.placeholder;
+        if (field.min != null) input.min = field.min;
+        if (field.max != null) input.max = field.max;
+        if (field.step != null) input.step = field.step;
+        return input;
+    }
+
     function createInput(field) {
-        const input = document.createElement(field.widget === 'select' ? 'select' : 'input');
-        if (field.widget === 'select') {
-            for (const { value, label } of field.choices) input.append(new Option(label, value));
-        } else {
-            input.type = ['number', 'checkbox'].includes(field.widget) ? field.widget : 'text';
-            if (field.placeholder) input.placeholder = field.placeholder;
-            if (field.min != null) input.min = field.min;
-            if (field.max != null) input.max = field.max;
-            if (field.step != null) input.step = field.step;
-        }
+        const input = field.widget === 'select' ? createChoice(field) : createEntry(field);
         if (input.type !== 'checkbox') input.className = 'field w-44';
         input.id = `config_${field.name}`;
         input.name = `config_${field.name}`;
@@ -149,6 +156,13 @@
         return copy;
     }
 
+    /** What the user typed stays. */
+    function fillMissing(typed, values) {
+        for (const [key, value] of Object.entries(values)) {
+            if (typed[key] == null || typed[key] === '') typed[key] = value;
+        }
+    }
+
     function applyDefaults(defaults) {
         for (const [key, value] of Object.entries(defaults ?? {})) {
             const input = key === 'advanced' ? null : byId(`config_${key}`);
@@ -156,9 +170,7 @@
         }
         const typed = readAdvanced();
         if (!typed || !defaults?.advanced) return;
-        for (const [key, value] of Object.entries(defaults.advanced)) {
-            if (typed[key] == null || typed[key] === '') typed[key] = value;
-        }
+        fillMissing(typed, defaults.advanced);
         writeAdvanced(typed);
     }
 

@@ -126,7 +126,7 @@ When adding or moving pages under `docs/`, update `nav` in `mkdocs.yml`.
 
 Use [Conventional Commits](https://www.conventionalcommits.org/):
 
-```
+```text
 feat: add gateway health endpoint
 fix: handle empty SBOM in dependency parser
 docs: update STT runbook

@@ -37,9 +37,10 @@
             <div class="setting flex-wrap" role="group" aria-labelledby="chat-tools-name">
                 <div class="setting-name" id="chat-tools-name">Tools<span class="setting-help">What the model can use to act: Nadir, to read and manage your models, or your MCP servers. It asks you before each change. {{ most_calls }} actions at most for one message.</span><span class="setting-help text-amber-700" id="chat-tools-problem" hidden>This model was not taught to use tools. Choose another one.</span></div>
                 <a href="{% url 'mcp_servers' %}" class="btn">Manage Servers</a>
-                <fieldset class="flex flex-wrap gap-x-4 gap-y-2 w-full" id="chat-tools" aria-labelledby="chat-tools-name">
-                    <label class="flex items-center gap-2"><input type="checkbox" value="nadir" autocomplete="off">Nadir</label>
-                    {% for server in servers %}<label class="flex items-center gap-2" title="{{ server.shown }}"><input type="checkbox" value="{{ server.name }}" autocomplete="off">{{ server.name }}</label>
+                <fieldset class="flex flex-wrap gap-x-4 gap-y-2 w-full" id="chat-tools">
+                    <legend class="sr-only">Tools</legend>
+                    <label class="flex items-center gap-2"><input type="checkbox" value="nadir">Nadir</label>
+                    {% for server in servers %}<label class="flex items-center gap-2" title="{{ server.shown }}"><input type="checkbox" value="{{ server.name }}">{{ server.name }}</label>
                     {% endfor %}</fieldset>
             </div>
             {% endif %}

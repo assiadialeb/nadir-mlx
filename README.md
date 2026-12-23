@@ -167,7 +167,7 @@ To call one server without the gateway, for debugging: [Direct examples](docs/us
 
 ## Project structure
 
-```
+```text
 nadir-mlx/
 ├── manage.py                 # Django entrypoint
 ├── mlx_orchestrator/         # Django project settings

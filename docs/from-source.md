@@ -117,7 +117,7 @@ python manage.py stop
 
 To get the window and the menu of the app around this folder, build it with `desktop/scripts/build.sh`; see [desktop/README.md](https://github.com/assiadialeb/nadir-mlx/blob/main/desktop/README.md).
 
-Open **http://127.0.0.1:8000** and sign in with your superuser account.
+Open **<http://127.0.0.1:8000>** and sign in with your superuser account.
 
 Health check:
 

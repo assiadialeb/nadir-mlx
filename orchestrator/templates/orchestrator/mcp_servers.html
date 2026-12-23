@@ -80,7 +80,7 @@
         <label class="block space-y-1 text-sm"><span class="font-semibold">Address</span>
             <input type="url" name="address" value="{{ form.address }}" required placeholder="https://example.com/mcp" autocorrect="off" spellcheck="false" class="field w-full"></label>
         <label class="block space-y-1 text-sm"><span class="font-semibold">Key</span> <span class="text-slate-500">if the server asks for one</span>
-            <input type="password" name="key" autocomplete="off" class="field w-full"></label>
+            <input type="password" name="key" autocomplete="new-password" class="field w-full"></label>
         <label class="block space-y-1 text-sm"><span class="font-semibold">Header of the key</span> <span class="text-slate-500">only if the server has its own</span>
             <input type="text" name="header" value="{{ form.header }}" placeholder="Authorization" autocorrect="off" spellcheck="false" class="field w-full"></label>
         <p class="text-xs text-slate-500">The key goes in the Keychain of the Mac. Nadir never shows it again, and never gives it to a model.</p>
