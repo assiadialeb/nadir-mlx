@@ -16,6 +16,9 @@ final class DashboardWindow: NSWindowController, NSWindowDelegate {
     var signInLink: (() async -> URL?)?
     private var lastSignIn = Date.distantPast
     private var isLoaded = false
+    /// False until the first page is there: another request would cancel the sign-in.
+    private var isSignedIn = false
+    private var nextPage: String?
 
     init(target: AppDelegate) {
         web = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
@@ -101,6 +104,23 @@ final class DashboardWindow: NSWindowController, NSWindowDelegate {
         window?.makeKeyAndOrderFront(nil)
     }
 
+    func show(page: String) {
+        show()
+        nextPage = page
+        if isSignedIn { openNextPage() }
+    }
+
+    /// A model was switched from the menu bar: the page need not wait for its next check.
+    func modelsChanged() {
+        web.evaluateJavaScript("dispatchEvent(new Event('nadir:changed'))")
+    }
+
+    private func openNextPage() {
+        guard let page = nextPage, let dashboard else { return }
+        nextPage = nil
+        web.load(URLRequest(url: dashboard.appendingPathComponent(page)))
+    }
+
     func windowWillClose(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
     }
@@ -118,6 +138,8 @@ final class DashboardWindow: NSWindowController, NSWindowDelegate {
             return
         }
         isLoaded = false
+        isSignedIn = false
+        nextPage = nil
         let isBusy = state == .starting || state == .stopping
         if isBusy { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
         start.isHidden = isBusy
@@ -134,6 +156,7 @@ final class DashboardWindow: NSWindowController, NSWindowDelegate {
     private func loadDashboard() {
         guard let dashboard else { return }
         isLoaded = true
+        isSignedIn = false
         // An empty web view is white: the window shows through until a page is drawn.
         web.alphaValue = 0
         lastSignIn = Date()
@@ -235,6 +258,11 @@ extension DashboardWindow: WKNavigationDelegate, WKDownloadDelegate {
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         webView.alphaValue = 1
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        isSignedIn = true
+        openNextPage()
     }
 
     func webView(

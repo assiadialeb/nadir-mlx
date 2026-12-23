@@ -4,12 +4,12 @@
 {% block title %}Models — Nadir MLX{% endblock %}
 
 {% block page %}
-<div class="models-page" id="models-page">
+<div class="models-page" id="models-page" data-state="{{ list_state }}" data-state-url="{% url 'servers_state' %}">
     <div class="models-list">
         <header class="flex flex-wrap items-center gap-3 px-6 py-3 border-b border-slate-200">
             <div class="flex-1 min-w-[140px]">
                 <h1 class="text-lg font-bold">Models</h1>
-                <p class="text-xs text-slate-500">
+                <p class="text-xs text-slate-500" data-live="summary">
                     {{ running_count }} running{% if memory.total_gb %} · about {{ memory.used_gb }} GB{% endif %}
                 </p>
             </div>
@@ -32,7 +32,7 @@
             <a href="{% url 'models' %}?tab=hub" class="btn btn--main">{% include 'orchestrator/partials/icon.html' with name='plus' size=14 %}<span>Add Model</span></a>
         </header>
 
-        <div class="px-6 py-5 space-y-6">
+        <div class="px-6 py-5 space-y-6" data-live="lists">
             {% include 'orchestrator/partials/messages.html' %}
 
             {% if memory.total_gb and not is_empty %}
@@ -104,7 +104,7 @@
     </div>
 
     {% if rows %}
-    <aside class="models-details" aria-label="Details">
+    <aside class="models-details" data-live="details" aria-label="Details">
         <button type="button" class="btn details-back" id="details-back">{% include 'orchestrator/partials/icon.html' with name='back' size=13 %}<span>All models</span></button>
         {% for row in rows %}{% include 'orchestrator/partials/model_details.html' %}{% endfor %}
     </aside>

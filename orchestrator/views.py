@@ -38,7 +38,7 @@ from .server_config_schema import (
 from .gateway_telemetry_services import list_recent_gateway_timings, prompt_cache_hit_rate
 from .lifecycle_selectors import LIFECYCLE_UI_CHOICES
 from .discover_page import DEFAULT_SORT, discover_context
-from .model_rows import build_rows, kind_choices, memory_summary, model_modes
+from .model_rows import build_rows, kind_choices, list_state, memory_summary, model_modes
 from .ui_selectors import (
     apply_installed_models_filters,
     fetch_hf_models,
@@ -258,6 +258,8 @@ def _render_models_page(request):
     instances = list(InferenceInstance.objects.order_by('-created_at'))
     for instance in instances:
         refresh_instance_health(instance)
+    # Read before the rows: a change in between is shown by the next check of the page.
+    state = list_state()
 
     query, capability, sort, _fits_mac = parse_installed_models_query(request.GET)
     # Sorting by Mac fit is for the catalog only.
@@ -265,6 +267,7 @@ def _render_models_page(request):
     rows = build_rows(models, instances, query=query, capability=capability, sort=sort)
     return render(request, 'orchestrator/servers.html', {
         **rows,
+        'list_state': state,
         'rows': [*rows['available'], *rows['off']],
         'has_rows': any(rows.values()),
         'is_empty': not models and not instances,
@@ -289,6 +292,12 @@ def _render_models_page(request):
             'configs': {str(instance.pk): instance.server_config or {} for instance in instances},
         },
     })
+
+
+@login_required
+def servers_state_view(request):
+    """Asked every two seconds by the Models page, to know when to update itself."""
+    return JsonResponse({"state": list_state()})
 
 
 @login_required

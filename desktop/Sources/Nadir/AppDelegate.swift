@@ -14,6 +14,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if handOverToRunningCopy() { return }
         NSApp.mainMenu = MainMenu.make()
         statusMenu = StatusMenu(target: self)
+        statusMenu?.content = { [weak self] in await self?.stack?.menu() }
+        statusMenu?.onSwitch = { [weak self] model, isOn in self?.turn(model, on: isOn) }
         window = DashboardWindow(target: self)
         window?.currentDashboard = { [weak self] in self?.stack?.dashboard }
         window?.signInLink = { [weak self] in await self?.stack?.signInLink() }
@@ -118,9 +120,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window?.show()
     }
 
-    @objc func openInBrowser(_ sender: Any?) {
-        guard let stack else { return }
-        Task { NSWorkspace.shared.open(await stack.signInLink() ?? stack.dashboard) }
+    @objc func openModels(_ sender: Any?) {
+        window?.show(page: "servers/")
+    }
+
+    @objc func openSettings(_ sender: Any?) {
+        window?.show(page: "settings/")
+    }
+
+    @objc func copyAddress(_ sender: NSMenuItem) {
+        guard let address = sender.representedObject as? String else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(address, forType: .string)
+    }
+
+    /// Turning a model on keeps the menu open; turning it off asks first, like the Models page.
+    private func turn(_ model: MenuContent.Model, on isOn: Bool) {
+        if !isOn { statusMenu?.menu.cancelTracking() }
+        Task {
+            guard isOn || confirm("Turn off \(model.name)?", model.offNote, action: "Turn Off") else { return }
+            do {
+                try await stack?.turn(model, on: isOn)
+                window?.modelsChanged()
+            } catch {
+                statusMenu?.menu.cancelTracking()
+                show("\(model.name) could not be turned \(isOn ? "on" : "off")", error.localizedDescription)
+            }
+        }
     }
 
     @objc func startNadir(_ sender: Any?) {
@@ -202,5 +228,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .attributeDescriptor(forKeyword: why)?.typeCodeValue else { return false }
         return [kAELogOut, kAEReallyLogOut, kAEShowRestartDialog, kAEShowShutdownDialog, kAERestart, kAEShutDown]
             .contains { AEEventID($0) == reason }
+    }
+}
+
+extension AppDelegate: NSMenuItemValidation {
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        item.action != #selector(openSettings) || stack?.state == .running
     }
 }
