@@ -1,209 +1,94 @@
 {% extends 'orchestrator/base.html' %}
-{% load static %}
 
-{% block title %}Benchmark compare — Nadir MLX{% endblock %}
+{% block title %}Compare benchmarks — Nadir MLX{% endblock %}
 
 {% block content %}
-<div class="space-y-8">
-    <div>
-        <a href="{% url 'benchmark_history' %}" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800">&larr; Back to history</a>
-        <h1 class="text-3xl font-bold tracking-tight text-slate-900 mt-2">Compare benchmark runs</h1>
-        <p class="text-sm text-slate-600 mt-1">
-            Compare Nadir (MLX instance via gateway) against an external endpoint, or any two runs with the same preset.
-        </p>
-    </div>
-
-    {% if suggested_pairs %}
-    <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
-        <h2 class="text-sm font-bold text-slate-900 mb-3">Suggested pairs (same preset &amp; model)</h2>
-        <div class="flex flex-wrap gap-2">
-            {% for run_a, run_b, pair_label in suggested_pairs %}
-            <a href="{% url 'benchmark_compare' %}?run_a={{ run_a.id }}&run_b={{ run_b.id }}"
-                class="btn">
-                {{ pair_label }}
-            </a>
-            {% endfor %}
+<div class="space-y-6">
+    <header class="flex flex-wrap items-center gap-2">
+        <a href="{% url 'benchmark_history' %}" class="btn" aria-label="Back to the history">{% include 'orchestrator/partials/icon.html' with name='back' size=15 %}</a>
+        <div class="mr-auto">
+            <h1 class="text-lg font-bold">Compare</h1>
+            <p class="text-xs text-slate-500">Two results side by side</p>
         </div>
-    </div>
-    {% endif %}
+        {% if run_a and run_b %}
+        <a href="{% url 'benchmark_compare_export' %}?run_a={{ run_a.id }}&amp;run_b={{ run_b.id }}" class="btn" title="A JSON file with both results">Export…</a>
+        {% endif %}
+    </header>
 
-    {% if suggested_draft_pairs %}
-    <div class="bg-white border border-indigo-200 rounded-2xl p-5 shadow-sm">
-        <h2 class="text-sm font-bold text-slate-900 mb-1">MTP / draft A&ndash;B pairs</h2>
-        <p class="text-xs text-slate-500 mb-3">Same instance and preset with different draft profiles (MLX-84).</p>
-        <div class="flex flex-wrap gap-2">
-            {% for run_a, run_b, pair_label in suggested_draft_pairs %}
-            <a href="{% url 'benchmark_compare' %}?run_a={{ run_a.id }}&run_b={{ run_b.id }}"
-                class="btn">
-                {{ pair_label }}
-            </a>
-            {% endfor %}
-        </div>
-    </div>
-    {% endif %}
-
-    <form method="get" class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-                <label for="compare-run-a" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Run A</label>
-                <select name="run_a" id="compare-run-a"
-                    class="field w-full">
-                    <option value="">— Select run A —</option>
-                    {% for option in completed_run_options %}
-                    <option value="{{ option.id }}" {% if run_a and run_a.id == option.id %}selected{% endif %}>
-                        {{ option.label }}
-                    </option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div>
-                <label for="compare-run-b" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Run B</label>
-                <select name="run_b" id="compare-run-b"
-                    class="field w-full">
-                    <option value="">— Select run B —</option>
-                    {% for option in completed_run_options %}
-                    <option value="{{ option.id }}" {% if run_b and run_b.id == option.id %}selected{% endif %}>
-                        {{ option.label }}
-                    </option>
-                    {% endfor %}
-                </select>
-            </div>
-        </div>
-        <button type="submit"
-            class="btn btn--main">
-            Compare
-        </button>
+    {% if options|length > 1 or run_a %}
+    <form method="get" data-auto-submit class="card p-4 grid grid-cols-1 md:grid-cols-2 gap-3" aria-label="Results to compare">
+        <label class="flex items-center gap-3 text-sm font-semibold"><span class="side-mark">A</span>
+            {% include 'orchestrator/partials/filter_select.html' with name='run_a' label='Result A' all='Choose a result' options=options chosen=run_a.pk %}</label>
+        <label class="flex items-center gap-3 text-sm font-semibold"><span class="side-mark side-mark--b">B</span>
+            {% include 'orchestrator/partials/filter_select.html' with name='run_b' label='Result B' all='Choose a result' options=options chosen=run_b.pk %}</label>
+        <noscript><button type="submit" class="btn">Compare</button></noscript>
     </form>
+    {% endif %}
+
+    {% if pairs %}
+    <section aria-labelledby="pairs-title">
+        <h2 id="pairs-title" class="group-title">Suggested pairs</h2>
+        <div class="flex flex-wrap gap-2">
+            {% for pair in pairs %}
+            <a href="?run_a={{ pair.a }}&amp;run_b={{ pair.b }}" class="btn btn--wrap">{{ pair.label }}</a>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+
+    {% if speed_rows %}
+    <section aria-labelledby="speed-title">
+        <h2 id="speed-title" class="group-title">Speed</h2>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+            <div class="card p-4 space-y-4">
+                <h3 class="text-sm font-semibold">Total speed <span class="font-normal text-slate-500">tokens/s, higher is better</span></h3>
+                {% for row in speed_rows %}{% include 'orchestrator/partials/compare_bars.html' with a_width=row.a.total_width a_value=row.a.total b_width=row.b.total_width b_value=row.b.total %}{% endfor %}
+            </div>
+            <div class="card p-4 space-y-4">
+                <h3 class="text-sm font-semibold">Answer starts after <span class="font-normal text-slate-500">lower is better</span></h3>
+                {% for row in speed_rows %}{% include 'orchestrator/partials/compare_bars.html' with a_width=row.a.starts_width a_value=row.a.starts b_width=row.b.starts_width b_value=row.b.starts %}{% endfor %}
+            </div>
+        </div>
+        <div class="card overflow-x-auto mt-3">
+            <table class="data-table">
+                <thead>
+                    <tr><th>Test</th><th>A starts</th><th>B starts</th><th>A tokens/s</th><th>B tokens/s</th><th>A slowest 5%</th><th>B slowest 5%</th></tr>
+                </thead>
+                <tbody>
+                    {% for row in speed_rows %}
+                    <tr>
+                        <td class="whitespace-nowrap font-medium">{{ row.label }}</td>
+                        <td>{{ row.a.starts|default:"—" }}</td><td>{{ row.b.starts|default:"—" }}</td>
+                        <td>{{ row.a.total|default:"—" }}</td><td>{{ row.b.total|default:"—" }}</td>
+                        <td>{{ row.a.slowest|default:"—" }}</td><td>{{ row.b.slowest|default:"—" }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+    {% endif %}
+
+    {% if quality_rows %}
+    <section aria-labelledby="quality-title">
+        <h2 id="quality-title" class="group-title">Quality</h2>
+        <div class="card p-4 space-y-4">
+            <h3 class="text-sm font-semibold">Right answers <span class="font-normal text-slate-500">higher is better</span></h3>
+            {% for row in quality_rows %}{% include 'orchestrator/partials/compare_bars.html' with a_width=row.a.width a_value=row.a.value b_width=row.b.width b_value=row.b.value %}{% endfor %}
+        </div>
+    </section>
+    {% endif %}
 
     {% if run_a and run_b %}
-    <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="text-sm text-slate-600">
-            <span class="font-semibold text-indigo-700">Run A:</span> #{{ run_a.id }} {{ run_a.endpoint_url }}
-            <span class="mx-2 text-slate-300">|</span>
-            <span class="font-semibold text-amber-700">Run B:</span> #{{ run_b.id }} {{ run_b.endpoint_url }}
-        </div>
-        <a href="{% url 'benchmark_compare_export' %}?run_a={{ run_a.id }}&run_b={{ run_b.id }}"
-            class="btn">
-            Export JSON snapshot
-        </a>
+    {% if not speed_rows and not quality_rows %}<p class="card px-4 py-8 text-center text-sm text-slate-500">These results have no figures to compare.</p>{% endif %}
+    <div class="card">
+        <div class="setting"><span>A ran on</span><span class="text-right break-all text-slate-500">{{ run_a.endpoint_url }}</span></div>
+        <div class="setting"><span>B ran on</span><span class="text-right break-all text-slate-500">{{ run_b.endpoint_url }}</span></div>
     </div>
-
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
-            <h3 class="text-sm font-bold text-slate-900 mb-3">TTFT p50 overlay (ms)</h3>
-            <div class="h-64"><canvas id="compare-ttft"></canvas></div>
-        </div>
-        <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
-            <h3 class="text-sm font-bold text-slate-900 mb-3">Aggregate tok/s overlay</h3>
-            <div class="h-64"><canvas id="compare-tps"></canvas></div>
-        </div>
-    </div>
-
-    <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-xl overflow-x-auto">
-        <h2 class="text-lg font-bold text-slate-900 mb-4">Side-by-side scenarios</h2>
-        <table class="w-full text-sm text-left">
-            <thead class="text-xs uppercase text-slate-500 border-b border-slate-200">
-                <tr>
-                    <th class="py-2 pr-3">Scenario</th>
-                    <th class="py-2 pr-3 text-indigo-700">Run A TTFT</th>
-                    <th class="py-2 pr-3 text-amber-700">Run B TTFT</th>
-                    <th class="py-2 pr-3 text-indigo-700">Run A tok/s</th>
-                    <th class="py-2 pr-3 text-amber-700">Run B tok/s</th>
-                    <th class="py-2 pr-3">Run A p95</th>
-                    <th class="py-2">Run B p95</th>
-                </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-                {% for row in comparison_rows %}
-                <tr>
-                    <td class="py-3 pr-3 font-mono text-xs">{{ row.scenario }}</td>
-                    <td class="py-3 pr-3 text-indigo-700">
-                        {% if row.left %}{{ row.left.ttft_p50_ms }}{% else %}—{% endif %}
-                    </td>
-                    <td class="py-3 pr-3 text-amber-700">
-                        {% if row.right %}{{ row.right.ttft_p50_ms }}{% else %}—{% endif %}
-                    </td>
-                    <td class="py-3 pr-3 text-indigo-700 font-semibold">
-                        {% if row.left %}{{ row.left.aggregate_tps }}{% else %}—{% endif %}
-                    </td>
-                    <td class="py-3 pr-3 text-amber-700 font-semibold">
-                        {% if row.right %}{{ row.right.aggregate_tps }}{% else %}—{% endif %}
-                    </td>
-                    <td class="py-3 pr-3">{% if row.left %}{{ row.left.latency_p95_ms }}{% else %}—{% endif %}</td>
-                    <td class="py-3">{% if row.right %}{{ row.right.latency_p95_ms }}{% else %}—{% endif %}</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-    {% elif completed_run_options|length >= 2 %}
-    <p class="text-sm text-slate-500 text-center py-8">Select two completed runs above, or use a suggested pair.</p>
+    {% elif options|length > 1 %}
+    <p class="py-8 text-center text-sm text-slate-500">Choose two results{% if pairs %}, or one of the suggested pairs{% endif %}.</p>
     {% else %}
-    <p class="text-sm text-slate-500 text-center py-8">
-        Need at least two completed runs. Run the same preset twice (e.g. gateway vs direct, or gateway vs Ollama) to compare.
-    </p>
+    <p class="card px-4 py-8 text-center text-sm text-slate-500">Two completed tests are needed. <a href="{% url 'benchmark' %}" class="text-indigo-600 hover:underline">Run a test</a></p>
     {% endif %}
 </div>
-
-{% if run_a and run_b %}
-<script src="{% static 'orchestrator/vendor/chart.umd.min.js' %}"></script>
-{{ chart_overlay|json_script:"benchmark-chart-overlay" }}
-<script>
-const overlay = JSON.parse(document.getElementById("benchmark-chart-overlay").textContent);
-
-function groupedBarChart(canvasId, leftData, rightData, leftLabel, rightLabel, yLabel) {
-    const canvas = document.getElementById(canvasId);
-    if (!canvas) return;
-    new Chart(canvas, {
-        type: 'bar',
-        data: {
-            labels: overlay.labels,
-            datasets: [
-                {
-                    label: leftLabel,
-                    data: leftData,
-                    backgroundColor: () => nadirTheme.color('chart-indigo', 0.6),
-                    borderColor: () => nadirTheme.color('chart-indigo'),
-                    borderWidth: 1,
-                },
-                {
-                    label: rightLabel,
-                    data: rightData,
-                    backgroundColor: () => nadirTheme.color('chart-orange', 0.6),
-                    borderColor: () => nadirTheme.color('chart-orange'),
-                    borderWidth: 1,
-                },
-            ],
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: { legend: { position: 'bottom' } },
-            scales: {
-                y: { beginAtZero: true, title: { display: !!yLabel, text: yLabel } },
-            },
-        },
-    });
-}
-
-document.addEventListener('DOMContentLoaded', () => {
-    groupedBarChart(
-        'compare-ttft',
-        overlay.ttft_p50_ms.left,
-        overlay.ttft_p50_ms.right,
-        overlay.left_label,
-        overlay.right_label,
-        'ms',
-    );
-    groupedBarChart(
-        'compare-tps',
-        overlay.aggregate_tps.left,
-        overlay.aggregate_tps.right,
-        overlay.left_label,
-        overlay.right_label,
-        'tok/s',
-    );
-});
-</script>
-{% endif %}
 {% endblock %}

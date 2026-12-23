@@ -1,0 +1,6 @@
+<select name="{{ name }}" class="field max-w-full" aria-label="{{ label }}">
+    {% if all %}<option value="">{{ all }}</option>{% endif %}
+    {% for value, text in options %}
+    <option value="{{ value }}"{% if value == chosen %} selected{% endif %}>{{ text }}</option>
+    {% endfor %}
+</select>

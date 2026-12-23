@@ -1,0 +1,28 @@
+<div class="card overflow-x-auto">
+    <table class="data-table">
+        <thead>
+            <tr><th>Date</th><th>Model</th><th>Test</th><th>Result</th><th>Answer starts</th><th>Tokens/s</th><th><span class="sr-only">Actions</span></th></tr>
+        </thead>
+        <tbody>
+            {% for row in rows %}
+            <tr>
+                <td class="whitespace-nowrap text-slate-500">{{ row.created_at|date:"j M, H:i" }}</td>
+                <td><a href="{% url 'benchmark_detail' row.id %}" class="block max-w-[240px] truncate font-medium text-indigo-600 hover:underline" title="{{ row.model_name }}">{{ row.model_name|default:"Another program" }}</a></td>
+                <td class="whitespace-nowrap">{{ row.kind }}{% if row.preset %}<span class="block text-xs text-slate-500">{{ row.preset }}</span>{% endif %}</td>
+                <td class="whitespace-nowrap"><span class="flex items-center gap-2"><span class="dot {{ row.status_dot }}"></span>{{ row.status_label }}</span>{% if row.score %}<span class="block pl-4 text-xs text-slate-500">{{ row.score }}</span>{% endif %}</td>
+                <td class="whitespace-nowrap">{{ row.starts }}</td>
+                <td class="whitespace-nowrap">{{ row.speed }}</td>
+                <td class="text-right whitespace-nowrap">
+                    {% if row.is_running %}
+                    <a href="{% url 'benchmark_detail' row.id %}" class="text-indigo-600 hover:underline">Follow</a>
+                    {% else %}
+                    <button type="button" class="text-rose-600 hover:underline" aria-label="Delete the test {{ row.id }}"
+                        data-run-label="Benchmark #{{ row.id }}" data-delete-url="{% url 'delete_benchmark' row.id %}"
+                        onclick="openDeleteBenchmarkModal(this)">Delete…</button>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>

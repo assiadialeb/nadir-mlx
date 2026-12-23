@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
-from orchestrator.benchmark_selectors import benchmark_run_list_row, quality_metric_label
+from orchestrator.benchmark_selectors import benchmark_run_list_row, quality_metric_label, resolve_perf_summaries
 from orchestrator.models import BenchmarkRun
 
 # The first one is not the default: see DEFAULT_PRESET.
@@ -23,7 +23,7 @@ STATUS_LABELS = {"PENDING": "Waiting", "RUNNING": "Running", "COMPLETED": "Compl
 STATUS_DOTS = {"PENDING": "dot--busy", "RUNNING": "dot--busy", "COMPLETED": "dot--ready", "FAILED": "dot--failed"}
 _NUMBERS = {2: "two", 3: "three", 4: "four", 8: "eight"}
 # Every preset includes this one, so models can be compared with it.
-_COMMON_SCENARIO = "medium_conc1"
+COMMON_SCENARIO = "medium_conc1"
 
 
 def no_answer_reason(results: dict[str, Any] | None) -> str:
@@ -36,6 +36,11 @@ def no_answer_reason(results: dict[str, Any] | None) -> str:
     if "401" in first:
         return "No request was answered: the key was refused (401)."
     return f"No request was answered. {first.splitlines()[0]}"
+
+
+def model_name(run: BenchmarkRun) -> str:
+    """The tested model, or the name asked to another program."""
+    return run.instance.model_name if run.instance else (run.model_id or "Another program")
 
 
 def failure_reason(run: BenchmarkRun) -> str:
@@ -58,14 +63,14 @@ def _number(value: object) -> float | None:
     return float(value) if isinstance(value, (int, float)) else None
 
 
-def _duration(value: object) -> str:
+def duration(value: object) -> str:
     number = _number(value)
     if number is None:
         return "—"
     return f"{number:.0f} ms" if number < 1000 else f"{number / 1000:.1f} s"
 
 
-def _rate(value: object) -> str:
+def rate(value: object) -> str:
     number = _number(value)
     return "—" if number is None else f"{number:.1f}"
 
@@ -91,11 +96,11 @@ def speed_rows(summaries: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
             "concurrency": summary.get("concurrency"),
             "failed": "error" in summary,
             "success": "None" if "error" in summary else _success(summary),
-            "starts": _duration(summary.get("ttft_p50_ms")),
-            "typical": _duration(summary.get("latency_p50_ms")),
-            "slowest": _duration(summary.get("latency_p95_ms")),
-            "speed": _rate(summary.get("tps_per_req_median")),
-            "total": _rate(summary.get("aggregate_tps")),
+            "starts": duration(summary.get("ttft_p50_ms")),
+            "typical": duration(summary.get("latency_p50_ms")),
+            "slowest": duration(summary.get("latency_p95_ms")),
+            "speed": rate(summary.get("tps_per_req_median")),
+            "total": rate(summary.get("aggregate_tps")),
             "starts_value": _number(summary.get("ttft_p50_ms")),
             "total_value": _number(summary.get("aggregate_tps")),
         }
@@ -141,30 +146,28 @@ def preset_name(params: dict[str, Any] | None) -> str:
     return "Custom"
 
 
-def _summaries(run: BenchmarkRun) -> list[dict[str, Any]]:
-    """The speed results, also when quality was tested in the same run."""
-    return run.summaries or (run.results or {}).get("perf_summaries") or []
-
-
-def _common_summary(run: BenchmarkRun) -> dict[str, Any]:
-    summaries = _summaries(run)
-    same = (item for item in summaries if item.get("scenario") == _COMMON_SCENARIO)
+def _summary(run: BenchmarkRun, scenario: str) -> dict[str, Any]:
+    """The results of this scenario, or the first ones of a run that did not test it."""
+    summaries = resolve_perf_summaries(run)
+    same = (item for item in summaries if item.get("scenario") == scenario)
     return next(same, summaries[0] if summaries else {})
 
 
-def run_row(run: BenchmarkRun) -> dict[str, Any]:
-    """One line of the last results."""
-    row = benchmark_run_list_row(run, _COMMON_SCENARIO)
-    summary = _common_summary(run)
+def run_row(run: BenchmarkRun, scenario: str = COMMON_SCENARIO) -> dict[str, Any]:
+    """One line of the last results and of the history."""
+    row = benchmark_run_list_row(run, scenario)
+    summary = _summary(run, scenario)
+    scores = quality_rows(run.quality_metrics)
     status = "FAILED" if failure_reason(run) else run.status
     return row | {
         "kind": KIND_LABELS[run.benchmark_kind],
         "preset": "" if run.benchmark_kind == "QUALITY" else preset_name(run.params),
         "status_label": STATUS_LABELS[status],
         "status_dot": STATUS_DOTS[status],
+        "score": f"{scores[0]['label']} {scores[0]['value']}" if scores else "",
         "is_running": run.status in ("PENDING", "RUNNING"),
-        "starts": _duration(summary.get("ttft_p50_ms")),
-        "speed": _rate(summary.get("tps_per_req_median")),
+        "starts": duration(summary.get("ttft_p50_ms")),
+        "speed": rate(summary.get("tps_per_req_median")),
     }
 
 
@@ -172,12 +175,12 @@ def speed_by_model(runs: Iterable[BenchmarkRun]) -> list[dict[str, Any]]:
     """The last measured writing speed of each model, the fastest first; ``runs`` start with the newest."""
     speeds: dict[str, float] = {}
     for run in runs:
-        name = run.instance.model_name if run.instance else run.model_id
-        summary = _common_summary(run)
+        name = model_name(run)
+        summary = _summary(run, COMMON_SCENARIO)
         speed = _number(summary.get("tps_per_req_median"))
-        if speed and summary.get("scenario") == _COMMON_SCENARIO:
+        if speed and summary.get("scenario") == COMMON_SCENARIO:
             speeds.setdefault(name, speed)
-    rows = [{"label": name, "speed": speed, "value": _rate(speed)} for name, speed in speeds.items()]
+    rows = [{"label": name, "speed": speed, "value": rate(speed)} for name, speed in speeds.items()]
     rows.sort(key=lambda row: -row["speed"])
     _with_widths(rows, "speed", "width")
     return rows
@@ -188,7 +191,7 @@ def _step(number: int, name: str, child: BenchmarkRun | None) -> dict[str, Any]:
     return {"name": f"{number} of 2: {name}", "label": STATUS_LABELS[status], "dot": STATUS_DOTS[status]}
 
 
-def _settings_text(run: BenchmarkRun) -> str:
+def settings_text(run: BenchmarkRun) -> str:
     params = run.params or {}
     if run.benchmark_kind == "QUALITY":
         return str(params.get("quality_preset", "industry_lite"))
@@ -208,7 +211,7 @@ def result_page(payload: dict[str, Any], run: BenchmarkRun, children: list[Bench
     if run.benchmark_kind == "COMPLETE":
         steps = [_step(1, "speed", by_kind.get("PERF")), _step(2, "quality", by_kind.get("QUALITY"))]
     return {
-        "name": run.instance.model_name if run.instance else (run.model_id or "Another program"),
+        "name": model_name(run),
         "kind": KIND_LABELS[run.benchmark_kind],
         "status_label": STATUS_LABELS[status],
         "status_dot": STATUS_DOTS[status],
@@ -223,6 +226,6 @@ def result_page(payload: dict[str, Any], run: BenchmarkRun, children: list[Bench
         ],
         "warnings": [*payload["warnings"], *([skipped] if skipped and skipped not in payload["warnings"] else [])],
         "steps": steps,
-        "settings": _settings_text(run),
-        "compare_id": by_kind["PERF"].id if "PERF" in by_kind else (run.id if run.benchmark_kind == "PERF" else None),
+        "settings": settings_text(run),
+        "compare_id": run.id,
     }

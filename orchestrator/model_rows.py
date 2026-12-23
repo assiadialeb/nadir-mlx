@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+from contextlib import suppress
+from pathlib import Path
 from typing import Any, Iterable
 
 from orchestrator.instance_locks import is_slot_lock_held_elsewhere
@@ -12,7 +14,7 @@ from orchestrator.mac_model_fit import load_mac_hardware_profile
 from orchestrator.memory_pressure import host_available_bytes
 from orchestrator.models import InferenceInstance, ModelDownload
 from orchestrator.server_types import SERVER_TYPES
-from orchestrator.ui_selectors import LAUNCH_MODE_CAPABILITY_KEYS, apply_installed_models_filters
+from orchestrator.ui_selectors import LAUNCH_MODE_CAPABILITY_KEYS, apply_installed_models_filters, format_disk_size
 
 # Plain names of what a model does: (kind, use).
 KINDS: dict[str, tuple[str, str]] = {
@@ -113,6 +115,22 @@ def list_state() -> str:
     ]
     downloads = list(ModelDownload.objects.filter(status="DOWNLOADING").order_by("pk").values_list("pk", flat=True))
     return hashlib.sha256(json.dumps([servers, downloads], sort_keys=True).encode()).hexdigest()[:16]
+
+
+def download_progress() -> dict[str, dict[int, str]]:
+    """What is already on the disk of each download in progress; empty without any."""
+    downloads = ModelDownload.objects.filter(status="DOWNLOADING")
+    done = {download.pk: f"{format_disk_size(_written_bytes(download.local_path))} so far" for download in downloads}
+    return {"downloads": done} if done else {}
+
+
+def _written_bytes(folder: str) -> int:
+    """Space really used: a file may have its final size before its content."""
+    total = 0
+    for path in Path(folder).rglob("*"):
+        with suppress(OSError):  # A temporary file, renamed since.
+            total += path.lstat().st_blocks * 512
+    return total
 
 
 def build_rows(

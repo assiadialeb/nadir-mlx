@@ -38,7 +38,7 @@ from .server_config_schema import (
 from .gateway_telemetry_services import list_recent_gateway_timings, prompt_cache_hit_rate
 from .lifecycle_selectors import LIFECYCLE_UI_CHOICES
 from .discover_page import DEFAULT_SORT, discover_context
-from .model_rows import build_rows, kind_choices, list_state, memory_summary, model_modes
+from .model_rows import build_rows, download_progress, kind_choices, list_state, memory_summary, model_modes
 from .ui_selectors import (
     apply_installed_models_filters,
     fetch_hf_models,
@@ -56,28 +56,14 @@ from .benchmark_service import (
     delete_benchmark_run,
 )
 from .benchmark_results import DEFAULT_PRESET, PRESETS, result_page, run_row, speed_by_model
+from .benchmark_history import compare_context, history_context
 from .benchmark_selectors import (
-    benchmark_endpoint_kind,
-    benchmark_run_label,
-    benchmark_run_list_row,
-    build_benchmark_history_query,
-    build_comparison_snapshot,
-    build_benchmark_status_payload,
     benchmark_detail_phase_message,
-    chart_series_for_runs,
-    comparison_pair_label,
-    comparison_rows,
-    filter_benchmark_runs,
-    find_comparison_candidates,
-    find_draft_ab_pairs,
-    benchmark_draft_label,
-    list_distinct_preset_keys,
-    list_filter_options,
-    paginate_benchmark_runs,
-    parse_benchmark_history_query,
-    runs_for_chart_filters,
     benchmark_history_model_query,
+    build_benchmark_status_payload,
+    build_comparison_snapshot,
 )
+from .first_model import first_choices
 from .process_state import OncePerProcess
 from .security_utils import benchmark_compare_export_filename, build_models_redirect_url
 
@@ -264,13 +250,15 @@ def _render_models_page(request):
     query, capability, sort, _fits_mac = parse_installed_models_query(request.GET)
     # Sorting by Mac fit is for the catalog only.
     sort = 'name_asc' if sort == 'mac_recommended' else sort
+    is_empty = not models and not instances
     rows = build_rows(models, instances, query=query, capability=capability, sort=sort)
     return render(request, 'orchestrator/servers.html', {
         **rows,
         'list_state': state,
         'rows': [*rows['available'], *rows['off']],
         'has_rows': any(rows.values()),
-        'is_empty': not models and not instances,
+        'is_empty': is_empty,
+        'first_choices': first_choices() if is_empty else [],
         'running_count': sum(instance.status == 'RUNNING' for instance in instances),
         'memory': memory_summary(models, instances),
         'filter_query': query,
@@ -297,7 +285,7 @@ def _render_models_page(request):
 @login_required
 def servers_state_view(request):
     """Asked every two seconds by the Models page, to know when to update itself."""
-    return JsonResponse({"state": list_state()})
+    return JsonResponse({"state": list_state(), **download_progress()})
 
 
 @login_required
@@ -508,14 +496,16 @@ def logs_view(request, model_name, port):
         return redirect('servers')
 
     logs = get_instance_logs(model_name, port)
-    
+    if not logs.strip() or logs == "Log file not found.":
+        logs = "Nothing yet. The log is written when the model starts."
+
     if request.headers.get('x-requested-with') == 'XMLHttpRequest':
         return JsonResponse({'logs': logs})
         
     return render(request, 'orchestrator/logs.html', {
         'model_name': model_name,
         'port': port,
-        'logs': logs
+        'logs': logs,
     })
 
 
@@ -631,84 +621,12 @@ def _safe_redirect_target(request, raw_next: str | None) -> str:
 
 @login_required
 def benchmark_history_view(request):
-    filters = parse_benchmark_history_query(request.GET)
-    queryset = filter_benchmark_runs(filters)
-    runs, page_obj = paginate_benchmark_runs(queryset, filters["page"])
-    rows = [benchmark_run_list_row(run, filters["scenario"]) for run in runs]
-    chart_runs = runs_for_chart_filters(filters)
-    chart_data = chart_series_for_runs(chart_runs, scenario=filters["scenario"])
-
-    return render(request, "orchestrator/benchmark_history.html", {
-        "filters": filters,
-        "rows": rows,
-        "page_obj": page_obj,
-        "filter_options": list_filter_options(),
-        "preset_keys": list_distinct_preset_keys(BenchmarkRun.objects.all()),
-        "chart_data": chart_data,
-        "history_query": build_benchmark_history_query(
-            **{**filters, "page": None},
-        ),
-    })
+    return render(request, "orchestrator/benchmark_history.html", history_context(request.GET))
 
 
 @login_required
 def benchmark_compare_view(request):
-    filters = parse_benchmark_history_query(request.GET)
-    preset_key = filters.get("preset_key") or None
-    completed = BenchmarkRun.objects.filter(status="COMPLETED").select_related("instance")
-    gateway_port = settings.NADIR_GATEWAY_PORT
-    suggested_pairs = find_comparison_candidates(
-        completed,
-        preset_key=preset_key,
-    )
-    suggested_draft_pairs = find_draft_ab_pairs(
-        completed,
-        preset_key=preset_key,
-    )
-
-    run_a_id = str(request.GET.get("run_a") or "").strip()
-    run_b_id = str(request.GET.get("run_b") or "").strip()
-    run_a = run_b = None
-    rows: list[dict] = []
-    chart_overlay: dict = {}
-
-    if run_a_id.isdigit() and run_b_id.isdigit():
-        run_a = get_object_or_404(BenchmarkRun, id=int(run_a_id), status="COMPLETED")
-        run_b = get_object_or_404(BenchmarkRun, id=int(run_b_id), status="COMPLETED")
-        rows = comparison_rows(run_a, run_b)
-        chart_overlay = _comparison_chart_payload(run_a, run_b, gateway_port)
-
-    completed_runs = list(completed.order_by("-completed_at")[:100])
-    completed_run_options = [
-        {"id": run.id, "label": benchmark_run_label(run, gateway_port)}
-        for run in completed_runs
-    ]
-    suggested_pair_labels = [
-        (run_a, run_b, comparison_pair_label(run_a, run_b, gateway_port))
-        for run_a, run_b in suggested_pairs
-    ]
-    suggested_draft_pair_labels = [
-        (
-            run_a,
-            run_b,
-            f"{benchmark_draft_label(run_a.params)} vs {benchmark_draft_label(run_b.params)}",
-        )
-        for run_a, run_b in suggested_draft_pairs
-    ]
-
-    return render(request, "orchestrator/benchmark_compare.html", {
-        "filters": filters,
-        "suggested_pairs": suggested_pair_labels,
-        "suggested_draft_pairs": suggested_draft_pair_labels,
-        "completed_runs": completed_runs,
-        "completed_run_options": completed_run_options,
-        "gateway_port": gateway_port,
-        "run_a": run_a,
-        "run_b": run_b,
-        "comparison_rows": rows,
-        "chart_overlay": chart_overlay,
-        "preset_keys": list_distinct_preset_keys(completed),
-    })
+    return render(request, "orchestrator/benchmark_compare.html", compare_context(request.GET))
 
 
 @login_required
@@ -729,44 +647,3 @@ def benchmark_compare_export_view(request):
     export_filename = benchmark_compare_export_filename(run_a.id, run_b.id)
     response["Content-Disposition"] = f'attachment; filename="{export_filename}"'
     return response
-
-
-def _comparison_chart_payload(
-    run_a: BenchmarkRun,
-    run_b: BenchmarkRun,
-    gateway_port: int,
-) -> dict:
-    """Build grouped bar chart data for two benchmark runs."""
-    rows = comparison_rows(run_a, run_b)
-    labels = [row["scenario"] for row in rows]
-
-    def metric(row: dict | None, key: str) -> float | None:
-        if not row:
-            return None
-        raw = row.get(key)
-        if raw is None or raw == "N/A":
-            return None
-        try:
-            return float(raw)
-        except (TypeError, ValueError):
-            return None
-
-    return {
-        "labels": labels,
-        "left_label": _run_chart_label(run_a, gateway_port),
-        "right_label": _run_chart_label(run_b, gateway_port),
-        "ttft_p50_ms": {
-            "left": [metric(row["left"], "ttft_p50_ms") for row in rows],
-            "right": [metric(row["right"], "ttft_p50_ms") for row in rows],
-        },
-        "aggregate_tps": {
-            "left": [metric(row["left"], "aggregate_tps") for row in rows],
-            "right": [metric(row["right"], "aggregate_tps") for row in rows],
-        },
-    }
-
-
-def _run_chart_label(run: BenchmarkRun, gateway_port: int) -> str:
-    model = run.instance.model_name if run.instance_id else (run.model_id or "endpoint")
-    kind = benchmark_endpoint_kind(run, gateway_port)
-    return f"#{run.id} {kind} · {model}"

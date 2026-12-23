@@ -1,0 +1,35 @@
+{% load static models_folder %}
+<div class="py-10 space-y-7 text-center">
+    <img src="{% static 'orchestrator/icons/nadir-mlx-logo.png' %}" alt="" width="84" height="84" class="mx-auto">
+    <div class="mx-auto max-w-lg">
+        <h2 class="text-3xl font-bold tracking-tight">Welcome to Nadir-MLX</h2>
+        {% if downloading_models %}
+        <p class="mt-2 text-slate-600">Your first model is on its way. It starts by itself when it is ready: you can close this window.</p>
+        {% else %}
+        <p class="mt-2 text-slate-600">Run AI models on this Mac, and use them in all your apps. Choose a first model: it starts by itself when it is ready.</p>
+        {% endif %}
+    </div>
+    {% if downloading_models %}
+    <div class="mx-auto max-w-lg text-left">{% include 'orchestrator/partials/downloads.html' %}</div>
+    {% else %}
+    <div class="first-choices">
+        {% for choice in first_choices %}
+        <form method="POST" action="{% url 'download' %}" class="card p-5 flex flex-col gap-3 text-left">
+            {% csrf_token %}
+            <input type="hidden" name="tab" value="installed">
+            <input type="hidden" name="repo_id" value="{{ choice.repo_id }}">
+            <span class="tile tile--card {{ choice.tile_class }}">{% include 'orchestrator/partials/icon.html' with name=choice.mode size=26 %}</span>
+            <div class="flex-1">
+                <h3 class="font-semibold">{{ choice.title }}</h3>
+                <p class="mt-1 text-sm text-slate-600">{{ choice.text }}</p>
+            </div>
+            <p class="text-xs text-slate-500">{{ choice.note }}</p>
+            {% if choice.error %}<p class="text-xs text-rose-600 break-words">The download stopped. {{ choice.error }}</p>{% endif %}
+            <button type="submit" class="btn{% if forloop.first %} btn--main{% endif %} w-full" aria-label="{% if choice.error %}Retry{% else %}Get{% endif %}: {{ choice.title }}">{% if choice.error %}Retry{% else %}Get{% endif %}</button>
+        </form>
+        {% endfor %}
+    </div>
+    <p class="text-sm"><a href="{% url 'models' %}?tab=hub&amp;sort=mac_recommended&amp;fits_mac=1" class="text-indigo-600 hover:underline">See all the models for this Mac</a></p>
+    {% endif %}
+    <p class="text-xs text-slate-500">The models stay on this Mac, in <code class="break-all">{% models_folder %}</code>.</p>
+</div>
