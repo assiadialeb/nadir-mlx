@@ -1,7 +1,11 @@
 import Foundation
 
 /// Output of `manage.py serve`. The previous run is kept next to it.
+/// Nadir shortens it when it gets too large (`log_limit.py`).
 public struct LogFile: Sendable {
+    /// Tells Nadir where this log is.
+    static let environmentKey = "NADIR_APP_LOG"
+
     public let url: URL
 
     public init(folder: URL) {
@@ -21,8 +25,10 @@ public struct LogFile: Sendable {
             try? files.removeItem(at: previous)
             try files.moveItem(at: url, to: previous)
         }
-        files.createFile(atPath: url.path, contents: nil, attributes: [.posixPermissions: 0o600])
-        return try FileHandle(forWritingTo: url)
+        // Append mode: the log can be shortened while Nadir writes.
+        let descriptor = open(url.path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0o600)
+        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        return FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
     }
 
     func lastLines(_ count: Int = 6) -> String {

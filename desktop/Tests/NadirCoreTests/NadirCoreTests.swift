@@ -349,4 +349,26 @@ private struct FakeApp {
         #expect(try String(contentsOf: previous, encoding: .utf8) == "first")
         #expect(checkout.log.lastLines() == "second")
     }
+
+    /// Nadir shortens the log while it writes: the next line must follow the text that is left.
+    @Test func logCanBeShortenedWhileInUse() throws {
+        let log = try FakeCheckout().log
+        let output = try log.startNew()
+        try output.write(contentsOf: Data("old line\nrecent line\n".utf8))
+        let other = try FileHandle(forUpdating: log.url)
+        try other.truncate(atOffset: 9)
+        try output.write(contentsOf: Data("new line\n".utf8))
+        #expect(try String(contentsOf: log.url, encoding: .utf8) == "old line\nnew line\n")
+        let mode = try FileManager.default.attributesOfItem(atPath: log.url.path)[.posixPermissions] as? Int
+        #expect(mode == 0o600)
+    }
+
+    @Test @MainActor func nadirKnowsWhereTheLogOfTheAppIs() async throws {
+        let checkout = try FakeCheckout(python: "echo \"$NADIR_APP_LOG\" > log-path\n" + FakeCheckout.working())
+        let stack = try checkout.stack()
+        await stack.start()
+        let path = try String(contentsOf: checkout.root.appendingPathComponent("log-path"), encoding: .utf8)
+        #expect(path.trimmingCharacters(in: .newlines) == checkout.log.url.path)
+        try await stack.stop()
+    }
 }
