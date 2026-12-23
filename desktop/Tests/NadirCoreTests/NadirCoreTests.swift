@@ -45,8 +45,13 @@ private struct FakeCheckout {
         class Page(http.server.BaseHTTPRequestHandler):
             def answer(self, status, body):
                 self.send_response(status); self.end_headers(); self.wfile.write(body)
-            def do_GET(self): self.answer(200, b"Nadir MLX")
+            def do_GET(self):
+                if self.path != "/app/menu/": return self.answer(200, b"Nadir MLX")
+                self.answer(200 if self.headers["Authorization"] else 403, b"{\\"address\\": \\"a\\", \\"memory\\": {\\"used_gb\\": 0, \\"total_gb\\": null}, \\"models\\": [{\\"id\\": 7, \\"name\\": \\"m\\", \\"detail\\": \\"d\\", \\"is_on\\": true, \\"off_note\\": \\"n\\"}]}")
             def do_POST(self):
+                if self.path == "/app/menu/7/":
+                    on = self.rfile.read(int(self.headers["Content-Length"])) == b"on=1"
+                    return self.answer(200 if on else 409, b"{\\"error\\": \\"Busy.\\"}")
                 sent = self.headers["Authorization"].removeprefix("Bearer ")
                 form = self.headers["X-CSRFToken"]
                 known = hashlib.sha256(sent.encode()).hexdigest() == os.environ["NADIR_APP_SECRET_SHA256"]
@@ -269,6 +274,19 @@ private struct FakeApp {
         try await stack.stop()
         #expect(await stack.signInLink() == nil)
         #expect(!FileManager.default.fileExists(atPath: file.path))
+    }
+
+    @Test func theMenuShowsAndSwitchesTheModels() async throws {
+        let stack = try FakeCheckout(python: FakeCheckout.withoutAccount).stack()
+        #expect(await stack.menu() == nil)
+        await stack.start()
+        let content = try #require(await stack.menu())
+        let model = try #require(content.models.first)
+        #expect(model.id == 7 && model.isOn && content.memoryText == nil)
+        try await stack.turn(model, on: true)
+        let refused = await #expect(throws: NadirStack.SwitchError.self) { try await stack.turn(model, on: false) }
+        #expect(refused?.errorDescription == "Busy.")
+        try await stack.stop()
     }
 
     @Test func aNadirStartedElsewhereKeepsItsSignInPage() async throws {

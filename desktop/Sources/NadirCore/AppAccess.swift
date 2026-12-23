@@ -25,20 +25,39 @@ struct AppAccess: Sendable {
 
     /// Ask Nadir for a link that works once. Nil when Nadir does not accept this app.
     func link(to dashboard: URL) async -> URL? {
-        let form = String(Self.randomHex().prefix(32))
-        var request = URLRequest(url: dashboard.appendingPathComponent("app/link/"))
-        request.httpMethod = "POST"
-        request.timeoutInterval = 5
-        request.httpShouldHandleCookies = false
-        request.setValue("Bearer \(secret)", forHTTPHeaderField: "Authorization")
-        // Django's protection against forged forms: the same value twice.
-        request.setValue("csrftoken=\(form)", forHTTPHeaderField: "Cookie")
-        request.setValue(form, forHTTPHeaderField: "X-CSRFToken")
-        guard let (data, response) = try? await Self.session.data(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 200,
+        guard let (status, data) = try? await post("app/link/", to: dashboard), status == 200,
               let path = try? JSONDecoder().decode([String: String].self, from: data)["path"],
               path.hasPrefix("/app/open/") else { return nil }
         return URL(string: path, relativeTo: dashboard)?.absoluteURL
+    }
+
+    func get(_ path: String, from dashboard: URL) async throws -> (status: Int, body: Data) {
+        try await send(URLRequest(url: dashboard.appendingPathComponent(path), timeoutInterval: 10))
+    }
+
+    func post(
+        _ path: String,
+        to dashboard: URL,
+        body: String = "",
+        timeout: TimeInterval = 5
+    ) async throws -> (status: Int, body: Data) {
+        let form = String(Self.randomHex().prefix(32))
+        var request = URLRequest(url: dashboard.appendingPathComponent(path), timeoutInterval: timeout)
+        request.httpMethod = "POST"
+        request.httpBody = Data(body.utf8)
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        // Django's protection against forged forms: the same value twice.
+        request.setValue("csrftoken=\(form)", forHTTPHeaderField: "Cookie")
+        request.setValue(form, forHTTPHeaderField: "X-CSRFToken")
+        return try await send(request)
+    }
+
+    private func send(_ request: URLRequest) async throws -> (status: Int, body: Data) {
+        var request = request
+        request.httpShouldHandleCookies = false
+        request.setValue("Bearer \(secret)", forHTTPHeaderField: "Authorization")
+        let (data, response) = try await Self.session.data(for: request)
+        return ((response as? HTTPURLResponse)?.statusCode ?? 0, data)
     }
 }
 

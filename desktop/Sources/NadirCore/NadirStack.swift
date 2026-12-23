@@ -15,6 +15,10 @@ public final class NadirStack {
         public let errorDescription: String?
     }
 
+    public struct SwitchError: Error, LocalizedError {
+        public let errorDescription: String?
+    }
+
     public private(set) var state: State = .stopped {
         didSet { if state != oldValue { onChange?(state) } }
     }
@@ -70,6 +74,23 @@ public final class NadirStack {
     /// A link that opens the dashboard without an account, once. Nil when Nadir asks for one.
     public func signInLink() async -> URL? {
         await access?.link(to: dashboard)
+    }
+
+    /// What the menu bar shows. Nil when Nadir does not run, or was not started by this app.
+    public func menu() async -> MenuContent? {
+        guard state == .running, let answer = try? await access?.get("app/menu/", from: dashboard),
+              answer.status == 200 else { return nil }
+        return MenuContent(json: answer.body)
+    }
+
+    /// Turn a model on or off. Stopping one waits until it left memory.
+    public func turn(_ model: MenuContent.Model, on: Bool) async throws {
+        guard let access else { return }
+        let answer = try await access.post(
+            "app/menu/\(model.id)/", to: dashboard, body: on ? "on=1" : "on=0", timeout: 90)
+        guard answer.status != 200 else { return }
+        let reason = try? JSONDecoder().decode([String: String].self, from: answer.body)["error"]
+        throw SwitchError(errorDescription: reason ?? "Nadir-MLX refused the change (code \(answer.status)).")
     }
 
     private func launch() async {

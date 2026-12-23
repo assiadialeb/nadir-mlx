@@ -45,6 +45,24 @@ Some audio formats (AAC, for example) need `ffmpeg`, which is not included: `bre
 
 The app holds two versions of MLX. On macOS 26 and later it uses the one that knows the neural accelerators of recent Macs: on an M5 Ultra, it reads a prompt about four times faster.
 
+## Menu of the icon
+
+| Entry | What it does |
+|---|---|
+| State, memory used by the models | Green when your apps can use Nadir-MLX |
+| Start Nadir-MLX | Only when it is stopped or has a problem |
+| A switch for each model | Turns it on or off, like on the Models page. Turning it off asks first |
+| Show All Models | Only with more than 10 models: opens the Models page |
+| Open Nadir-MLX (⌘O) | Opens the window |
+| Copy Address for Apps | Copies the address to enter in your apps |
+| Settings… (⌘,) | Opens the settings page. Also in the menu of the window |
+| Show Logs | Opens the log of the app |
+| Choose Nadir-MLX Folder… | Uses the Nadir of another folder, for developers |
+| Use Built-in Nadir-MLX | Only when another folder is used |
+| Quit Nadir-MLX (⌘Q) | Stops everything |
+
+The models and the address only show for a Nadir started by the app: another one does not know its secret.
+
 ## Behaviour
 
 - **Opening the app** starts `manage.py serve`, or connects to a Nadir that already runs, even one started from a terminal.
@@ -62,7 +80,7 @@ The log is `~/Library/Logs/Nadir/nadir.log`; the previous run is `nadir.previous
 
 ## No account
 
-A Nadir started by the app opens without a sign-in page, in the app and with `Open in Browser`.
+A Nadir started by the app opens without a sign-in page.
 
 - **How:** the app creates a secret each time it starts Nadir and gives it only the SHA-256. It exchanges the secret for a link that works once, within 30 seconds. A new start ends the former sessions.
 - **Where the secret is:** in `~/Library/Application Support/Nadir/session-secret`, readable only by your macOS user, and deleted by `Quit Nadir-MLX`. The app needs it again after a forced quit.

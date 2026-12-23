@@ -130,7 +130,7 @@ def test_a_request_without_the_secret_is_refused(header, app_mode) -> None:
 
 @pytest.mark.ac("MLX-154:AC5")
 def test_every_page_needs_a_session(app_mode) -> None:
-    public = {"root", "login", "logout", "app_link", "app_open"}
+    public = {"root", "login", "logout", "app_link", "app_open", "app_menu", "app_menu_switch"}
     checked = 0
     for pattern in get_resolver("orchestrator.urls").url_patterns:
         if pattern.name in public:

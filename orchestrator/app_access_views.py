@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from functools import wraps
+
 from django.contrib import messages
 from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import redirect
@@ -17,13 +20,24 @@ def _assert_available(request: HttpRequest) -> None:
         raise Http404
 
 
+def for_the_app(view: Callable[..., HttpResponse]) -> Callable[..., HttpResponse]:
+    """Only answer the desktop app of this Mac, which sends its secret."""
+
+    @wraps(view)
+    def guarded(request: HttpRequest, *args: object, **kwargs: object) -> HttpResponse:
+        _assert_available(request)
+        if not app_access.has_app_secret(request):
+            return JsonResponse({"error": "Refused."}, status=403)
+        return view(request, *args, **kwargs)
+
+    return guarded
+
+
 @never_cache
 @require_POST
+@for_the_app
 def create_link_view(request: HttpRequest) -> HttpResponse:
-    """The app sends its secret and gets a link for its window or the browser."""
-    _assert_available(request)
-    if not app_access.has_app_secret(request):
-        return JsonResponse({"error": "Refused."}, status=403)
+    """The app sends its secret and gets a link for its window."""
     return JsonResponse({"path": reverse("app_open", args=[app_access.create_link_token()])})
 
 
