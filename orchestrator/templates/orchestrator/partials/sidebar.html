@@ -34,11 +34,7 @@
         {% include 'orchestrator/partials/theme_select.html' %}
         {% if not user.is_desktop_app %}
         <div class="flex items-center justify-between gap-2 px-1">
-            {% if user.is_staff %}
-            <a href="{% url 'admin:index' %}" class="text-xs text-slate-600 hover:text-indigo-700 truncate" title="Django admin">{{ user.username }}</a>
-            {% else %}
             <span class="text-xs text-slate-600 truncate">{{ user.username }}</span>
-            {% endif %}
             <form method="post" action="{% url 'logout' %}">
                 {% csrf_token %}
                 <button type="submit" class="text-xs text-rose-600 hover:text-rose-700 whitespace-nowrap">Sign out</button>

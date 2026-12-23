@@ -147,7 +147,7 @@ See [Nadir Gateway](docs/usage/nadir-gateway.md) for the control-plane vs data-p
 
 | Port | Service |
 |------|---------|
-| `8000` | Django admin UI |
+| `8000` | Dashboard |
 | `11380` | Nadir Gateway (`NADIR_GATEWAY_PORT`) — OpenAI, Anthropic, Ollama, batch |
 | `11381` | Nadir MCP (`NADIR_MCP_PORT`, optional — `run_mcp`) |
 | `11400–11500` | MLX inference instances (auto-assigned) |

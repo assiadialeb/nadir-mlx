@@ -58,7 +58,7 @@ class AppUser(AnonymousUser):
     id = pk = 0
     username = "Nadir app"
     is_staff = True
-    # The Django admin edits accounts: it still asks for a real one.
+    # Not an account: refused wherever Django asks for an active one.
     is_active = False
     is_desktop_app = True
 
