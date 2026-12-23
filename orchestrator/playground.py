@@ -278,7 +278,7 @@ def stream_answer(request: dict[str, Any]) -> Iterator[dict[str, Any]]:
                 answer.read()
                 yield {"error": refusal(answer)}
                 return
-            yield from _events(answer.iter_lines(), measure, most_calls=calls_left(request["messages"]))
+            yield from _events(answer.iter_lines(), measure, most_calls=calls_left(request.get("messages", [])))
     except httpx.ConnectError:
         yield {"error": UNREACHABLE}
     except httpx.HTTPError:

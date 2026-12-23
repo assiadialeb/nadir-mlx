@@ -15,6 +15,7 @@ from typing import Any
 from asgiref.sync import async_to_sync
 from mcp.server.fastmcp.exceptions import ToolError
 from mcp.types import TextContent, Tool
+from pydantic import TypeAdapter, ValidationError
 
 from orchestrator.mcp.options import can_change_options
 from orchestrator.mcp.server import mcp
@@ -26,6 +27,7 @@ NADIR = "nadir"
 # For one message of the user: a model could go round in circles.
 MOST_CALLS = 10
 _LONGEST_RESULT = 20_000
+_NUMBER = TypeAdapter(int)
 _UNEXPECTED = "The page sent an unexpected message. Reload it."
 _NEEDS_PERMISSION = {"nadir_options_set", "nadir_options_undo"}
 # What starts a tool call in the templates that mlx-lm and mlx-vlm understand.
@@ -140,11 +142,13 @@ def _values(arguments: str) -> dict[str, Any] | None:
 
 
 def _target(values: dict[str, Any] | None) -> InferenceInstance | None:
-    """The model server that a call is about. A model can write its number as a text."""
-    number = str((values or {}).get("instance_id", ""))
-    if not re.fullmatch(r"[0-9]{1,9}", number):
+    """The model server that a call is about."""
+    try:
+        # Read as the tool reads it: "3" and 3.0 are 3 too.
+        number = _NUMBER.validate_python((values or {}).get("instance_id"))
+        return InferenceInstance.objects.filter(pk=number).first()
+    except (ValidationError, OverflowError):
         return None
-    return InferenceInstance.objects.filter(pk=int(number)).first()
 
 
 # --- A call that runs ---
