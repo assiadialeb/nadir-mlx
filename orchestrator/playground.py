@@ -35,8 +35,12 @@ _REASONS = {
     "bad_gateway": "The model stopped before the end of its answer. Its log, in Models, tells why.",
     "payload_too_large": "This conversation is too large. Start a new one, or use fewer pictures.",
 }
-_UNREACHABLE = "Nadir cannot reach its models. Restart it in Settings, then try again."
 _CUT = _REASONS["bad_gateway"]
+# The gateway gives no code when an answer breaks on the way.
+_REASONS["gateway_error"] = _CUT
+# A speed over a few words means nothing.
+_FEWEST_TOKENS = 10
+_UNREACHABLE = "Nadir cannot reach its models. Restart it in Settings, then try again."
 
 
 def can_chat(instance: InferenceInstance) -> bool:
@@ -173,7 +177,7 @@ class _Measure:
         if self.first_at is not None and self.last_at is not None:
             summary["first_token_ms"] = round((self.first_at - self.asked_at) * 1000)
             writing = self.last_at - self.first_at
-            if tokens and tokens > 1 and writing > 0:
+            if tokens and tokens >= _FEWEST_TOKENS and writing > 0:
                 summary["tokens_per_second"] = round((tokens - 1) / writing, 1)
         return {name: value for name, value in summary.items() if value is not None}
 
@@ -251,5 +255,5 @@ def _refusal(answer: httpx.Response) -> str:
 
 def _reason(error: Any) -> str:
     details = error if isinstance(error, dict) else {"message": error}
-    known = _REASONS.get(str(details.get("code")))
+    known = _REASONS.get(str(details.get("code") or details.get("type")))
     return known or f"The model refused this message: {str(details.get('message') or 'no reason given')[:300]}"

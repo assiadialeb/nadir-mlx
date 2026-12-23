@@ -25,7 +25,7 @@ They apply to the next message, and only to this page: the options of the model 
 ## Under each answer
 
 - **First token**: the wait before the first word, reasoning included.
-- **Tokens/s**: how fast the model writes.
+- **Tokens/s**: how fast the model writes. Not shown for an answer of a few words.
 - **Reused**: the part of the conversation that the model did not have to read again. Shown when the model reports it.
 
 ## Privacy

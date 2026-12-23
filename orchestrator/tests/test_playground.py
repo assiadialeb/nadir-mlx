@@ -201,7 +201,7 @@ def test_what_is_not_json_or_too_large_is_refused(page, monkeypatch) -> None:
 @pytest.mark.ac("MLX-170:AC2")
 @pytest.mark.ac("MLX-170:AC6")
 def test_the_answer_comes_piece_by_piece_then_its_measures(page) -> None:
-    usage = {"completion_tokens": 3, "prompt_tokens": 20, "prompt_tokens_details": {"cached_tokens": 12}}
+    usage = {"completion_tokens": 30, "prompt_tokens": 20, "prompt_tokens_details": {"cached_tokens": 12}}
     with gateway(
         ": keep-alive", delta(reasoning_content="Hmm"), delta(content="Hé"), delta(content="llo"),
         delta(finish="stop"), {"choices": [], "usage": usage}, "data: [DONE]",
@@ -210,7 +210,7 @@ def test_the_answer_comes_piece_by_piece_then_its_measures(page) -> None:
     pieces = [event for event in events if event]
     assert pieces[:-1] == [{"thought": "Hmm"}, {"text": "Hé"}, {"text": "llo"}]
     done = pieces[-1]["done"]
-    assert (done["tokens"], done["prompt_tokens"], done["reused_tokens"], done["is_cut"]) == (3, 20, 12, False)
+    assert (done["tokens"], done["prompt_tokens"], done["reused_tokens"], done["is_cut"]) == (30, 20, 12, False)
     assert done["first_token_ms"] >= 0
     assert done["tokens_per_second"] > 0
 
@@ -255,7 +255,7 @@ def test_stopping_closes_the_link_with_the_model() -> None:
     (["<html>"], {"status": 500}, "code 500"),
     ([{}], {"failure": httpx.ConnectError("refused")}, "Restart it in Settings"),
     ([{}], {"failure": httpx.ReadError("cut")}, "stopped before the end"),
-    ([delta(content="Hi"), {"error": {"code": "bad_gateway"}}], {}, "stopped before the end"),
+    ([delta(content="Hi"), {"error": {"message": "x", "type": "gateway_error"}}], {}, "stopped before the end"),
     ([delta(content="Hi"), "data: {broken"], {}, "stopped before the end"),
 ])
 def test_an_error_is_told_in_plain_words(page, lines, options, reason) -> None:

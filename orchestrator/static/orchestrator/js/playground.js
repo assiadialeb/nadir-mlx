@@ -120,7 +120,7 @@
         if (done.first_token_ms !== undefined) parts.push(`First token ${(done.first_token_ms / 1000).toFixed(2)} s`);
         if (done.tokens_per_second !== undefined) parts.push(`${done.tokens_per_second} tokens/s`);
         if (done.tokens !== undefined) parts.push(`${done.tokens} tokens`);
-        if (done.reused_tokens !== undefined) parts.push(`${done.reused_tokens} of ${done.prompt_tokens} reused`);
+        if (done.reused_tokens !== undefined) parts.push(`${done.reused_tokens} of ${done.prompt_tokens} prompt tokens reused`);
         if (done.is_cut) parts.push('cut at the maximum length');
         return parts.join(' · ');
     }
@@ -142,8 +142,8 @@
             clearTimeout(timer);
             timer = null;
             const follow = isAtBottom();
-            thoughts.hidden = !answer.thought;
-            thought.textContent = answer.thought;
+            thoughts.hidden = !answer.thought.trim();
+            thought.textContent = answer.thought.trim();
             summary.textContent = answer.text ? 'Reasoning' : 'Thinking…';
             body.replaceChildren(...globalThis.renderMarkdown(answer.text));
             if (follow) goToBottom();

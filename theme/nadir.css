@@ -734,6 +734,7 @@ label > .field {
 }
 
 .chat-error {
+    margin-top: 12px;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -817,6 +818,10 @@ label > .field {
     border-bottom: 1px solid rgb(var(--slate-200));
     text-align: left;
     vertical-align: top;
+}
+
+.chat-page textarea.field {
+    padding: 8px 10px;
 }
 
 .chat-composer {
