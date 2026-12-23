@@ -52,7 +52,7 @@ The accelerator is inside the versions whose name ends with `-mtp`. There is not
 
 The accelerator is inside the original version, and the model is its own `draft_model`. A conversion does not include it: Nadir refuses it as a `draft_model`.
 
-**In the app:** the profile **Fast generation (MTP)** appears only for a version that includes it. See the [Mistral 5 runbook](gateway-runbooks/mistral5.md).
+**In the app:** the profile **Fast generation (MTP), one request at a time** appears only for a version that includes it. It is slower when several requests arrive together. See the [Mistral 5 runbook](gateway-runbooks/mistral5.md).
 
 ## Other families (draft / speculative)
 

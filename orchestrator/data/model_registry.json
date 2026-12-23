@@ -734,13 +734,14 @@
     },
     {
       "id": "mistral5_mtp_perf",
-      "label": "Fast generation (MTP)",
+      "label": "Fast generation (MTP), one request at a time",
       "launch_mode": "MULTIMODAL",
       "family": "mistral5_vlm",
       "needs_native_mtp": true,
       "server_config": {
         "advanced": {
-          "draft_kind": "mtp"
+          "draft_kind": "mtp",
+          "draft_block_size": 2
         }
       }
     }

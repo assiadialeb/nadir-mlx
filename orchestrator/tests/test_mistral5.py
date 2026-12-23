@@ -47,8 +47,10 @@ def _mtp(draft_model: str) -> dict:
 @pytest.mark.ac("MLX-143:AC2")
 def test_the_original_version_uses_its_own_accelerator(models) -> None:
     [profile] = resolve_perf_profiles_for_model(NATIVE, "MULTIMODAL")
-    assert profile["label"] == "Fast generation (MTP)"
-    assert profile["server_config"] == _mtp(NATIVE)
+    assert profile["label"] == "Fast generation (MTP), one request at a time"
+    advanced = profile["server_config"]["advanced"]
+    # Two words at a time: the fastest in every measure on the real model.
+    assert advanced == {**_mtp(NATIVE)["advanced"], "draft_block_size": 2}
     config = validate_and_normalize_server_config("MULTIMODAL", profile["server_config"], model_name=NATIVE)
     command = _build_launch_command(str(models / NATIVE), 11500, "MULTIMODAL", config, NATIVE)
     assert command[command.index("--draft-kind") + 1] == "mtp"

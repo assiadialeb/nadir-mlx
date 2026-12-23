@@ -17,7 +17,7 @@ The support comes from the engine that Nadir installs, `mlx-vlm==0.8.6`: there i
 ## 2. Start it
 
 1. In **Models**, click **Options…**
-2. Choose the **Performance** profile **Fast generation (MTP)**
+2. If you use it for one request at a time, choose the **Performance** profile **Fast generation (MTP), one request at a time**: see [Fast generation](#3-fast-generation)
 3. Choose the **Reasoning** level: see below
 4. Click **Start**
 
@@ -26,17 +26,31 @@ The profile writes this in **All settings (JSON)**. `draft_model` is the folder 
 ```json
 {
   "draft_kind": "mtp",
+  "draft_block_size": 2,
   "draft_model": "NemoChonk-Nano-95B-A7B-Preview"
 }
 ```
 
 **Longest answer:** 8192 tokens when the app does not say, because the reasoning counts too.
 
-## 3. Reasoning
+## 3. Fast generation
+
+It helps for one request at a time, and slows the model down when several arrive together. Measured on an M5 Ultra with 256 GB, answers of 400 tokens:
+
+| | Without | With |
+|---|---------|------|
+| One request, text | 49 tokens/s | 57 tokens/s |
+| One request, code | 47 tokens/s | 54 tokens/s |
+| One request, JSON | 47 tokens/s | 59 tokens/s |
+| Four requests together, in all | **115 tokens/s** | 55 tokens/s |
+
+Leave it out when several apps or agents use the model. A larger `draft_block_size` than 2 was never faster here.
+
+## 4. Reasoning
 
 This model always thinks before it answers. **Low** is the fastest, **High** is its standard level, and **Max** is for the difficult questions. An app can ask for another level: see [Models that always think](../nadir-gateway.md#models-that-always-think).
 
-## 4. Check it
+## 5. Check it
 
 ```bash
 curl -s http://127.0.0.1:11380/v1/chat/completions \
