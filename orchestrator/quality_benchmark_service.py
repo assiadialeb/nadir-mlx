@@ -10,6 +10,7 @@ from typing import Any
 from django.utils import timezone
 
 from orchestrator.models import BenchmarkRun
+from orchestrator.reasoning_levels import thinks
 from orchestrator.security_utils import (
     public_error_message,
     validated_benchmark_artifact_path,
@@ -26,6 +27,8 @@ from orchestrator.vendor.qualitybench import (
 logger = logging.getLogger(__name__)
 
 BENCHMARK_QUALITY_TIMEOUT_SECONDS = 7200
+# Reasoning and answer together. The tests give 16 to 1280 tokens, for the answer alone.
+THINKING_MAX_TOKENS = 4096
 
 
 def _quality_output_dir(run_id: int) -> Path:
@@ -94,6 +97,7 @@ def _run_industry_phase(
     output_dir: Path,
     *,
     preset: str,
+    max_tokens: int | None,
 ) -> dict[str, Any]:
     """Run lm_eval; never raise — record skip/failure in the returned dict."""
     try:
@@ -104,6 +108,7 @@ def _run_industry_phase(
             output_dir,
             preset=preset,
             timeout_seconds=BENCHMARK_QUALITY_TIMEOUT_SECONDS,
+            max_tokens=max_tokens,
         )
     except Exception as exc:
         logger.exception("Industry quality benchmark failed for model %s", model)
@@ -116,10 +121,10 @@ def _run_industry_phase(
         }
 
 
-def _run_platform_phase(host: str, port: int, model: str) -> dict[str, Any]:
+def _run_platform_phase(host: str, port: int, model: str, max_tokens: int | None) -> dict[str, Any]:
     """Run Nadir platform suites; never raise."""
     try:
-        return run_platform_suites(host, port, model)
+        return run_platform_suites(host, port, model, max_tokens=max_tokens)
     except Exception as exc:
         logger.exception("Platform quality benchmark failed for model %s", model)
         return {
@@ -140,7 +145,20 @@ def _phase_warnings(industry: dict[str, Any], platform: dict[str, Any]) -> list[
             warnings.append(reason)
     if platform.get("failed"):
         warnings.append(str(platform.get("error") or "Platform benchmark failed."))
-    return warnings
+    return [*warnings, *_unfinished_warning(industry, platform)]
+
+
+def _unfinished_warning(industry: dict[str, Any], platform: dict[str, Any]) -> list[str]:
+    """Without it, a low score looks like wrong answers."""
+    suites = (platform.get("suites") or {}).values()
+    count = (industry.get("unfinished") or 0) + sum(suite.get("unfinished") or 0 for suite in suites)
+    if not count:
+        return []
+    answers = "1 answer was" if count == 1 else f"{count} answers were"
+    return [
+        f"{answers} empty or cut: the model reached the length limit of the test. "
+        "The scores are lower than what it can do."
+    ]
 
 
 def _phase_errors(industry: dict[str, Any], platform: dict[str, Any]) -> list[str]:
@@ -174,8 +192,11 @@ def execute_quality_benchmark(run: BenchmarkRun) -> None:
         run.save(update_fields=["status"])
 
         output_dir = _quality_output_dir(run.id)
-        industry = _run_industry_phase(safe_host, safe_port, model, output_dir, preset=preset)
-        platform = _run_platform_phase(safe_host, safe_port, model)
+        max_tokens = THINKING_MAX_TOKENS if run.instance and thinks(run.instance) else None
+        industry = _run_industry_phase(
+            safe_host, safe_port, model, output_dir, preset=preset, max_tokens=max_tokens
+        )
+        platform = _run_platform_phase(safe_host, safe_port, model, max_tokens)
         phase_errors = _phase_errors(industry, platform)
         phase_warnings = _phase_warnings(industry, platform)
 
@@ -184,6 +205,8 @@ def execute_quality_benchmark(run: BenchmarkRun) -> None:
             return
 
         results = build_quality_results(industry, platform, preset=preset)
+        if max_tokens:
+            results["max_tokens"] = max_tokens
         if phase_warnings:
             results["warnings"] = phase_warnings
 

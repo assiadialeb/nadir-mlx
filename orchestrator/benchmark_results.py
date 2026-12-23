@@ -227,5 +227,6 @@ def result_page(payload: dict[str, Any], run: BenchmarkRun, children: list[Bench
         "warnings": [*payload["warnings"], *([skipped] if skipped and skipped not in payload["warnings"] else [])],
         "steps": steps,
         "settings": settings_text(run),
+        "quality_max_tokens": payload["quality_max_tokens"],
         "compare_id": run.id,
     }

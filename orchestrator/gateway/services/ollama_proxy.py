@@ -44,6 +44,7 @@ from orchestrator.gateway.services.http_proxy import (
     upstream_url_for_path,
     validate_target_launch_mode,
 )
+from orchestrator.reasoning_levels import level_for
 
 EMBEDDING_MODES = frozenset({"EMBEDDING"})
 StreamChunkFn = Callable[..., bytes]
@@ -176,6 +177,7 @@ async def _proxy_chat_like(
             target.upstream_model,
             force_include_usage=True,
             chat_template_kwargs=kwargs_from_ollama(body),
+            reasoning_effort=level_for(target.reasoning_levels, target.reasoning_level, body),
         )
 
         if stream:

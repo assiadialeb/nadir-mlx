@@ -45,6 +45,8 @@ The test sends the gateway API key by itself, and never gives it to another prog
 
 A large gap between the two GSM8K scores means that the model finds the result, but does not follow the form of the examples. lm-eval stops each GSM8K answer at 256 tokens: a model that writes a lot can be cut before its result.
 
+**A model that thinks before it answers** gets up to 4096 tokens for each answer, reasoning included: with the usual limits, it would be stopped before its answer. The limits of the other models do not change. The test is longer, and the page of the result gives the limit used. When answers are still empty or cut, a message says how many: the scores are then lower than what the model can do.
+
 Parameters: `temperature=0`, `num_concurrent=1`, `limit=100`, gateway chat-completions URL with `--apply_chat_template`.
 
 In an old installation without `lm_eval`, industry tasks are **skipped** with a clear reason; platform suites still run.

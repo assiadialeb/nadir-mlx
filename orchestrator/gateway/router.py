@@ -71,6 +71,9 @@ class GatewayTarget:
     api_path: str
     max_concurrent_upstream: int | None = None
     decode_concurrency: int | None = None
+    # Only for a model that always thinks: its levels, and the one chosen in the options.
+    reasoning_levels: tuple[str, ...] = ()
+    reasoning_level: str = ""
 
     @property
     def base_url(self) -> str:

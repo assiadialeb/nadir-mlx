@@ -30,6 +30,7 @@ from .model_registry import (
     build_registry_metadata_json,
 )
 from .native_mtp import needs_model_code
+from .reasoning_levels import reasoning_levels
 from .perf_profiles import mtp_assistant_suggestions_for_ui_json, perf_profiles_for_ui_json
 from .server_config_schema import (
     advanced_keys_for_ui_json,
@@ -278,6 +279,7 @@ def _render_models_page(request):
             'registry': json.loads(build_registry_metadata_json(names)),
             'profiles': json.loads(perf_profiles_for_ui_json(names)),
             'mtpAssistants': json.loads(mtp_assistant_suggestions_for_ui_json(names)),
+            'alwaysThink': [name for name in names if reasoning_levels(name)],
             'needCode': [name for name in names if needs_model_code(name)],
             'configs': {str(instance.pk): instance.server_config or {} for instance in instances},
         },

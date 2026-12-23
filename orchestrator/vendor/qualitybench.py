@@ -124,6 +124,7 @@ def run_suite_case(
     case: dict[str, Any],
     *,
     timeout_seconds: float = 120.0,
+    max_tokens: int | None = None,
 ) -> dict[str, Any]:
     """Execute one suite case against the chat-completions API."""
     safe_model = validated_subprocess_model_reference(model)
@@ -132,7 +133,7 @@ def run_suite_case(
         "model": safe_model,
         "messages": [{"role": "user", "content": case["prompt"]}],
         "temperature": 0,
-        "max_tokens": int(case.get("max_tokens", 128)),
+        "max_tokens": max_tokens or int(case.get("max_tokens", 128)),
     }
     response = httpx.post(
         chat_url,
@@ -142,16 +143,15 @@ def run_suite_case(
     )
     response.raise_for_status()
     body = response.json()
-    content = (
-        body.get("choices", [{}])[0]
-        .get("message", {})
-        .get("content", "")
-    )
+    choice = body.get("choices", [{}])[0]
+    # Null when the model was still thinking at the limit.
+    content = choice.get("message", {}).get("content") or ""
     passed = score_response(str(content), case.get("scorer", {}))
     return {
         "id": case.get("id", ""),
         "passed": passed,
         "response_preview": str(content)[:200],
+        "unfinished": choice.get("finish_reason") == "length" or not str(content).strip(),
     }
 
 
@@ -162,6 +162,7 @@ def run_platform_suites(
     *,
     suite_names: tuple[str, ...] = DEFAULT_SUITE_NAMES,
     timeout_seconds: float = 120.0,
+    max_tokens: int | None = None,
 ) -> dict[str, Any]:
     """Run all platform suites and return pass rates."""
     suites: dict[str, Any] = {}
@@ -177,6 +178,7 @@ def run_platform_suites(
                     model,
                     case,
                     timeout_seconds=timeout_seconds,
+                    max_tokens=max_tokens,
                 )
             )
         passed = sum(1 for item in case_results if item["passed"])
@@ -185,6 +187,7 @@ def run_platform_suites(
             "pass_rate": round((passed / total) * 100, 1) if total else 0.0,
             "passed": passed,
             "total": total,
+            "unfinished": sum(item["unfinished"] for item in case_results),
             "cases": case_results,
         }
 

@@ -668,6 +668,7 @@ def build_benchmark_status_payload(
             for key, value in quality_metrics.items()
         ],
         "platform_suite": platform_suite,
+        "quality_max_tokens": quality_results.get("max_tokens"),
         "industry_skipped_reason": industry.get("reason") if industry.get("skipped") else None,
         "perf_chart": detail_perf_chart_payload(perf_summaries),
         "quality_chart": detail_quality_chart_payload(quality_metrics),

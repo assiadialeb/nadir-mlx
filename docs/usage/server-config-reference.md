@@ -86,6 +86,7 @@ These are **not** part of `advanced`; use the main form.
 | Field | Type | Description |
 |-------|------|-------------|
 | `max_kv_size` | int (512–1000000) | `--max-kv-size` — caps KV cache size in tokens (large VLMs, long context). |
+| `reasoning_effort` | `low` \| `high` \| `max` | **Reasoning.** Only for the models that always think (Mistral 5), in place of `enable_thinking`. Applied by the gateway to the requests that do not ask for a level. Default: empty, the model uses `high`. See [Models that always think](nadir-gateway.md#models-that-always-think). |
 | `prompt_cache` | bool (checkbox) | **Remember the start of conversations.** Default: on. In memory only. See [Prompt cache](nadir-gateway.md#prompt-cache-prefix-kv-ttft). |
 
 ### RERANKER

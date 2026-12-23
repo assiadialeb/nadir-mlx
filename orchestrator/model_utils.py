@@ -271,6 +271,15 @@ def is_native_mistral_vision_model(model_path: os.PathLike[str] | str) -> bool:
     return bool(_read_native_mistral_params(path).get("vision_encoder"))
 
 
+def is_mistral5_model(model_path: os.PathLike[str] | str) -> bool:
+    """Return True for Mistral 5, native or converted. Native files do not name it: mlx_vlm looks at these keys."""
+    path = coerce_model_path(model_path)
+    if get_model_type(path) == "mistral5":
+        return True
+    params = _read_native_mistral_params(path)
+    return all(params.get(key) for key in ("gdp", "hybrid_layer_pattern", "vision_encoder"))
+
+
 def is_model_complete(model_path: os.PathLike[str] | str) -> bool:
     """Check whether a model directory contains all required weight files."""
     path = coerce_model_path(model_path)

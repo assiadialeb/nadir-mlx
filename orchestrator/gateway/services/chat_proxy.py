@@ -18,6 +18,7 @@ from orchestrator.gateway.services.http_proxy import (
     validate_target_launch_mode,
 )
 from orchestrator.gateway.thinking_control import kwargs_from_openai_chat
+from orchestrator.reasoning_levels import level_for
 
 CHAT_LAUNCH_MODES = frozenset({"TEXT", "MULTIMODAL"})
 TEXT_ONLY_LAUNCH_MODES = frozenset({"TEXT"})
@@ -63,6 +64,7 @@ async def proxy_chat_completions(body: dict[str, Any], headers: Any) -> Response
             target.upstream_model,
             force_include_usage=force_usage,
             chat_template_kwargs=kwargs_from_openai_chat(body),
+            reasoning_effort=level_for(target.reasoning_levels, target.reasoning_level, body),
         )
         request_headers = forward_request_headers(headers)
         url = upstream_url_for_path(target, CHAT_COMPLETIONS_PATH)

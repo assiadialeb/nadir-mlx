@@ -13,6 +13,7 @@ from orchestrator.env_utils import env_bool
 from orchestrator.instance_changes import change_options
 from orchestrator.models import InferenceInstance
 from orchestrator.mtp_draft_validation import resolve_draft_model_directory
+from orchestrator.reasoning_levels import reasoning_levels
 from orchestrator.server_config_schema import (
     ADVANCED_FIELD_SPECS,
     OPS_FIELD_NAMES,
@@ -101,9 +102,11 @@ def _limits(spec: Any) -> dict[str, Any]:
     return {key: value for key, value in limits.items() if value is not None}
 
 
-def _option_rows(launch_mode: str) -> list[dict[str, Any]]:
-    fields = get_fields_for_mode(launch_mode)
-    names = {field.name for field in fields}
+def _option_rows(launch_mode: str, model_name: str) -> list[dict[str, Any]]:
+    # A model that always thinks has levels, the others have a switch.
+    unused = "enable_thinking" if reasoning_levels(model_name) else "reasoning_effort"
+    fields = [field for field in get_fields_for_mode(launch_mode) if field.name != unused]
+    names = {field.name for field in fields} | {unused}
     advanced = sorted(advanced_whitelist_for_mode(launch_mode) - names)
     return [_field_row(field) for field in fields] + [_advanced_row(name) for name in advanced]
 
@@ -112,7 +115,7 @@ def option_values(instance: InferenceInstance) -> dict[str, Any]:
     """Options that have a value, by name."""
     values = {
         row["name"]: _read_value(instance.launch_mode, instance.server_config or {}, row["name"])
-        for row in _option_rows(instance.launch_mode)
+        for row in _option_rows(instance.launch_mode, instance.model_name)
     }
     return {name: value for name, value in values.items() if value is not None}
 
@@ -122,7 +125,7 @@ def describe_options(instance: InferenceInstance) -> dict[str, Any]:
     mode = instance.launch_mode
     defaults = build_default_server_config(mode, instance.model_name)
     options = []
-    for row in _option_rows(mode):
+    for row in _option_rows(mode, instance.model_name):
         name = row["name"]
         row["value"] = _read_value(mode, instance.server_config or {}, name)
         row["default"] = _read_value(mode, defaults, name)
@@ -157,8 +160,9 @@ def _check_value(row: dict[str, Any], value: Any) -> None:
         raise ValueError("draft_model: must be the folder of a downloaded model.")
 
 
-def _check_changes(launch_mode: str, changes: dict[str, Any]) -> None:
-    rows = {row["name"]: row for row in _option_rows(launch_mode)}
+def _check_changes(instance: InferenceInstance, changes: dict[str, Any]) -> None:
+    launch_mode = instance.launch_mode
+    rows = {row["name"]: row for row in _option_rows(launch_mode, instance.model_name)}
     if not changes:
         raise ValueError("Give at least one option to change.")
     for name, value in changes.items():
@@ -216,7 +220,7 @@ def set_options(instance: InferenceInstance, changes: dict[str, Any], *, restart
     """
     if not can_change_options():
         raise ValueError(SWITCHED_OFF)
-    _check_changes(instance.launch_mode, changes)
+    _check_changes(instance, changes)
     previous = _apply(instance, changes, restart=restart)
     if previous:
         _save_history(instance.pk, [*_history(instance.pk), {
