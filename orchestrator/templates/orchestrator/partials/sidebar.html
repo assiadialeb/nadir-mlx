@@ -14,6 +14,9 @@
         <a href="{% url 'models' %}?tab=hub" class="app-link" title="Discover"{% if page == 'models' and request.GET.tab == 'hub' %} aria-current="page"{% endif %}>
             {% include 'orchestrator/partials/icon.html' with name='discover' %}<span class="app-label">Discover</span>
         </a>
+        <a href="{% url 'playground' %}" class="app-link" title="Playground"{% if page == 'playground' %} aria-current="page"{% endif %}>
+            {% include 'orchestrator/partials/icon.html' with name='playground' %}<span class="app-label">Playground</span>
+        </a>
         <a href="{% url 'activity' %}" class="app-link" title="Activity"{% if page == 'activity' or page == 'view_logs' %} aria-current="page"{% endif %}>
             {% include 'orchestrator/partials/icon.html' with name='activity' %}<span class="app-label">Activity</span>
         </a>

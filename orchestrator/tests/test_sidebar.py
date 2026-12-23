@@ -39,7 +39,7 @@ def test_every_page_has_the_button_and_names_its_icons(signed_in, path) -> None:
     toggle = re.search(r"<button[^>]*data-side-toggle[^>]*>", side)
     assert toggle and 'aria-expanded="true"' in toggle[0] and 'aria-label="Sidebar"' in toggle[0]
     links = re.findall(r'<a [^>]*class="app-link" title="(\w+)".*?<span class="app-label">(\w+)</span>', side, re.DOTALL)
-    assert [title for title, _ in links] == ["Models", "Discover", "Activity", "Benchmarks", "Settings", "Documentation"]
+    assert [title for title, _ in links] == ["Models", "Discover", "Playground", "Activity", "Benchmarks", "Settings", "Documentation"]
     assert all(title == label for title, label in links)
     assert side.count('aria-current="page"') == 1
 

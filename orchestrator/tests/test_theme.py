@@ -47,7 +47,7 @@ def _selector(html: str) -> str:
 
 
 @pytest.mark.ac("MLX-150:AC1")
-@pytest.mark.parametrize("path", ["/servers/", "/models/", "/activity/", "/benchmark/", "/benchmark/history/", "/settings/"])
+@pytest.mark.parametrize("path", ["/servers/", "/models/", "/playground/", "/activity/", "/benchmark/", "/benchmark/history/", "/settings/"])
 def test_every_page_offers_the_three_themes(signed_in, path) -> None:
     selector = _selector(signed_in.get(path).content.decode())
     assert re.findall(r'value="(\w+)"', selector) == ["light", "dark", "system"]

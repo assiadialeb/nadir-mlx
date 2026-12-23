@@ -13,6 +13,7 @@ from orchestrator.lifecycle_selectors import enrich_instance_lifecycle_ui
 from orchestrator.mac_model_fit import load_mac_hardware_profile
 from orchestrator.memory_pressure import host_available_bytes
 from orchestrator.models import InferenceInstance, ModelDownload
+from orchestrator.playground import can_chat
 from orchestrator.server_types import SERVER_TYPES
 from orchestrator.ui_selectors import LAUNCH_MODE_CAPABILITY_KEYS, apply_installed_models_filters, format_disk_size
 
@@ -82,6 +83,7 @@ def _server_row(instance: InferenceInstance, model: dict[str, Any] | None) -> di
         # A model that sleeps is on: it wakes up at the next request.
         "is_enabled": instance.status in ("RUNNING", "LOADING") or dot == "asleep",
         "is_available": dot in ("ready", "busy", "asleep"),
+        "can_chat": can_chat(instance),
         "can_test": instance.status == "RUNNING" and instance.launch_mode in ("TEXT", "MULTIMODAL"),
         **model_kind(instance.launch_mode),
     }

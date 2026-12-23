@@ -1,0 +1,255 @@
+"""Chat of the Playground: from the page to a model, through the gateway (MLX-170).
+
+The page never talks to the gateway: it would need the key of the user.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import time
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass
+from typing import Any
+
+import httpx
+
+from orchestrator.batch_services import local_gateway_chat_url
+from orchestrator.gateway_client_auth import gateway_auth_headers
+from orchestrator.lifecycle_selectors import is_on_demand_lifecycle
+from orchestrator.models import InferenceInstance
+
+CHAT_MODES = ("TEXT", "MULTIMODAL")
+MAX_TOKENS_LIMIT = 131_072
+MOST_IMAGES = 8
+# A picture sent by the page itself: an address would make the model fetch it.
+_IMAGE = re.compile(r"data:image/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}")
+# A long question can take minutes to read: only the connection has a limit.
+_TIMEOUT = httpx.Timeout(None, connect=5.0)
+_REASONS = {
+    "invalid_api_key": "Nadir refused its own key. Create a new one in Settings.",
+    "model_not_found": "This model is no longer there. Choose another one.",
+    "model_unavailable": "This model is off, or still starting. Look at it in Models, then try again.",
+    "upstream_queue_timeout": "The model is busy with other requests. Try again in a moment.",
+    "gateway_timeout": "The model took too long to answer. Try a shorter message.",
+    "bad_gateway": "The model stopped before the end of its answer. Its log, in Models, tells why.",
+    "payload_too_large": "This conversation is too large. Start a new one, or use fewer pictures.",
+}
+_UNREACHABLE = "Nadir cannot reach its models. Restart it in Settings, then try again."
+_CUT = _REASONS["bad_gateway"]
+
+
+def can_chat(instance: InferenceInstance) -> bool:
+    """A model that answers now, or that wakes up when it is asked."""
+    if instance.launch_mode not in CHAT_MODES:
+        return False
+    return instance.status == "RUNNING" or is_asleep(instance)
+
+
+def is_asleep(instance: InferenceInstance) -> bool:
+    return instance.status == "STOPPED" and is_on_demand_lifecycle(instance.server_config)
+
+
+def chat_models() -> list[dict[str, Any]]:
+    """Models of the menu, by name."""
+    instances = InferenceInstance.objects.filter(launch_mode__in=CHAT_MODES).order_by("model_name", "port")
+    return [
+        {
+            "id": instance.pk,
+            "name": instance.model_name,
+            "sees_images": instance.launch_mode == "MULTIMODAL",
+            "is_asleep": is_asleep(instance),
+        }
+        for instance in instances
+        if can_chat(instance)
+    ]
+
+
+# --- The question ---
+
+
+def chat_request(data: Any) -> dict[str, Any]:
+    """The request for the gateway, from what the page sent.
+
+    Raises:
+        ValueError: with a message for the user.
+    """
+    if not isinstance(data, dict):
+        raise ValueError("The page sent an unexpected message. Reload it.")
+    instance = _chosen_model(data.get("model"))
+    messages = _messages(data.get("messages"), sees_images=instance.launch_mode == "MULTIMODAL")
+    system = str(data.get("system") or "").strip()
+    if system:
+        messages.insert(0, {"role": "system", "content": system})
+    request: dict[str, Any] = {
+        "model": (instance.server_config or {}).get("model_id") or instance.model_name,
+        "messages": messages,
+        "stream": True,
+        "stream_options": {"include_usage": True},
+        "max_tokens": int(_number(data.get("max_tokens"), "The maximum length", 1, MAX_TOKENS_LIMIT) or 2048),
+    }
+    temperature = _number(data.get("temperature"), "The temperature", 0, 2)
+    if temperature is not None:
+        request["temperature"] = temperature
+    return request
+
+
+def _chosen_model(model_id: Any) -> InferenceInstance:
+    if isinstance(model_id, int) and not isinstance(model_id, bool):
+        instance = InferenceInstance.objects.filter(pk=model_id, launch_mode__in=CHAT_MODES).first()
+        if instance is not None:
+            return instance
+    raise ValueError(_REASONS["model_not_found"])
+
+
+def _number(value: Any, name: str, lowest: float, highest: float) -> float | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not lowest <= value <= highest:
+        raise ValueError(f"{name} must be a number from {lowest} to {highest}.")
+    return value
+
+
+def _messages(items: Any, *, sees_images: bool) -> list[dict[str, Any]]:
+    """Messages in the format of the API. Pictures are left out for a model that cannot see."""
+    if not isinstance(items, list) or not items:
+        raise ValueError("Write a message first.")
+    messages: list[dict[str, Any]] = []
+    for item in items:
+        role, parts = _message_parts(item)
+        # Two in a row, after an error or a stop: many models refuse that.
+        if messages and messages[-1]["role"] == role:
+            messages[-1]["content"] += parts
+        else:
+            messages.append({"role": role, "content": parts})
+    if sum(part["type"] == "image_url" for message in messages for part in message["content"]) > MOST_IMAGES:
+        raise ValueError(f"A conversation can hold {MOST_IMAGES} pictures. Start a new one.")
+    for message in messages:
+        message["content"] = _content(message["content"], sees_images=sees_images)
+    return messages
+
+
+def _message_parts(item: Any) -> tuple[str, list[dict[str, Any]]]:
+    if not isinstance(item, dict) or item.get("role") not in ("user", "assistant"):
+        raise ValueError("The page sent an unexpected message. Reload it.")
+    images = item.get("images") or []
+    if not isinstance(images, list) or not all(
+        isinstance(image, str) and _IMAGE.fullmatch(image) for image in images
+    ):
+        raise ValueError("This picture cannot be used. Choose a PNG, JPEG or WebP file.")
+    parts: list[dict[str, Any]] = [{"type": "image_url", "image_url": {"url": image}} for image in images]
+    text = str(item.get("text") or "")
+    if text:
+        parts.append({"type": "text", "text": text})
+    return item["role"], parts
+
+
+def _content(parts: list[dict[str, Any]], *, sees_images: bool) -> str | list[dict[str, Any]]:
+    if sees_images and any(part["type"] == "image_url" for part in parts):
+        return parts
+    return "\n\n".join(part["text"] for part in parts if part["type"] == "text")
+
+
+# --- The answer ---
+
+
+@dataclass
+class _Measure:
+    """When the words of an answer came."""
+
+    asked_at: float
+    first_at: float | None = None
+    last_at: float | None = None
+
+    def mark(self) -> None:
+        self.last_at = time.perf_counter()
+        self.first_at = self.first_at or self.last_at
+
+    def summary(self, usage: dict[str, Any]) -> dict[str, Any]:
+        """Unknown values are left out."""
+        tokens = usage.get("completion_tokens")
+        cached = (usage.get("prompt_tokens_details") or {}).get("cached_tokens")
+        summary = {"tokens": tokens, "prompt_tokens": usage.get("prompt_tokens"), "reused_tokens": cached}
+        if self.first_at is not None and self.last_at is not None:
+            summary["first_token_ms"] = round((self.first_at - self.asked_at) * 1000)
+            writing = self.last_at - self.first_at
+            if tokens and tokens > 1 and writing > 0:
+                summary["tokens_per_second"] = round((tokens - 1) / writing, 1)
+        return {name: value for name, value in summary.items() if value is not None}
+
+
+def stream_answer(request: dict[str, Any]) -> Iterator[dict[str, Any]]:
+    """What happens, as it happens: ``text``, ``thought``, then ``done`` or ``error``.
+
+    An empty event only keeps the link with the page: it fails once the user stopped.
+    """
+    measure = _Measure(asked_at=time.perf_counter())
+    try:
+        # The key stays on this Mac: no proxy taken from the environment.
+        with (
+            httpx.Client(timeout=_TIMEOUT, trust_env=False) as client,
+            client.stream("POST", local_gateway_chat_url(), json=request, headers=gateway_auth_headers()) as answer,
+        ):
+            if answer.is_error:
+                answer.read()
+                yield {"error": _refusal(answer)}
+                return
+            yield from _events(answer.iter_lines(), measure)
+    except httpx.ConnectError:
+        yield {"error": _UNREACHABLE}
+    except httpx.HTTPError:
+        yield {"error": _CUT}
+
+
+def _events(lines: Iterable[str], measure: _Measure) -> Iterator[dict[str, Any]]:
+    usage: dict[str, Any] = {}
+    finish = None
+    for line in lines:
+        chunk = _chunk(line)
+        if chunk is None:
+            yield {}
+            continue
+        if chunk.get("error"):
+            yield {"error": _reason(chunk["error"])}
+            return
+        usage = chunk.get("usage") or usage
+        choice = (chunk.get("choices") or [{}])[0]
+        finish = choice.get("finish_reason") or finish
+        piece = _piece(choice.get("delta") or {})
+        if piece:
+            measure.mark()
+            yield piece
+    if finish is None:
+        yield {"error": _CUT}
+        return
+    yield {"done": {**measure.summary(usage), "is_cut": finish == "length"}}
+
+
+def _chunk(line: str) -> dict[str, Any] | None:
+    """The JSON of a line, or None for a comment, an empty line and the end mark."""
+    if not line.startswith("data:"):
+        return None
+    try:
+        chunk = json.loads(line.removeprefix("data:"))
+    except ValueError:
+        return None
+    return chunk if isinstance(chunk, dict) else None
+
+
+def _piece(delta: dict[str, Any]) -> dict[str, str]:
+    piece = {"text": delta.get("content"), "thought": delta.get("reasoning_content") or delta.get("reasoning")}
+    return {name: value for name, value in piece.items() if value}
+
+
+def _refusal(answer: httpx.Response) -> str:
+    try:
+        error = answer.json().get("error")
+    except (ValueError, AttributeError):
+        error = None
+    return _reason(error or {"message": f"code {answer.status_code}"})
+
+
+def _reason(error: Any) -> str:
+    details = error if isinstance(error, dict) else {"message": error}
+    known = _REASONS.get(str(details.get("code")))
+    return known or f"The model refused this message: {str(details.get('message') or 'no reason given')[:300]}"
