@@ -90,7 +90,7 @@ Perf:     aggregate_tps 38 · TTFT p50 420 ms
 Quality:  gsm8k_exact_match 74% · ifeval_strict_acc 72% · text_platform_pass_rate 90%
 ```
 
-Use **Benchmark history** to filter by `benchmark_kind` (PERF / QUALITY / COMPLETE).
+In **Benchmarks > History**, choose what was tested: speed, quality, or both.
 
 ## Related docs
 

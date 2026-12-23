@@ -1,4 +1,4 @@
-// Copy buttons of every page: <button data-copy="text"><span>Copy</span></button>.
+// For every page. Copy buttons: <button data-copy="text"><span>Copy</span></button>.
 (() => {
     async function copy(button) {
         const label = button.querySelector('span') ?? button;
@@ -17,5 +17,10 @@
     document.addEventListener('click', (event) => {
         const button = event.target.closest('[data-copy]');
         if (button) copy(button);
+    });
+
+    // Lists of choices that apply at once.
+    document.addEventListener('change', (event) => {
+        event.target.closest('[data-auto-submit]')?.requestSubmit();
     });
 })();

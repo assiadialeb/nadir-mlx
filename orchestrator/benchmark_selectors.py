@@ -7,6 +7,7 @@ from urllib.parse import urlencode
 
 from django.core.paginator import Paginator
 from django.db.models import Q, QuerySet
+from django.utils import timezone
 
 from orchestrator.models import BenchmarkRun, InferenceInstance
 
@@ -164,7 +165,7 @@ def paginate_benchmark_runs(
 
 def summary_for_scenario(run: BenchmarkRun, scenario: str) -> dict[str, Any] | None:
     """Return the summary dict for a scenario name, with sensible fallbacks."""
-    summaries = run.summaries
+    summaries = resolve_perf_summaries(run)
     if not summaries:
         return None
 
@@ -282,7 +283,7 @@ def chart_series_for_runs(
     scenario: str,
 ) -> dict[str, Any]:
     """Build Chart.js datasets for metric evolution."""
-    completed = [run for run in runs if run.status == "COMPLETED" and run.summaries]
+    completed = [run for run in runs if run.status == "COMPLETED" and resolve_perf_summaries(run)]
     completed.sort(key=lambda run: run.completed_at or run.created_at)
 
     labels: list[str] = []
@@ -296,7 +297,7 @@ def chart_series_for_runs(
         if not summary:
             continue
         stamp = run.completed_at or run.created_at
-        labels.append(stamp.strftime("%d/%m %H:%M"))
+        labels.append(timezone.localtime(stamp).strftime("%d/%m %H:%M"))
         ttft.append(_numeric_metric(summary.get("ttft_p50_ms")))
         latency_p50.append(_numeric_metric(summary.get("latency_p50_ms")))
         latency_p95.append(_numeric_metric(summary.get("latency_p95_ms")))
@@ -326,8 +327,8 @@ def _numeric_metric(raw_value: Any) -> float | None:
 
 def comparison_rows(run_a: BenchmarkRun, run_b: BenchmarkRun) -> list[dict[str, Any]]:
     """Align scenario summaries from two runs for side-by-side display."""
-    summaries_a = {item.get("scenario"): item for item in run_a.summaries}
-    summaries_b = {item.get("scenario"): item for item in run_b.summaries}
+    summaries_a = {item.get("scenario"): item for item in resolve_perf_summaries(run_a)}
+    summaries_b = {item.get("scenario"): item for item in resolve_perf_summaries(run_b)}
     scenarios = sorted(set(summaries_a) | set(summaries_b))
 
     rows: list[dict[str, Any]] = []
@@ -368,7 +369,7 @@ def _run_snapshot(run: BenchmarkRun) -> dict[str, Any]:
         "params": run.params,
         "draft_label": benchmark_draft_label(run.params),
         "draft_profile_key": draft_profile_key(run.params),
-        "summaries": run.summaries,
+        "summaries": resolve_perf_summaries(run),
     }
 
 

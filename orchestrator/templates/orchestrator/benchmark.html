@@ -52,7 +52,7 @@
             <input type="hidden" name="target_type" value="INSTANCE">
             {% endif %}
             <div data-for="instance">
-                <select name="instance_id" class="field" aria-label="Model to test">
+                <select name="instance_id" class="field" aria-label="Model to test" data-live="servers">
                     <option value="">{% if running_instances %}Choose a model{% else %}No running model{% endif %}</option>
                     {% for instance in running_instances %}
                     <option value="{{ instance.id }}" {% if selected_instance_id == instance.id|stringformat:"s" or running_instances|length == 1 %}selected{% endif %}>
@@ -70,11 +70,11 @@
             {% endif %}
             <button type="submit" class="btn btn--main ml-auto">Run Test</button>
         </div>
-        {% if not running_instances %}
-        <p data-for="instance" class="text-xs text-amber-700">
+        <div data-for="instance" data-live="no-server">{% if not running_instances %}
+        <p class="text-xs text-amber-700">
             Start a text or vision model on the <a href="{% url 'servers' %}" class="underline">Models page</a> to test it.
         </p>
-        {% endif %}
+        {% endif %}</div>
 
         <details class="card" id="customize">
             <summary class="fold flex items-center gap-2 px-4 py-2.5 text-sm font-medium">
@@ -127,7 +127,7 @@
         </details>
     </form>
 
-    {% if speeds %}
+    <div data-live="speeds">{% if speeds %}
     <section class="card p-4 space-y-3" aria-labelledby="speeds-title">
         <h2 id="speeds-title" class="text-sm font-semibold">
             Writing speed <span class="font-normal text-slate-500">medium answer, one at a time; higher is better</span>
@@ -136,45 +136,21 @@
         {% include 'orchestrator/partials/bar_row.html' with label=row.label width=row.width value=row.value|add:" tokens/s" %}
         {% endfor %}
     </section>
-    {% endif %}
+    {% endif %}</div>
 
     <section aria-labelledby="results-title">
         <h2 id="results-title" class="group-title">Last results</h2>
+        <div data-live="results">
         {% if rows %}
-        <div class="card overflow-x-auto">
-            <table class="data-table">
-                <thead>
-                    <tr><th>Date</th><th>Model</th><th>Test</th><th>Result</th><th>Answer starts</th><th>Tokens/s</th><th><span class="sr-only">Actions</span></th></tr>
-                </thead>
-                <tbody>
-                    {% for row in rows %}
-                    <tr>
-                        <td class="whitespace-nowrap text-slate-500">{{ row.created_at|date:"j M, H:i" }}</td>
-                        <td><a href="{% url 'benchmark_detail' row.id %}" class="font-medium text-indigo-600 hover:underline">{{ row.model_name|default:"Another program" }}</a></td>
-                        <td class="whitespace-nowrap">{{ row.kind }}{% if row.preset %} <span class="text-slate-500">· {{ row.preset }}</span>{% endif %}</td>
-                        <td class="whitespace-nowrap"><span class="flex items-center gap-2"><span class="dot {{ row.status_dot }}"></span>{{ row.status_label }}</span></td>
-                        <td class="whitespace-nowrap">{{ row.starts }}</td>
-                        <td class="whitespace-nowrap">{{ row.speed }}</td>
-                        <td class="text-right whitespace-nowrap">
-                            {% if row.is_running %}
-                            <a href="{% url 'benchmark_detail' row.id %}" class="text-indigo-600 hover:underline">Follow</a>
-                            {% else %}
-                            <button type="button" class="text-rose-600 hover:underline" aria-label="Delete the test {{ row.id }}"
-                                data-run-label="Benchmark #{{ row.id }}" data-delete-url="{% url 'delete_benchmark' row.id %}"
-                                onclick="openDeleteBenchmarkModal(this)">Delete…</button>
-                            {% endif %}
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
+        {% include 'orchestrator/partials/benchmark_table.html' %}
         {% else %}
         <p class="card px-4 py-8 text-center text-sm text-slate-500">No result yet. Choose a model above, then Run Test.</p>
         {% endif %}
+        </div>
     </section>
 </div>
 
+<script src="{% static 'orchestrator/js/live.js' %}" defer></script>
 <script src="{% static 'orchestrator/js/benchmark.js' %}" defer></script>
 {% include 'orchestrator/partials/benchmark_delete_modal.html' %}
 {% endblock %}
