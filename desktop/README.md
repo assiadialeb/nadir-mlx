@@ -25,7 +25,14 @@ The app is written to `desktop/build/Nadir-MLX.app`. Move it to Applications if 
 
 The first standalone build downloads Python and the packages; the next ones reuse them until the requirements change. The build stops if a package does not load, or needs a macOS after 15.
 
-The app is signed for this Mac only. Sharing it with other Macs needs an Apple developer certificate, which is not part of this version.
+The app is not signed with an Apple developer certificate: on another Mac, macOS asks for a confirmation the first time.
+
+## Release
+
+Publishing a GitHub release builds `Nadir-MLX-<version>.dmg` on a Mac runner and attaches it with its SHA-256. The version comes from the tag: `v0.5.0` gives 0.5.0. Nothing is attached when a Swift test or the build fails.
+
+- **To try without a release:** run the "Mac app" workflow by hand on GitHub; the file stays with the run for 5 days.
+- **On this Mac:** `desktop/scripts/make-dmg.sh 0.5.0` writes it to `desktop/build`.
 
 ## Data of the standalone app
 

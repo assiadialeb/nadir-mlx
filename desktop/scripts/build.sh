@@ -2,6 +2,7 @@
 # Build desktop/build/Nadir-MLX.app. Needs the Xcode command line tools, not Xcode.
 #   build.sh               an app around this checkout and its venv
 #   build.sh --standalone  an app that contains Python and Nadir
+# NADIR_VERSION gives the version shown by macOS; make-dmg.sh sets it.
 set -euo pipefail
 
 desktop="$(cd "$(dirname "$0")/.." && pwd)"
@@ -31,6 +32,11 @@ swift "$desktop/scripts/make-icon.swift" "$logo" "$iconset"
 iconutil -c icns "$iconset" -o "$resources/Nadir.icns"
 
 cp "$desktop/Info.plist" "$app/Contents/Info.plist"
+if [ -n "${NADIR_VERSION:-}" ]; then
+  plutil -replace CFBundleShortVersionString -string "$NADIR_VERSION" "$app/Contents/Info.plist"
+  # macOS only takes numbers here: 0.5.0-beta.1 gives 0.5.0.
+  plutil -replace CFBundleVersion -string "${NADIR_VERSION%%-*}" "$app/Contents/Info.plist"
+fi
 if [ "$standalone" = yes ]; then
   # MLX is made for macOS 15 and later: see build-runtime.sh.
   plutil -replace LSMinimumSystemVersion -string "15.0" "$app/Contents/Info.plist"
