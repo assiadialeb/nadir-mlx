@@ -33,6 +33,13 @@ Publishing a GitHub release builds `Nadir-MLX-<version>.dmg` on a Mac runner and
 
 - **To try without a release:** run the "Mac app" workflow by hand on GitHub; the file stays with the run for 5 days.
 - **On this Mac:** `desktop/scripts/make-dmg.sh 0.5.0` writes it to `desktop/build`.
+- **When GitHub has no Mac runner:** the job stops after 15 minutes without starting. Run it again later, or build and attach the file from this Mac, with the [GitHub CLI](https://cli.github.com) signed in:
+
+  ```bash
+  desktop/scripts/publish-dmg.sh v0.5.0
+  ```
+
+  It takes the code of the tag on GitHub, not the files of this folder, and runs the Swift tests first. It never replaces a file already attached. `--dry-run` does everything except attaching.
 
 ## Data of the standalone app
 
