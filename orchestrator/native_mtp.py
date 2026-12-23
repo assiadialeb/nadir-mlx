@@ -1,15 +1,18 @@
-"""Qwen4 models: the accelerator that some versions include, and the code that others need."""
+"""The accelerator (MTP) inside some Qwen4 and Mistral 5 models, and the code that some Qwen4 need."""
 
 from __future__ import annotations
 
 import json
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from orchestrator.model_utils import get_model_type, resolve_model_dir
+from orchestrator.model_utils import get_model_type, is_mistral5_model, resolve_model_dir
 
 _QWEN4_TYPES = frozenset({"qwen4_exp", "qwen4_exp_text", "qwen4_moe", "qwen4_moe_text"})
-_MTP_PREFIXES = ("mtp.", "model.mtp.", "language_model.mtp.")
+_QWEN4_PREFIXES = ("mtp.", "model.mtp.", "language_model.mtp.")
+_MISTRAL5_PREFIXES = ("mtp_",)
+_INDEXES = ("model.safetensors.index.json", "consolidated.safetensors.index.json")
 _CHAT_TEMPLATES = ("chat_template.jinja", "chat_template.json")
 
 
@@ -21,26 +24,44 @@ def _read_json(path: Path) -> dict[str, Any]:
     return payload if isinstance(payload, dict) else {}
 
 
-def _weight_names(folder: Path) -> list[str]:
-    names = _read_json(folder / "model.safetensors.index.json").get("weight_map")
-    if names:
-        return list(names)
+@lru_cache(maxsize=64)
+def _index_has(index: Path, _changed_at: int, prefixes: tuple[str, ...]) -> bool:
+    """Kept in memory: the Models page asks each time, and the list of a large model takes 5 MB."""
+    return any(name.startswith(prefixes) for name in _read_json(index).get("weight_map") or ())
+
+
+def _has_weights(folder: Path, prefixes: tuple[str, ...]) -> bool:
+    for index in (folder / name for name in _INDEXES):
+        if index.is_file():
+            return _index_has(index, index.stat().st_mtime_ns, prefixes)
     from safetensors import SafetensorError, safe_open
 
     try:
         with safe_open(str(folder / "model.safetensors"), framework="np") as weights:
-            return list(weights.keys())
+            return any(name.startswith(prefixes) for name in weights.keys())
     except (OSError, SafetensorError):
-        return []
+        return False
 
 
 def is_qwen4(folder: Path) -> bool:
     return get_model_type(folder) in _QWEN4_TYPES
 
 
+def _mtp_prefixes(folder: Path) -> tuple[str, ...]:
+    if is_qwen4(folder):
+        return _QWEN4_PREFIXES
+    return _MISTRAL5_PREFIXES if is_mistral5_model(folder) else ()
+
+
 def includes_mtp(folder: Path) -> bool:
-    """True when a Qwen4 model can speed itself up: it is then its own draft model."""
-    return is_qwen4(folder) and any(name.startswith(_MTP_PREFIXES) for name in _weight_names(folder))
+    """True when a model can speed itself up: it is then its own draft model."""
+    prefixes = _mtp_prefixes(folder)
+    return bool(prefixes) and _has_weights(folder, prefixes)
+
+
+def lacks_mtp(folder: Path) -> bool:
+    """True for a Qwen4 or Mistral 5 model without its accelerator: it cannot be a draft model."""
+    return bool(_mtp_prefixes(folder)) and not includes_mtp(folder)
 
 
 def folder_includes_mtp(folder_name: str) -> bool:

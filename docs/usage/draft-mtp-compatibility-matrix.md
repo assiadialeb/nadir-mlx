@@ -19,7 +19,7 @@ Reference for speculative decoding options in Nadir MLX by **modality** and **mo
 | *(omit)* | Auto-detect | Yes | Server infers from checkpoint |
 | `dflash` | Yes | Yes | DFlash drafter |
 | `eagle3` | Yes | Yes | Eagle3 drafter |
-| `mtp` | Gemma 4 assistants, Qwen4 | Yes | Gemma 4: a second model. Qwen4: included in the `-mtp` versions |
+| `mtp` | Gemma 4 assistants, Qwen4, Mistral 5 | Yes | Gemma 4: a second model. Qwen4: included in the `-mtp` versions. Mistral 5: included in the original version |
 
 ## Gemma 4 MTP pairing (E2B / E4B)
 
@@ -48,6 +48,12 @@ The accelerator is inside the versions whose name ends with `-mtp`. There is not
 
 **In the app:** the profile **Fast generation (MTP)** appears only for the versions that include it. See the [Qwen4 runbook](gateway-runbooks/qwen4.md).
 
+## Mistral 5 (NemoChonk)
+
+The accelerator is inside the original version, and the model is its own `draft_model`. A conversion does not include it: Nadir refuses it as a `draft_model`.
+
+**In the app:** the profile **Fast generation (MTP), one request at a time** appears only for a version that includes it. It is slower when several requests arrive together. See the [Mistral 5 runbook](gateway-runbooks/mistral5.md).
+
 ## Other families (draft / speculative)
 
 | Family | TEXT `draft_model` | MULTIMODAL `draft_kind` | Verified in Nadir |
@@ -57,6 +63,8 @@ The accelerator is inside the versions whose name ends with `-mtp`. There is not
 | Gemma 3 VLM | N/A | `dflash` / `eagle3` typical | Registry `gemma3_vlm` |
 | Gemma 4 VLM | N/A | **MTP** (E2B/E4B) | Curated profiles + validation |
 | Qwen4 | N/A | **MTP** (`-mtp` versions) | Curated profile + validation |
+| Mistral 5 | N/A | **MTP** (original version) | Curated profile + validation |
+| Mistral Large 5 | N/A | N/A | Not known by mlx-vlm 0.8.6 |
 
 !!! tip "When in doubt"
     Start without draft, confirm baseline chat works, then enable MTP with bf16 assistant only. See [Gemma 4 MTP runbook](gateway-runbooks/gemma4-mtp.md).
