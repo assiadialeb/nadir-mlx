@@ -8,6 +8,7 @@ let package = Package(
         .target(name: "NadirCore"),
         .executableTarget(name: "Nadir", dependencies: ["NadirCore"]),
         .testTarget(name: "NadirCoreTests", dependencies: ["NadirCore"]),
+        .testTarget(name: "NadirTests", dependencies: ["Nadir"]),
     ],
     swiftLanguageModes: [.v5]
 )

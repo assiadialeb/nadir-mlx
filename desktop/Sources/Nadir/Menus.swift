@@ -91,7 +91,7 @@ enum MainMenu {
             redo,
             .separator(),
             NSMenuItem(title: "Cut", action: #selector(NSText.cut), keyEquivalent: "x"),
-            NSMenuItem(title: "Copy", action: #selector(NSText.copy), keyEquivalent: "c"),
+            NSMenuItem(title: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"),
             NSMenuItem(title: "Paste", action: #selector(NSText.paste), keyEquivalent: "v"),
             NSMenuItem(title: "Select All", action: #selector(NSText.selectAll), keyEquivalent: "a"),
         ])
