@@ -402,7 +402,11 @@
             globalThis.location.reload(); // The session ended.
             return;
         }
-        const { state } = await answer.json();
+        const { state, downloads = {} } = await answer.json();
+        for (const [id, done] of Object.entries(downloads)) {
+            const label = page.querySelector(`[data-download="${id}"]`);
+            if (label) label.textContent = done;
+        }
         // While a model starts or stops, its health is only read with the page.
         if (state === page.dataset.state && !page.querySelector('[data-instance-transition]')) return;
         const html = await (await fetch(globalThis.location.href, { cache: 'no-store' })).text();

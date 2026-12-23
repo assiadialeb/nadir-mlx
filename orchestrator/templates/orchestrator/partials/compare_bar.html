@@ -1,0 +1,5 @@
+<div class="bar-row bar-row--side">
+    <span class="font-semibold">{{ side }}</span>
+    <span class="bar{% if side == 'B' %} bar--b{% endif %}" aria-hidden="true"><span style="width: {{ width|default:0 }}%"></span></span>
+    <span class="text-right whitespace-nowrap">{{ value|default:"—" }}</span>
+</div>

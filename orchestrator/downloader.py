@@ -4,6 +4,7 @@ import threading
 from huggingface_hub import snapshot_download
 from django.conf import settings
 
+from .first_model import start_if_first
 from .models import ModelDownload
 from .models_folder import assert_available
 from .model_utils import (
@@ -44,6 +45,8 @@ def _download_thread(repo_id: str, download_id: int) -> None:
             record.status = "FAILED"
             record.error_message = str(exc)
         record.save(update_fields=["status", "error_message"])
+    if record.status == "COMPLETED":
+        start_if_first(get_folder_name(repo_id))
 
 
 def _reject_folder_used_by_other_repo(repo_id: str, local_dir: str) -> None:

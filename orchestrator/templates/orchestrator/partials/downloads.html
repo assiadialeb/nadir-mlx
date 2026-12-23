@@ -1,0 +1,10 @@
+{% if downloading_models %}
+<section aria-label="Downloads">
+    <h2 class="group-title">Downloading</h2>
+    <div class="card">
+        {% for download in downloading_models %}
+        <div class="setting"><span class="font-semibold break-all">{{ download.repo_id }}</span><span class="flex items-center gap-2 text-xs text-slate-500 whitespace-nowrap"><span class="dot dot--busy animate-pulse"></span><span data-download="{{ download.pk }}">Downloading…</span></span></div>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}

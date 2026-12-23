@@ -3,55 +3,26 @@
 {% block title %}Sign in — Nadir MLX{% endblock %}
 
 {% block signed_out %}
-<div class="min-h-[70vh] flex flex-col items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
-    <div class="max-w-md w-full space-y-8 bg-white border border-slate-200 p-8 sm:p-10 rounded-2xl shadow-2xl relative overflow-hidden">
-        <!-- Background accents -->
-        <div class="absolute -top-10 -left-10 w-40 h-40 bg-indigo-600/10 rounded-full blur-3xl"></div>
-        <div class="absolute -bottom-10 -right-10 w-40 h-40 bg-indigo-600/10 rounded-full blur-3xl"></div>
-
-        <div class="relative z-10 flex flex-col items-center text-center">
-            <div class="mb-2">
-                {% include 'orchestrator/partials/brand_mark.html' %}
-            </div>
-            <p class="mt-2 text-sm text-slate-600">
-                Sign in to access the local MLX control plane.
-            </p>
+<div class="min-h-[70vh] flex flex-col items-center justify-center gap-6">
+    <div class="card w-full max-w-sm p-8 space-y-6">
+        <div class="flex flex-col items-center gap-2 text-center">
+            {% include 'orchestrator/partials/brand_mark.html' %}
+            <h1 class="text-lg font-bold">Sign in</h1>
             {% if started_by_app %}
-            <p class="mt-2 text-sm text-slate-600">
-                No account? Choose Open in Browser in the Nadir-MLX menu, in the menu bar.
-            </p>
+            <p class="text-xs text-slate-500">No account? Use the window of the Nadir-MLX app: it needs none.</p>
             {% endif %}
         </div>
-
-        <form class="mt-8 space-y-6 relative z-10" action="{% url 'login' %}" method="POST">
+        <form action="{% url 'login' %}" method="POST" class="space-y-4">
             {% csrf_token %}
-            <div class="space-y-4 rounded-md shadow-sm">
-                <!-- Username -->
-                <div>
-                    <label for="username" class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-2">Username</label>
-                    <input id="username" name="username" type="text" required autocomplete="username" 
-                        class="field w-full" 
-                        placeholder="e.g. admin">
-                </div>
-                <!-- Password -->
-                <div>
-                    <label for="password" class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-2">Password</label>
-                    <input id="password" name="password" type="password" required autocomplete="current-password" 
-                        class="field w-full" 
-                        placeholder="••••••••">
-                </div>
-            </div>
-
-            <div>
-                <button type="submit" 
-                    class="btn btn--main w-full">
-                    Sign in
-                </button>
-            </div>
+            <label class="block text-sm font-medium">User name
+                <input name="username" type="text" required autocomplete="username" class="field w-full mt-1">
+            </label>
+            <label class="block text-sm font-medium">Password
+                <input name="password" type="password" required autocomplete="current-password" class="field w-full mt-1">
+            </label>
+            <button type="submit" class="btn btn--main w-full">Sign In</button>
         </form>
-        <div class="relative z-10 flex justify-center">
-            {% include 'orchestrator/partials/theme_select.html' %}
-        </div>
     </div>
+    {% include 'orchestrator/partials/theme_select.html' %}
 </div>
 {% endblock %}

@@ -10,7 +10,7 @@
             <div class="flex-1 min-w-[140px]">
                 <h1 class="text-lg font-bold">Models</h1>
                 <p class="text-xs text-slate-500" data-live="summary">
-                    {{ running_count }} running{% if memory.total_gb %} · about {{ memory.used_gb }} GB{% endif %}
+                    {% if is_empty %}No model yet{% else %}{{ running_count }} running{% endif %}{% if not is_empty and memory.total_gb %} · about {{ memory.used_gb }} GB{% endif %}
                 </p>
             </div>
             {% if not is_empty %}
@@ -50,16 +50,7 @@
             </section>
             {% endif %}
 
-            {% if downloading_models %}
-            <section aria-label="Downloads">
-                <h2 class="group-title">Downloading</h2>
-                <div class="card">
-                    {% for download in downloading_models %}
-                    <div class="setting"><span class="font-semibold break-all">{{ download.repo_id }}</span><span class="text-xs text-slate-500 whitespace-nowrap">Since {{ download.created_at|date:"H:i" }}</span></div>
-                    {% endfor %}
-                </div>
-            </section>
-            {% endif %}
+            {% if not is_empty %}{% include 'orchestrator/partials/downloads.html' %}{% endif %}
 
             {% if available %}
             <section aria-label="Available to your apps">
@@ -92,11 +83,7 @@
             {% endif %}
 
             {% if is_empty %}
-            <div class="py-16 text-center space-y-3">
-                <h2 class="text-xl font-bold">Welcome to Nadir-MLX</h2>
-                <p class="text-sm text-slate-500">Choose a first model. It stays on this Mac, in <code class="break-all">{% models_folder %}</code>.</p>
-                <p><a href="{% url 'models' %}?tab=hub&amp;sort=mac_recommended&amp;fits_mac=1" class="btn btn--main">See the models for this Mac</a></p>
-            </div>
+            {% include 'orchestrator/partials/welcome.html' %}
             {% elif not has_rows %}
             <p class="py-12 text-center text-sm text-slate-500">No model matches. <a href="{% url 'servers' %}" class="text-indigo-600">Show all models</a></p>
             {% endif %}

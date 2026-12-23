@@ -177,6 +177,16 @@ select:not([multiple]) {
     background: rgb(var(--slate-900) / 0.08);
 }
 
+/* A long name goes to the next line rather than out of the page. */
+.btn--wrap {
+    height: auto;
+    min-height: var(--control);
+    padding-top: 6px;
+    padding-bottom: 6px;
+    white-space: normal;
+    text-align: left;
+}
+
 .btn:hover {
     background: rgb(var(--slate-900) / 0.13);
 }
@@ -320,6 +330,37 @@ select:not([multiple]) {
     height: 100%;
     border-radius: 5px;
     background: #2f7de1;
+}
+
+/* Two results side by side: A, then B. */
+.bar-row--side {
+    grid-template-columns: 14px 1fr 84px;
+}
+
+.bar--b > span,
+.side-mark--b {
+    background: #d9730d;
+}
+
+.side-mark {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    font-size: 0.75rem;
+    color: #fff;
+}
+
+.side-mark:not(.side-mark--b) {
+    background: #2f7de1;
+}
+
+label > .field {
+    flex: 1;
+    min-width: 0;
 }
 
 .data-table {
@@ -549,6 +590,37 @@ select:not([multiple]) {
 
 .model-row[data-selected] {
     background: rgb(var(--indigo-500) / 0.16);
+}
+
+/* The first start. */
+.first-choices {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 14px;
+    max-width: 820px;
+    margin: 0 auto;
+}
+
+/* The log fills the window, and scrolls alone. */
+.log-page {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    height: 100%;
+    padding: 24px;
+}
+
+.log-text {
+    flex: 1;
+    min-height: 200px;
+    padding: 16px;
+    overflow: auto;
+    border-radius: 12px;
+    font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+    font-size: 0.75rem;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 
 .details-link {

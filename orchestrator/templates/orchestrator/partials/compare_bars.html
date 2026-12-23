@@ -1,0 +1,5 @@
+<div class="space-y-1.5">
+    <p class="text-xs text-slate-500">{{ row.label }}</p>
+    {% include 'orchestrator/partials/compare_bar.html' with side='A' width=a_width value=a_value %}
+    {% include 'orchestrator/partials/compare_bar.html' with side='B' width=b_width value=b_value %}
+</div>

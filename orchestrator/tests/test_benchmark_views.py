@@ -158,5 +158,6 @@ class BenchmarkViewsTests(TestCase):
             {"run_a": mlx_run.id, "run_b": external_run.id},
         )
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Side-by-side scenarios")
-        self.assertContains(response, "Export JSON snapshot")
+        self.assertContains(response, "Medium, four at once")
+        self.assertContains(response, "600 ms")
+        self.assertContains(response, f"{reverse('benchmark_compare_export')}?run_a={mlx_run.id}&amp;run_b={external_run.id}")

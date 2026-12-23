@@ -1,4 +1,5 @@
 {% extends 'orchestrator/base.html' %}
+{% load static %}
 
 {% block title %}Activity — Nadir MLX{% endblock %}
 
@@ -6,13 +7,13 @@
 <div class="space-y-6">
     <div>
         <h1 class="text-lg font-bold">Activity</h1>
-        <p class="text-xs text-slate-500">
+        <p class="text-xs text-slate-500" data-live="summary">
             The last requests of your apps, and how fast the answers came.
             {% if prompt_cache_hit_rate_pct != None %}{{ prompt_cache_hit_rate_pct }}% of the text was reused from memory.{% endif %}
         </p>
     </div>
 
-    <section class="card p-4" aria-label="Last requests">
+    <section class="card p-4" aria-label="Last requests" data-live="requests">
         {% if recent_gateway_timings %}
         <div class="overflow-x-auto">
             <table class="min-w-full text-left text-xs text-slate-700">
@@ -60,7 +61,7 @@
 
     <section>
         <h2 class="group-title">Logs</h2>
-        <div class="card">
+        <div class="card" data-live="logs">
             {% for instance in instances %}
             <a href="{% url 'view_logs' instance.model_name instance.port %}" class="details-link">
                 <span class="break-all">{{ instance.model_name }} <span class="text-slate-500">· port {{ instance.port }}</span></span>
@@ -72,4 +73,5 @@
         </div>
     </section>
 </div>
+<script src="{% static 'orchestrator/js/live.js' %}" defer></script>
 {% endblock %}
