@@ -96,4 +96,4 @@ Opening the gateway to the network does not open the dashboard: the gateway has 
 swift test --package-path desktop
 ```
 
-These tests are not part of the CI, which runs on Linux.
+The CI runs these tests on a Mac when a file of this folder changes.

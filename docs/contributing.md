@@ -48,8 +48,8 @@ export DJANGO_SETTINGS_MODULE=mlx_orchestrator.settings
 pytest orchestrator/tests -q
 ```
 
-Most tests use mocks and do not require a running MLX model or Apple Silicon GPU in CI.
-GitHub Actions sets `NADIR_CI_STUB_MLX=1` and installs dependencies without `mlx*` / `mflux` packages.
+Most tests use mocks and do not require a running MLX model.
+GitHub Actions runs them on a Mac, with the real MLX packages. To run them where MLX cannot be installed, set `NADIR_CI_STUB_MLX=1`.
 
 ### API contract tests (MLX-47)
 
