@@ -1,6 +1,6 @@
 from django.urls import path
 from django.shortcuts import redirect
-from . import app_access_views, app_menu_views, playground_views, settings_views, skills_views, views
+from . import app_access_views, app_menu_views, mcp_servers_views, playground_views, settings_views, skills_views, views
 
 def root_redirect(request):
     if request.user.is_authenticated:
@@ -20,6 +20,11 @@ urlpatterns = [
     path('playground/', playground_views.playground_view, name='playground'),
     path('playground/chat/', playground_views.chat_view, name='playground_chat'),
     path('playground/tools/run/', playground_views.run_tool_view, name='playground_tool'),
+    path('playground/servers/', mcp_servers_views.servers_view, name='mcp_servers'),
+    path('playground/servers/add/', mcp_servers_views.add_server_view, name='mcp_server_add'),
+    path('playground/servers/<slug:name>/switch/', mcp_servers_views.switch_server_view, name='mcp_server_switch'),
+    path('playground/servers/<slug:name>/check/', mcp_servers_views.check_server_view, name='mcp_server_check'),
+    path('playground/servers/<slug:name>/remove/', mcp_servers_views.remove_server_view, name='mcp_server_remove'),
     path('playground/skills/', skills_views.skills_view, name='skills'),
     path('playground/skills/add/', skills_views.add_skill_view, name='skill_add'),
     path('playground/skills/save/', skills_views.save_skill_view, name='skill_save'),

@@ -11,6 +11,7 @@ from django.http import HttpRequest, HttpResponse, JsonResponse, StreamingHttpRe
 from django.shortcuts import render
 from django.views.decorators.http import require_GET, require_POST
 
+from .mcp_servers import all_servers
 from .model_rows import model_kind
 from .playground import MAX_TOKENS_LIMIT, MOST_IMAGES, chat_request, chosen_model, playground_models, stream_answer
 from .playground_images import QUALITIES, SIZES, image_request, make_image
@@ -45,6 +46,7 @@ def playground_view(request: HttpRequest) -> HttpResponse:
         "voices": VOICES,
         "languages": LANGUAGES,
         "most_sound_bytes": MOST_SOUND_BYTES,
+        "servers": [server for server in all_servers() if server.is_on],
         "skills": [skill for skill in all_skills() if skill.is_on],
     })
 
@@ -60,7 +62,7 @@ def _answer(data: Any, *, is_staff: bool) -> Iterator[dict[str, Any]]:
         return transcribe(sound_request(data, instance))
     if data.get("servers") and not is_staff:
         raise ValueError(_TOOLS_REFUSED)
-    return stream_answer(chat_request(data, instance))
+    return stream_answer(chat_request(data, instance), data.get("servers") or ())
 
 
 @login_required

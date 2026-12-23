@@ -108,13 +108,14 @@ def test_a_model_has_no_tool_until_the_user_chooses(page, talker) -> None:
     assert with_tools["tools"][0]["function"]["parameters"]["type"] == "object"
     assert with_tools["messages"][0]["content"].startswith("Be kind.\n\nYou run in Nadir")
     assert f"the id {talker.pk}." in with_tools["messages"][0]["content"]
-    box = page.get("/playground/").content.decode().split('id="chat-tools"')[1].split(">")[0]
-    assert "checked" not in box
+    boxes = page.get("/playground/").content.decode().split('id="chat-tools"')[1].split("</fieldset>")[0]
+    assert 'value="nadir"' in boxes
+    assert "checked" not in boxes.replace("checkbox", "")
 
 
 def test_the_options_need_the_permission_of_the_settings(page, talker, monkeypatch) -> None:
     def names() -> set[str]:
-        return {tool["function"]["name"] for tool in tools.tools_request()}
+        return {tool["function"]["name"] for tool in tools.tools_request(["nadir"])}
 
     monkeypatch.delenv("NADIR_MCP_CAN_CHANGE_OPTIONS", raising=False)
     assert "nadir_options_set" not in names()
@@ -124,11 +125,11 @@ def test_the_options_need_the_permission_of_the_settings(page, talker, monkeypat
 
 
 @pytest.mark.ac("MLX-173:AC1")
-@pytest.mark.parametrize("servers", ["nadir", ["other"], [1]])
-def test_an_unknown_server_is_refused(page, talker, servers) -> None:
+@pytest.mark.parametrize(("servers", "reason"), [("nadir", "unexpected"), (["other"], "no longer there"), ([1], "unexpected")])
+def test_an_unknown_server_is_refused(page, talker, servers, reason) -> None:
     status, events = send(page, talker, messages=HELLO, servers=servers)
     assert status == 400
-    assert "unexpected" in events[0]["error"]
+    assert reason in events[0]["error"]
 
 
 def test_only_an_administrator_uses_the_tools(client, talker, moves) -> None:
@@ -198,8 +199,8 @@ def test_the_page_is_told_what_the_model_asks(page, talker, painter) -> None:
 
 @pytest.mark.ac("MLX-173:AC2")
 def test_a_tool_that_says_nothing_of_itself_asks() -> None:
-    assert tools._asks(SimpleNamespace(annotations=None))
-    assert tools._asks(SimpleNamespace(annotations=SimpleNamespace(readOnlyHint=None)))
+    assert tools.Usable(SimpleNamespace(annotations=None)).asks
+    assert tools.Usable(SimpleNamespace(annotations=SimpleNamespace(readOnlyHint=None))).asks
 
 
 # --- The agreement ---
@@ -364,3 +365,19 @@ def test_an_error_of_a_tool_is_a_result_that_the_model_reads(page, talker, name,
 def test_a_long_result_is_cut(page, talker, monkeypatch) -> None:
     monkeypatch.setattr(tools, "_LONGEST_RESULT", 30)
     assert run(page, talker, "nadir_instances_list")[1]["text"].endswith("… The rest is too long, and left out.")
+
+
+# --- The options are kept ---
+
+
+@pytest.mark.ac("MLX-173:AC1")
+def test_the_choices_are_kept_for_each_user_and_shown(page, talker) -> None:
+    html = page.get("/playground/").content.decode()
+    user = get_user_model().objects.get(username="chief")
+    assert f'data-user="{user.pk}"' in html
+    assert 'id="chat-tools-used"' in html
+    assert "Your options are kept." in html
+    script = SCRIPT.read_text()
+    # Before the page is first drawn, or the choices would not be seen.
+    assert "    restoreOptions();\n    refresh();\n    showSkills();\n" in script
+    assert "`nadir-playground-${page.dataset.user}`" in script

@@ -26,6 +26,7 @@ from orchestrator.playground_tools import (
     describe_call,
     tools_notice,
     tools_request,
+    usable_tools,
 )
 from orchestrator.skills import skills_text
 
@@ -100,7 +101,7 @@ def chat_request(data: dict[str, Any], instance: InferenceInstance) -> dict[str,
     system = "\n\n".join(filter(None, [
         str(data.get("system") or "").strip(),
         skills_text(data.get("skills") or []),
-        tools_notice(instance) if servers else "",
+        tools_notice(instance, servers) if servers else "",
     ]))
     if system:
         messages.insert(0, {"role": "system", "content": system})
@@ -115,7 +116,7 @@ def chat_request(data: dict[str, Any], instance: InferenceInstance) -> dict[str,
     if temperature is not None:
         request["temperature"] = temperature
     if has_tools:
-        request["tools"] = tools_request()
+        request["tools"] = tools_request(servers)
     return request
 
 
@@ -267,7 +268,7 @@ class _Measure:
         return {name: value for name, value in summary.items() if value is not None}
 
 
-def stream_answer(request: dict[str, Any]) -> Iterator[dict[str, Any]]:
+def stream_answer(request: dict[str, Any], servers: Iterable[str] = ()) -> Iterator[dict[str, Any]]:
     """What happens, as it happens: ``text``, ``thought``, then ``done`` or ``error``.
 
     An empty event only keeps the link with the page: it fails once the user stopped.
@@ -283,14 +284,24 @@ def stream_answer(request: dict[str, Any]) -> Iterator[dict[str, Any]]:
                 answer.read()
                 yield {"error": refusal(answer)}
                 return
-            yield from _events(answer.iter_lines(), measure, most_calls=calls_left(request.get("messages", [])))
+            for event in _events(answer.iter_lines(), measure):
+                yield _with_calls(event, request, list(servers)) if "calls" in event else event
     except httpx.ConnectError:
         yield {"error": UNREACHABLE}
     except httpx.HTTPError:
         yield {"error": CUT}
 
 
-def _events(lines: Iterable[str], measure: _Measure, *, most_calls: int) -> Iterator[dict[str, Any]]:
+def _with_calls(event: dict[str, Any], request: dict[str, Any], servers: list[str]) -> dict[str, Any]:
+    """What the model asks, as the page shows it, up to the limit."""
+    calls = event["calls"][:max(calls_left(request["messages"]), 0)]
+    if not calls:
+        return {"done": event["done"]}
+    usable = usable_tools(servers)
+    return {**event, "calls": [describe_call(call, usable) for call in calls]}
+
+
+def _events(lines: Iterable[str], measure: _Measure) -> Iterator[dict[str, Any]]:
     usage: dict[str, Any] = {}
     finish = None
     calls = ToolCallAccumulator()
@@ -315,7 +326,7 @@ def _events(lines: Iterable[str], measure: _Measure, *, most_calls: int) -> Iter
         yield {"error": CUT}
         return
     done = {**measure.summary(usage), "is_cut": finish == "length"}
-    asked = [describe_call(call) for call in calls.completed_calls()[:max(most_calls, 0)]]
+    asked = calls.completed_calls()
     yield {"done": done, "calls": asked} if asked else {"done": done}
 
 

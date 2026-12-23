@@ -36,7 +36,7 @@
     const kind = () => KINDS[mode()] ?? 'chat';
     const tools = byId('chat-tools'); // Only there for an administrator.
     const knowsTools = () => 'tools' in (model.selectedOptions[0]?.dataset ?? {});
-    const servers = () => (tools?.checked && knowsTools() ? ['nadir'] : []);
+    const servers = () => (tools && knowsTools() ? [...tools.querySelectorAll(':checked')].map((box) => box.value) : []);
 
     function refresh() {
         const isWriting = stopping !== null;
@@ -53,6 +53,8 @@
         if (!tools) return;
         tools.disabled = !knowsTools();
         byId('chat-tools-problem').hidden = knowsTools() || !model.value;
+        byId('chat-tools-used').hidden = servers().length === 0;
+        byId('chat-tools-used').textContent = `Tools in use: ${[...tools.querySelectorAll(':checked')].map((box) => box.labels[0].textContent).join(', ')}`;
     }
     model.addEventListener('change', refresh);
     // The list of models follows what happens elsewhere: see live.js.
@@ -158,6 +160,47 @@
     }
     byId('chat-skills')?.addEventListener('change', showSkills);
     model.addEventListener('change', showSkills);
+
+    // --- The options, kept from one visit to the next ---
+
+    const OPTIONS = `nadir-playground-${page.dataset.user}`;
+    const options = [...byId('chat-options').querySelectorAll('input, select, textarea')];
+    // A box goes with its group: a skill and a server can have the same name.
+    const optionName = (field) => (field.type === 'checkbox' ? `${field.closest('[id]').id}:${field.value}` : field.id);
+
+    function keepOptions() {
+        const values = options.map((field) => [optionName(field), field.type === 'checkbox' ? field.checked : field.value]);
+        try {
+            localStorage.setItem(OPTIONS, JSON.stringify(Object.fromEntries(values)));
+        } catch {
+            // The choices last as long as the page.
+        }
+    }
+
+    function restoreOptions() {
+        let kept;
+        try {
+            kept = JSON.parse(localStorage.getItem(OPTIONS)) ?? {};
+        } catch {
+            return;
+        }
+        for (const field of options) {
+            const value = kept[optionName(field)];
+            if (field.type === 'checkbox') field.checked = value === true;
+            else if (typeof value === 'string') restoreValue(field, value);
+        }
+    }
+
+    function restoreValue(field, value) {
+        const before = field.value;
+        field.value = value;
+        // A choice that is no longer in the list, or a number that is not valid.
+        if (field.value !== value || !field.checkValidity()) field.value = before;
+    }
+    byId('chat-options').addEventListener('input', () => {
+        keepOptions();
+        refresh();
+    });
 
     // --- Sounds ---
 
@@ -387,7 +430,7 @@
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': page.querySelector('[name=csrfmiddlewaretoken]').value },
             body: JSON.stringify({
-                model: Number(turn.model), servers: ['nadir'], name: call.name, arguments: call.arguments, agreed: call.asks,
+                model: Number(turn.model), servers: turn.servers, name: call.name, arguments: call.arguments, agreed: call.asks,
             }),
             signal,
         });
@@ -401,11 +444,11 @@
 
     const number = (id) => (byId(id).value === '' ? null : byId(id).valueAsNumber);
 
-    const chatRequest = () => ({
+    const chatRequest = (turn) => ({
         messages: messages.map(({ sound: _sound, ...message }) => message),
         system: byId('chat-system').value,
         skills: skills(),
-        servers: servers(),
+        servers: turn.servers,
         temperature: number('chat-temperature'),
         max_tokens: number('chat-length'),
     });
@@ -463,6 +506,7 @@
         const conversation = messages;
         const control = new AbortController();
         turn.model = model.value;
+        turn.servers = servers();
         turn.name = model.selectedOptions[0]?.dataset.name ?? 'No model';
         stopping = control;
         refresh();
@@ -557,7 +601,8 @@
     });
     globalThis.addEventListener('pagehide', () => stopping?.abort());
 
+    restoreOptions();
     refresh();
-    showSkills(); // The browser can keep the choices when the page is loaded again.
+    showSkills();
     text.focus();
 })();

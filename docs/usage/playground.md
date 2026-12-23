@@ -44,11 +44,11 @@ Choose a Transcription model, then **Choose Sound File** and **Transcribe**. **C
 |---|---|
 | Instructions | What the model must know or do in the whole conversation (system prompt) |
 | Skills | Instructions kept in Nadir, see below |
-| Tools of Nadir | Let the model read and manage your models, see below |
+| Tools | What the model can use to act: Nadir, or your MCP servers, see below |
 | Temperature | From 0 (steady) to 2 (inventive). Empty: the choice of the model |
 | Maximum length | Of one answer, in tokens. The reasoning counts too |
 
-They apply to the next message, and only to this page: the options of the model for your apps do not change.
+They apply to the next message, and are kept on this Mac for your next visits. They only concern the Playground: the options of the model for your apps do not change.
 
 ## Skills
 
@@ -69,19 +69,41 @@ Good to know:
 - Skills only apply to the playground. The answers that your apps get do not change.
 - They are kept in `data/skills`, with the data of Nadir: an update of the app does not touch them.
 
-## Tools of Nadir
+## Tools
 
-With **Tools of Nadir** on, in **Options**, a model can look at your models and manage them. For example: "Which models are running?" or "Stop the image model and start Whisper".
+In **Options**, choose what a model can use to act: **Nadir**, or the MCP servers you add. Nothing is chosen at first. Your choice is kept for the next conversations, and a line above your message says which tools are in use.
 
-- The tools are off until you turn them on, in each conversation. They are the [tools of the MCP server](mcp.md#tools), without its key: you do not need to turn it on.
-- Nadir asks you before each action that changes something. It shows the action, the model concerned and the values. Actions that only read run at once.
+With **Nadir**, a model can look at your models and manage them. For example: "Which models are running?" or "Stop the image model and start Whisper". These are the [tools of the MCP server](mcp.md#tools): you do not need to turn it on.
+
+- Nadir asks you before each action that changes something. It shows the action, what it is about and the values.
 - Each action and its result stay in the conversation: click one to read it.
 - **Stop** ends the exchange. An action that has started still ends.
 - For one message, a model can do 10 actions. Then it must answer.
-- A model cannot stop or restart itself, nor start one that does not fit in the free memory.
+- A model cannot stop or restart itself with these tools, nor start one that does not fit in the free memory.
 - To let it change the options of the models, turn on **Let it change their options** in **Settings > Advanced**.
 
 Only an administrator can use the tools, and only with a model that was taught to call them: for the others, the page says so. A small model can choose the wrong action: read before you allow.
+
+### Add an MCP server
+
+Choose **Manage Servers**, next to the tools. A server is one of two kinds.
+
+| Kind | What you give |
+| --- | --- |
+| Web address | An address such as `https://example.com/mcp`, and a key if the server asks for one |
+| Program | The command that starts it, such as `npx -y @modelcontextprotocol/server-filesystem ~/Documents`, and its keys |
+
+Nadir connects at once, and only keeps a server that answers. It then shows the tools of the server, and about how many tokens they take in each message: a small model gets lost when there are many.
+
+- **A program runs with your rights.** It can read, change and send your files. Nadir shows the command, and asks if you trust it.
+- A program only runs for the time of an action: it remembers nothing from one action to the next.
+- **The keys are in the Keychain of the Mac.** Nadir never shows them again, never writes them in a log and never gives them to a model.
+- Nadir asks you before each action of an added server, even those that only read: it cannot check what a server says of itself. If you trust a server, turn on **Do not ask for the tools that only read**.
+- **Check Now** asks the server for its tools again, and says what changed. Until then, the tools stay those you saw.
+- An address must start with `https`, except on this Mac or your local network.
+- Servers that need a sign-in page do not work: use a key.
+
+A server receives what the model sends it, and the model reads its answers: a text written by someone else can try to command it. Only add servers you trust, and read each action.
 
 ## Under each answer of a chat
 
