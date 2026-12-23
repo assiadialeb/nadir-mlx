@@ -445,7 +445,7 @@ From the dashboard, start a benchmark against any **RUNNING** TEXT or MULTIMODAL
 - **Quick** — smoke test (~1 min)
 - **Standard** — balanced profile
 - **Full** — exhaustive run
-- **Ollama-compatible** — preset aligned with Ollama bench conventions
+- **Customize** — your own lengths, number of requests, and requests at the same time
 
 Results are stored in `logs/benchmarks/` and displayed with TTFT, tokens/sec, and latency percentiles.
 
@@ -455,9 +455,9 @@ Three modes are available from the benchmark form:
 
 | Mode | What it measures |
 |------|------------------|
-| **Performance** | TTFT, latency, tok/s (llmbench) |
+| **Speed** | TTFT, latency, tok/s (llmbench) |
 | **Quality** | Industry tasks + Nadir platform suites |
-| **Complete** | Performance first, then quality on the same instance |
+| **Both** | Speed first, then quality on the same instance |
 
 Industry metrics require the optional install from step 4 (`requirements-quality.txt`). Platform suites (regex, JSON schema, contains checks) run with the core install only.
 
@@ -467,7 +467,7 @@ See [docs/usage/quality-benchmarks.md](docs/usage/quality-benchmarks.md) for pre
 
 ### History & charts
 
-Open **Benchmark → Full history** (`/benchmark/history/`) to:
+Open **Benchmarks → History** (`/benchmark/history/`) to:
 
 - Filter runs by model name, instance, launch mode, target type, status, or bench preset
 - Paginate through past runs with key metrics (TTFT p50, aggregate tok/s)
@@ -490,7 +490,7 @@ Example workflow:
 ```bash
 # MLX instance already running on :11446
 # 1) Benchmark → Standard preset → INSTANCE
-# 2) Benchmark → Ollama compare preset → ENDPOINT :11434
+# 2) Benchmark → Standard preset → Another program, port 11434
 # 3) Benchmark → MLX vs external compare → pick pair → Export JSON
 ```
 

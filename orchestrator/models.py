@@ -256,7 +256,8 @@ class BenchmarkRun(models.Model):
         for entry in self.results.get("results", []):
             summary = entry.get("summary")
             if summary:
-                summaries.append(summary)
+                # Older versions did not name a scenario whose requests all failed.
+                summaries.append({"scenario": entry.get("scenario"), **summary})
         return summaries
 
     @property

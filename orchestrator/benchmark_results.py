@@ -1,0 +1,228 @@
+"""What the Benchmarks pages show: presets, and results in plain words (MLX-159)."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from typing import Any
+
+from orchestrator.benchmark_selectors import benchmark_run_list_row, quality_metric_label
+from orchestrator.models import BenchmarkRun
+
+# The first one is not the default: see DEFAULT_PRESET.
+PRESETS = (
+    {"id": "quick", "name": "Quick", "help": "One question at a time. About 1 minute.",
+     "categories": ["medium"], "concurrency": [1], "num_requests": 5},
+    {"id": "standard", "name": "Standard", "help": "One, then four at once. About 5 minutes.",
+     "categories": ["medium"], "concurrency": [1, 4], "num_requests": 20},
+    {"id": "full", "name": "Full", "help": "All lengths, up to eight at once. Over 20 minutes.",
+     "categories": ["short", "medium", "long"], "concurrency": [1, 2, 4, 8], "num_requests": 20},
+)
+DEFAULT_PRESET = PRESETS[1]
+KIND_LABELS = {"PERF": "Speed", "QUALITY": "Quality", "COMPLETE": "Speed and quality"}
+STATUS_LABELS = {"PENDING": "Waiting", "RUNNING": "Running", "COMPLETED": "Completed", "FAILED": "Failed"}
+STATUS_DOTS = {"PENDING": "dot--busy", "RUNNING": "dot--busy", "COMPLETED": "dot--ready", "FAILED": "dot--failed"}
+_NUMBERS = {2: "two", 3: "three", 4: "four", 8: "eight"}
+# Every preset includes this one, so models can be compared with it.
+_COMMON_SCENARIO = "medium_conc1"
+
+
+def no_answer_reason(results: dict[str, Any] | None) -> str:
+    """Why a speed test measured nothing; empty when at least one request was answered."""
+    entries = (results or {}).get("results") or []
+    if not entries or any("error" not in (entry.get("summary") or {}) for entry in entries):
+        return ""
+    errors = [request.get("error") for entry in entries for request in entry.get("requests") or []]
+    first = next((str(error) for error in errors if error), "The server gave no reason.")
+    if "401" in first:
+        return "No request was answered: the key was refused (401)."
+    return f"No request was answered. {first.splitlines()[0]}"
+
+
+def failure_reason(run: BenchmarkRun) -> str:
+    """The message of a failed run. Older versions saved a run without any answer as completed."""
+    if run.status == "FAILED":
+        return run.error_message or "The test stopped without a reason."
+    return no_answer_reason(run.results) if run.benchmark_kind == "PERF" else ""
+
+
+def scenario_label(scenario: object) -> str:
+    """``medium_conc4`` in plain words."""
+    length, _, level = str(scenario or "").partition("_conc")
+    if not level.isdigit():
+        return str(scenario or "Test")
+    count = int(level)
+    return f"{length.capitalize()}, {'one at a time' if count == 1 else f'{_NUMBERS.get(count, count)} at once'}"
+
+
+def _number(value: object) -> float | None:
+    return float(value) if isinstance(value, (int, float)) else None
+
+
+def _duration(value: object) -> str:
+    number = _number(value)
+    if number is None:
+        return "—"
+    return f"{number:.0f} ms" if number < 1000 else f"{number / 1000:.1f} s"
+
+
+def _rate(value: object) -> str:
+    number = _number(value)
+    return "—" if number is None else f"{number:.1f}"
+
+
+def _success(summary: dict[str, Any]) -> str:
+    done, _, asked = str(summary.get("success_rate") or "").partition("/")
+    if not (done.isdigit() and asked.isdigit() and int(asked)):
+        return "—"
+    return "100%" if done == asked else f"{done} of {asked}"
+
+
+def _with_widths(rows: list[dict[str, Any]], value: str, width: str) -> None:
+    """Length of each bar, as a percentage of the longest."""
+    longest = max((row[value] or 0 for row in rows), default=0)
+    for row in rows:
+        row[width] = round(100 * (row[value] or 0) / longest) if longest else 0
+
+
+def speed_rows(summaries: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    rows = [
+        {
+            "label": scenario_label(summary.get("scenario")),
+            "concurrency": summary.get("concurrency"),
+            "failed": "error" in summary,
+            "success": "None" if "error" in summary else _success(summary),
+            "starts": _duration(summary.get("ttft_p50_ms")),
+            "typical": _duration(summary.get("latency_p50_ms")),
+            "slowest": _duration(summary.get("latency_p95_ms")),
+            "speed": _rate(summary.get("tps_per_req_median")),
+            "total": _rate(summary.get("aggregate_tps")),
+            "starts_value": _number(summary.get("ttft_p50_ms")),
+            "total_value": _number(summary.get("aggregate_tps")),
+        }
+        for summary in summaries
+    ]
+    _with_widths(rows, "starts_value", "starts_width")
+    _with_widths(rows, "total_value", "total_width")
+    return rows
+
+
+def speed_tiles(rows: list[dict[str, Any]]) -> list[dict[str, str]]:
+    """The four figures at the top of a result."""
+    answered = [row for row in rows if not row["failed"]]
+    if not answered:
+        return []
+    alone = answered[0]
+    best = max(answered, key=lambda row: row["total_value"] or 0)
+    complete = all(row["success"] == "100%" for row in rows)
+    return [
+        {"title": "Answer starts after", "value": alone["starts"], "help": alone["label"]},
+        {"title": "Writing speed", "value": f"{alone['speed']} tokens/s", "help": "For one request"},
+        {"title": "Best total speed", "value": f"{best['total']} tokens/s", "help": best["label"]},
+        {"title": "Success", "value": "100%" if complete else "Partial",
+         "help": "Every request was answered" if complete else "Some requests failed, see below"},
+    ]
+
+
+def quality_rows(metrics: dict[str, Any]) -> list[dict[str, Any]]:
+    values = ((quality_metric_label(key), _number(value)) for key, value in metrics.items())
+    return [
+        {"label": "Nadir-MLX tests" if label == "Platform" else label, "value": f"{value:g}%",
+         "width": round(min(max(value, 0), 100))}
+        for label, value in values if value is not None
+    ]
+
+
+def preset_name(params: dict[str, Any] | None) -> str:
+    """Name of the preset with these settings, or ``Custom``."""
+    asked = params or {}
+    for preset in PRESETS:
+        if all(asked.get(key) == preset[key] for key in ("categories", "concurrency", "num_requests")):
+            return str(preset["name"])
+    return "Custom"
+
+
+def _summaries(run: BenchmarkRun) -> list[dict[str, Any]]:
+    """The speed results, also when quality was tested in the same run."""
+    return run.summaries or (run.results or {}).get("perf_summaries") or []
+
+
+def _common_summary(run: BenchmarkRun) -> dict[str, Any]:
+    summaries = _summaries(run)
+    same = (item for item in summaries if item.get("scenario") == _COMMON_SCENARIO)
+    return next(same, summaries[0] if summaries else {})
+
+
+def run_row(run: BenchmarkRun) -> dict[str, Any]:
+    """One line of the last results."""
+    row = benchmark_run_list_row(run, _COMMON_SCENARIO)
+    summary = _common_summary(run)
+    status = "FAILED" if failure_reason(run) else run.status
+    return row | {
+        "kind": KIND_LABELS[run.benchmark_kind],
+        "preset": "" if run.benchmark_kind == "QUALITY" else preset_name(run.params),
+        "status_label": STATUS_LABELS[status],
+        "status_dot": STATUS_DOTS[status],
+        "is_running": run.status in ("PENDING", "RUNNING"),
+        "starts": _duration(summary.get("ttft_p50_ms")),
+        "speed": _rate(summary.get("tps_per_req_median")),
+    }
+
+
+def speed_by_model(runs: Iterable[BenchmarkRun]) -> list[dict[str, Any]]:
+    """The last measured writing speed of each model, the fastest first; ``runs`` start with the newest."""
+    speeds: dict[str, float] = {}
+    for run in runs:
+        name = run.instance.model_name if run.instance else run.model_id
+        summary = _common_summary(run)
+        speed = _number(summary.get("tps_per_req_median"))
+        if speed and summary.get("scenario") == _COMMON_SCENARIO:
+            speeds.setdefault(name, speed)
+    rows = [{"label": name, "speed": speed, "value": _rate(speed)} for name, speed in speeds.items()]
+    rows.sort(key=lambda row: -row["speed"])
+    _with_widths(rows, "speed", "width")
+    return rows
+
+
+def _step(number: int, name: str, child: BenchmarkRun | None) -> dict[str, Any]:
+    status = child.status if child else "PENDING"
+    return {"name": f"{number} of 2: {name}", "label": STATUS_LABELS[status], "dot": STATUS_DOTS[status]}
+
+
+def _settings_text(run: BenchmarkRun) -> str:
+    params = run.params or {}
+    if run.benchmark_kind == "QUALITY":
+        return str(params.get("quality_preset", "industry_lite"))
+    levels = ", ".join(str(level) for level in params.get("concurrency") or [])
+    lengths = ", ".join(str(category) for category in params.get("categories") or [])
+    return f"{lengths}; {levels} at the same time; {params.get('num_requests', '?')} requests for each test"
+
+
+def result_page(payload: dict[str, Any], run: BenchmarkRun, children: list[BenchmarkRun]) -> dict[str, Any]:
+    """What the page of one result shows, from the payload also used while the test runs."""
+    by_kind = {child.benchmark_kind: child for child in children}
+    reason = failure_reason(run)
+    status = "FAILED" if reason else run.status
+    rows = speed_rows(payload["perf_summaries"])
+    skipped = payload["industry_skipped_reason"]
+    steps = []
+    if run.benchmark_kind == "COMPLETE":
+        steps = [_step(1, "speed", by_kind.get("PERF")), _step(2, "quality", by_kind.get("QUALITY"))]
+    return {
+        "name": run.instance.model_name if run.instance else (run.model_id or "Another program"),
+        "kind": KIND_LABELS[run.benchmark_kind],
+        "status_label": STATUS_LABELS[status],
+        "status_dot": STATUS_DOTS[status],
+        "is_finished": run.status in ("COMPLETED", "FAILED"),
+        "failure": reason,
+        "speed_rows": rows,
+        "tiles": speed_tiles(rows),
+        "quality_rows": quality_rows(payload["quality_metrics"]),
+        "quality_cases": [
+            {"name": str(case.get("id", "")).replace("_", " ").capitalize(), "passed": case.get("passed")}
+            for case in payload["platform_suite"].get("cases") or []
+        ],
+        "warnings": [*payload["warnings"], *([skipped] if skipped and skipped not in payload["warnings"] else [])],
+        "steps": steps,
+        "settings": _settings_text(run),
+        "compare_id": by_kind["PERF"].id if "PERF" in by_kind else (run.id if run.benchmark_kind == "PERF" else None),
+    }

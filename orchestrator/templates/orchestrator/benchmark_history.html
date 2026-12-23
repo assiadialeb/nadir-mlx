@@ -14,7 +14,7 @@
             </p>
         </div>
             <a href="{% url 'benchmark_compare' %}{% if history_query %}?{{ history_query }}{% endif %}"
-            class="inline-flex items-center px-4 py-2 rounded-lg text-sm font-semibold bg-white border border-slate-200 text-slate-700 hover:border-indigo-200 hover:text-indigo-700 transition-all">
+            class="btn">
             Compare runs &rarr;
         </a>
     </div>
@@ -24,13 +24,13 @@
             <div>
                 <label for="filter-model" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Model</label>
                 <input type="text" name="model" id="filter-model" value="{{ filters.model_name }}"
-                    class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    class="field w-full"
                     placeholder="Folder or model id">
             </div>
             <div>
                 <label for="filter-instance" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Instance</label>
                 <select name="instance_id" id="filter-instance"
-                    class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                    class="field w-full">
                     <option value="">All instances</option>
                     {% for instance in filter_options.instances %}
                     <option value="{{ instance.id }}" {% if filters.instance_id == instance.id %}selected{% endif %}>
@@ -42,7 +42,7 @@
             <div>
                 <label for="filter-launch-mode" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Launch mode</label>
                 <select name="launch_mode" id="filter-launch-mode"
-                    class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                    class="field w-full">
                     <option value="">All modes</option>
                     {% for mode in filter_options.launch_modes %}
                     <option value="{{ mode }}" {% if filters.launch_mode == mode %}selected{% endif %}>{{ mode }}</option>
@@ -52,7 +52,7 @@
             <div>
                 <label for="filter-status" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Status</label>
                 <select name="status" id="filter-status"
-                    class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                    class="field w-full">
                     <option value="">All statuses</option>
                     {% for status in filter_options.statuses %}
                     <option value="{{ status }}" {% if filters.status == status %}selected{% endif %}>{{ status }}</option>
@@ -62,7 +62,7 @@
             <div>
                 <label for="filter-target-type" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Target</label>
                 <select name="target_type" id="filter-target-type"
-                    class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                    class="field w-full">
                     <option value="">MLX + external</option>
                     {% for target in filter_options.target_types %}
                     <option value="{{ target }}" {% if filters.target_type == target %}selected{% endif %}>{{ target }}</option>
@@ -72,7 +72,7 @@
             <div>
                 <label for="filter-preset" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Bench preset</label>
                 <select name="preset" id="filter-preset"
-                    class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                    class="field w-full">
                     <option value="">All presets</option>
                     {% for key, label in preset_keys %}
                     <option value="{{ key }}" {% if filters.preset_key == key %}selected{% endif %}>{{ label }}</option>
@@ -82,7 +82,7 @@
             <div>
                 <label for="filter-benchmark-kind" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Benchmark type</label>
                 <select name="benchmark_kind" id="filter-benchmark-kind"
-                    class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                    class="field w-full">
                     <option value="">All types</option>
                     {% for kind in filter_options.benchmark_kinds %}
                     <option value="{{ kind }}" {% if filters.benchmark_kind == kind %}selected{% endif %}>{{ kind }}</option>
@@ -92,17 +92,17 @@
             <div>
                 <label for="filter-scenario" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Chart scenario</label>
                 <input type="text" name="scenario" id="filter-scenario" value="{{ filters.scenario }}"
-                    class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    class="field w-full"
                     placeholder="medium_conc4">
             </div>
         </div>
         <div class="flex flex-wrap gap-2">
             <button type="submit"
-                class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-lg transition-all">
+                class="btn btn--main">
                 Apply filters
             </button>
             <a href="{% url 'benchmark_history' %}"
-                class="px-4 py-2 text-sm font-semibold text-slate-600 hover:text-slate-900 border border-slate-200 rounded-lg">
+                class="btn">
                 Reset
             </a>
         </div>
@@ -186,12 +186,12 @@
         <nav class="mt-6 flex items-center justify-center gap-2" aria-label="Pagination">
             {% if page_obj.has_previous %}
             <a href="?{% if history_query %}{{ history_query }}&{% endif %}page={{ page_obj.previous_page_number }}"
-                class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50">Previous</a>
+                class="btn">Previous</a>
             {% endif %}
             <span class="text-xs text-slate-500">Page {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
             {% if page_obj.has_next %}
             <a href="?{% if history_query %}{{ history_query }}&{% endif %}page={{ page_obj.next_page_number }}"
-                class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50">Next</a>
+                class="btn">Next</a>
             {% endif %}
         </nav>
         {% endif %}

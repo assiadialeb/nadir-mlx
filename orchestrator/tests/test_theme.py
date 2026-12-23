@@ -303,7 +303,7 @@ def test_a_missing_class_is_noticed() -> None:
     found = _classes("""<p class="a {% if x == "y" %}b{% endif %} ${ok === 'no' ? 'c d' : 'e'}">
         <script>tag.classList.toggle('f', state === 'DONE')</script>""")
     assert found == {"a", "b", "c", "d", "e", "f"}
-    assert _is_built("hover:bg-indigo-700")
+    assert _is_built("hover:bg-slate-50")
     assert not _is_built("bg-lime-300")
 
 

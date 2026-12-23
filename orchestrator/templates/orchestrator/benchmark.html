@@ -1,448 +1,180 @@
 {% extends 'orchestrator/base.html' %}
+{% load static %}
 
-{% block title %}Benchmark — Nadir MLX{% endblock %}
+{% block title %}Benchmarks — Nadir MLX{% endblock %}
 
 {% block content %}
-<div class="space-y-8">
-    <div>
-        <h1 class="text-3xl font-bold tracking-tight text-slate-900">LLM Benchmark</h1>
-        <p class="text-sm text-slate-600 mt-1">
-            Measure TTFT, latency and throughput against a running MLX instance or any OpenAI-compatible endpoint (Ollama, LM Studio, etc.).
+<div class="space-y-6">
+    <header class="flex flex-wrap items-center gap-2">
+        <div class="mr-auto">
+            <h1 class="text-lg font-bold">Benchmarks</h1>
+            <p class="text-xs text-slate-500">Compare the speed and quality of your models</p>
+        </div>
+        <a href="{% url 'benchmark_history' %}" class="btn">History</a>
+        <a href="{% url 'benchmark_compare' %}" class="btn">Compare…</a>
+    </header>
+
+    <form action="{% url 'start_benchmark' %}" method="POST" id="benchmark-form" aria-labelledby="new-test" class="space-y-3">
+        {% csrf_token %}
+        <div class="flex flex-wrap items-center gap-3">
+            <h2 id="new-test" class="font-semibold mr-auto">New test</h2>
+            <div class="seg" role="radiogroup" aria-label="What to test">
+                <label><input type="radio" name="benchmark_kind" value="PERF" checked class="sr-only">Speed</label>
+                <label><input type="radio" name="benchmark_kind" value="QUALITY" class="sr-only">Quality</label>
+                <label><input type="radio" name="benchmark_kind" value="COMPLETE" class="sr-only">Both</label>
+            </div>
+        </div>
+
+        <div data-for="speed" class="tiles" role="radiogroup" aria-label="Length of the test">
+            {% for preset in presets %}
+            <label class="card preset">
+                <input type="radio" name="preset" value="{{ preset.id }}" class="mt-0.5"
+                    data-categories="{{ preset.categories|join:',' }}" data-concurrency="{{ preset.concurrency|join:',' }}"
+                    data-requests="{{ preset.num_requests }}" {% if preset.id == default_preset.id %}checked{% endif %}>
+                <span>
+                    <span class="block text-sm font-semibold">{{ preset.name }}</span>
+                    <span class="setting-help">{{ preset.help }}</span>
+                </span>
+            </label>
+            {% endfor %}
+        </div>
+        <p data-for="quality" class="text-xs text-slate-500" hidden>
+            Quality uses public tests (IFEval, GSM8K) and the tests of Nadir-MLX. It can take over 30 minutes.
         </p>
-        <div class="flex flex-wrap gap-3 mt-3">
-            <a href="{% url 'benchmark_history' %}" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800">Full history & charts &rarr;</a>
-            <a href="{% url 'benchmark_compare' %}" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800">Compare runs &rarr;</a>
-        </div>
-    </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        <div class="lg:col-span-5 space-y-6">
-            <!-- Preset configurations -->
-            <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-xl">
-                <h2 class="text-lg font-bold text-slate-900 mb-1">Example configurations</h2>
-                <p class="text-xs text-slate-500 mb-4">Click a preset to fill the form. You can still tweak values before running.</p>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <button type="button" onclick="applyPreset('quick')"
-                        class="text-left px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:border-indigo-200 transition-all">
-                        <span class="block text-sm font-semibold text-slate-800">Quick smoke test</span>
-                        <span class="block field-hint mt-0.5">~1 min · medium · conc 1 · 5 req</span>
-                    </button>
-                    <button type="button" onclick="applyPreset('standard')"
-                        class="text-left px-3 py-2.5 rounded-xl border border-indigo-200 bg-indigo-50/50 hover:bg-indigo-50 transition-all">
-                        <span class="block text-sm font-semibold text-indigo-900">Standard (recommended)</span>
-                        <span class="block field-hint mt-0.5">~5 min · MLX via gateway · conc 1,4 · 20 req</span>
-                    </button>
-                    <button type="button" onclick="applyPreset('full')"
-                        class="text-left px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:border-indigo-200 transition-all">
-                        <span class="block text-sm font-semibold text-slate-800">Full sweep</span>
-                        <span class="block field-hint mt-0.5">~20+ min · all prompts · conc 1,2,4,8</span>
-                    </button>
-                    {% if benchmark_endpoint_enabled %}
-                    <button type="button" onclick="applyPreset('ollama')"
-                        class="text-left px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-amber-50 hover:border-amber-200 transition-all">
-                        <span class="block text-sm font-semibold text-slate-800">Ollama compare</span>
-                        <span class="block field-hint mt-0.5">localhost:11434 · standard settings</span>
-                    </button>
-                    {% endif %}
+        <div class="flex flex-wrap items-center gap-3">
+            {% if benchmark_endpoint_enabled %}
+            <div class="seg" role="radiogroup" aria-label="Where the model runs">
+                <label><input type="radio" name="target_type" value="INSTANCE" checked class="sr-only">Nadir-MLX</label>
+                <label><input type="radio" name="target_type" value="ENDPOINT" class="sr-only">Another program</label>
+            </div>
+            {% else %}
+            <input type="hidden" name="target_type" value="INSTANCE">
+            {% endif %}
+            <div data-for="instance">
+                <select name="instance_id" class="field" aria-label="Model to test">
+                    <option value="">{% if running_instances %}Choose a model{% else %}No running model{% endif %}</option>
+                    {% for instance in running_instances %}
+                    <option value="{{ instance.id }}" {% if selected_instance_id == instance.id|stringformat:"s" or running_instances|length == 1 %}selected{% endif %}>
+                        {{ instance.model_name }} (port {{ instance.port }})
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            {% if benchmark_endpoint_enabled %}
+            <div data-for="endpoint" class="flex items-center gap-2" hidden>
+                <input type="text" name="endpoint_host" value="localhost" class="field w-36" aria-label="Address of the other program">
+                <input type="number" name="endpoint_port" min="1" max="65535" value="11434" class="field w-24" aria-label="Port of the other program">
+                <span class="text-xs text-slate-500">11434 is the port of Ollama.</span>
+            </div>
+            {% endif %}
+            <button type="submit" class="btn btn--main ml-auto">Run Test</button>
+        </div>
+        {% if not running_instances %}
+        <p data-for="instance" class="text-xs text-amber-700">
+            Start a text or vision model on the <a href="{% url 'servers' %}" class="underline">Models page</a> to test it.
+        </p>
+        {% endif %}
+
+        <details class="card" id="customize">
+            <summary class="fold flex items-center gap-2 px-4 py-2.5 text-sm font-medium">
+                {% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %} Customize
+                <span class="ml-auto text-xs font-normal text-slate-500" data-for="speed" id="test-count"></span>
+            </summary>
+            <div data-for="speed" class="setting">
+                <div>
+                    <span id="lengths-label">Length of the answers</span>
+                    <span class="setting-help">Short: 20 tokens. Medium: 100, like a chat. Long: 400.</span>
+                </div>
+                <div class="flex gap-4" role="group" aria-labelledby="lengths-label">
+                    <label class="flex items-center gap-1.5"><input type="checkbox" name="categories" value="short">Short</label>
+                    <label class="flex items-center gap-1.5"><input type="checkbox" name="categories" value="medium" checked>Medium</label>
+                    <label class="flex items-center gap-1.5"><input type="checkbox" name="categories" value="long">Long</label>
                 </div>
             </div>
+            <div data-for="speed" class="setting">
+                <label for="field-concurrency">Requests at the same time
+                    <span class="setting-help">1 is a single user, 4 is four apps at once. One test for each number, separated by commas.</span>
+                </label>
+                <input type="text" name="concurrency" id="field-concurrency" value="{{ default_preset.concurrency|join:',' }}"
+                    class="field w-32" placeholder="1,4,8">
+            </div>
+            <div data-for="speed" class="setting">
+                <label for="field-num-requests">Requests for each test
+                    <span class="setting-help">20 to 50 give steadier results; at least as many as at the same time. {{ max_requests_per_scenario }} at most.</span>
+                </label>
+                <input type="number" name="num_requests" id="field-num-requests" min="1" max="{{ max_requests_per_scenario }}"
+                    value="{{ default_preset.num_requests }}" class="field w-32">
+            </div>
+            <div data-for="quality" class="setting" hidden>
+                <label for="field-quality-preset">Quality tests
+                    <span class="setting-help">The public tests to run.</span>
+                </label>
+                <select name="quality_preset" id="field-quality-preset" class="field">
+                    <option value="industry_lite" selected>Light (IFEval, GSM8K ×100)</option>
+                </select>
+            </div>
+            <div class="setting">
+                <label for="field-model-id">Model name to send
+                    <span class="setting-help">Empty: chosen by itself. For Ollama, write the full name, such as llama3.2 or gemma3:4b.</span>
+                </label>
+                <input type="text" name="model_id" id="field-model-id" class="field w-56" placeholder="Automatic">
+            </div>
+            <p class="setting text-xs text-slate-500">
+                Models of Nadir-MLX are tested through its address for apps (port {{ gateway_port }}), like a real app would use them.
+                {% if not benchmark_endpoint_enabled %}Testing another program, such as Ollama, is disabled in this environment.{% endif %}
+            </p>
+        </details>
+    </form>
 
-            <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-xl">
-                <h2 class="text-lg font-bold text-slate-900 mb-4">New benchmark run</h2>
+    {% if speeds %}
+    <section class="card p-4 space-y-3" aria-labelledby="speeds-title">
+        <h2 id="speeds-title" class="text-sm font-semibold">
+            Writing speed <span class="font-normal text-slate-500">medium answer, one at a time; higher is better</span>
+        </h2>
+        {% for row in speeds %}
+        {% include 'orchestrator/partials/bar_row.html' with label=row.label width=row.width value=row.value|add:" tokens/s" %}
+        {% endfor %}
+    </section>
+    {% endif %}
 
-                <form action="{% url 'start_benchmark' %}" method="POST" class="space-y-5" id="benchmark-form">
-                    {% csrf_token %}
-
-                    <div>
-                        <p class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">Benchmark type</p>
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                            <label class="flex items-center space-x-2 text-sm text-slate-700 cursor-pointer px-3 py-2 rounded-lg border border-indigo-200 bg-indigo-50/40">
-                                <input type="radio" name="benchmark_kind" value="PERF" checked
-                                    class="text-indigo-600 focus:ring-indigo-500" onchange="toggleBenchmarkKindFields()">
-                                <span>Performance</span>
-                            </label>
-                            <label class="flex items-center space-x-2 text-sm text-slate-700 cursor-pointer px-3 py-2 rounded-lg border border-slate-200">
-                                <input type="radio" name="benchmark_kind" value="QUALITY"
-                                    class="text-indigo-600 focus:ring-indigo-500" onchange="toggleBenchmarkKindFields()">
-                                <span>Quality</span>
-                            </label>
-                            <label class="flex items-center space-x-2 text-sm text-slate-700 cursor-pointer px-3 py-2 rounded-lg border border-slate-200">
-                                <input type="radio" name="benchmark_kind" value="COMPLETE"
-                                    class="text-indigo-600 focus:ring-indigo-500" onchange="toggleBenchmarkKindFields()">
-                                <span>Complete</span>
-                            </label>
-                        </div>
-                        <p class="text-xs text-slate-500 mt-2">
-                            <strong>Complete</strong> runs performance first, then quality (industry + platform) on the same instance.
-                        </p>
-                    </div>
-
-                    <div id="quality-preset-fields" class="hidden">
-                        <label for="field-quality-preset" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Quality preset</label>
-                        <select name="quality_preset" id="field-quality-preset"
-                            class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500">
-                            <option value="industry_lite" selected>industry_lite (IFEval, GSM8K ×100)</option>
-                        </select>
-                    </div>
-
-                    <div>
-                        <p class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">Target</p>
-                        <div class="space-y-2">
-                            <label class="flex items-center space-x-2 text-sm text-slate-700 cursor-pointer">
-                                <input type="radio" name="target_type" value="INSTANCE" checked
-                                    class="text-indigo-600 focus:ring-indigo-500" onchange="toggleTargetFields()">
-                                <span>Running MLX instance</span>
-                            </label>
-                            {% if benchmark_endpoint_enabled %}
-                            <label class="flex items-center space-x-2 text-sm text-slate-700 cursor-pointer">
-                                <input type="radio" name="target_type" value="ENDPOINT"
-                                    class="text-indigo-600 focus:ring-indigo-500" onchange="toggleTargetFields()">
-                                <span>Custom endpoint</span>
-                            </label>
-                            {% endif %}
-                        </div>
-                        <div class="mt-2 p-3 rounded-lg bg-slate-50 border border-slate-100 text-xs text-slate-600 leading-relaxed">
-                            <strong class="text-slate-700">MLX instance</strong> — benchmarks via the Nadir gateway (<code class="text-slate-800">:{{ gateway_port }}</code>) using the instance gateway alias.{% if benchmark_endpoint_enabled %} Compare these runs against Ollama or other external APIs.{% endif %}<br>
-                            {% if benchmark_endpoint_enabled %}
-                            <strong class="text-slate-700">Custom endpoint</strong> — any other OpenAI-compatible API on loopback (Ollama <code class="text-slate-800">:11434</code>, LM Studio, vLLM, etc.).
+    <section aria-labelledby="results-title">
+        <h2 id="results-title" class="group-title">Last results</h2>
+        {% if rows %}
+        <div class="card overflow-x-auto">
+            <table class="data-table">
+                <thead>
+                    <tr><th>Date</th><th>Model</th><th>Test</th><th>Result</th><th>Answer starts</th><th>Tokens/s</th><th><span class="sr-only">Actions</span></th></tr>
+                </thead>
+                <tbody>
+                    {% for row in rows %}
+                    <tr>
+                        <td class="whitespace-nowrap text-slate-500">{{ row.created_at|date:"j M, H:i" }}</td>
+                        <td><a href="{% url 'benchmark_detail' row.id %}" class="font-medium text-indigo-600 hover:underline">{{ row.model_name|default:"Another program" }}</a></td>
+                        <td class="whitespace-nowrap">{{ row.kind }}{% if row.preset %} <span class="text-slate-500">· {{ row.preset }}</span>{% endif %}</td>
+                        <td class="whitespace-nowrap"><span class="flex items-center gap-2"><span class="dot {{ row.status_dot }}"></span>{{ row.status_label }}</span></td>
+                        <td class="whitespace-nowrap">{{ row.starts }}</td>
+                        <td class="whitespace-nowrap">{{ row.speed }}</td>
+                        <td class="text-right whitespace-nowrap">
+                            {% if row.is_running %}
+                            <a href="{% url 'benchmark_detail' row.id %}" class="text-indigo-600 hover:underline">Follow</a>
                             {% else %}
-                            <strong class="text-slate-700">Custom endpoints</strong> are disabled in this environment (production SSRF policy).
+                            <button type="button" class="text-rose-600 hover:underline" aria-label="Delete the test {{ row.id }}"
+                                data-run-label="Benchmark #{{ row.id }}" data-delete-url="{% url 'delete_benchmark' row.id %}"
+                                onclick="openDeleteBenchmarkModal(this)">Delete…</button>
                             {% endif %}
-                        </div>
-                    </div>
-
-                    <div id="instance-fields">
-                        <label for="benchmark-instance-id" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Instance</label>
-                        <select name="instance_id" id="benchmark-instance-id"
-                            class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white text-sm text-slate-900 focus:outline-none focus:ring-1 focus:ring-indigo-500">
-                            <option value="">— Select instance —</option>
-                            {% for instance in running_instances %}
-                            <option value="{{ instance.id }}"
-                                {% if selected_instance_id == instance.id|stringformat:"s" %}selected{% endif %}>
-                                {{ instance.model_name }} (port {{ instance.port }})
-                            </option>
-                            {% endfor %}
-                        </select>
-                        {% if not running_instances %}
-                        <p class="text-xs text-amber-700 mt-2">No RUNNING instance. Start a server from the Servers page{% if benchmark_endpoint_enabled %} or use a custom endpoint{% endif %}.</p>
-                        {% endif %}
-                    </div>
-
-                    {% if benchmark_endpoint_enabled %}
-                    <div id="endpoint-fields" class="hidden space-y-3">
-                        <div>
-                            <label for="benchmark-endpoint-host" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Host</label>
-                            <input type="text" name="endpoint_host" id="benchmark-endpoint-host" value="localhost"
-                                class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                                placeholder="localhost">
-                        </div>
-                        <div>
-                            <label for="benchmark-endpoint-port" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Port</label>
-                            <input type="number" name="endpoint_port" id="benchmark-endpoint-port" min="1" max="65535" value="11434"
-                                class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                                placeholder="11434 (Ollama)">
-                        </div>
-                    </div>
-                    {% endif %}
-
-                    <div>
-                        <label for="field-model-id" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Model ID (optional)</label>
-                        <input type="text" name="model_id" id="field-model-id"
-                            class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                            placeholder="Auto-resolved (gateway alias for MLX instances)">
-                        <div class="mt-2 p-3 rounded-lg bg-slate-50 border border-slate-100 text-xs text-slate-600 leading-relaxed">
-                            Model name sent in API requests. MLX instances use their gateway alias automatically.
-                            For Ollama, set the tag explicitly (e.g. <code class="text-slate-800">llama3.2</code>, <code class="text-slate-800">gemma3:4b</code>).
-                        </div>
-                    </div>
-
-                    <fieldset id="perf-only-fields">
-                        <legend class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Prompt categories</legend>
-                        <div class="flex flex-wrap gap-3 text-sm" id="category-checkboxes">
-                            <label class="flex items-center space-x-1.5">
-                                <input type="checkbox" name="categories" value="short" class="rounded text-indigo-600 category-checkbox">
-                                <span>Short</span>
-                            </label>
-                            <label class="flex items-center space-x-1.5">
-                                <input type="checkbox" name="categories" value="medium" checked class="rounded text-indigo-600 category-checkbox">
-                                <span>Medium</span>
-                            </label>
-                            <label class="flex items-center space-x-1.5">
-                                <input type="checkbox" name="categories" value="long" class="rounded text-indigo-600 category-checkbox">
-                                <span>Long</span>
-                            </label>
-                        </div>
-                        <div class="mt-2 p-3 rounded-lg bg-slate-50 border border-slate-100 text-xs text-slate-600 leading-relaxed">
-                            Each category uses fixed prompts and a max output size. Every selected category is tested at each concurrency level.
-                            <ul class="mt-2 space-y-1 list-disc list-inside text-slate-500">
-                                <li><strong class="text-slate-600">Short</strong> — ~20 output tokens (latency baseline)</li>
-                                <li><strong class="text-slate-600">Medium</strong> — ~100 tokens (typical chat turn)</li>
-                                <li><strong class="text-slate-600">Long</strong> — ~400 tokens (sustained generation stress)</li>
-                            </ul>
-                        </div>
-                    </fieldset>
-
-                    <div id="perf-only-grid" class="grid grid-cols-2 gap-3">
-                        <div>
-                            <label for="field-concurrency" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Concurrency</label>
-                            <input type="text" name="concurrency" id="field-concurrency" value="1,4"
-                                class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                                placeholder="1,4,8">
-                        </div>
-                        <div>
-                            <label for="field-num-requests" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Requests / scenario</label>
-                            <input type="number" name="num_requests" id="field-num-requests" min="1" max="{{ max_requests_per_scenario }}" value="5"
-                                class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500">
-                        </div>
-                    </div>
-                    <div class="p-3 rounded-lg bg-slate-50 border border-slate-100 text-xs text-slate-600 leading-relaxed -mt-2">
-                        <strong class="text-slate-700">Concurrency</strong> — max parallel requests per scenario.
-                        <code class="text-slate-800">1</code> = single user;
-                        <code class="text-slate-800">4</code> = four clients at once. Comma-separated values run separate scenarios (e.g. <code class="text-slate-800">1,4,8</code>).<br>
-                        <strong class="text-slate-700 mt-1 inline-block">Requests / scenario</strong> — total requests per (category × concurrency) pair. Use 20–50 for stable p95 estimates; raise above max concurrency for stress tests (e.g. conc <code class="text-slate-800">50</code> → at least <code class="text-slate-800">50</code> requests). Max {{ max_requests_per_scenario }}.
-                    </div>
-
-                    <button type="submit"
-                        class="w-full px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm rounded-lg transition-all active:scale-[0.98] shadow-md shadow-indigo-600/10">
-                        Run benchmark
-                    </button>
-                </form>
-            </div>
-
-            <!-- Metrics glossary -->
-            <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-xl">
-                <h2 class="text-lg font-bold text-slate-900 mb-3">Result metrics</h2>
-                <dl class="space-y-3 text-xs text-slate-600">
-                    <div class="p-3 rounded-lg bg-indigo-50/50 border border-indigo-100">
-                        <dt class="font-semibold text-indigo-900">TTFT p50</dt>
-                        <dd class="mt-1 leading-relaxed">Time To First Token — delay until the first streamed token arrives. Lower is better for interactive UX.</dd>
-                    </div>
-                    <div class="p-3 rounded-lg bg-slate-50 border border-slate-100">
-                        <dt class="font-semibold text-slate-800">Latency p50 / p95</dt>
-                        <dd class="mt-1 leading-relaxed">End-to-end time until the full response is received. p95 shows tail latency under load.</dd>
-                    </div>
-                    <div class="p-3 rounded-lg bg-slate-50 border border-slate-100">
-                        <dt class="font-semibold text-slate-800">Tok/s (per request)</dt>
-                        <dd class="mt-1 leading-relaxed">Output tokens per second for a single request — useful to compare decoding speed in isolation.</dd>
-                    </div>
-                    <div class="p-3 rounded-lg bg-emerald-50/50 border border-emerald-100">
-                        <dt class="font-semibold text-emerald-900">Aggregate tok/s</dt>
-                        <dd class="mt-1 leading-relaxed">Total output tokens divided by wall time — best metric for server throughput under concurrency.</dd>
-                    </div>
-                </dl>
-            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
         </div>
-
-        <div class="lg:col-span-7 space-y-6">
-            <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-xl">
-                <div class="flex items-center justify-between gap-3 mb-4">
-                    <h2 class="text-lg font-bold text-slate-900">Recent runs</h2>
-                    <a href="{% url 'benchmark_history' %}" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800">View all &rarr;</a>
-                </div>
-
-                {% if runs %}
-                <div class="overflow-x-auto">
-                    <table class="w-full text-sm text-left">
-                        <thead class="text-xs uppercase text-slate-500 border-b border-slate-200">
-                            <tr>
-                                <th class="py-2 pr-3">#</th>
-                                <th class="py-2 pr-3">Target</th>
-                                <th class="py-2 pr-3">Status</th>
-                                <th class="py-2 pr-3">Started</th>
-                                <th class="py-2">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-slate-100">
-                            {% for run in runs %}
-                            <tr class="hover:bg-slate-50">
-                                <td class="py-3 pr-3 font-mono text-slate-700">{{ run.id }}</td>
-                                <td class="py-3 pr-3">
-                                    <div class="font-medium text-slate-900 truncate max-w-[200px]" title="{{ run.endpoint_url }}">
-                                        {{ run.endpoint_url }}
-                                    </div>
-                                    {% if run.instance %}
-                                    <div class="text-xxs text-slate-500">{{ run.instance.model_name }}</div>
-                                    {% endif %}
-                                </td>
-                                <td class="py-3 pr-3">
-                                    {% if run.status == 'COMPLETED' %}
-                                    <span class="px-2 py-0.5 rounded text-xxs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Completed</span>
-                                    {% elif run.status == 'RUNNING' %}
-                                    <span class="px-2 py-0.5 rounded text-xxs font-semibold bg-amber-50 text-amber-700 border border-amber-200">Running</span>
-                                    {% elif run.status == 'FAILED' %}
-                                    <span class="px-2 py-0.5 rounded text-xxs font-semibold bg-rose-50 text-rose-700 border border-rose-200">Failed</span>
-                                    {% else %}
-                                    <span class="px-2 py-0.5 rounded text-xxs font-semibold bg-slate-50 text-slate-600 border border-slate-200">{{ run.status }}</span>
-                                    {% endif %}
-                                </td>
-                                <td class="py-3 pr-3 text-xs text-slate-500">{{ run.created_at|date:"d/m H:i" }}</td>
-                                <td class="py-3 whitespace-nowrap">
-                                    <a href="{% url 'benchmark_detail' run.id %}"
-                                        class="text-xs font-semibold text-indigo-600 hover:text-indigo-800">View</a>
-                                    {% if run.status == 'RUNNING' or run.status == 'PENDING' %}
-                                    <span class="ml-3 text-xs font-semibold text-slate-300 cursor-not-allowed" title="Cannot delete while running">Delete</span>
-                                    {% else %}
-                                    <button type="button"
-                                        class="ml-3 text-xs font-semibold text-rose-600 hover:text-rose-700"
-                                        data-run-label="Benchmark #{{ run.id }}"
-                                        data-delete-url="{% url 'delete_benchmark' run.id %}"
-                                        onclick="openDeleteBenchmarkModal(this)">
-                                        Delete
-                                    </button>
-                                    {% endif %}
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-                {% else %}
-                <p class="text-sm text-slate-500 py-8 text-center">No benchmark runs yet.</p>
-                {% endif %}
-            </div>
-
-            <!-- How scenarios combine -->
-            <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-xl">
-                <h2 class="text-lg font-bold text-slate-900 mb-3">How scenarios combine</h2>
-                <p class="text-xs text-slate-600 leading-relaxed mb-4">
-                    Total runtime grows with every category × concurrency pair. Example with
-                    <strong>medium + long</strong> and <strong>1,4</strong> concurrency → 4 scenarios run sequentially.
-                </p>
-                <div class="overflow-x-auto">
-                    <table class="w-full text-xs text-left border border-slate-200 rounded-lg overflow-hidden">
-                        <thead class="bg-slate-50 text-slate-500 uppercase">
-                            <tr>
-                                <th class="py-2 px-3">Preset</th>
-                                <th class="py-2 px-3">Categories</th>
-                                <th class="py-2 px-3">Concurrency</th>
-                                <th class="py-2 px-3">Req.</th>
-                                <th class="py-2 px-3">Scenarios</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-slate-100 text-slate-700">
-                            <tr>
-                                <td class="py-2 px-3 font-medium">Quick smoke</td>
-                                <td class="py-2 px-3">medium</td>
-                                <td class="py-2 px-3">1</td>
-                                <td class="py-2 px-3">5</td>
-                                <td class="py-2 px-3">1</td>
-                            </tr>
-                            <tr class="bg-indigo-50/30">
-                                <td class="py-2 px-3 font-medium text-indigo-900">Standard</td>
-                                <td class="py-2 px-3">medium</td>
-                                <td class="py-2 px-3">1, 4</td>
-                                <td class="py-2 px-3">20</td>
-                                <td class="py-2 px-3">2</td>
-                            </tr>
-                            <tr>
-                                <td class="py-2 px-3 font-medium">Full sweep</td>
-                                <td class="py-2 px-3">short, medium, long</td>
-                                <td class="py-2 px-3">1, 2, 4, 8</td>
-                                <td class="py-2 px-3">20</td>
-                                <td class="py-2 px-3">12</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-                <p class="field-hint mt-3">
-                    Tip: run the same preset on MLX and Ollama (custom endpoint) to compare TTFT and aggregate tok/s side by side.
-                </p>
-            </div>
-        </div>
-    </div>
+        {% else %}
+        <p class="card px-4 py-8 text-center text-sm text-slate-500">No result yet. Choose a model above, then Run Test.</p>
+        {% endif %}
+    </section>
 </div>
 
-<div id="preset-toast" class="fixed bottom-6 right-6 hidden px-4 py-2 rounded-lg bg-toast text-white text-sm shadow-lg z-50">
-    Preset applied
-</div>
-
-<script>
-const PRESETS = {
-    quick: {
-        target: 'INSTANCE',
-        categories: ['medium'],
-        concurrency: '1',
-        numRequests: 5,
-        modelId: '',
-        host: 'localhost',
-        port: '11434',
-    },
-    standard: {
-        target: 'INSTANCE',
-        categories: ['medium'],
-        concurrency: '1,4',
-        numRequests: 20,
-        modelId: '',
-        host: 'localhost',
-        port: '11434',
-    },
-    full: {
-        target: 'INSTANCE',
-        categories: ['short', 'medium', 'long'],
-        concurrency: '1,2,4,8',
-        numRequests: 20,
-        modelId: '',
-        host: 'localhost',
-        port: '11434',
-    },
-    ollama: {
-        target: 'ENDPOINT',
-        categories: ['medium'],
-        concurrency: '1,4',
-        numRequests: 20,
-        modelId: '',
-        host: 'localhost',
-        port: '11434',
-    },
-};
-
-function toggleBenchmarkKindFields() {
-    const kind = document.querySelector('input[name="benchmark_kind"]:checked')?.value || 'PERF';
-    const isQualityOnly = kind === 'QUALITY';
-    document.getElementById('quality-preset-fields').classList.toggle('hidden', kind === 'PERF');
-    document.getElementById('perf-only-fields').classList.toggle('hidden', isQualityOnly);
-    document.getElementById('perf-only-grid').classList.toggle('hidden', isQualityOnly);
-}
-
-function toggleTargetFields() {
-    const isInstance = document.querySelector('input[name="target_type"][value="INSTANCE"]').checked;
-    document.getElementById('instance-fields').classList.toggle('hidden', !isInstance);
-    document.getElementById('endpoint-fields').classList.toggle('hidden', isInstance);
-}
-
-function setCategories(values) {
-    document.querySelectorAll('.category-checkbox').forEach(box => {
-        box.checked = values.includes(box.value);
-    });
-}
-
-function showPresetToast() {
-    const toast = document.getElementById('preset-toast');
-    toast.classList.remove('hidden');
-    setTimeout(() => toast.classList.add('hidden'), 2000);
-}
-
-function applyPreset(name) {
-    const preset = PRESETS[name];
-    if (!preset) return;
-
-    document.querySelector(`input[name="target_type"][value="${preset.target}"]`).checked = true;
-    toggleTargetFields();
-
-    document.querySelector('[name="endpoint_host"]').value = preset.host;
-    document.querySelector('[name="endpoint_port"]').value = preset.port;
-    document.getElementById('field-concurrency').value = preset.concurrency;
-    document.getElementById('field-num-requests').value = preset.numRequests;
-    document.getElementById('field-model-id').value = preset.modelId;
-
-    setCategories(preset.categories);
-    showPresetToast();
-}
-
-document.addEventListener('DOMContentLoaded', () => {
-    toggleTargetFields();
-    toggleBenchmarkKindFields();
-});
-</script>
+<script src="{% static 'orchestrator/js/benchmark.js' %}" defer></script>
 {% include 'orchestrator/partials/benchmark_delete_modal.html' %}
 {% endblock %}

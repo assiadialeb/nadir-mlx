@@ -23,8 +23,8 @@
         <div>
             <label for="id_folder" class="text-sm text-slate-900">New folder</label>
             <div class="flex flex-wrap gap-2 mt-1">
-                <input type="text" id="id_folder" name="folder" value="{{ models.submitted }}" required placeholder="/Volumes/My Disk/Models" autocapitalize="off" autocorrect="off" spellcheck="false" class="flex-1 min-w-0 max-w-md px-3 py-2 rounded-lg border {% if models.error %}border-rose-500{% else %}border-slate-300{% endif %} text-sm text-slate-900">
-                <button type="button" id="choose-folder" hidden class="px-3 py-2 rounded-lg text-xs font-semibold text-slate-700 border border-slate-300 hover:bg-slate-100">Choose…</button>
+                <input type="text" id="id_folder" name="folder" value="{{ models.submitted }}" required placeholder="/Volumes/My Disk/Models" autocapitalize="off" autocorrect="off" spellcheck="false" class="field flex-1 min-w-0 max-w-md{% if models.error %} field--error{% endif %}">
+                <button type="button" id="choose-folder" hidden class="btn">Choose…</button>
             </div>
             {% if models.error %}<p class="text-xs text-rose-700 mt-1" role="alert">{{ models.error }}</p>{% endif %}
         </div>
@@ -33,7 +33,7 @@
             <label class="flex items-center gap-2"><input type="radio" name="existing" value="move" {% if models.problem %}disabled{% else %}checked{% endif %}> Move my models to the new folder</label>
             <label class="flex items-center gap-2"><input type="radio" name="existing" value="leave" {% if models.problem %}checked{% endif %}> Leave them where they are; Nadir no longer shows them</label>
         </fieldset>
-        <button type="submit" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100">Change folder</button>
+        <button type="submit" class="btn">Change folder</button>
     </form>
     {% endif %}
 </div>

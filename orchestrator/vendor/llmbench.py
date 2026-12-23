@@ -35,18 +35,13 @@ from datetime import datetime
 from typing import Optional
 
 def _gateway_auth_headers() -> dict[str, str]:
-    """Attach Nadir gateway API key when configured (OpenAI Bearer)."""
-    try:
-        from orchestrator.gateway_client_auth import gateway_auth_headers
-
-        return gateway_auth_headers()
-    except ImportError:
-        key = (
-            os.environ.get("NADIR_GATEWAY_API_KEY")
-            or os.environ.get("OPENAI_API_KEY")
-            or ""
-        ).strip()
-        return {"Authorization": f"Bearer {key}"} if key else {}
+    """Attach the API key given by benchmark_service (OpenAI Bearer)."""
+    key = (
+        os.environ.get("NADIR_GATEWAY_API_KEY")
+        or os.environ.get("OPENAI_API_KEY")
+        or ""
+    ).strip()
+    return {"Authorization": f"Bearer {key}"} if key else {}
 
 
 try:
@@ -141,6 +136,11 @@ class BenchmarkResult:
         failed = self.num_requests - len(ok)
         if not ok:
             return {
+                "scenario": self.scenario,
+                "concurrency": self.concurrency,
+                "num_requests": self.num_requests,
+                "prompt_category": self.prompt_category,
+                "success_rate": f"0/{self.num_requests}",
                 "error": "all requests failed",
                 "failed_requests": failed,
             }
