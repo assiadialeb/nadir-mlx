@@ -42,7 +42,7 @@ flowchart TB
 
 | Port | Service |
 |------|---------|
-| `8000` | Django admin UI |
+| `8000` | Dashboard |
 | `11380` | Nadir Gateway (`NADIR_GATEWAY_PORT`) |
 | `11400–11500` | MLX inference instances (auto-assigned) |
 

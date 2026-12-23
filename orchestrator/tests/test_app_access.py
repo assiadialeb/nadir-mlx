@@ -194,5 +194,21 @@ def test_the_header_hides_the_user(app_mode) -> None:
     assert 'href="/settings/"' in page
 
 
-def test_the_django_admin_still_needs_an_account(app_mode) -> None:
-    assert opened().get("/admin/").url.startswith("/admin/login/")
+@pytest.mark.ticket("MLX-172")
+@pytest.mark.ac("MLX-172:AC1")
+@pytest.mark.parametrize("address", ["/admin/", "/admin/login/"])
+def test_there_is_no_django_admin(app_mode, client, django_user_model, address) -> None:
+    assert client.get(address).status_code == 404
+    assert opened().get(address).status_code == 404
+    client.force_login(django_user_model.objects.create_superuser("owner"))
+    assert client.get(address).status_code == 404
+
+
+@pytest.mark.ticket("MLX-172")
+@pytest.mark.ac("MLX-172:AC2")
+def test_the_menu_names_the_user_without_a_link(client, django_user_model) -> None:
+    client.force_login(django_user_model.objects.create_superuser("owner"))
+    page = client.get("/servers/").content.decode()
+    assert ">owner</span>" in page
+    assert "/admin/" not in page
+    assert "Sign out" in page

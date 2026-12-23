@@ -93,11 +93,13 @@ On first run, `serve`:
 - runs `migrate` before starting children
 - runs `collectstatic` into `staticfiles/` (gitignored) so WhiteNoise can serve the logo and vendor JS when `DJANGO_DEBUG=false`
 
-You can still set `DJANGO_SECRET_KEY` in `.env` yourself. Create an admin when ready:
+You can still set `DJANGO_SECRET_KEY` in `.env` yourself. Create an account when ready:
 
 ```bash
 python manage.py createsuperuser
 ```
+
+To change its password later: `python manage.py changepassword <name>`.
 
 This supervises:
 
