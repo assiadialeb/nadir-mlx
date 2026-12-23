@@ -2,7 +2,7 @@
 
 No configuration file is needed: Nadir starts with good defaults, and the **Settings** page changes the values that belong to the user.
 
-For a server or a scripted installation, environment variables are loaded from `.env` at the project root (see `.env.example`).
+For a server or a scripted installation, environment variables are loaded from `.env`: at the project root with an [installation from source](from-source.md) (see `.env.example`), or in `~/Library/Application Support/Nadir` with the app.
 
 ## Settings page
 

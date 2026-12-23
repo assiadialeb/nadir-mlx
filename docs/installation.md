@@ -1,158 +1,80 @@
 # Installation
 
-Step-by-step setup on Apple Silicon macOS.
+Nadir-MLX is an app for Mac. It contains everything it needs: no terminal, no account and no configuration file.
 
-## Prerequisites
+To contribute to Nadir, or to run it on a Mac without a screen, see [From source](from-source.md).
 
-| Item | Requirement |
-|------|-------------|
-| Hardware | Apple Silicon Mac (M1–M4) |
-| OS | macOS 14+ |
-| Python | **3.12.x** recommended (mflux, local-reranker, lm-eval) |
-| Disk | Model-dependent — plan tens of GB per large checkpoint |
-| Optional | **ffmpeg** (`brew install ffmpeg`) for STT on M4A/WebM |
+## What you need
 
-## 1. Clone the repository
+- A Mac with Apple Silicon (M1 or later)
+- macOS 15 or later
+- About 2 GB for the app, and from 2 to more than 50 GB for each model
 
-```bash
-git clone https://github.com/assiadialeb/nadir-mlx.git
-cd nadir-mlx
-```
+## Install
 
-## 2. Create a virtual environment
+1. Download `Nadir-MLX-<version>.dmg` from the [latest release](https://github.com/assiadialeb/nadir-mlx/releases/latest).
+2. Open it, and drag **Nadir-MLX** to **Applications**.
+3. Open Nadir-MLX from Applications. An icon appears in the menu bar, and the window opens.
 
-```bash
-python3.12 -m venv venv
-source venv/bin/activate
-pip install --upgrade pip
-```
+### If macOS does not open the app
 
-## 3. Install core dependencies
+The app is not signed by Apple yet, so macOS stops it the first time. Only do this for a file that comes from the release page above.
 
-Required for the dashboard, gateway, inference launchers, and **performance** benchmarks:
+1. In the message of macOS, click **Done**. Do not move the app to the Bin.
+2. Open **System Settings > Privacy & Security**, and scroll down to **Security**.
+3. Next to the message about Nadir-MLX, click **Open Anyway**, and confirm.
 
-```bash
-pip install -r requirements.txt
-```
+macOS asks once for each version.
 
-!!! note "Python 3.14 + local-reranker"
-    `local-reranker` pins `Python <3.14`. If pip refuses the install:
+??? note "Check the downloaded file"
+    Each release also has a `.sha256` file. With both files in Downloads:
 
     ```bash
-    pip install -r requirements.txt --ignore-requires-python
+    cd ~/Downloads && shasum -a 256 -c Nadir-MLX-*.dmg.sha256
     ```
 
-## 4. Install quality benchmarks (optional)
+## Your first model
 
-Required only for **industry** quality tasks (IFEval, GSM8K via [lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness)). Platform quality suites run without this extra.
+The first page offers three models: to chat, to turn speech into text, and to create images. Click **Get**: the model starts by itself when it is downloaded.
 
-```bash
-pip install -r requirements-quality.txt
-```
+To see all the models that suit your Mac, open **Discover**.
 
-| Install set | Enables |
-|-------------|---------|
-| `requirements.txt` only | Dashboard, gateway, perf benchmarks, platform quality suites |
-| `+ requirements-quality.txt` | Industry presets (`industry_lite`: IFEval + GSM8K) |
-| `+ requirements-image.txt` | IMAGE mode (mflux), see below |
+## Use it in your apps
 
-See [Quality benchmarks](usage/quality-benchmarks.md) for presets and troubleshooting.
+Your apps talk to Nadir-MLX as they would to OpenAI:
 
-### Install image generation (optional)
+- **Address:** `http://127.0.0.1:11380/v1`. **Copy Address** is at the bottom of the window, and in the menu of the icon.
+- **Model:** the name shown in the details of the model, on the **Models** page.
+- **API key:** none is needed on this Mac, unless you create one in **Settings**. If your app insists, write anything.
 
-Required only for **IMAGE** mode (mflux):
+See the [Integration recipes](usage/integration-recipes.md) for Open WebUI, Continue, Claude Code and others.
 
-```bash
-pip install --no-deps -r requirements-image.txt
-```
+## Close or quit
 
-!!! warning "Not guaranteed for now"
-    mflux 0.25.x officially requires `mlx<0.33` and `huggingface_hub<2.0`, older than the versions in `requirements.txt`. Keep `--no-deps`: without it pip downgrades or refuses the core stack.
+Closing the window leaves the models running for your apps. **Quit Nadir-MLX**, in the menu of the icon, stops everything.
 
-## 5. Configure environment
+## Update
 
-```bash
-cp .env.example .env
-```
+Quit Nadir-MLX, download the new version, and replace the app in Applications. Your models and settings stay: nothing is stored inside the app.
 
-Edit `.env` as needed. See [Configuration](configuration.md) for all variables.
+## Uninstall
 
-PostgreSQL is optional — SQLite is the default when `NADIR_DB_HOST` is unset.
+1. Quit Nadir-MLX, and move the app to the Bin.
+2. To remove your data too, delete these folders. In the Finder, use **Go > Go to Folder**.
 
-## 6. Start UI + gateway (one command)
+| What | Where |
+|---|---|
+| Models | `~/Nadir/Models`, or the folder chosen in Settings |
+| Settings, results and logs of the models | `~/Library/Application Support/Nadir` |
+| Log and cache of the app | `~/Library/Logs/Nadir` and `~/Library/Caches/Nadir` |
 
-```bash
-python manage.py serve
-```
+The API keys are in the **Keychain Access** app, under "Nadir MLX".
 
-On first run, `serve`:
+## Optional
 
-- generates `DJANGO_SECRET_KEY` into `data/django_secret_key` (mode `600`) when unset
-- runs `migrate` before starting children
-- runs `collectstatic` into `staticfiles/` (gitignored) so WhiteNoise can serve the logo and vendor JS when `DJANGO_DEBUG=false`
-
-You can still set `DJANGO_SECRET_KEY` in `.env` yourself. Create an admin when ready:
-
-```bash
-python manage.py createsuperuser
-```
-
-This supervises:
-
-- Django UI on `DJANGO_HTTP_PORT` (default **8000**)
-- Nadir Gateway (`run_gateway`, default **11380**)
-
-Optional MCP in the same stack:
-
-```bash
-python manage.py serve --with-mcp
-```
-
-Ctrl+C stops every supervised process (cleanup runs on the main thread, then reclaim any orphaned listeners on the UI/gateway ports). Background reconcile / watchdog / idle-offload run only in the gateway child. If `serve` is killed with `SIGKILL`, children exit shortly after (parent-PID watch); the next `serve` also reclaims stale `manage.py` listeners before binding. You can still run `runserver` / `run_gateway` / `run_mcp` in separate terminals if you prefer.
-
-Ctrl+C leaves the model servers running, so they stay warm for the next start. To stop **everything**, model servers included, from any terminal:
-
-```bash
-python manage.py stop
-```
-
-`stop` only touches processes of this checkout. `always_on` instances that were running are started again by the next `serve`; instances you stopped yourself stay stopped.
-
-On a Mac you can also use the **desktop app**: a menu bar icon, the dashboard in its own window, and a menu entry that quits everything. It needs no account. Build it with `desktop/scripts/build.sh`; see [desktop/README.md](https://github.com/assiadialeb/nadir-mlx/blob/main/desktop/README.md).
-
-Open **http://127.0.0.1:8000** and sign in with your superuser account.
-
-Health check:
-
-```bash
-curl http://127.0.0.1:11380/health
-curl http://127.0.0.1:11380/v1/models
-```
-
-Keep `NADIR_GATEWAY_HOST=127.0.0.1` unless you intentionally expose the LAN. Off-loopback binds require `NADIR_GATEWAY_API_KEY` — see [Nadir Gateway — Security](usage/nadir-gateway.md#security).
-
-Full operator guide: [Nadir Gateway](usage/nadir-gateway.md). Client recipes: [Integration recipes](usage/integration-recipes.md).
-
-Use **`http://127.0.0.1:11380/v1`** as `api_base` in your client. Pass the **gateway alias** (shown on each server card) in the `model` field.
-
-## 7. Download and launch a model
-
-1. Go to **Search** and find a model (e.g. `mlx-community/Qwen2.5-7B-Instruct-4bit`)
-2. Click **Download** — files land in `./models/<model-name>/`
-3. On the **Dashboard**, pick a launch mode and click **Start**
-4. Point your client at the gateway (`:11380/v1`) or the instance port for debugging
-
-## Verify installation
-
-| Check | Expected |
-|-------|----------|
-| `curl http://127.0.0.1:8000/` | Login page or redirect |
-| `curl http://127.0.0.1:11380/health` | `{"status":"ok"}` or similar |
-| Start a TEXT instance | Status **Running** in UI |
-| `GET /v1/models` on gateway | Alias listed when instance is running |
+Some audio formats, such as M4A, AAC and WebM, need `ffmpeg`. With [Homebrew](https://brew.sh): `brew install ffmpeg`.
 
 ## Next steps
 
-- [Configuration](configuration.md) — environment variables
-- [Instance lifecycle](usage/instance-lifecycle.md) — `always_on` vs `on_demand`
-- [Gateway runbooks](usage/gateway-runbooks/chat.md) — E2E validation per mode
+- [Configuration](configuration.md): the Settings page
+- [Troubleshooting](troubleshooting.md)

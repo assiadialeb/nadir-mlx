@@ -73,6 +73,7 @@ nav:
   - Getting started:
       - Installation: installation.md
       - Configuration: configuration.md
+      - From source: from-source.md
       - Troubleshooting: troubleshooting.md
   - Usage:
       - Nadir Gateway: usage/nadir-gateway.md
@@ -86,6 +87,7 @@ nav:
       - Chat tools model matrix: usage/chat-tools-model-matrix.md
       - VLM vision model matrix: usage/vlm-vision-model-matrix.md
       - Draft / MTP compatibility: usage/draft-mtp-compatibility-matrix.md
+      - Direct examples: usage/direct-examples.md
       - Gateway runbooks:
           - Chat: usage/gateway-runbooks/chat.md
           - VLM (vision): usage/gateway-runbooks/vlm.md
