@@ -1,0 +1,68 @@
+{% extends 'orchestrator/base.html' %}
+{% load static %}
+
+{% block title %}Playground — Nadir MLX{% endblock %}
+
+{% block page %}
+<div class="chat-page" id="playground" data-url="{% url 'playground_chat' %}" data-most-images="{{ most_images }}">
+    {% csrf_token %}
+    <header class="flex flex-wrap items-center gap-2 px-6 py-3 border-b border-slate-200">
+        <h1 class="flex-1 min-w-[110px] text-lg font-bold">Playground</h1>
+        <select id="chat-model" aria-label="Model" class="field max-w-[280px]" data-live="models">
+            {% for model in models %}<option value="{{ model.id }}"{% if model.sees_images %} data-sees{% endif %}{% if model.id|stringformat:'d' == chosen %} selected{% endif %}>{{ model.name }}{% if model.is_asleep %} (asleep){% endif %}</option>
+            {% empty %}<option value="">No model</option>
+            {% endfor %}
+        </select>
+        <button type="button" class="btn" id="chat-options-button" aria-expanded="false" aria-controls="chat-options">Options</button>
+        <button type="button" class="btn" id="chat-new">New Conversation</button>
+    </header>
+
+    <section id="chat-options" class="px-6 py-4 border-b border-slate-200" aria-label="Options" hidden>
+        <div class="chat-column card">
+            <div class="setting">
+                <label for="chat-system" class="setting-name">Instructions<span class="setting-help">What the model must know or do in the whole conversation.</span></label>
+                <textarea id="chat-system" rows="3" class="field flex-1" placeholder="You are a helpful assistant."></textarea>
+            </div>
+            <div class="setting">
+                <label for="chat-temperature" class="setting-name">Temperature<span class="setting-help">From 0 to 2: low is steady, high is inventive. Empty: the choice of the model.</span></label>
+                <input type="number" id="chat-temperature" min="0" max="2" step="any" placeholder="Auto" class="field w-24">
+            </div>
+            <div class="setting">
+                <label for="chat-length" class="setting-name">Maximum length<span class="setting-help">Of one answer, in tokens. The reasoning counts too.</span></label>
+                <input type="number" id="chat-length" min="1" max="{{ max_tokens_limit }}" value="2048" required class="field w-24">
+            </div>
+        </div>
+    </section>
+
+    <div class="chat-log" id="chat-log">
+        <div data-live="no-model">
+            {% if not models %}
+            <div class="chat-column card p-6 text-center space-y-3">
+                <p class="text-sm font-semibold">No model to talk to</p>
+                <p class="text-xs text-slate-500">Turn on a Text or Vision model, then come back.</p>
+                <a href="{% url 'servers' %}" class="btn btn--main">Open Models</a>
+            </div>
+            {% endif %}
+        </div>
+        <p class="chat-column text-center text-xs text-slate-500" id="chat-hint"{% if not models %} hidden{% endif %}>Write a message to try the model. The conversation stays on this page: it is gone when you leave it.</p>
+        <div class="chat-column space-y-5" id="chat-messages" role="log" aria-label="Conversation"></div>
+    </div>
+
+    <form id="chat-form" class="px-6 pb-5 pt-2">
+        <div class="chat-column chat-composer">
+            <div class="flex flex-wrap gap-2" id="chat-images"></div>
+            <textarea id="chat-text" rows="1" aria-label="Message" placeholder="Message"></textarea>
+            <div class="flex items-center gap-2">
+                <input type="file" id="chat-file" accept="image/*" multiple hidden>
+                <button type="button" class="btn" id="chat-add-image" hidden>{% include 'orchestrator/partials/icon.html' with name='IMAGE' size=14 %}<span>Add Picture</span></button>
+                <span class="flex-1 text-xs text-slate-500" id="chat-note" role="status"></span>
+                <button type="button" class="btn" id="chat-stop" hidden>Stop</button>
+                <button type="submit" class="btn btn--main" id="chat-send">Send</button>
+            </div>
+        </div>
+    </form>
+</div>
+<script src="{% static 'orchestrator/js/live.js' %}" defer></script>
+<script src="{% static 'orchestrator/js/markdown.js' %}" defer></script>
+<script src="{% static 'orchestrator/js/playground.js' %}" defer></script>
+{% endblock %}

@@ -435,7 +435,8 @@ def _process_batch_line(line: dict[str, Any], *, line_no: int) -> dict[str, Any]
     return _post_chat_completion(custom_id, body)
 
 
-def _gateway_batch_chat_url() -> str:
+def local_gateway_chat_url() -> str:
+    """Address of the chat of this gateway, from this Mac."""
     host = str(settings.NADIR_GATEWAY_HOST or "127.0.0.1").strip() or "127.0.0.1"
     if host in {"0.0.0.0", "::"}:
         host = "127.0.0.1"
@@ -444,7 +445,7 @@ def _gateway_batch_chat_url() -> str:
 
 def _post_chat_completion(custom_id: str, body: dict[str, Any]) -> dict[str, Any]:
     timeout = env_float("NADIR_BATCH_LINE_TIMEOUT_SECONDS", 600.0)
-    url = _gateway_batch_chat_url()
+    url = local_gateway_chat_url()
     headers = {"Content-Type": "application/json", PRIORITY_HEADER: PRIORITY_BATCH}
     api_key = gateway_api_key()
     if api_key:

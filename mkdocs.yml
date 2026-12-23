@@ -76,6 +76,7 @@ nav:
       - From source: from-source.md
       - Troubleshooting: troubleshooting.md
   - Usage:
+      - Playground: usage/playground.md
       - Nadir Gateway: usage/nadir-gateway.md
       - Integration recipes: usage/integration-recipes.md
       - MCP server: usage/mcp.md
