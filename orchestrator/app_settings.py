@@ -90,7 +90,12 @@ FIELDS = (
     ),
     Field(
         "NADIR_SERVE_WITH_MCP", "Let an assistant manage your models",
-        "MCP server: it can list, start and stop them.",
+        "MCP server: it can list, start, stop and measure them.",
+        "switch", "false", section="advanced",
+    ),
+    Field(
+        "NADIR_MCP_CAN_CHANGE_OPTIONS", "Let it change their options",
+        "To look for the best ones. It can undo its changes.",
         "switch", "false", section="advanced",
     ),
     Field(

@@ -68,7 +68,7 @@ flowchart TB
 | Gateway & curl examples | [Nadir Gateway](usage/nadir-gateway.md) |
 | Bulk JSONL / batch jobs | [Batch runbook](usage/gateway-runbooks/batch.md) · [Integration recipes](usage/integration-recipes.md#overnight-bulk-jobs-openai-batch-api) |
 | Client integrations | [Integration recipes](usage/integration-recipes.md) |
-| IDE MCP (start/stop) | [MCP server](usage/mcp.md) |
+| Manage and tune the models from Claude or Cursor (MCP) | [MCP server](usage/mcp.md) |
 | Gateway security | [Nadir Gateway — Security](usage/nadir-gateway.md#security) |
 | Wake / idle / eviction | [Instance lifecycle](usage/instance-lifecycle.md) |
 | Quality benchmarks | [Quality benchmarks](usage/quality-benchmarks.md) |

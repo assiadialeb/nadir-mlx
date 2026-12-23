@@ -44,8 +44,17 @@ def _inference_auth_headers() -> dict[str, str]:
     return {"Authorization": f"Bearer {key}"}
 
 
+def _still_loads_its_model(response: httpx.Response) -> bool:
+    """mlx-vlm answers /health while it loads the model, and refuses requests until then."""
+    try:
+        body = response.json()
+    except ValueError:
+        return False
+    return isinstance(body, dict) and body.get("preload_in_progress") is True
+
+
 def probe_http_health(instance: InferenceInstance) -> bool:
-    """Return True when the instance responds on /health."""
+    """Return True when the instance responds on /health and its model is loaded."""
     url = build_validated_http_url(_connect_host(instance), instance.port, HEALTH_PATH)
     try:
         response = httpx.get(
@@ -53,7 +62,7 @@ def probe_http_health(instance: InferenceInstance) -> bool:
             timeout=HEALTH_TIMEOUT_SECONDS,
             headers=_inference_auth_headers(),
         )
-        return response.status_code < 500
+        return response.status_code < 500 and not _still_loads_its_model(response)
     except httpx.HTTPError:
         return False
 
