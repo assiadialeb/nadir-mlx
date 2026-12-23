@@ -67,8 +67,25 @@ Recommendations:
 !!! note "Memory footprint (MLX-127)"
     Before loading a model, Nadir estimates **weights** (on-disk × 1.15) **+ active KV** (layer-aware: full / sliding-window / shared KV / linear-attention state, × `min(decode_concurrency, gateway caps, NADIR_MEMORY_PLANNING_PARALLEL_SEQUENCES)`) **+ a small prompt-cache budget** (explicit `prompt_cache_bytes`, otherwise `min(prompt_cache_size, NADIR_MEMORY_PLANNING_PROMPT_CACHE_ENTRIES)` × assumed prefix KV — cold loads do not reserve the full LRU; multimodal models: the whole limit of their cache). That total is compared to free unified memory minus `NADIR_MEMORY_RESERVE_GB`.
 
-!!! warning "Advanced — `iogpu.wired_limit_mb` (dedicated Macs only)"
-    mlx-lm may wire ~75% of RAM. On a **dedicated** inference Mac you can raise the wired limit (`sudo sysctl iogpu.wired_limit_mb=…`) so large models stay out of swap — this is optional, host-wide, and easy to misconfigure on a laptop that still runs a desktop session. Prefer Nadir's estimator + eviction first; only tune the sysctl when you understand the trade-off.
+!!! note "Memory that macOS lets the models use"
+    macOS limits the memory that all the models can use together. The share depends on the Mac: Nadir reads the real value, and shows it in **Settings → Models and memory**. Before you start a model that would pass this limit with those already running, Nadir warns you. You can still start it, because the sizes are estimates. A model that wakes up for an application is not stopped: the warning goes to the log of Nadir.
+
+!!! warning "Advanced: `iogpu.wired_limit_mb`"
+    This setting of the Mac changes the limit. Nadir reads it and never changes it: a value too high can block macOS. When it is not 0, the Settings page says so. A change is seen at once there and before a start, and within five minutes in Discover.
+
+    To read it, `0` being the default of macOS:
+
+    ```bash
+    sysctl iogpu.wired_limit_mb
+    ```
+
+    To go back to the default of macOS:
+
+    ```bash
+    sudo sysctl iogpu.wired_limit_mb=0
+    ```
+
+    Without a program that sets it again at startup, it also goes back to the default when the Mac restarts.
 
 !!! tip "Long generations stay protected"
     `last_used_at` is updated at request start, on a mid-request heartbeat (JSON background task and SSE, including mlx-lm prefill before the first token), and at request/stream end. That keeps active instances outside the eviction grace and idle-offload windows without a multi-minute lockout after every call. Heartbeat failures are best-effort (logged, never abort inference).

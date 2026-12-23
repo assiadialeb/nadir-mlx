@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 
 from orchestrator.gateway.route_cache import clear_gateway_route_cache
 from orchestrator.gateway_aliases import instance_gateway_alias
+from orchestrator.gpu_memory import instance_start_warning
 from orchestrator.lifecycle_selectors import is_on_demand_lifecycle, is_pinned_lifecycle
 from orchestrator.lifecycle_services import instance_activity_at, is_wake_in_progress
 from orchestrator.memory_pressure import (
@@ -93,6 +94,9 @@ def ensure_headroom_for_load(pending: InferenceInstance) -> int:
     or host available memory cannot be measured. Victim selection is serialized;
     ``stop_instance`` runs outside the lock to avoid blocking other planners.
     """
+    warning = instance_start_warning(pending)
+    if warning:
+        logger.warning("Loading %s: %s", pending.model_name, warning)
     if not lru_eviction_enabled():
         return 0
 

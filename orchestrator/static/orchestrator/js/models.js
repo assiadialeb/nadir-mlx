@@ -241,6 +241,8 @@
         const { options, start, mode, server, port, url } = button.dataset;
         current = { name: options ?? start, server, isOn: 'on' in button.dataset };
         form.action = url ?? form.dataset.startUrl;
+        form.dataset.memory = button.dataset.memory ?? '';
+        form.dataset.memoryName = current.name;
         byId('options-title').textContent = current.name;
         byId('options-model').value = current.name;
         byId('options-port').value = port ?? '';
@@ -273,8 +275,23 @@
             byId('options-sheet').showModal();
             return;
         }
+        if (form.dataset.memory) {
+            askMemory(form);
+            return;
+        }
         button.disabled = true;
         form.submit();
+    }
+
+    /** The model may be too large with those already running: the user decides. */
+    function askMemory(target) {
+        const sheet = byId('memory-sheet');
+        sheet.querySelector('[data-name]').textContent = target.dataset.memoryName;
+        sheet.querySelector('[data-text]').textContent = target.dataset.memory;
+        const button = byId('memory-start');
+        button.disabled = false;
+        button.onclick = () => { button.disabled = true; target.submit(); };
+        sheet.showModal();
     }
 
     // --- Stop and delete ---
@@ -332,6 +349,11 @@
         if (action) actions[action](button);
     });
 
+    document.addEventListener('submit', (event) => {
+        if (!event.target.dataset.memory || event.submitter?.id === 'options-save') return;
+        event.preventDefault();
+        askMemory(event.target);
+    });
     byId('options-duplicate').addEventListener('click', duplicate);
     byId('options-save').addEventListener('click', () => { byId('options-restart').disabled = true; });
     byId('options-start').addEventListener('click', () => { byId('options-restart').disabled = false; });

@@ -34,11 +34,11 @@ Parameter count prefers Hugging Face `safetensors.total` when the API returns it
 | Tier | UI copy | Meaning |
 |------|---------|---------|
 | Comfortable | Fits this Mac | Planned footprint ≤ ~55% of (RAM − reserve) |
-| Tight | Tight fit | Planned footprint ≤ `min(~85% of budget, ~75% of unified RAM)` |
+| Tight | Tight fit | Planned footprint ≤ `min(~85% of budget, limit of macOS for the GPU)` |
 | Too large | Too large for this Mac | Above tight threshold |
 | Unknown | (no badge) | Missing parameter hint or RAM detection failed |
 
-Reserve defaults to `NADIR_MEMORY_RESERVE_GB` (4 GiB). The 75% unified-RAM ceiling mirrors the typical mlx GPU wired pool so a “tight” badge is less likely to exceed what the Metal allocator can hold.
+Reserve defaults to `NADIR_MEMORY_RESERVE_GB` (4 GiB). The limit of macOS is read on the Mac: its share of the memory is not the same on every Mac, and a [setting](instance-lifecycle.md#environment-variables) can change it. Nadir uses 75% of the memory only when it cannot read the limit.
 
 Planning knobs are documented in the [server config reference](server-config-reference.md) (`NADIR_MEMORY_PLANNING_*`).
 

@@ -137,3 +137,9 @@ def no_mlx_lm_option_probe(monkeypatch):
         "orchestrator.mlx_lm_capabilities.mlx_lm_server_cli_flags",
         frozenset,
     )
+
+
+@pytest.fixture(autouse=True)
+def _unknown_gpu_limit(monkeypatch) -> None:
+    """The tests give the same result on every Mac, whatever its memory (MLX-171)."""
+    monkeypatch.setattr("orchestrator.gpu_memory.limit_setting_mb", lambda: None)

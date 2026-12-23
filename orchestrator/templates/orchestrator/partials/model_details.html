@@ -16,7 +16,7 @@
     <div class="card p-3 text-xs" role="note"><strong class="text-amber-700">LAN-exposed · no key.</strong> Every device of the network can use this model. To change it: Options, Port and network.</div>
     {% endif %}
     {% if server and row.dot != 'stopped' %}
-    <form method="POST" action="{% url 'restart_instance' server.pk %}">{% csrf_token %}<button type="submit" class="btn w-full">{% if row.is_on %}Restart{% elif row.dot == 'asleep' %}Wake Up{% else %}Try Again{% endif %}</button></form>
+    <form method="POST" action="{% url 'restart_instance' server.pk %}"{% if row.memory_warning %} data-memory="{{ row.memory_warning }}" data-memory-name="{{ row.name }}"{% endif %}>{% csrf_token %}<button type="submit" class="btn w-full">{% if row.is_on %}Restart{% elif row.dot == 'asleep' %}Wake Up{% else %}Try Again{% endif %}</button></form>
     {% endif %}
 
     <section>
@@ -49,7 +49,7 @@
     {% endif %}
 
     <div class="card">
-        <button type="button" class="details-link" data-options="{{ row.name }}" data-mode="{{ row.mode }}"{% if server %} data-server="{{ server.pk }}" data-port="{{ server.port }}" data-url="{% url 'edit_instance' server.pk %}"{% if row.is_on %} data-on{% endif %}{% endif %}>Options…{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</button>
+        <button type="button" class="details-link" data-options="{{ row.name }}" data-mode="{{ row.mode }}"{% if row.memory_warning %} data-memory="{{ row.memory_warning }}" data-memory-name="{{ row.name }}"{% endif %}{% if server %} data-server="{{ server.pk }}" data-port="{{ server.port }}" data-url="{% url 'edit_instance' server.pk %}"{% if row.is_on %} data-on{% endif %}{% endif %}>Options…{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</button>
         {% if row.can_try %}
         <a href="{% url 'playground' %}?model={{ server.pk }}" class="details-link">Try in Playground{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</a>
         {% endif %}

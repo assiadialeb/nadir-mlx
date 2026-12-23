@@ -19,6 +19,7 @@ from django.views.decorators.http import require_POST
 from mlx_orchestrator.user_settings import MODELS_DIR_KEY, read_settings_file
 
 from . import app_settings, models_folder, secret_store
+from .gpu_memory import limit_summary
 from .mcp.relay import claude_configuration
 from .model_utils import get_model_folder_size_bytes
 from .serve_supervisor import request_stack_restart, supervising_serve_pid
@@ -93,6 +94,7 @@ def _render(request, *, submitted=None, errors=None, status=200, models=None):
         "models": models or _models_folder_context(),
         "access_fields": app_settings.form_fields("access", submitted, errors),
         "memory_fields": app_settings.form_fields("memory", submitted, errors),
+        "gpu_memory": limit_summary(),
         "advanced_fields": advanced,
         "advanced_open": any(row["error"] for row in advanced),
         "is_unsaved": submitted is not None,
