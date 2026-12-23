@@ -132,6 +132,7 @@
             {% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %} About this test
         </summary>
         <div class="setting"><span>Settings</span><span class="text-right text-slate-500">{{ result.settings }}</span></div>
+        {% if result.quality_max_tokens %}<div class="setting"><span>Quality tests</span><span class="text-right text-slate-500">Up to {{ result.quality_max_tokens }} tokens for each answer: this model thinks first</span></div>{% endif %}
         <div class="setting"><span>Model name sent</span><span class="text-right break-all text-slate-500">{{ run.model_id|default:"Automatic" }}</span></div>
         <div class="setting"><span>Where the model runs</span><span class="text-right break-all text-slate-500">{% if run.target_type == 'INSTANCE' %}Nadir-MLX{% else %}Another program{% endif %}, {{ run.endpoint_url }}</span></div>
         {% if result.tiles %}

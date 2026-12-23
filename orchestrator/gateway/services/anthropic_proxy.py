@@ -40,6 +40,7 @@ from orchestrator.gateway.services.http_proxy import (
     validate_target_launch_mode,
 )
 from orchestrator.gateway.thinking_control import kwargs_from_anthropic
+from orchestrator.reasoning_levels import level_for
 
 
 async def proxy_anthropic_messages(body: dict[str, Any], headers: Any) -> Response:
@@ -58,6 +59,7 @@ async def proxy_anthropic_messages(body: dict[str, Any], headers: Any) -> Respon
             target.upstream_model,
             force_include_usage=True,
             chat_template_kwargs=kwargs_from_anthropic(body),
+            reasoning_effort=level_for(target.reasoning_levels, target.reasoning_level, body),
         )
 
         if stream:

@@ -111,13 +111,19 @@
         if (mode && row) row.hidden = mode.value !== 'on_demand';
     }
 
+    /** A model that always thinks has levels, the others have a switch. */
+    function fieldsOf(mode) {
+        const unused = data.alwaysThink.includes(current.name) ? 'enable_thinking' : 'reasoning_effort';
+        return (data.fields[mode] ?? []).filter((field) => field.name !== unused);
+    }
+
     function renderFields(mode, config) {
         const groups = {};
         for (const box of form.querySelectorAll('[data-fields]')) {
             box.replaceChildren();
             groups[box.dataset.fields] = box;
         }
-        for (const field of data.fields[mode] ?? []) {
+        for (const field of fieldsOf(mode)) {
             const group = field.section === 'ops' ? 'ops' : GROUPS[field.name] ?? 'main';
             groups[group].append(createRow(field, savedValue(field, mode, config)));
         }

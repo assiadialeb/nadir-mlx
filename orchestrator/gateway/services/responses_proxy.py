@@ -27,6 +27,7 @@ from orchestrator.gateway.services.http_proxy import (
     upstream_url_for_path,
     validate_target_launch_mode,
 )
+from orchestrator.reasoning_levels import level_for
 
 EVENT_OUTPUT_ITEM_ADDED = "response.output_item.added"
 EVENT_OUTPUT_ITEM_DONE = "response.output_item.done"
@@ -49,6 +50,7 @@ async def proxy_responses_create(body: dict[str, Any], headers: Any) -> Response
             target.upstream_model,
             force_include_usage=True,
             chat_template_kwargs=kwargs_from_responses(body),
+            reasoning_effort=level_for(target.reasoning_levels, target.reasoning_level, body),
         )
 
         if stream:

@@ -12,6 +12,7 @@ from orchestrator.gateway.router import (
 )
 from orchestrator.gateway.route_cache import RouteCacheSnapshot, get_route_snapshot
 from orchestrator.gateway_aliases import instance_gateway_alias, instance_gateway_aliases
+from orchestrator.reasoning_levels import reasoning_levels
 from orchestrator.lifecycle_selectors import (
     get_idle_minutes,
     get_lifecycle_mode,
@@ -79,6 +80,8 @@ def _gateway_target_from_instance(instance: InferenceInstance) -> GatewayTarget:
         api_path=api_path,
         max_concurrent_upstream=_instance_max_concurrent_upstream(instance),
         decode_concurrency=_instance_decode_concurrency(instance),
+        reasoning_levels=reasoning_levels(instance.model_name) if instance.launch_mode == "MULTIMODAL" else (),
+        reasoning_level=str((instance.server_config or {}).get("reasoning_effort") or ""),
     )
 
 

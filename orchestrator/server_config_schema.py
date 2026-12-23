@@ -160,6 +160,15 @@ MODE_FIELDS: tuple[ConfigFieldSpec, ...] = (
             "Slower, and better on hard questions. The app receives the reasoning too."
         ),
     ),
+    # In place of the former, for the models that always think: see reasoning_levels.py.
+    ConfigFieldSpec(
+        name="reasoning_effort",
+        label="Reasoning",
+        widget="select",
+        modes=("MULTIMODAL",),
+        choices=(("", "Standard (high)"), ("low", "Low"), ("high", "High"), ("max", "Max")),
+        help_text="This model always thinks before it answers. Low is the fastest. An app can ask for another level.",
+    ),
     ConfigFieldSpec(
         name="disable_batching",
         label="One document at a time",

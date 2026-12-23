@@ -15,6 +15,7 @@ def prepare_chat_upstream_body(
     *,
     force_include_usage: bool = False,
     chat_template_kwargs: dict[str, Any] | None = None,
+    reasoning_effort: str | None = None,
 ) -> dict[str, Any]:
     """Clone the client payload and rewrite only the model field for mlx-lm / mlx-vlm.
 
@@ -26,6 +27,8 @@ def prepare_chat_upstream_body(
     ``chat_template_kwargs`` merges into the upstream body for mlx-lm
     (e.g. ``enable_thinking``). Explicit client ``chat_template_kwargs`` are kept
     and overridden by this mapping when keys collide.
+
+    ``reasoning_effort`` is the level of a model that has some, already checked.
     """
     from orchestrator.gateway.thinking_control import merge_chat_template_kwargs
 
@@ -41,6 +44,8 @@ def prepare_chat_upstream_body(
         upstream["stream_options"] = options
     # Drop client-only control fields that mlx-lm does not understand as top-level.
     upstream.pop("reasoning_effort", None)
+    if reasoning_effort:
+        upstream["reasoning_effort"] = reasoning_effort
     if "tools" in upstream:
         upstream["tools"] = stabilize_chat_tools(upstream.get("tools"))
     if chat_template_kwargs:

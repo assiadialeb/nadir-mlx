@@ -318,6 +318,16 @@ mlx-lm accepts per-request `chat_template_kwargs` (notably `enable_thinking`). N
 
 Clients may still send `chat_template_kwargs` directly; façade mappings override colliding keys.
 
+### Models that always think
+
+Mistral 5 (NemoChonk) cannot stop thinking: `enable_thinking` has no effect on it. It has three levels, `low`, `high` and `max`, sent to the model as `reasoning_effort`:
+
+1. the level asked by the app: `reasoning_effort`, `reasoning.effort` (Responses), `output_config.effort` (Anthropic) or `think` (Ollama);
+2. otherwise the one chosen in **Options > Reasoning**;
+3. otherwise the one of the model, `high`.
+
+An app that asks for no reasoning (`none`, `thinking.type: disabled`, `think: false`) gets `low`. A level that the model does not have becomes the nearest one: `medium` gives `high`, `xhigh` gives `max`.
+
 ## Security
 
 The gateway is designed for **local-first** use. Browser CSRF and DNS-rebinding protections are always on.

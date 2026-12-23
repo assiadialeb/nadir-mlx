@@ -53,6 +53,7 @@ def build_lm_eval_command(
     output_dir: Path,
     *,
     preset: str = "industry_lite",
+    max_tokens: int | None = None,
 ) -> list[str]:
     """Build argv for ``python -m lm_eval`` against a chat-completions API."""
     config = QUALITY_PRESETS.get(preset)
@@ -69,6 +70,7 @@ def build_lm_eval_command(
     )
     output_dir.mkdir(parents=True, exist_ok=True)
 
+    room = ["--gen_kwargs", f"max_gen_toks={max_tokens}"] if max_tokens else []
     return [
         sys.executable,
         "-m",
@@ -86,7 +88,23 @@ def build_lm_eval_command(
         "--apply_chat_template",
         "--output_path",
         str(output_dir),
+        "--log_samples",
+        *room,
     ]
+
+
+def count_empty_answers(output_dir: Path) -> int:
+    """How many questions got no answer: the model was still thinking at the limit."""
+    count = 0
+    for path in output_dir.glob("**/samples_*.jsonl"):
+        with open(path, encoding="utf-8") as handle:
+            count += sum(_is_empty(json.loads(line)) for line in handle if line.strip())
+    return count
+
+
+def _is_empty(sample: dict[str, Any]) -> bool:
+    answers = [text for group in sample.get("resps") or [] for text in group]
+    return not any(str(text or "").strip() for text in answers)
 
 
 def parse_lm_eval_output(output_dir: Path) -> dict[str, Any]:
@@ -138,6 +156,7 @@ def run_lm_eval(
     *,
     preset: str = "industry_lite",
     timeout_seconds: int = 7200,
+    max_tokens: int | None = None,
 ) -> dict[str, Any]:
     """Run lm_eval subprocess and return normalized metrics."""
     if not is_lm_eval_available():
@@ -157,7 +176,7 @@ def run_lm_eval(
             ),
         }
 
-    command = build_lm_eval_command(host, port, model, output_dir, preset=preset)
+    command = build_lm_eval_command(host, port, model, output_dir, preset=preset, max_tokens=max_tokens)
     # lm_eval local-chat-completions sends Authorization: Bearer $OPENAI_API_KEY.
     env = os.environ.copy()
     gateway_key = gateway_api_key()
@@ -178,6 +197,7 @@ def run_lm_eval(
     parsed = parse_lm_eval_output(output_dir)
     parsed["preset"] = preset
     parsed["skipped"] = False
+    parsed["unfinished"] = count_empty_answers(output_dir)
     return parsed
 
 
