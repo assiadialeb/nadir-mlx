@@ -40,7 +40,10 @@ The test sends the gateway API key by itself, and never gives it to another prog
 | Task | Metric | Typical use |
 |------|--------|-------------|
 | `ifeval` | `prompt_level_strict_acc` | Instruction following |
-| `gsm8k` | `exact_match` | Grade-school math |
+| `gsm8k` | `exact_match` | Grade-school math, with the result written as asked (`#### 42`) |
+| `gsm8k` | `result_match` | The same answers, on the result alone: shown as **GSM8K, result only** |
+
+A large gap between the two GSM8K scores means that the model finds the result, but does not follow the form of the examples. lm-eval stops each GSM8K answer at 256 tokens: a model that writes a lot can be cut before its result.
 
 Parameters: `temperature=0`, `num_concurrent=1`, `limit=100`, gateway chat-completions URL with `--apply_chat_template`.
 
@@ -50,9 +53,9 @@ In an old installation without `lm_eval`, industry tasks are **skipped** with a 
 
 | Suite | Cases | Scorers |
 |-------|-------|---------|
-| `text_platform` | 10 | `regex`, `contains`, `json_schema_valid` |
+| `text_platform` | 10 | `regex`, `contains`, `json_schema_valid`, `json_equals` |
 
-Results appear as `text_platform_pass_rate` in quality metrics.
+Results appear as `text_platform_pass_rate` in quality metrics. JSON is accepted alone or in a Markdown code block.
 
 !!! warning "VLM / OCR"
     Vision quality suites are **not** enabled while mlx-vlm HTTP serving has known thread-safety issues. Use PERF/multimodal chat benchmarks instead.
@@ -83,7 +86,7 @@ Example summary on the parent run:
 
 ```text
 Perf:     aggregate_tps 38 · TTFT p50 420 ms
-Quality:  gsm8k_exact_match 74% · ifeval_strict_acc 72% · text_platform_pass_rate 90%
+Quality:  gsm8k_exact_match 74% · gsm8k_result_match 80% · ifeval_strict_acc 72% · text_platform_pass_rate 90%
 ```
 
 In **Benchmarks > History**, choose what was tested: speed, quality, or both.

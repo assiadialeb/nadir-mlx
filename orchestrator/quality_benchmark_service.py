@@ -61,6 +61,8 @@ def summarize_industry_metrics(industry: dict[str, Any]) -> dict[str, float | No
                 float(task_metrics["exact_match"]) * 100,
                 1,
             )
+        if task_metrics.get("result_match") is not None:
+            metrics[f"{task_name}_result_match"] = round(float(task_metrics["result_match"]) * 100, 1)
         strict_acc = task_metrics.get("prompt_level_strict_acc")
         if strict_acc is not None:
             metrics[f"{task_name}_strict_acc"] = round(float(strict_acc) * 100, 1)

@@ -51,6 +51,9 @@ def score_response(text: str, scorer: dict[str, Any]) -> bool:
     if scorer_type == "json_schema_valid":
         return _json_schema_valid(cleaned, scorer)
 
+    if scorer_type == "json_equals":
+        return _extract_json(cleaned) == scorer["value"]
+
     return False
 
 

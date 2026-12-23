@@ -553,6 +553,7 @@ def runs_for_chart_filters(filters: dict[str, Any], *, limit: int = 50) -> list[
 
 QUALITY_METRIC_LABELS: dict[str, str] = {
     "gsm8k_exact_match": "GSM8K",
+    "gsm8k_result_match": "GSM8K, result only",
     "ifeval_strict_acc": "IFEval",
     "text_platform_pass_rate": "Platform",
     "mmlu_acc": "MMLU",
@@ -561,6 +562,7 @@ QUALITY_METRIC_LABELS: dict[str, str] = {
 QUALITY_CHART_KEY_ORDER = (
     "ifeval_strict_acc",
     "gsm8k_exact_match",
+    "gsm8k_result_match",
     "text_platform_pass_rate",
     "mmlu_acc",
 )

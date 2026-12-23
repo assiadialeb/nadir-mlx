@@ -27,7 +27,7 @@
     {
       "id": "json_array",
       "prompt": "Return a JSON array of exactly two strings: [\"alpha\", \"beta\"]",
-      "scorer": {"type": "regex", "pattern": "^\\[\"alpha\",\\s*\"beta\"\\]$"},
+      "scorer": {"type": "json_equals", "value": ["alpha", "beta"]},
       "max_tokens": 32
     },
     {
@@ -67,7 +67,7 @@
     {
       "id": "json_empty_object",
       "prompt": "Return an empty JSON object: {}",
-      "scorer": {"type": "regex", "pattern": "^\\{\\}$"},
+      "scorer": {"type": "json_equals", "value": {}},
       "max_tokens": 16
     }
   ]
