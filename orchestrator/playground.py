@@ -1,4 +1,4 @@
-"""Chat of the Playground: from the page to a model, through the gateway (MLX-170).
+"""The Playground: its models, and the chat, through the gateway (MLX-170).
 
 The page never talks to the gateway: it would need the key of the user.
 """
@@ -14,12 +14,13 @@ from typing import Any
 
 import httpx
 
-from orchestrator.batch_services import local_gateway_chat_url
+from orchestrator.batch_services import local_gateway_url
 from orchestrator.gateway_client_auth import gateway_auth_headers
 from orchestrator.lifecycle_selectors import is_on_demand_lifecycle
 from orchestrator.models import InferenceInstance
 
-CHAT_MODES = ("TEXT", "MULTIMODAL")
+# Kinds of models, in the order of the menu.
+MODES = ("TEXT", "MULTIMODAL", "IMAGE")
 MAX_TOKENS_LIMIT = 131_072
 MOST_IMAGES = 8
 # A picture sent by the page itself: an address would make the model fetch it.
@@ -35,17 +36,17 @@ _REASONS = {
     "bad_gateway": "The model stopped before the end of its answer. Its log, in Models, tells why.",
     "payload_too_large": "This conversation is too large. Start a new one, or use fewer pictures.",
 }
-_CUT = _REASONS["bad_gateway"]
+CUT = _REASONS["bad_gateway"]
 # The gateway gives no code when an answer breaks on the way.
-_REASONS["gateway_error"] = _CUT
+_REASONS["gateway_error"] = CUT
 # A speed over a few words means nothing.
 _FEWEST_TOKENS = 10
-_UNREACHABLE = "Nadir cannot reach its models. Restart it in Settings, then try again."
+UNREACHABLE = "Nadir cannot reach its models. Restart it in Settings, then try again."
 
 
-def can_chat(instance: InferenceInstance) -> bool:
+def can_try(instance: InferenceInstance) -> bool:
     """A model that answers now, or that wakes up when it is asked."""
-    if instance.launch_mode not in CHAT_MODES:
+    if instance.launch_mode not in MODES:
         return False
     return instance.status == "RUNNING" or is_asleep(instance)
 
@@ -54,39 +55,36 @@ def is_asleep(instance: InferenceInstance) -> bool:
     return instance.status == "STOPPED" and is_on_demand_lifecycle(instance.server_config)
 
 
-def chat_models() -> list[dict[str, Any]]:
-    """Models of the menu, by name."""
-    instances = InferenceInstance.objects.filter(launch_mode__in=CHAT_MODES).order_by("model_name", "port")
+def playground_models() -> list[dict[str, Any]]:
+    """Models of the menu: by kind, then by name."""
+    instances = InferenceInstance.objects.filter(launch_mode__in=MODES).order_by("model_name", "port")
     return [
         {
             "id": instance.pk,
             "name": instance.model_name,
-            "sees_images": instance.launch_mode == "MULTIMODAL",
+            "mode": instance.launch_mode,
             "is_asleep": is_asleep(instance),
         }
-        for instance in instances
-        if can_chat(instance)
+        for instance in sorted(instances, key=lambda instance: MODES.index(instance.launch_mode))
+        if can_try(instance)
     ]
 
 
 # --- The question ---
 
 
-def chat_request(data: Any) -> dict[str, Any]:
+def chat_request(data: dict[str, Any], instance: InferenceInstance) -> dict[str, Any]:
     """The request for the gateway, from what the page sent.
 
     Raises:
         ValueError: with a message for the user.
     """
-    if not isinstance(data, dict):
-        raise ValueError("The page sent an unexpected message. Reload it.")
-    instance = _chosen_model(data.get("model"))
     messages = _messages(data.get("messages"), sees_images=instance.launch_mode == "MULTIMODAL")
     system = str(data.get("system") or "").strip()
     if system:
         messages.insert(0, {"role": "system", "content": system})
     request: dict[str, Any] = {
-        "model": (instance.server_config or {}).get("model_id") or instance.model_name,
+        "model": model_alias(instance),
         "messages": messages,
         "stream": True,
         "stream_options": {"include_usage": True},
@@ -98,9 +96,22 @@ def chat_request(data: Any) -> dict[str, Any]:
     return request
 
 
-def _chosen_model(model_id: Any) -> InferenceInstance:
+def model_alias(instance: InferenceInstance) -> str:
+    """The name that the gateway knows."""
+    return (instance.server_config or {}).get("model_id") or instance.model_name
+
+
+def chosen_model(data: Any) -> InferenceInstance:
+    """The model that the page asks.
+
+    Raises:
+        ValueError: with a message for the user.
+    """
+    if not isinstance(data, dict):
+        raise ValueError("The page sent an unexpected message. Reload it.")
+    model_id = data.get("model")
     if isinstance(model_id, int) and not isinstance(model_id, bool):
-        instance = InferenceInstance.objects.filter(pk=model_id, launch_mode__in=CHAT_MODES).first()
+        instance = InferenceInstance.objects.filter(pk=model_id, launch_mode__in=MODES).first()
         if instance is not None:
             return instance
     raise ValueError(_REASONS["model_not_found"])
@@ -192,17 +203,17 @@ def stream_answer(request: dict[str, Any]) -> Iterator[dict[str, Any]]:
         # The key stays on this Mac: no proxy taken from the environment.
         with (
             httpx.Client(timeout=_TIMEOUT, trust_env=False) as client,
-            client.stream("POST", local_gateway_chat_url(), json=request, headers=gateway_auth_headers()) as answer,
+            client.stream("POST", local_gateway_url("/v1/chat/completions"), json=request, headers=gateway_auth_headers()) as answer,
         ):
             if answer.is_error:
                 answer.read()
-                yield {"error": _refusal(answer)}
+                yield {"error": refusal(answer)}
                 return
             yield from _events(answer.iter_lines(), measure)
     except httpx.ConnectError:
-        yield {"error": _UNREACHABLE}
+        yield {"error": UNREACHABLE}
     except httpx.HTTPError:
-        yield {"error": _CUT}
+        yield {"error": CUT}
 
 
 def _events(lines: Iterable[str], measure: _Measure) -> Iterator[dict[str, Any]]:
@@ -224,7 +235,7 @@ def _events(lines: Iterable[str], measure: _Measure) -> Iterator[dict[str, Any]]
             measure.mark()
             yield piece
     if finish is None:
-        yield {"error": _CUT}
+        yield {"error": CUT}
         return
     yield {"done": {**measure.summary(usage), "is_cut": finish == "length"}}
 
@@ -245,9 +256,12 @@ def _piece(delta: dict[str, Any]) -> dict[str, str]:
     return {name: value for name, value in piece.items() if value}
 
 
-def _refusal(answer: httpx.Response) -> str:
+def refusal(answer: httpx.Response) -> str:
+    """The reason of a refusal, in plain words."""
     try:
-        error = answer.json().get("error")
+        # The servers of Nadir answer with "detail".
+        body = answer.json()
+        error = body.get("error") or body.get("detail")
     except (ValueError, AttributeError):
         error = None
     return _reason(error or {"message": f"code {answer.status_code}"})

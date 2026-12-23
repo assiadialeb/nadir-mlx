@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
+from typing import Any
 
 from django.contrib.auth.decorators import login_required
 from django.http import HttpRequest, HttpResponse, JsonResponse, StreamingHttpResponse
 from django.shortcuts import render
 from django.views.decorators.http import require_GET, require_POST
 
-from .playground import MAX_TOKENS_LIMIT, MOST_IMAGES, chat_models, chat_request, stream_answer
+from .model_rows import model_kind
+from .playground import MAX_TOKENS_LIMIT, MOST_IMAGES, chat_request, chosen_model, playground_models, stream_answer
+from .playground_images import QUALITIES, SIZES, image_request, make_image
 
 # Eight pictures, already made smaller by the page, and a long conversation.
 _MOST_BYTES = 40 * 1024 * 1024
@@ -20,11 +23,21 @@ _MOST_BYTES = 40 * 1024 * 1024
 @require_GET
 def playground_view(request: HttpRequest) -> HttpResponse:
     return render(request, "orchestrator/playground.html", {
-        "models": chat_models(),
+        "models": [{**model, "kind": model_kind(model["mode"])["kind"]} for model in playground_models()],
         "chosen": request.GET.get("model", ""),
         "max_tokens_limit": MAX_TOKENS_LIMIT,
         "most_images": MOST_IMAGES,
+        "sizes": SIZES,
+        "qualities": QUALITIES,
     })
+
+
+def _answer(data: Any) -> Iterator[dict[str, Any]]:
+    """What the chosen model does with the message."""
+    instance = chosen_model(data)
+    if instance.launch_mode == "IMAGE":
+        return make_image(image_request(data, instance))
+    return stream_answer(chat_request(data, instance))
 
 
 @login_required
@@ -36,7 +49,7 @@ def chat_view(request: HttpRequest) -> HttpResponse:
     if len(body) > _MOST_BYTES:
         return JsonResponse({"error": "This conversation is too large. Start a new one."}, status=413)
     try:
-        chat = chat_request(json.loads(body))
+        events = _answer(json.loads(body))
     except ValueError as error:
         reason = "The page sent an unexpected message. Reload it."
         return JsonResponse(
@@ -44,7 +57,7 @@ def chat_view(request: HttpRequest) -> HttpResponse:
         )
 
     def lines() -> Iterator[str]:
-        for event in stream_answer(chat):
+        for event in events:
             yield json.dumps(event, ensure_ascii=False) + "\n"
 
     return StreamingHttpResponse(
