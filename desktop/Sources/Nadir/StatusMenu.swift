@@ -12,12 +12,17 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     var content: (() async -> MenuContent?)?
     var onSwitch: ((MenuContent.Model, Bool) -> Void)?
 
+    /// Read when the menu opens: it can change in System Settings.
+    var loginState: (() -> LoginItem.State)?
+
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let status = MenuRow(hasSwitch: false)
     private let more: NSMenuItem
     private let copyAddress: NSMenuItem
     private let settings: NSMenuItem
+    private let login: NSMenuItem
     private let start: NSMenuItem
+    private let icon: NSImage?
     private let builtIn: NSMenuItem
     private let updates: NSMenuItem
     private let modelsEnd = NSMenuItem.separator()
@@ -35,10 +40,15 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         more = entry("Show All Models", #selector(AppDelegate.openModels))
         copyAddress = entry("Copy Address for Apps", #selector(AppDelegate.copyAddress))
         settings = entry("Settings…", #selector(AppDelegate.openSettings), key: ",")
+        login = entry("Open at Login", #selector(AppDelegate.toggleOpenAtLogin))
         start = entry("Start Nadir-MLX", #selector(AppDelegate.startNadir))
         builtIn = entry("Use Built-in Nadir-MLX", #selector(AppDelegate.useBuiltIn))
         updates = entry("Check for Updates…", #selector(AppDelegate.checkForUpdates))
         updates.isHidden = true
+        icon = Bundle.main.image(forResource: "MenuIcon")
+            ?? NSImage(systemSymbolName: "tree", accessibilityDescription: nil)
+        icon?.size = NSSize(width: 18, height: 18)
+        icon?.isTemplate = true
         super.init()
         let header = NSMenuItem()
         header.view = status
@@ -54,6 +64,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             entry("Open Nadir-MLX", #selector(AppDelegate.openDashboard), key: "o"),
             copyAddress,
             settings,
+            login,
             entry("Show Logs", #selector(AppDelegate.showLogs)),
             .separator(),
             entry("Choose Nadir-MLX Folder…", #selector(AppDelegate.chooseFolder)),
@@ -63,12 +74,6 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             NSMenuItem(title: "Quit Nadir-MLX", action: #selector(NSApplication.terminate), keyEquivalent: "q"),
         ]
         item.menu = menu
-        let image = Bundle.main.image(forResource: "MenuIcon")
-            ?? NSImage(systemSymbolName: "tree", accessibilityDescription: nil)
-        image?.size = NSSize(width: 18, height: 18)
-        image?.isTemplate = true
-        item.button?.image = image
-        item.button?.setAccessibilityLabel("Nadir-MLX")
         update(nil)
     }
 
@@ -77,7 +82,10 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         let title = state?.title ?? "No Nadir-MLX folder chosen"
         builtIn.isHidden = !offersBuiltIn
         item.button?.toolTip = "Nadir-MLX: \(title)"
-        item.button?.appearsDisabled = state != .running
+        item.button?.setAccessibilityLabel("Nadir-MLX: \(title)")
+        item.button?.image = state.isFailed
+            ? NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil) : icon
+        item.button?.appearsDisabled = state != .running && !state.isFailed
         settings.isEnabled = state == .running
         start.isHidden = !(state?.canStart ?? true)
         status.show(title: title, detail: nil, dot: state.dotColor)
@@ -110,6 +118,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     }
 
     func menuWillOpen(_ menu: NSMenu) {
+        loginState?().show(in: login)
         refresh?.cancel()
         refresh = Task { [weak self] in
             while !Task.isCancelled {
@@ -127,6 +136,11 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 }
 
 private extension NadirStack.State? {
+    var isFailed: Bool {
+        if case .failed = self { return true }
+        return false
+    }
+
     var dotColor: NSColor {
         switch self {
         case .running: return .systemGreen

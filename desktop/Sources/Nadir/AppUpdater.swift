@@ -18,13 +18,16 @@ final class AppUpdater: NSObject {
         didSet { if waiting != oldValue { onChange?(waiting) } }
     }
     private var sparkle: SPUStandardUpdaterController?
+    private let asksPermission: Bool
 
     /// Nil for an app that cannot be updated, such as the one around a Nadir folder.
-    init?(bundle: Bundle = .main) {
+    /// `asksPermission` is false when nobody is there to answer: Sparkle asks at the next launch.
+    init?(bundle: Bundle = .main, asksPermission: Bool = true) {
         guard Self.isAvailable(in: bundle.infoDictionary ?? [:]) else { return nil }
+        self.asksPermission = asksPermission
         super.init()
         sparkle = SPUStandardUpdaterController(
-            startingUpdater: true, updaterDelegate: nil, userDriverDelegate: self)
+            startingUpdater: true, updaterDelegate: self, userDriverDelegate: self)
     }
 
     var canCheck: Bool { sparkle?.updater.canCheckForUpdates ?? false }
@@ -39,6 +42,10 @@ final class AppUpdater: NSObject {
         NSApp.activate(ignoringOtherApps: true)
         sparkle?.checkForUpdates(nil)
     }
+}
+
+extension AppUpdater: SPUUpdaterDelegate {
+    func updaterShouldPromptForPermissionToCheck(forUpdates updater: SPUUpdater) -> Bool { asksPermission }
 }
 
 /// An update found while the user does something else waits in the menus: no window over their work.
