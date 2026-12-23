@@ -25,7 +25,7 @@ pytestmark = [pytest.mark.ticket("MLX-155"), pytest.mark.ac("MLX-155:AC2")]
     ],
 )
 def test_each_mode_starts_its_own_launcher(tmp_path, mode, launcher, extra) -> None:
-    config = {"disable_batching": True, "voice_id": "af", "language": "fr"}
+    config = {"disable_batching": True, "voice_id": "af", "language": "fr", "prompt_cache": False}
     model = tmp_path / "demo"
     with (
         patch.object(server_manager, "models_root_path", return_value=tmp_path),

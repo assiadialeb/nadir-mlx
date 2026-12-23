@@ -205,11 +205,11 @@ class PromptCacheBudgetTests(SimpleTestCase):
         )
         self.assertEqual(budget, one)
 
-    def test_multimodal_has_no_prompt_cache_budget(self) -> None:
+    def test_multimodal_without_its_cache_has_no_budget(self) -> None:
         shape = TransformerShape(num_layers=2, num_kv_heads=2, head_dim=64)
         budget = estimate_prompt_cache_budget_bytes(
             shape,
-            server_config={"advanced": {"prompt_cache_size": 24}},
+            server_config={"prompt_cache": False, "advanced": {"prompt_cache_size": 24}},
             kv_bits=16,
             prefix_tokens=4096,
             launch_mode="MULTIMODAL",
@@ -321,7 +321,7 @@ class FootprintIntegrationTests(SimpleTestCase):
         )
         estimate = estimate_instance_footprint(
             "vlm",
-            {"max_kv_size": 2048},
+            {"max_kv_size": 2048, "prompt_cache": False},
             launch_mode="MULTIMODAL",
         )
         self.assertEqual(estimate.context_tokens, 2048)

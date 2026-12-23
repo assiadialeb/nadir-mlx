@@ -53,7 +53,7 @@ All whitelisted `advanced` keys are forwarded at instance **Start** via `server_
 | Launch mode | Allowed keys | Wired |
 |-------------|--------------|-------|
 | TEXT | `adapter_path`, `draft_model`, `num_draft_tokens`, `chat_template_args`, `temp`, `top_p`, `top_k`, `min_p`, `prompt_cache_size`, `prompt_cache_bytes`, `decode_concurrency`, `prompt_concurrency`, `prefill_step_size`, plus `kv_bits` / `kv_quant_scheme` / `kv_group_size` when mlx-lm exposes `--kv-bits` | Yes → `mlx_lm.server` CLI |
-| MULTIMODAL | `adapter_path`, `draft_model`, `draft_kind`, `draft_block_size`, `kv_bits`, `kv_quant_scheme`, `kv_group_size`, `enable_thinking`, `thinking_budget` | Yes → `mlx_vlm.server` CLI |
+| MULTIMODAL | `adapter_path`, `draft_model`, `draft_kind`, `draft_block_size`, `kv_bits`, `kv_quant_scheme`, `kv_group_size`, `enable_thinking`, `thinking_budget`, `prompt_cache_bytes` | Yes → `mlx_vlm.server` CLI |
 | IMAGE | `quantize_override` | Yes → `image_server` (`apply_quantize_override`) |
 | TTS | `response_format` | Yes → `tts_server` default codec |
 | EMBEDDING, RERANKER, STT | — | No advanced keys (empty `{}` only) |
@@ -86,6 +86,7 @@ These are **not** part of `advanced`; use the main form.
 | Field | Type | Description |
 |-------|------|-------------|
 | `max_kv_size` | int (512–1000000) | `--max-kv-size` — caps KV cache size in tokens (large VLMs, long context). |
+| `prompt_cache` | bool (checkbox) | **Remember the start of conversations.** Default: on. In memory only. See [Prompt cache](nadir-gateway.md#prompt-cache-prefix-kv-ttft). |
 
 ### RERANKER
 
@@ -191,7 +192,7 @@ Each key maps to a `--kebab-case` CLI flag on `mlx_lm.server` at instance start.
 
 ## Advanced JSON — MULTIMODAL (`mlx-vlm`) {#advanced-json-multimodal-mlx-vlm}
 
-Allowed keys: `adapter_path`, `draft_model`, `draft_kind`, `draft_block_size`, `kv_bits`, `kv_quant_scheme`, `kv_group_size`, `enable_thinking`, `thinking_budget`.
+Allowed keys: `adapter_path`, `draft_model`, `draft_kind`, `draft_block_size`, `kv_bits`, `kv_quant_scheme`, `kv_group_size`, `enable_thinking`, `thinking_budget`, `prompt_cache_bytes`.
 
 | Key | CLI flag | Type | Description |
 |-----|----------|------|-------------|
@@ -204,6 +205,7 @@ Allowed keys: `adapter_path`, `draft_model`, `draft_kind`, `draft_block_size`, `
 | `kv_group_size` | `--kv-group-size` | int | Group size for uniform KV quant. |
 | `enable_thinking` | `--enable-thinking` | bool | Default thinking mode when the client does not set `enable_thinking`. Streams reasoning in `delta.reasoning`. |
 | `thinking_budget` | `--thinking-budget` | int | Max tokens inside a thinking block (client can override per request). |
+| `prompt_cache_bytes` | launcher setting | int (≥1e6) | Memory limit of the prompt cache. Default: 1/8 of the Mac, between 1 and 8 GiB. |
 
 !!! warning "Agents and streaming clients"
     With `enable_thinking: true`, most output may land in `reasoning` instead of `content`. Ensure your client aggregates `reasoning` / `reasoning_content`, not only `content`.

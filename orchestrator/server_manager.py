@@ -475,7 +475,10 @@ _TEXT_LAUNCHER = "orchestrator.mlx_launcher"
 def _multimodal_cli_args(
     server_config: dict[str, Any], advanced: dict[str, Any]
 ) -> dict[str, Any]:
+    from orchestrator.prompt_cache import multimodal_prompt_cache_bytes
+
     return {
+        "prompt-cache-bytes": multimodal_prompt_cache_bytes(server_config) or None,
         "max-tokens": server_config.get("max_tokens"),
         "max-kv-size": server_config.get("max_kv_size"),
         "trust-remote-code": server_config.get("trust_remote_code"),

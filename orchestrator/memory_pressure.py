@@ -283,12 +283,18 @@ def estimate_prompt_cache_budget_bytes(
     prefix_tokens: int,
     launch_mode: str,
 ) -> int:
-    """Budget for mlx-lm prompt-cache entries reserved at load (TEXT only).
+    """Budget for the prompt cache reserved at load (TEXT and MULTIMODAL).
+
+    MULTIMODAL: the whole limit given to mlx-vlm.
 
     Explicit ``prompt_cache_bytes`` wins. Otherwise count ``min(configured size,
     planning entries)`` × KV of an assumed shared agent prefix — cold loads do
     not reserve the full LRU capacity.
     """
+    if launch_mode == "MULTIMODAL":
+        from orchestrator.prompt_cache import multimodal_prompt_cache_bytes
+
+        return multimodal_prompt_cache_bytes(server_config)
     if launch_mode != "TEXT" or shape is None:
         return 0
     advanced = dict((server_config or {}).get("advanced") or {})
