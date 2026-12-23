@@ -114,13 +114,12 @@ def normalize_lm_eval_results(raw: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(metrics, dict):
             continue
         tasks[task_name] = {
-            "acc": _as_float(metrics.get("acc,none") or metrics.get("acc")),
-            "exact_match": _as_float(
-                metrics.get("exact_match,strict-match") or metrics.get("exact_match")
-            ),
-            "prompt_level_strict_acc": _as_float(
-                metrics.get("prompt_level_strict_acc,none")
-                or metrics.get("prompt_level_strict_acc")
+            "acc": _first_float(metrics, "acc,none", "acc"),
+            "exact_match": _first_float(metrics, "exact_match,strict-match", "exact_match"),
+            # The same answers, whatever the way the result is written.
+            "result_match": _first_float(metrics, "exact_match,flexible-extract"),
+            "prompt_level_strict_acc": _first_float(
+                metrics, "prompt_level_strict_acc,none", "prompt_level_strict_acc"
             ),
         }
 
@@ -200,6 +199,12 @@ def _summarize_subprocess_error(stderr: str, *, max_length: int = 500) -> str:
         ):
             return stripped[:max_length]
     return stderr[:max_length]
+
+
+def _first_float(metrics: dict[str, Any], *names: str) -> float | None:
+    """The first of these scores that lm_eval gave. 0 is a score."""
+    values = (_as_float(metrics.get(name)) for name in names)
+    return next((value for value in values if value is not None), None)
 
 
 def _as_float(raw_value: Any) -> float | None:
