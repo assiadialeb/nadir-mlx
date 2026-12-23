@@ -41,6 +41,7 @@ Last updated: June 2026.
 |---------|--------|-------|
 | `tools` on `/v1/chat/completions` | ⚠️ | Follow mlx-vlm server capabilities; gateway relays |
 | Vision + tools | ⚠️ | Validate per model in UI before production agent use |
+| **Qwen4** (text and vision) | ✅ | `Qwen3.8-Flash-Next-4bit` used the tools of Nadir in the Playground. See the [Qwen4 runbook](gateway-runbooks/qwen4.md) |
 
 ## Structured output reality (mlx-lm v1)
 

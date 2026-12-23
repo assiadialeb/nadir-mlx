@@ -93,6 +93,7 @@ nav:
           - Chat: usage/gateway-runbooks/chat.md
           - VLM (vision): usage/gateway-runbooks/vlm.md
           - Gemma 4 MTP: usage/gateway-runbooks/gemma4-mtp.md
+          - Qwen4: usage/gateway-runbooks/qwen4.md
           - Embeddings: usage/gateway-runbooks/embedding.md
           - Reranker: usage/gateway-runbooks/reranker.md
           - Local RAG playbook: usage/gateway-runbooks/rag.md

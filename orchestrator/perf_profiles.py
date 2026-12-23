@@ -6,6 +6,7 @@ import re
 from typing import Any
 
 from orchestrator.model_registry import load_model_registry, resolve_registry_family
+from orchestrator.native_mtp import folder_includes_mtp
 
 _E4B_RE = re.compile(r"e4b", re.IGNORECASE)
 _E2B_RE = re.compile(r"e2b", re.IGNORECASE)
@@ -27,10 +28,12 @@ def suggest_mtp_assistant_folder(target_folder: str) -> str | None:
 
 
 def build_mtp_assistant_suggestions(folder_names: list[str]) -> dict[str, str]:
-    """Map installed model folders to suggested bf16 MTP assistant folders."""
+    """Map installed model folders to their MTP assistant: another folder, or themselves."""
     suggestions: dict[str, str] = {}
     for folder_name in folder_names:
         assistant = suggest_mtp_assistant_folder(folder_name)
+        if not assistant and folder_includes_mtp(folder_name):
+            assistant = folder_name
         if assistant:
             suggestions[folder_name] = assistant
     return suggestions
@@ -55,6 +58,8 @@ def _resolve_draft_model(folder_name: str, profile: dict[str, Any]) -> str | Non
     explicit = str((profile.get("server_config") or {}).get("advanced", {}).get("draft_model") or "").strip()
     if explicit:
         return explicit
+    if profile.get("needs_native_mtp"):
+        return folder_name
     if profile.get("resolve_mtp_assistant"):
         return suggest_mtp_assistant_folder(folder_name)
     return None
@@ -78,7 +83,9 @@ def _profile_matches_model(
     profile_family = str(profile.get("family") or "").strip()
     if profile_family and profile_family != family_id:
         return False
-    return _pattern_matches(folder_name, profile)
+    if not _pattern_matches(folder_name, profile):
+        return False
+    return not profile.get("needs_native_mtp") or folder_includes_mtp(folder_name)
 
 
 def _serialize_perf_profile(folder_name: str, profile: dict[str, Any]) -> dict[str, Any]:

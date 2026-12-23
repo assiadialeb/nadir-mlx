@@ -19,7 +19,7 @@ Reference for speculative decoding options in Nadir MLX by **modality** and **mo
 | *(omit)* | Auto-detect | Yes | Server infers from checkpoint |
 | `dflash` | Yes | Yes | DFlash drafter |
 | `eagle3` | Yes | Yes | Eagle3 drafter |
-| `mtp` | Gemma 4 assistants | Yes | Requires compatible assistant checkpoint |
+| `mtp` | Gemma 4 assistants, Qwen4 | Yes | Gemma 4: a second model. Qwen4: included in the `-mtp` versions |
 
 ## Gemma 4 MTP pairing (E2B / E4B)
 
@@ -36,6 +36,18 @@ Reference for speculative decoding options in Nadir MLX by **modality** and **mo
 - Performance profile: **Gemma 4 E4B/E2B MTP (perf)**
 - Auto-suggest: QAT target → bf16 assistant folder name
 
+## Qwen4 (Qwen4-35B-A3B, Qwen3.8-Flash-Next)
+
+The accelerator is inside the versions whose name ends with `-mtp`. There is nothing to split or to download: the model is its own `draft_model`, compressed or not.
+
+| Version | `draft_model` | Nadir save |
+|---------|---------------|------------|
+| `*-mtp` | The folder of the model itself | Allowed |
+| Without `-mtp` | None | **Rejected**: this version does not include the accelerator |
+| `*-mtp`, split with `mlx_vlm.split_mtp` | The folder of the split accelerator | Allowed |
+
+**In the app:** the profile **Fast generation (MTP)** appears only for the versions that include it. See the [Qwen4 runbook](gateway-runbooks/qwen4.md).
+
 ## Other families (draft / speculative)
 
 | Family | TEXT `draft_model` | MULTIMODAL `draft_kind` | Verified in Nadir |
@@ -44,6 +56,7 @@ Reference for speculative decoding options in Nadir MLX by **modality** and **mo
 | Qwen 3 | Optional second checkpoint | Per mlx-vlm model card | Generic registry |
 | Gemma 3 VLM | N/A | `dflash` / `eagle3` typical | Registry `gemma3_vlm` |
 | Gemma 4 VLM | N/A | **MTP** (E2B/E4B) | Curated profiles + validation |
+| Qwen4 | N/A | **MTP** (`-mtp` versions) | Curated profile + validation |
 
 !!! tip "When in doubt"
     Start without draft, confirm baseline chat works, then enable MTP with bf16 assistant only. See [Gemma 4 MTP runbook](gateway-runbooks/gemma4-mtp.md).

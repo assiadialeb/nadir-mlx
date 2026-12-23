@@ -166,6 +166,18 @@
       "sources": [
         "registry:mlx_lm"
       ]
+    },
+    "qwen4_vlm": {
+      "launch_modes": [
+        "MULTIMODAL"
+      ],
+      "server_config": {
+        "max_tokens": 8192
+      },
+      "sources": [
+        "readme:mlx",
+        "upstream:Qwen/Qwen4-35B-A3B"
+      ]
     }
   },
   "models": {
@@ -649,6 +661,14 @@
     {
       "match": "gemma-2",
       "family": "gemma3_text"
+    },
+    {
+      "match": "qwen4",
+      "family": "qwen4_vlm"
+    },
+    {
+      "match": "qwen3.8-flash-next",
+      "family": "qwen4_vlm"
     }
   ],
   "perf_profiles": [
@@ -678,6 +698,19 @@
         "qat"
       ],
       "resolve_mtp_assistant": true,
+      "server_config": {
+        "advanced": {
+          "draft_kind": "mtp"
+        }
+      }
+    },
+    {
+      "id": "qwen4_mtp_perf",
+      "label": "Fast generation (MTP)",
+      "launch_mode": "MULTIMODAL",
+      "family": "qwen4_vlm",
+      "match": "qwen",
+      "needs_native_mtp": true,
       "server_config": {
         "advanced": {
           "draft_kind": "mtp"
