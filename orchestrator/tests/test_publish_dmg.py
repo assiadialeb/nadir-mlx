@@ -1,0 +1,141 @@
+"""The command that attaches a .dmg built on this Mac to a release (MLX-157)."""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from mlx_orchestrator.paths import CODE_DIR
+
+pytestmark = [pytest.mark.ticket("MLX-157"), pytest.mark.ac("MLX-157:AC1")]
+
+TAG = "v1.2.3"
+DMG = "Nadir-MLX-1.2.3.dmg"
+
+MAKE_DMG = f"""#!/bin/bash
+set -e
+build="$(cd "$(dirname "$0")/.." && pwd)/build"
+mkdir -p "$build" && cd "$build"
+cp ../code.txt {DMG}
+shasum -a 256 {DMG} > {DMG}.sha256
+"""
+
+# Answers like GitHub from the files of $FAKE, and writes there what it receives.
+GH = """#!/bin/bash
+echo "$*" >> "$FAKE/calls"
+case "$*" in
+  *"--json assets"*) cat "$FAKE/assets" ;;
+  *"--json body"*) cat "$FAKE/notes" ;;
+  "release upload"*) cp "$4" "$5" "$FAKE/" ;;
+  "release edit"*) cat > "$FAKE/new-notes" ;;
+esac
+"""
+
+
+def _program(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    path.chmod(0o755)
+
+
+@pytest.fixture
+def release(tmp_path):
+    """A checkout whose code is newer than its tag, and a pretend GitHub."""
+    checkout, fake = tmp_path / "checkout", tmp_path / "fake"
+    identity = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+
+    def git(*args: str) -> None:
+        subprocess.run(["git", *identity, *args], cwd=checkout, check=True, capture_output=True)
+
+    scripts = checkout / "desktop" / "scripts"
+    _program(scripts / "make-dmg.sh", MAKE_DMG)
+    shutil.copy2(CODE_DIR / "desktop" / "scripts" / "publish-dmg.sh", scripts)
+    code = checkout / "desktop" / "code.txt"
+    code.write_text("released")
+    git("init", "-q")
+    git("add", ".")
+    git("commit", "-q", "-m", "release")
+    git("tag", TAG)
+    git("clone", "-q", "--bare", ".", str(tmp_path / "origin.git"))
+    git("remote", "add", "origin", str(tmp_path / "origin.git"))
+    code.write_text("being edited")
+
+    _program(fake / "bin" / "gh", GH)
+    _program(fake / "bin" / "swift", '#!/bin/bash\necho "swift $*" >> "$FAKE/calls"\nexit "${SWIFT:-0}"\n')
+    (fake / "assets").write_text("")
+    (fake / "notes").write_text("What is new\n")
+
+    def publish(*args: str, **env: str) -> subprocess.CompletedProcess[str]:
+        path = f"{fake / 'bin'}{os.pathsep}{os.environ['PATH']}"
+        return subprocess.run(
+            [str(scripts / "publish-dmg.sh"), *args],
+            env={**os.environ, "PATH": path, "FAKE": str(fake), **env},
+            capture_output=True, text=True, check=False,
+        )
+
+    publish.fake, publish.checkout = fake, checkout
+    return publish
+
+
+def _worktrees(checkout: Path) -> int:
+    listing = subprocess.run(
+        ["git", "worktree", "list"], cwd=checkout, capture_output=True, text=True, check=True
+    )
+    return len(listing.stdout.splitlines())
+
+
+def test_the_file_attached_holds_the_code_of_the_tag(release) -> None:
+    result = release(TAG)
+    assert result.returncode == 0, result.stderr
+    assert (release.fake / DMG).read_text() == "released"
+    assert (release.fake / f"{DMG}.sha256").is_file()
+    assert (release.checkout / "desktop" / "code.txt").read_text() == "being edited"
+    assert _worktrees(release.checkout) == 1
+
+
+def test_the_notes_say_once_that_the_app_is_not_signed(release) -> None:
+    release(TAG)
+    notes = (release.fake / "new-notes").read_text()
+    assert notes.startswith("What is new\n\nThe Mac app is not signed by Apple yet")
+
+    (release.fake / "new-notes").unlink()
+    (release.fake / "notes").write_text(notes)
+    assert release(TAG).returncode == 0
+    assert not (release.fake / "new-notes").exists()
+
+
+def test_a_file_already_attached_is_kept(release) -> None:
+    (release.fake / "assets").write_text(f"other.txt\n{DMG}\n")
+    result = release(TAG)
+    assert result.returncode == 1
+    assert "already has" in result.stderr
+    assert "swift" not in (release.fake / "calls").read_text()
+
+
+def test_nothing_is_attached_when_a_swift_test_fails(release) -> None:
+    assert release(TAG, SWIFT="1").returncode != 0
+    assert "release upload" not in (release.fake / "calls").read_text()
+    assert _worktrees(release.checkout) == 1
+
+
+def test_a_dry_run_attaches_nothing(release) -> None:
+    result = release("--dry-run", TAG)
+    assert result.returncode == 0, result.stderr
+    assert (release.checkout / "desktop" / "build" / DMG).read_text() == "released"
+    assert "release" not in (release.fake / "calls").read_text()
+
+
+@pytest.mark.parametrize("args", [(), ("1.2.3",), (TAG, "more"), ("--dry-run",)])
+def test_a_wrong_call_explains_how_to_use_it(release, args) -> None:
+    result = release(*args)
+    assert result.returncode == 2
+    assert "Usage" in result.stderr
+
+
+def test_an_unknown_tag_attaches_nothing(release) -> None:
+    assert release("v9.9.9").returncode != 0
+    assert "release upload" not in (release.fake / "calls").read_text()
