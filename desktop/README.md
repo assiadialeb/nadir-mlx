@@ -30,17 +30,29 @@ The app is not signed with an Apple developer certificate: on another Mac, macOS
 
 ## Release
 
-Publishing a GitHub release builds `Nadir-MLX-<version>.dmg` on a Mac runner and attaches it with its SHA-256. The version comes from the tag: `v0.5.0` gives 0.5.0. Nothing is attached when a Swift test or the build fails.
+Publish the release **without making it the latest**:
+
+```bash
+gh release create v0.6.0 --latest=false --title v0.6.0 --notes-file notes.md
+```
+
+On the GitHub site, untick **Set as the latest release** before you publish.
+
+Publishing builds `Nadir-MLX-<version>.dmg` on a Mac runner and attaches it with its SHA-256. The version comes from the tag: `v0.6.0` gives 0.6.0. Once all the files are there, the workflow makes the release the latest: the download links and the installed apps then find it. A pre-release, or a version older than the latest, never becomes the latest.
+
+When a Swift test or the build fails, nothing is attached and the former release stays the latest.
+
+**If the box stayed ticked,** the check of the installed apps fails until the files are attached. Give the place back to the former release: `gh release edit v0.5.0 --latest`.
 
 - **To try without a release:** run the "Mac app" workflow by hand on GitHub; the file stays with the run for 5 days.
 - **On this Mac:** `desktop/scripts/make-dmg.sh 0.5.0` writes it to `desktop/build`.
 - **When GitHub has no Mac runner:** the job stops after 15 minutes without starting. Run it again later, or build and attach the file from this Mac, with the [GitHub CLI](https://cli.github.com) signed in:
 
   ```bash
-  desktop/scripts/publish-dmg.sh v0.5.0
+  desktop/scripts/publish-dmg.sh v0.6.0
   ```
 
-  It takes the code of the tag on GitHub, not the files of this folder, and runs the Swift tests first. It never replaces a file already attached. `--dry-run` does everything except attaching.
+  It takes the code of the tag on GitHub, not the files of this folder, and runs the Swift tests first. It makes the release the latest at the end, like the workflow. It never replaces a file already attached. `--dry-run` does everything except attaching.
 
 ## Updates
 
@@ -56,7 +68,7 @@ It creates the key in the Keychain of this Mac, gives it to GitHub as the secret
 
 **Keep a copy of the private key in a password manager.** If it is lost, the installed apps refuse every later version: each user has to replace the app by hand.
 
-**At each release,** the workflow or `publish-dmg.sh` signs the `.dmg` and attaches `appcast.xml` last. The notes shown in the app are those of the release at that moment. A pre-release is never offered. Until the file is attached, the check of the app says to try again later.
+**At each release,** the workflow or `publish-dmg.sh` signs the `.dmg`, attaches `appcast.xml`, then makes the release the latest. The notes shown in the app are those of the release at that moment. A pre-release is never offered. Until the release is the latest, the installed apps read the file of the former one.
 
 Before an update that changes the database, `manage.py serve` copies it to `db.sqlite3.before-update`. Only the last copy is kept.
 

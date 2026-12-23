@@ -30,7 +30,10 @@ echo "$*" >> "$FAKE/calls"
 case "$*" in
   *"--json assets"*) cat "$FAKE/assets" ;;
   *"--json body"*) cat "$FAKE/notes" ;;
-  "release upload"*) shift 3; cp "$@" "$FAKE/" ;;
+  *"--json isPrerelease"*) cat "$FAKE/is-prerelease" ;;
+  "release list"*) cat "$FAKE/latest" ;;
+  "release edit"*"--latest") echo "$3" > "$FAKE/latest" ;;
+  "release upload"*) shift 3; cp "$@" "$FAKE/"; for file in "$@"; do basename "$file" >> "$FAKE/assets"; done ;;
   "release edit"*) cat > "$FAKE/new-notes" ;;
 esac
 """
@@ -53,7 +56,8 @@ def release(tmp_path):
 
     scripts = checkout / "desktop" / "scripts"
     _program(scripts / "make-dmg.sh", MAKE_DMG)
-    shutil.copy2(CODE_DIR / "desktop" / "scripts" / "publish-dmg.sh", scripts)
+    for name in ("publish-dmg.sh", "make-latest.sh"):
+        shutil.copy2(CODE_DIR / "desktop" / "scripts" / name, scripts)
     code = checkout / "desktop" / "code.txt"
     code.write_text("released")
     git("init", "-q")
@@ -68,6 +72,8 @@ def release(tmp_path):
     _program(fake / "bin" / "swift", '#!/bin/bash\necho "swift $*" >> "$FAKE/calls"\nexit "${SWIFT:-0}"\n')
     (fake / "assets").write_text("")
     (fake / "notes").write_text("What is new\n")
+    (fake / "is-prerelease").write_text("false\n")
+    (fake / "latest").write_text("v1.2.2\n")
 
     def publish(*args: str, **env: str) -> subprocess.CompletedProcess[str]:
         path = f"{fake / 'bin'}{os.pathsep}{os.environ['PATH']}"
@@ -104,6 +110,7 @@ def test_the_notes_say_once_that_the_app_is_not_signed(release) -> None:
 
     (release.fake / "new-notes").unlink()
     (release.fake / "notes").write_text(notes)
+    (release.fake / "assets").write_text("")
     assert release(TAG).returncode == 0
     assert not (release.fake / "new-notes").exists()
 
@@ -154,9 +161,80 @@ def test_the_update_is_offered_last_and_only_with_a_public_key(release) -> None:
     for command in (["add", "."], ["commit", "-q", "-m", "key"], ["tag", "-f", TAG], ["push", "-qf", "origin", TAG]):
         subprocess.run([*git, *command], cwd=release.checkout, check=True, capture_output=True)
 
+    (release.fake / "assets").write_text("")
     result = release(TAG)
 
     assert result.returncode == 0, result.stderr
     assert (release.fake / "appcast.xml").read_text() == f"What is new\n{TAG} {DMG}\n"
     calls = (release.fake / "calls").read_text().splitlines()
-    assert calls[-1].endswith("appcast.xml")
+    assert [call for call in calls if "upload" in call][-1].endswith("appcast.xml")
+    # MLX-175: the installed apps look at the latest release, so nothing comes after.
+    assert calls[-1] == f"release edit {TAG} --latest"
+
+
+# --- The latest release (MLX-175) ---
+
+
+def _make_latest(release, *args: str) -> tuple[subprocess.CompletedProcess[str], str]:
+    """The answer, and the release that is the latest after it."""
+    fake = release.fake
+    result = subprocess.run(
+        [str(release.checkout / "desktop" / "scripts" / "make-latest.sh"), *args],
+        env={**os.environ, "PATH": f"{fake / 'bin'}{os.pathsep}{os.environ['PATH']}", "FAKE": str(fake)},
+        capture_output=True, text=True, check=False,
+    )
+    return result, (fake / "latest").read_text().strip()
+
+
+@pytest.mark.ticket("MLX-175")
+@pytest.mark.ac("MLX-175:AC1")
+@pytest.mark.ac("MLX-175:AC2")
+@pytest.mark.ac("MLX-175:AC3")
+def test_a_release_is_the_latest_only_with_all_its_files(release) -> None:
+    (release.checkout / "desktop" / "update-public-key.txt").write_text("key")
+    attached = release.fake / "assets"
+    for name in (DMG, f"{DMG}.sha256", "appcast.xml"):
+        result, latest = _make_latest(release, TAG)
+        assert (result.returncode, latest) == (1, "v1.2.2")
+        assert f"{name} is not attached" in result.stderr
+        attached.write_text(f"{attached.read_text()}{name}\n")
+    result, latest = _make_latest(release, TAG)
+    assert (result.returncode, latest) == (0, TAG), result.stderr
+
+
+@pytest.mark.ticket("MLX-175")
+@pytest.mark.ac("MLX-175:AC3")
+def test_the_former_release_stays_the_latest_when_the_build_fails(release) -> None:
+    assert release(TAG, SWIFT="1").returncode != 0
+    assert (release.fake / "latest").read_text() == "v1.2.2\n"
+    assert release(TAG).returncode == 0
+    assert (release.fake / "latest").read_text() == f"{TAG}\n"
+
+
+@pytest.mark.ticket("MLX-175")
+@pytest.mark.ac("MLX-175:AC4")
+def test_a_pre_release_is_never_the_latest(release) -> None:
+    (release.fake / "is-prerelease").write_text("true\n")
+    result = release(TAG)
+    assert result.returncode == 0, result.stderr
+    assert "pre-release" in result.stdout
+    assert (release.fake / "latest").read_text() == "v1.2.2\n"
+
+
+@pytest.mark.ticket("MLX-175")
+@pytest.mark.parametrize(("before", "after"), [("v1.10.0", "v1.10.0"), ("v1.2.3", TAG), ("", TAG)])
+def test_an_older_version_does_not_take_the_place_of_a_newer_one(release, before, after) -> None:
+    (release.fake / "assets").write_text(f"{DMG}\n{DMG}.sha256\n")
+    (release.fake / "latest").write_text(f"{before}\n")
+    result, latest = _make_latest(release, TAG)
+    assert (result.returncode, latest) == (0, after), result.stderr
+    assert _make_latest(release)[0].returncode == 2
+
+
+@pytest.mark.ticket("MLX-175")
+@pytest.mark.ac("MLX-175:AC2")
+@pytest.mark.ac("MLX-175:AC5")
+def test_the_workflow_and_the_guide_follow_the_same_order() -> None:
+    workflow = (CODE_DIR / ".github" / "workflows" / "mac-app.yml").read_text()
+    assert workflow.rstrip().endswith('run: desktop/scripts/make-latest.sh "$TAG"')
+    assert "--latest=false" in (CODE_DIR / "desktop" / "README.md").read_text()

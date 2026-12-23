@@ -54,10 +54,12 @@ if ! grep -q "not signed by Apple" <<< "$notes"; then
 fi
 echo "Attached $file to the release $tag."
 
-# After the notes: the update shows them. Installed apps find it once this file is there.
+# After the notes: the update shows them.
 if [ -f "$work/nadir/desktop/update-public-key.txt" ]; then
   gh release view "$tag" --json body --jq .body > "$work/notes.md"
   "$work/nadir/desktop/scripts/appcast.py" "$tag" "$build/$file" --notes "$work/notes.md" --output "$work/appcast.xml"
   gh release upload "$tag" "$work/appcast.xml"
-  echo "The installed apps can now update to $tag."
 fi
+
+# Last: until then, the installed apps read the file of the former release.
+desktop/scripts/make-latest.sh "$tag"
