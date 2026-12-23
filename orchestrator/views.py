@@ -57,6 +57,7 @@ from .benchmark_service import (
     start_benchmark,
     delete_benchmark_run,
 )
+from .benchmark_results import DEFAULT_PRESET, PRESETS, result_page, run_row, speed_by_model
 from .benchmark_selectors import (
     benchmark_endpoint_kind,
     benchmark_run_label,
@@ -66,17 +67,12 @@ from .benchmark_selectors import (
     build_benchmark_status_payload,
     benchmark_detail_phase_message,
     chart_series_for_runs,
-    detail_render_ready,
-    resolve_perf_summaries,
-    resolve_quality_metrics,
-    resolve_quality_results,
     comparison_pair_label,
     comparison_rows,
     filter_benchmark_runs,
     find_comparison_candidates,
     find_draft_ab_pairs,
     benchmark_draft_label,
-    quality_metric_label,
     list_distinct_preset_keys,
     list_filter_options,
     paginate_benchmark_runs,
@@ -524,12 +520,15 @@ def benchmark_view(request):
         status="RUNNING",
         launch_mode__in=["TEXT", "MULTIMODAL"],
     ).order_by("-created_at")
-    runs = BenchmarkRun.objects.all()[:20]
+    runs = list(BenchmarkRun.objects.filter(parent_run__isnull=True).select_related("instance")[:50])
     selected_instance_id = request.GET.get("instance_id", "")
 
     return render(request, "orchestrator/benchmark.html", {
         "running_instances": instances,
-        "runs": runs,
+        "rows": [run_row(run) for run in runs[:20]],
+        "speeds": speed_by_model(run for run in runs if run.status == "COMPLETED"),
+        "presets": PRESETS,
+        "default_preset": DEFAULT_PRESET,
         "selected_instance_id": selected_instance_id,
         "gateway_port": settings.NADIR_GATEWAY_PORT,
         "max_requests_per_scenario": BENCHMARK_MAX_REQUESTS_PER_SCENARIO,
@@ -569,38 +568,17 @@ def start_benchmark_view(request):
 
 @login_required
 def benchmark_detail_view(request, run_id: int):
-    run = get_object_or_404(BenchmarkRun, id=run_id)
-    child_runs = list(run.child_runs.order_by("id"))
-    perf_child = next((item for item in child_runs if item.benchmark_kind == "PERF"), None)
-    quality_child = next((item for item in child_runs if item.benchmark_kind == "QUALITY"), None)
-    display_run = run
-
-    perf_summaries = resolve_perf_summaries(run, perf_child)
-    quality_metrics = resolve_quality_metrics(run, quality_child)
-    quality_results = resolve_quality_results(run, quality_child)
-    quality_metric_items = [
-        {"key": key, "label": quality_metric_label(key), "value": value}
-        for key, value in quality_metrics.items()
-    ]
-    render_ready = detail_render_ready(run, perf_child, quality_child)
-    needs_live_update = run.status in ("PENDING", "RUNNING") or (
-        run.status == "COMPLETED" and not render_ready
-    )
-    status_payload = build_benchmark_status_payload(run, perf_child, quality_child)
+    run = get_object_or_404(BenchmarkRun.objects.select_related("instance"), id=run_id)
+    children = list(run.child_runs.order_by("id"))
+    perf_child = next((item for item in children if item.benchmark_kind == "PERF"), None)
+    quality_child = next((item for item in children if item.benchmark_kind == "QUALITY"), None)
+    payload = build_benchmark_status_payload(run, perf_child, quality_child)
 
     return render(request, "orchestrator/benchmark_detail.html", {
         "run": run,
-        "display_run": display_run,
-        "perf_child": perf_child,
-        "quality_child": quality_child,
-        "perf_summaries": perf_summaries,
-        "quality_metrics": quality_metrics,
-        "quality_metric_items": quality_metric_items,
-        "quality_results": quality_results,
+        "result": result_page(payload, run, children),
         "waiting_message": benchmark_detail_phase_message(run, perf_child, quality_child),
-        "needs_live_update": needs_live_update,
-        "render_ready": render_ready,
-        "status_payload": status_payload,
+        "live_state": {"status": payload["status"], "phase": payload["phase"]},
         "history_model_query": benchmark_history_model_query(run),
     })
 

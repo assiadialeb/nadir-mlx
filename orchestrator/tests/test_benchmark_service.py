@@ -21,6 +21,7 @@ from orchestrator.benchmark_service import (
     start_benchmark,
 )
 from orchestrator.models import BenchmarkRun, InferenceInstance
+from orchestrator.vendor import llmbench
 
 
 class ParseBenchmarkFormTests(TestCase):
@@ -223,7 +224,10 @@ class ExecutePerfBenchmarkTests(TestCase):
         command = _build_command(run, Path("/tmp/out.json"))
         self.assertIn("--model", command)
         self.assertIn("gemma-chat", command)
-        self.assertEqual(command.count("--categories"), 2)
+        with patch("sys.argv", command[1:]):
+            asked = llmbench.parse_args()
+        self.assertEqual(asked.concurrency, [1, 4])
+        self.assertEqual(asked.categories, ["medium", "short"])
 
     @patch("orchestrator.benchmark_service.subprocess.run")
     def test_execute_perf_benchmark_persists_completed_results(

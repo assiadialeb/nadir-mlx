@@ -30,12 +30,14 @@ This pulls in [lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluatio
 
 ## Launch from the UI
 
-1. Open **Benchmark** in the Nadir dashboard.
-2. Choose **Performance**, **Quality**, or **Complete**.
-3. Select a **RUNNING** TEXT/MULTIMODAL instance (gateway alias is resolved automatically).
-4. For quality modes, keep preset **`industry_lite`** unless you have a custom runner preset.
+1. Open **Benchmarks** in the Nadir dashboard.
+2. Choose **Speed** (PERF), **Quality**, or **Both** (COMPLETE).
+3. For speed, choose **Quick**, **Standard** or **Full**. **Customize** changes the length of the answers, the requests at the same time and their number.
+4. Choose a running text or vision model (gateway alias is resolved automatically), then **Run Test**.
 
-**Complete** creates a parent run plus two child runs (perf → quality). The parent page shows an aggregate summary and links to each phase.
+The test sends the gateway API key by itself, and never gives it to another program. A speed test without any answered request is marked as failed, with the reason.
+
+**Complete** creates a parent run plus two child runs (perf → quality). The parent page shows the results of both.
 
 ## Preset `industry_lite`
 

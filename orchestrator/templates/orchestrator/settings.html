@@ -16,7 +16,7 @@
             <p>{% if can_restart %}Models keep running. Requests in progress are interrupted.{% else %}Stop Nadir, then start it again.{% endif %}</p>
         </div>
         {% if can_restart %}
-        <button type="button" id="restart-button" data-url="{% url 'settings_restart' %}" class="px-4 py-2 rounded-lg text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700">Restart now</button>
+        <button type="button" id="restart-button" data-url="{% url 'settings_restart' %}" class="btn btn--main">Restart now</button>
         {% endif %}
     </div>
     {% endif %}
@@ -43,7 +43,7 @@
             </div>
         </details>
 
-        <button type="submit" class="px-5 py-2.5 rounded-lg text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700">Save</button>
+        <button type="submit" class="btn btn--main">Save</button>
     </form>
 
     <section class="bg-white border border-slate-200 rounded-2xl shadow-lg">

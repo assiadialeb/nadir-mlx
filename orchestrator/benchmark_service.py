@@ -15,10 +15,13 @@ from django.conf import settings
 from django.db.models import Q
 from django.utils import timezone
 
+from .benchmark_results import no_answer_reason
 from .benchmark_selectors import draft_profile_from_server_config
 from .gateway_aliases import instance_gateway_alias
+from .gateway_client_auth import gateway_api_key
 from .models import BenchmarkRun, InferenceInstance
 from .quality_benchmark_service import execute_quality_benchmark
+from .secret_store import GATEWAY_KEY_NAME
 from .security_utils import (
     benchmark_endpoint_enabled,
     build_validated_http_url,
@@ -112,16 +115,26 @@ def _build_command(run: BenchmarkRun, output_path: Path) -> list[str]:
         str(output_path),
     ]
 
-    for level in params.get("concurrency", [1, 4]):
-        cmd.extend(["--concurrency", str(level)])
-
-    for category in params.get("categories", ["medium"]):
-        cmd.extend(["--categories", category])
+    # One option with every value: when repeated, only the last one counts.
+    cmd.extend(["--concurrency", *(str(level) for level in params.get("concurrency", [1, 4]))])
+    cmd.extend(["--categories", *params.get("categories", ["medium"])])
 
     if run.model_id:
         cmd.extend(["--model", validated_subprocess_model_reference(run.model_id)])
 
     return cmd
+
+
+def _test_environment(run: BenchmarkRun) -> dict[str, str]:
+    """Give the key of the gateway to a test of the gateway, and to no other program.
+
+    Through the environment: arguments are visible to every program of the Mac.
+    """
+    environment = {name: value for name, value in os.environ.items() if name != GATEWAY_KEY_NAME}
+    key = gateway_api_key() if run.target_type == "INSTANCE" else ""
+    if key:
+        environment[GATEWAY_KEY_NAME] = key
+    return environment
 
 
 def _mark_failed(run: BenchmarkRun, message: str) -> None:
@@ -171,6 +184,7 @@ def execute_perf_benchmark(run: BenchmarkRun) -> None:
             text=True,
             encoding="utf-8",
             timeout=BENCHMARK_TIMEOUT_SECONDS,
+            env=_test_environment(run),
         )
 
         if result.returncode != 0:
@@ -184,6 +198,12 @@ def execute_perf_benchmark(run: BenchmarkRun) -> None:
 
         with open(output_path, encoding="utf-8") as handle:
             run.results = json.load(handle)
+
+        no_answer = no_answer_reason(run.results)
+        if no_answer:
+            run.save(update_fields=["results"])
+            _mark_failed(run, no_answer)
+            return
 
         run.status = "COMPLETED"
         run.error_message = ""

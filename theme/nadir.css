@@ -27,6 +27,29 @@
     }
 }
 
+/* Every button, text field and menu has this height, whatever its page. */
+:root {
+    --control: 32px;
+}
+
+input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='hidden']),
+select:not([multiple]) {
+    height: var(--control);
+    padding-top: 0;
+    padding-bottom: 0;
+    font-size: 0.8125rem;
+}
+
+/* Safari draws its own menus, smaller than the fields beside them. */
+select:not([multiple]) {
+    appearance: none;
+    padding-right: 28px;
+    text-overflow: ellipsis;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='14' fill='none' stroke='%238e8e93' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 5l3-3 3 3M2 9l3 3 3-3'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+}
+
 /* Outside of a layer: Tailwind only keeps layered classes it finds in the templates. */
 
 /* Secondary hint text under form fields: smaller and lighter than labels (text-xs). */
@@ -107,6 +130,7 @@
 }
 
 .app-page {
+    position: relative;
     flex: 1;
     min-width: 0;
     overflow-y: auto;
@@ -132,6 +156,7 @@
 }
 
 .card {
+    position: relative;
     background: rgb(var(--white));
     border-radius: 12px;
     box-shadow: 0 0 0 1px rgb(var(--slate-200));
@@ -142,7 +167,7 @@
     align-items: center;
     justify-content: center;
     gap: 6px;
-    min-height: 30px;
+    height: var(--control);
     padding: 0 12px;
     border-radius: 8px;
     font-size: 0.8125rem;
@@ -171,6 +196,10 @@
     background: #0062c4;
 }
 
+.btn--remove {
+    color: rgb(var(--rose-600));
+}
+
 .btn--danger {
     font-weight: 600;
     color: #fff;
@@ -182,7 +211,7 @@
 }
 
 .field {
-    min-height: 30px;
+    min-height: var(--control);
     padding: 0 10px;
     border: 0;
     border-radius: 8px;
@@ -191,8 +220,116 @@
     background-color: rgb(var(--slate-900) / 0.08);
 }
 
+.field--search {
+    padding-left: 34px;
+}
+
+.field--error {
+    box-shadow: 0 0 0 2px rgb(var(--rose-600));
+}
+
+.field:disabled {
+    opacity: 0.6;
+}
+
 .field::placeholder {
     color: rgb(var(--slate-500));
+}
+
+/* A choice between a few words, side by side. */
+.seg {
+    display: inline-flex;
+    gap: 2px;
+    height: var(--control);
+    padding: 2px;
+    border-radius: 9px;
+    background: rgb(var(--slate-900) / 0.08);
+}
+
+.seg label {
+    position: relative;
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    border-radius: 7px;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.seg label:has(:checked) {
+    background: rgb(var(--white));
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+}
+
+.dark .seg label:has(:checked) {
+    background: rgb(var(--slate-300));
+}
+
+.seg label:has(:focus-visible) {
+    outline: 2px solid #0a84ff;
+}
+
+.tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 12px;
+}
+
+.tiles > * {
+    padding: 14px 16px;
+}
+
+.preset {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.preset:has(:checked) {
+    background: rgb(var(--indigo-500) / 0.16);
+    box-shadow: 0 0 0 2px #0a84ff;
+}
+
+.bar-row {
+    display: grid;
+    grid-template-columns: minmax(110px, 160px) 1fr 84px;
+    gap: 12px;
+    align-items: center;
+    font-size: 0.8125rem;
+}
+
+.bar {
+    height: 16px;
+    border-radius: 5px;
+    background: rgb(var(--slate-900) / 0.08);
+}
+
+.bar > span {
+    display: block;
+    height: 100%;
+    border-radius: 5px;
+    background: #2f7de1;
+}
+
+.data-table {
+    width: 100%;
+    font-size: 0.8125rem;
+    text-align: left;
+}
+
+.data-table th {
+    padding: 9px 14px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
+    color: rgb(var(--slate-500));
+}
+
+.data-table td {
+    padding: 9px 14px;
+    border-top: 1px solid rgb(var(--slate-200));
+    font-variant-numeric: tabular-nums;
 }
 
 .setting {

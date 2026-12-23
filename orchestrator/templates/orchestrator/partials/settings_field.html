@@ -8,16 +8,16 @@
         {% if field.kind == 'switch' %}
         <input type="checkbox" id="id_{{ field.key }}" name="{{ field.key }}" value="true" {% if row.checked %}checked{% endif %} {% if row.locked_by %}disabled{% endif %} aria-describedby="help_{{ field.key }}" class="h-5 w-5 rounded border-slate-300 text-indigo-600">
         {% elif field.kind == 'choice' %}
-        <select id="id_{{ field.key }}" name="{{ field.key }}" {% if row.locked_by %}disabled{% endif %} aria-describedby="help_{{ field.key }}" class="w-full max-w-xs px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 disabled:bg-slate-100">
+        <select id="id_{{ field.key }}" name="{{ field.key }}" {% if row.locked_by %}disabled{% endif %} aria-describedby="help_{{ field.key }}" class="field w-full max-w-xs">
             {% for value, label in row.choices %}<option value="{{ value }}" {% if value == row.value %}selected{% endif %}>{{ label }}</option>{% endfor %}
         </select>
         {% elif field.kind == 'number' %}
         <div class="flex items-center gap-2">
-            <input type="number" id="id_{{ field.key }}" name="{{ field.key }}" value="{{ row.value }}" min="{{ field.minimum }}" max="{{ field.maximum }}" step="{{ field.step }}" required {% if row.locked_by %}disabled{% endif %} aria-describedby="help_{{ field.key }}" class="w-32 px-3 py-2 rounded-lg border {% if row.error %}border-rose-500{% else %}border-slate-300{% endif %} text-sm text-slate-900 disabled:bg-slate-100">
+            <input type="number" id="id_{{ field.key }}" name="{{ field.key }}" value="{{ row.value }}" min="{{ field.minimum }}" max="{{ field.maximum }}" step="{{ field.step }}" required {% if row.locked_by %}disabled{% endif %} aria-describedby="help_{{ field.key }}" class="field w-32{% if row.error %} field--error{% endif %}">
             {% if field.unit %}<span class="text-sm text-slate-600">{{ field.unit }}</span>{% endif %}
         </div>
         {% else %}
-        <input type="text" id="id_{{ field.key }}" name="{{ field.key }}" value="{{ row.value }}" placeholder="{{ row.placeholder }}" {% if row.locked_by %}disabled{% endif %} aria-describedby="help_{{ field.key }}" autocapitalize="off" autocorrect="off" spellcheck="false" class="w-full max-w-xs px-3 py-2 rounded-lg border {% if row.error %}border-rose-500{% else %}border-slate-300{% endif %} text-sm text-slate-900 disabled:bg-slate-100">
+        <input type="text" id="id_{{ field.key }}" name="{{ field.key }}" value="{{ row.value }}" placeholder="{{ row.placeholder }}" {% if row.locked_by %}disabled{% endif %} aria-describedby="help_{{ field.key }}" autocapitalize="off" autocorrect="off" spellcheck="false" class="field w-full max-w-xs{% if row.error %} field--error{% endif %}">
         {% if row.placeholder and not row.value and not row.locked_by %}
         <button type="button" data-fill="id_{{ field.key }}" data-value="{{ row.placeholder }}" class="block mt-1 text-xs font-medium text-indigo-700 hover:underline">Use {{ row.placeholder }}</button>
         {% endif %}

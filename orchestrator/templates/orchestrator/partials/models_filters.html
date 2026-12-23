@@ -9,14 +9,14 @@
                     <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
                 </div>
                 <input type="text" name="q" id="models-filter-q" value="{{ filter_query }}"
-                    class="block w-full pl-9 pr-3 py-2 border border-slate-200 rounded-lg bg-white text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    class="field field--search w-full"
                     placeholder="{{ filter_search_placeholder }}">
             </div>
         </div>
         <div class="w-full lg:w-52">
             <label for="models-filter-sort" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Sort</label>
             <select name="sort" id="models-filter-sort"
-                class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                class="field w-full">
                 {% for sort_value, sort_label in sort_options %}
                 <option value="{{ sort_value }}" {% if filter_sort == sort_value %}selected{% endif %}>{{ sort_label }}</option>
                 {% endfor %}
@@ -35,7 +35,7 @@
         </label>
         {% endif %}
         <button type="submit"
-            class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-lg transition-all">
+            class="btn btn--main">
             Apply
         </button>
     </form>
