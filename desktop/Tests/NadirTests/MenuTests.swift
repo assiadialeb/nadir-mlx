@@ -38,6 +38,14 @@ struct MenuTests {
         #expect(shortcuts()["Check for Updates…"] != nil)
     }
 
+    @Test func helpAndViewOfferTheDocumentationAndTheSidebar() throws {
+        #expect(shortcuts()["Nadir-MLX Documentation"] != nil)
+        let view = try #require(MainMenu.make().items.compactMap(\.submenu).first { $0.title == "View" })
+        let entry = try #require(view.items.last)
+        #expect(entry.title == "Show or Hide Sidebar")
+        #expect(entry.keyEquivalentModifierMask == [.control, .command])
+    }
+
     @Test func copyFromAWebPageDoesNotCrash() throws {
         let copy = try #require(shortcuts()["Copy"])
         #expect(NSApplication.shared.sendAction(copy, to: WKWebView(), from: nil))

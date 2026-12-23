@@ -175,6 +175,11 @@ final class DashboardWindow: NSWindowController, NSWindowDelegate {
         if web.url == nil { loadDashboard() } else { web.reload() }
     }
 
+    /// The button of the page does the work, so both always agree.
+    @objc func toggleSidebar(_ sender: Any?) {
+        web.evaluateJavaScript("document.querySelector('[data-side-toggle]')?.click()")
+    }
+
     @objc func goBack(_ sender: Any?) { web.goBack() }
     @objc func goForward(_ sender: Any?) { web.goForward() }
 

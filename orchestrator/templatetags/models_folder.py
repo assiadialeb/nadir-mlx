@@ -1,4 +1,4 @@
-"""Models folder state and gateway address for every page."""
+"""Models folder state, gateway address and documentation for every page."""
 
 from __future__ import annotations
 
@@ -9,6 +9,9 @@ from orchestrator.app_settings import network_addresses
 from orchestrator.models_folder import current_folder, folder_problem
 from orchestrator.security_utils import is_loopback_bind_host
 
+# Also in desktop/Sources/Nadir/Menus.swift: the Help menu works while Nadir is stopped.
+DOCUMENTATION_URL = "https://assiadialeb.github.io/nadir-mlx/"
+
 register = template.Library()
 register.simple_tag(folder_problem, name="models_folder_problem")
 
@@ -16,6 +19,11 @@ register.simple_tag(folder_problem, name="models_folder_problem")
 @register.simple_tag
 def models_folder() -> str:
     return str(current_folder())
+
+
+@register.simple_tag
+def documentation_url() -> str:
+    return DOCUMENTATION_URL
 
 
 @register.simple_tag
