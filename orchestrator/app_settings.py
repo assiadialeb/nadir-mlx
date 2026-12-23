@@ -34,7 +34,7 @@ class Field:
     help: str
     kind: str  # number, switch, text or choice
     default: str
-    section: str = "main"
+    section: str = "access"
     minimum: str = ""
     maximum: str = ""
     step: str = "1"
@@ -50,25 +50,25 @@ class Field:
 
 FIELDS = (
     Field(
-        "NADIR_GATEWAY_HOST", "Who can use the gateway",
-        "Opening it to the network requires an API key.",
+        "NADIR_GATEWAY_HOST", "Who can use your models",
+        "Other devices need the key below.",
         "choice", LOCAL_HOST,
         choices=((LOCAL_HOST, "This Mac only"), (NETWORK_HOST, "Devices on my network")),
     ),
     Field(
-        "NADIR_GATEWAY_ALLOWED_HOSTS", "Addresses of this Mac on the network",
+        "NADIR_GATEWAY_ALLOWED_HOSTS", "Addresses of this Mac",
         "The names or IP addresses other devices use, separated by commas.",
         "text", "",
     ),
     Field(
         "NADIR_MEMORY_RESERVE_GB", "Memory to keep free",
-        "Nadir puts idle models to sleep rather than use this memory.",
-        "number", "4", minimum="0", maximum="512", step="0.5", unit="GB",
+        "For your other apps. Idle models go to sleep rather than use it.",
+        "number", "4", section="memory", minimum="0", maximum="512", step="0.5", unit="GB",
     ),
     Field(
         "NADIR_IDLE_OFFLOAD_ENABLED", "Put idle models to sleep",
-        "On-demand models leave memory after their idle time and wake up at the next request.",
-        "switch", "true",
+        "For the models set to Sleep. They wake up at the next request.",
+        "switch", "true", section="memory",
     ),
     Field(
         "NADIR_GATEWAY_MAX_CONCURRENT_GLOBAL", "Simultaneous requests",
@@ -81,16 +81,16 @@ FIELDS = (
         "number", "3600", section="advanced", minimum="1", maximum="43200", unit="minutes", factor=60,
     ),
     Field(
-        "DJANGO_HTTP_PORT", "Dashboard port", "The port of this interface.",
+        "DJANGO_HTTP_PORT", "Port of this window", "The address of the dashboard.",
         "number", "8000", section="advanced", minimum="1024", maximum="65535",
     ),
     Field(
-        "NADIR_GATEWAY_PORT", "Gateway port", "The port your applications connect to.",
+        "NADIR_GATEWAY_PORT", "Port for your apps", "The address your apps connect to.",
         "number", "11380", section="advanced", minimum="1024", maximum="65535",
     ),
     Field(
-        "NADIR_SERVE_WITH_MCP", "MCP server",
-        "Lets an assistant list, start and stop your models.",
+        "NADIR_SERVE_WITH_MCP", "Let an assistant manage your models",
+        "MCP server: it can list, start and stop them.",
         "switch", "false", section="advanced",
     ),
     Field(
@@ -278,7 +278,7 @@ def _network_errors(values: Mapping[str, str]) -> dict[str, str]:
     if values.get("NADIR_GATEWAY_HOST") != NETWORK_HOST:
         return errors
     if not secret_store.is_configured(secret_store.GATEWAY_KEY_NAME):
-        errors["NADIR_GATEWAY_HOST"] = "Create a gateway API key first."
+        errors["NADIR_GATEWAY_HOST"] = "Create the key for your apps first."
     if not values.get("NADIR_GATEWAY_ALLOWED_HOSTS"):
         errors["NADIR_GATEWAY_ALLOWED_HOSTS"] = "Enter at least one address of this Mac."
     return errors

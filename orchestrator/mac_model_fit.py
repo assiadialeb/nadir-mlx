@@ -85,7 +85,6 @@ class MacFitAssessment:
 
     tier: MacFitTier
     label: str
-    badge_classes: str
     footprint_bytes: int
     footprint_label: str
     usable_budget_bytes: int
@@ -192,7 +191,6 @@ def classify_mac_fit(
         return MacFitAssessment(
             tier="unknown",
             label="",
-            badge_classes="",
             footprint_bytes=footprint_bytes,
             footprint_label=_format_gib(footprint_bytes),
             usable_budget_bytes=budget,
@@ -203,26 +201,20 @@ def classify_mac_fit(
     tight_cap = _tight_cap_bytes(profile, budget)
     if footprint_bytes <= comfortable_cap:
         tier: MacFitTier = "comfortable"
-        label = "Recommended for your Mac"
-        badge_classes = (
-            "bg-emerald-50 text-emerald-800 border border-emerald-200"
-        )
+        label = "Fits this Mac"
         score = 100
     elif footprint_bytes <= tight_cap:
         tier = "tight"
-        label = "May fit — tight"
-        badge_classes = "bg-amber-50 text-amber-800 border border-amber-200"
+        label = "Tight fit"
         score = 40
     else:
         tier = "too_large"
-        label = "Likely too large"
-        badge_classes = "bg-rose-50 text-rose-800 border border-rose-200"
+        label = "Too large for this Mac"
         score = 0
 
     return MacFitAssessment(
         tier=tier,
         label=label,
-        badge_classes=badge_classes,
         footprint_bytes=footprint_bytes,
         footprint_label=_format_gib(footprint_bytes),
         usable_budget_bytes=budget,
@@ -296,7 +288,6 @@ def enrich_hf_model_mac_fit(
     model["mac_footprint_bytes"] = footprint
     model["mac_fit_tier"] = assessment.tier
     model["mac_fit_label"] = assessment.label
-    model["mac_fit_badge_classes"] = assessment.badge_classes
     model["mac_fit_footprint_label"] = assessment.footprint_label
     model["interactive_recommendation_score"] = score
     if footprint > 0:
@@ -309,13 +300,9 @@ def hub_mac_profile_summary(profile: MacHardwareProfile | None = None) -> str:
     """One-line copy for the HF catalog header."""
     profile = profile or load_mac_hardware_profile()
     if not profile.total_ram_bytes:
-        return "Mac profile unknown — RAM estimates are indicative only."
+        return "The memory of this Mac is unknown: the sizes are only an indication."
     gib = profile.total_ram_bytes / (1024**3)
-    chip = profile.chip_label
-    return (
-        f"{chip} · {gib:.0f} GB unified — badges use planned TEXT footprint "
-        f"(all experts for MoE; weights + KV + cache)."
-    )
+    return f"{profile.chip_label}, {gib:.0f} GB of memory"
 
 
 def bandwidth_class_from_chip(chip_label: str) -> BandwidthClass:

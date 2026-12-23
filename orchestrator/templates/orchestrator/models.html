@@ -1,38 +1,70 @@
 {% extends 'orchestrator/base.html' %}
+{% load static %}
 
 {% block title %}Discover — Nadir MLX{% endblock %}
 
-{% block content %}
-<div class="space-y-5">
+{% block page %}
+<form method="GET" action="{% url 'models' %}" id="discover-filter" role="search">
+    <input type="hidden" name="tab" value="hub">
+    <header class="flex flex-wrap items-center gap-3 px-6 py-3 border-b border-slate-200">
+        <div class="flex-1 min-w-[140px]">
+            <h1 class="text-lg font-bold">Discover</h1>
+            <p class="text-xs text-slate-500">Models from Hugging Face</p>
+        </div>
+        <input type="search" name="q" value="{{ filter_query }}" aria-label="Search" placeholder="Llama, Flux, Whisper…" class="field w-56">
+    </header>
+    <div class="px-6 pt-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="max-w-full seg-scroll">
+            <div class="seg" role="radiogroup" aria-label="Kind of model">
+                <label><input type="radio" name="cap" value="" class="sr-only"{% if not filter_cap %} checked{% endif %}>All</label>
+                {% for value, label in kind_choices %}
+                <label><input type="radio" name="cap" value="{{ value }}" class="sr-only"{% if filter_cap == value %} checked{% endif %}>{{ label }}</label>
+                {% endfor %}
+            </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+            <label class="inline-flex items-center gap-2">Fits this Mac <input type="checkbox" role="switch" class="switch" name="fits_mac" value="1"{% if filter_fits_mac %} checked{% endif %}></label>
+            <label class="inline-flex items-center gap-2">mlx-community only <input type="checkbox" role="switch" class="switch" name="mlx_community" value="1"{% if filter_mlx_community %} checked{% endif %}></label>
+            <select name="sort" aria-label="Sort" class="field">
+                {% for value, label in sort_options %}
+                <option value="{{ value }}"{% if filter_sort == value %} selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+    </div>
+</form>
+
+<div class="px-6 py-5 space-y-5" id="discover-results">
+    {% include 'orchestrator/partials/messages.html' %}
+
     <div>
-        <h1 class="text-lg font-bold">Discover</h1>
-        <p class="text-xs text-slate-500">Models from Hugging Face</p>
+        <h2 class="text-xl font-bold">{% if is_browsing %}Good choices for your Mac{% else %}{{ cards|length }} model{{ cards|length|pluralize }}{% endif %}</h2>
+        <p class="text-sm text-slate-500" role="status" id="discover-status">{{ mac_summary }}</p>
     </div>
 
-    <div class="space-y-6">
-        <div class="bg-indigo-50 border border-indigo-100 rounded-2xl p-5 text-sm text-slate-700 space-y-2">
-            <p class="font-semibold text-indigo-900">Mac-aware recommendations</p>
-            <p class="text-slate-600">{{ hub_mac_summary }}</p>
-            <p class="text-xs text-slate-500">
-                <strong class="text-slate-600">TTFT</strong> (time to first token) improves with warm instances, prompt cache, and smaller active weights (MoE).
-                <strong class="text-slate-600">Tok/s</strong> is mostly bandwidth-bound — prefer MoE + 4-bit for interactive chat; speculative decode / MTP helps generation speed, not cold TTFT.
-                Estimates are advisory — peak runtime may exceed the planned footprint.
-            </p>
-        </div>
-        {% include 'orchestrator/partials/models_filters.html' with filter_tab='hub' filter_search_placeholder='Search (e.g. llama, flux, kokoro)…' %}
-
-        {% if models %}
-        {% include 'orchestrator/partials/hf_model_grid.html' %}
-        {% elif filter_total %}
-        <div class="bg-white border border-slate-200 rounded-2xl p-12 text-center text-slate-500">
-            <p class="text-sm">No Hugging Face models match the selected filters.</p>
-            <a href="{% url 'models' %}?tab=hub" class="mt-3 inline-block text-sm font-semibold text-indigo-600 hover:text-indigo-700">
-                Reset filters &rarr;
-            </a>
-        </div>
-        {% else %}
-        {% include 'orchestrator/partials/hf_model_grid.html' %}
-        {% endif %}
+    {% if cards %}
+    <div class="hub-grid">
+        {% for card in cards %}{% include 'orchestrator/partials/hub_card.html' with number=forloop.counter %}{% endfor %}
     </div>
+    <p class="text-xs text-slate-500">
+        {% if filter_mlx_community %}Among the {{ fetch_limit }} most downloaded models of mlx-community{% if filter_query %} for this search{% endif %}.
+        {% elif filter_query %}Among the {{ fetch_limit }} most downloaded MLX models for this search, then the {{ fetch_limit }} most downloaded of all kinds. Those not made for MLX come last: they may not run in Nadir-MLX.
+        {% else %}Among the {{ fetch_limit }} most downloaded MLX models. Type a name to search all of Hugging Face.{% endif %}
+    </p>
+    {% elif searched_count %}
+    <p class="py-12 text-center text-sm text-slate-500">No model matches these choices. <a href="{% url 'models' %}?tab=hub" class="text-indigo-600">Show all models</a></p>
+    {% else %}
+    <p class="py-12 text-center text-sm text-slate-500">No model found. Try another name, or check the connection to the Internet.</p>
+    {% endif %}
+
+    <details class="card">
+        <summary class="details-link">How to choose{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</summary>
+        <ul class="px-4 pb-4 space-y-2 text-sm text-slate-600 list-disc list-inside">
+            <li><strong>Fast answers:</strong> prefer 4-bit models with several experts (MoE). They use less of the memory at each word.</li>
+            <li><strong>Quick start of the answer:</strong> keep the model ready rather than asleep. Long questions already seen are read faster.</li>
+            <li><strong>Memory:</strong> the sizes are estimates, made for text models. A long conversation needs more. A model marked too large can still be downloaded.</li>
+        </ul>
+    </details>
 </div>
+<script src="{% static 'orchestrator/js/discover.js' %}" defer></script>
 {% endblock %}

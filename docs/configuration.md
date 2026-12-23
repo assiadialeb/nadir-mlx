@@ -15,7 +15,7 @@ For administrators (staff users). It covers the gateway API key, the models fold
 
 ## Theme
 
-The menu in the header offers **Light**, **Dark** and **System** (the default, which follows macOS). The choice is stored in the browser, so each browser has its own; the desktop app keeps one too, and its window follows.
+The menu at the bottom of the sidebar offers **Light**, **Dark** and **System** (the default, which follows macOS). The choice is stored in the browser, so each browser has its own; the desktop app keeps one too, and its window follows.
 
 ## Models folder
 

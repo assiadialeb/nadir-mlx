@@ -291,9 +291,9 @@ def _is_built(name: str) -> bool:
 
 def test_every_class_is_in_the_built_style_sheet() -> None:
     names = _python_classes()
-    assert "bg-emerald-50" in names
     for template in TEMPLATES:
         names |= _classes(template.read_text())
+    assert "bg-emerald-50" in names
     assert len(names) > 200
     missing = sorted(name for name in names - NOT_TAILWIND if not _is_built(name))
     assert not missing, REBUILD

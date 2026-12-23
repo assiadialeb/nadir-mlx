@@ -1,37 +1,33 @@
-<div class="p-6 space-y-3" data-key-row>
-    <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-            <h3 class="text-sm font-semibold text-slate-900">{{ key.label }}</h3>
-            <p class="text-xs text-slate-500 mt-0.5">{{ key.help }}</p>
-        </div>
-        <span class="px-2 py-0.5 rounded text-xs font-semibold border {% if key.configured %}bg-emerald-50 text-emerald-700 border-emerald-200{% else %}bg-slate-50 text-slate-600 border-slate-200{% endif %}">
-            {% if key.configured %}Set{% else %}Not set{% endif %}
-        </span>
+<div class="setting flex-wrap" data-key-row>
+    <div class="setting-name">
+        {{ key.label }}
+        {% if key.available or key.slug == 'mcp' %}<span class="setting-help">{{ key.help }}</span>{% endif %}
+        {% if key.locked_by %}
+        <span class="setting-help text-amber-700">Set by {{ key.locked_by }}. Change it there.</span>
+        {% elif not key.available %}
+        <span class="setting-help text-amber-700">Keys are kept in the macOS Keychain. On this system, set the key in the .env file.</span>
+        {% endif %}
+        <span class="setting-help" data-key-message role="status"></span>
     </div>
-    {% if key.configured %}
-    <div class="flex flex-wrap items-center gap-2">
-        <code class="px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800 break-all select-all" data-key-value aria-live="polite">••••••••••••••••</code>
+    <div class="flex flex-wrap items-center justify-end gap-2">
+        {% if key.configured %}
+        <code class="text-xs text-slate-500 break-all select-all" data-key-value aria-live="polite">••••••••••</code>
         <button type="button" data-key-show data-url="{% url 'settings_key_reveal' key.slug %}" class="btn">Show</button>
         <button type="button" data-key-copy data-url="{% url 'settings_key_reveal' key.slug %}" class="btn">Copy</button>
-        <span class="text-xs text-slate-600" data-key-message role="status"></span>
-    </div>
-    {% endif %}
-    {% if key.locked_by %}
-    <p class="text-xs text-amber-700">Set by {{ key.locked_by }}. Change it there.</p>
-    {% elif not key.available %}
-    <p class="text-xs text-amber-700">Keys are kept in the macOS Keychain. On this system, set the key in the .env file.</p>
-    {% else %}
-    <div class="flex flex-wrap gap-2">
-        <form method="post" action="{% url 'settings_key_generate' key.slug %}" {% if key.configured %}data-confirm="Replace this key? Applications that use the current one stop working until you update them."{% endif %}>
+        {% elif key.locked_by or not key.available %}
+        <span class="text-slate-500">Not set</span>
+        {% endif %}
+        {% if key.available and not key.locked_by %}
+        <form method="post" action="{% url 'settings_key_generate' key.slug %}"{% if key.configured %} data-confirm="Apps that use the current key stop working until you give them the new one." data-title="Replace this key?" data-button="Replace"{% endif %}>
             {% csrf_token %}
-            <button type="submit" class="btn">{% if key.configured %}Replace{% else %}Create a key{% endif %}</button>
+            <button type="submit" class="btn">{% if key.configured %}Replace…{% else %}Create a Key{% endif %}</button>
         </form>
         {% if key.configured %}
-        <form method="post" action="{% url 'settings_key_remove' key.slug %}" data-confirm="Remove this key? It stops working immediately.">
+        <form method="post" action="{% url 'settings_key_remove' key.slug %}" data-confirm="It stops working at once." data-title="Remove this key?" data-button="Remove">
             {% csrf_token %}
-            <button type="submit" class="btn btn--remove">Remove</button>
+            <button type="submit" class="btn btn--remove">Remove…</button>
         </form>
         {% endif %}
+        {% endif %}
     </div>
-    {% endif %}
 </div>

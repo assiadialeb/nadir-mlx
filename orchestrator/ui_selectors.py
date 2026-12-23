@@ -27,7 +27,6 @@ from orchestrator.huggingface_client import huggingface_get
 from orchestrator.security_utils import sanitize_hf_search_query, validate_huggingface_api_url
 from orchestrator.mac_model_fit import (
     enrich_hf_model_mac_fit,
-    hub_mac_profile_summary,
     load_mac_hardware_profile,
 )
 from orchestrator.server_types import SERVER_TYPES
@@ -55,18 +54,15 @@ HF_HUB_MODEL_EXPAND_FIELDS: tuple[str, ...] = (
 )
 
 SORT_OPTIONS_INSTALLED: tuple[tuple[str, str], ...] = (
-    ("name_asc", "Name A → Z"),
-    ("name_desc", "Name Z → A"),
-    ("size_desc", "Size (largest)"),
-    ("size_asc", "Size (smallest)"),
+    ("name_asc", "Name A to Z"),
+    ("name_desc", "Name Z to A"),
+    ("size_desc", "Largest first"),
+    ("size_asc", "Smallest first"),
 )
 
 SORT_OPTIONS_HUB: tuple[tuple[str, str], ...] = (
-    ("name_asc", "Name A → Z"),
-    ("name_desc", "Name Z → A"),
-    ("mac_recommended", "Recommended for Mac"),
-    ("size_desc", "Size (largest)"),
-    ("size_asc", "Size (smallest)"),
+    ("mac_recommended", "Best for this Mac"),
+    *SORT_OPTIONS_INSTALLED,
 )
 
 # Back-compat alias (hub includes Mac-fit sort).
@@ -126,6 +122,9 @@ def infer_hf_model_capabilities(
 
     if not launch_modes:
         launch_modes = _heuristic_launch_modes(folder_name, pipeline_tag, tags)
+    elif pipeline_tag == "image-text-to-text" and "MULTIMODAL" not in launch_modes:
+        # A vision model named like a text family (Qwen3-VL).
+        launch_modes.append("MULTIMODAL")
 
     return launch_modes_to_capabilities(launch_modes)
 
@@ -563,15 +562,6 @@ def hf_fetch_limit_for_filters(
     return HF_FETCH_LIMIT_DEFAULT
 
 
-def hub_mac_context() -> dict[str, Any]:
-    """Context for the Hugging Face catalog Mac-fit banner."""
-    profile = load_mac_hardware_profile()
-    return {
-        "hub_mac_profile": profile,
-        "hub_mac_summary": hub_mac_profile_summary(profile),
-    }
-
-
 def format_disk_size(size_bytes: int) -> str:
     """Human-readable disk size for UI display."""
     if size_bytes <= 0:
@@ -599,7 +589,11 @@ _LAUNCH_MODE_BY_CAPABILITY = (
 
 
 def _primary_launch_mode(model_name: str) -> str:
-    caps = get_model_capabilities(model_name)
+    return main_mode(get_model_capabilities(model_name))
+
+
+def main_mode(caps: Mapping[str, Any]) -> str:
+    """The kind of server that suits these capabilities best."""
     for capability, launch_mode in _LAUNCH_MODE_BY_CAPABILITY:
         if caps.get(capability):
             return launch_mode

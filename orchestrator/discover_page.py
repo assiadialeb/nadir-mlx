@@ -1,0 +1,66 @@
+"""What the Discover page shows for the models of Hugging Face."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from orchestrator.mac_model_fit import hub_mac_profile_summary
+from orchestrator.model_rows import kind_choices, model_kind, model_modes
+from orchestrator.ui_selectors import SORT_OPTIONS_HUB, format_disk_size, main_mode
+
+DEFAULT_SORT = "mac_recommended"
+
+
+def discover_context(models: list[dict[str, Any]]) -> dict[str, Any]:
+    return {
+        "cards": [_card(model) for model in models],
+        "mac_summary": hub_mac_profile_summary(),
+        "sort_options": SORT_OPTIONS_HUB,
+        "kind_choices": kind_choices(),
+    }
+
+
+def _card(model: dict[str, Any]) -> dict[str, Any]:
+    size = int(model["disk_size_bytes"])
+    size_label = format_disk_size(size) if size else ""
+    note, is_warning = _note(model)
+    return {
+        **model_kind(main_mode(model)),
+        "repo_id": model["repo_id"],
+        "name": model["name"],
+        "author": model["author"],
+        "is_mlx": model["is_mlx"],
+        "status": model["download_status"],
+        "error": model["error_message"],
+        "size": size_label,
+        "note": " · ".join(part for part in (note, size_label) if part),
+        "is_warning": is_warning,
+        "facts": _facts(model, size_label),
+    }
+
+
+def _note(model: dict[str, Any]) -> tuple[str, bool]:
+    """The one thing to know before a download, and whether it is a warning."""
+    if model["download_status"] == "FAILED":
+        return "Download stopped", True
+    if not model["is_mlx"]:
+        return "Not made for MLX", True
+    return model["mac_fit_label"], model["mac_fit_tier"] in ("tight", "too_large")
+
+
+def _facts(model: dict[str, Any], size_label: str) -> list[tuple[str, str]]:
+    kinds = [model_kind(mode)["kind"] for mode in model_modes(model)]
+    memory = model["mac_fit_footprint_label"] if model["mac_footprint_bytes"] else ""
+    facts = (
+        ("This Mac", model["mac_fit_label"] or "Unknown"),
+        ("Memory needed", f"About {memory}" if memory else "Unknown"),
+        ("Download", f"About {size_label}" if size_label else "Unknown"),
+        ("Can be used as", ", ".join(kinds)),
+        ("Good for", model["use_case"] if model.get("supports_text") else ""),
+        ("Parameters", model["param_size"]),
+        ("Compression", f"{model['quant_bits']}-bit" if model["quant_bits"] < 16 else "None"),
+        ("Several experts (MoE)", "Yes" if model["is_moe"] else "No"),
+        ("Downloads", f"{model['downloads']:,}"),
+        ("Likes", f"{model['likes']:,}"),
+    )
+    return [(label, value) for label, value in facts if value]

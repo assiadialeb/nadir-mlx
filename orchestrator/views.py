@@ -25,7 +25,6 @@ from .instance_background import restart_instance_in_background, start_instance_
 from .instance_locks import USER_ACTION_SLOT_WAIT_SECONDS, InstanceSlotBusy
 from .instance_changes import change_lifecycle, change_options
 from .instance_health import refresh_instance_health
-from .server_types import SERVER_TYPES
 from .model_registry import (
     build_registry_defaults_json,
     build_registry_metadata_json,
@@ -38,6 +37,7 @@ from .server_config_schema import (
 )
 from .gateway_telemetry_services import list_recent_gateway_timings, prompt_cache_hit_rate
 from .lifecycle_selectors import LIFECYCLE_UI_CHOICES
+from .discover_page import DEFAULT_SORT, discover_context
 from .model_rows import build_rows, kind_choices, memory_summary, model_modes
 from .ui_selectors import (
     apply_installed_models_filters,
@@ -45,10 +45,8 @@ from .ui_selectors import (
     mlx_models_first,
     parse_mlx_community_param,
     hf_fetch_limit_for_filters,
-    hub_mac_context,
     list_installed_models,
     parse_installed_models_query,
-    SORT_OPTIONS_HUB,
     SORT_OPTIONS_INSTALLED,
 )
 from .benchmark_service import (
@@ -162,7 +160,9 @@ def models_view(request):
 
     ensure_downloads_reconciled()
     sync_model_download_status()
-    query, capability, sort, fits_mac = parse_installed_models_query(request.GET)
+    query, capability, sort, fits_mac = parse_installed_models_query({
+        **request.GET.dict(), 'sort': request.GET.get('sort') or DEFAULT_SORT,
+    })
     mlx_community = parse_mlx_community_param(request.GET)
     fetch_limit = hf_fetch_limit_for_filters(query, capability, sort, fits_mac=fits_mac)
     found: list[dict] = []
@@ -181,14 +181,10 @@ def models_view(request):
         'filter_sort': sort,
         'filter_fits_mac': fits_mac,
         'filter_mlx_community': mlx_community,
-        'filter_total': len(found),
-        'filter_count': len(shown),
-        'filter_has_filters': bool(query or capability or sort != 'name_asc' or fits_mac),
-        'filter_fetch_limit': fetch_limit,
-        'sort_options': SORT_OPTIONS_HUB,
-        'capability_filters': SERVER_TYPES,
-        'models': shown,
-        **hub_mac_context(),
+        'searched_count': len(found),
+        'fetch_limit': fetch_limit,
+        'is_browsing': sort == DEFAULT_SORT and not (query or capability),
+        **discover_context(shown),
     })
 
 
