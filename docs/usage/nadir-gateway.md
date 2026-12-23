@@ -296,7 +296,7 @@ mlx-lm keeps an LRU of **prefix KV caches** (`--prompt-cache-size` / `--prompt-c
 
 - **Memory:** at most 1/8 of the Mac, between 1 and 8 GB. Nadir counts it before it starts the model. To choose another limit, set `prompt_cache_bytes` in **All settings (JSON)**.
 - **Disk:** nothing is written. The cache is empty after a restart of the model.
-- **Images:** the same text with another image is never mixed up with the former one.
+- **Images:** the same text with another image is never mixed up with the former one. With some models, such as Qwen3-VL, a conversation that holds an image is read again at each message: only conversations without an image are faster.
 - **Small Macs:** when the limit is too low for a long conversation, the model reads it again, as without the cache.
 
 !!! warning "What breaks the cache"
