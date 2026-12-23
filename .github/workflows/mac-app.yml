@@ -1,4 +1,7 @@
-# Tests of the Mac app (desktop/).
+# Tests of the Mac app (desktop/), and its .dmg attached to each release.
+#
+# By hand: "Run workflow" builds the .dmg and keeps it with the run for a few
+# days, without touching a release.
 name: Mac app
 
 on:
@@ -8,7 +11,15 @@ on:
   push:
     branches: [main]
     paths: ["desktop/**", ".github/workflows/mac-app.yml"]
+  release:
+    types: [published]
   workflow_dispatch:
+    inputs:
+      version:
+        description: Version of the app, for example 0.5.0
+        required: false
+        default: 0.0.0-test
+        type: string
 
 # A new commit replaces the run of the former one. A release is never cancelled.
 concurrency:
@@ -27,3 +38,62 @@ jobs:
 
       - name: Swift tests
         run: swift test --package-path desktop
+
+  dmg:
+    needs: tests
+    if: github.event_name != 'push'
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Build the .dmg
+        env:
+          VERSION: >-
+            ${{ github.event.release.tag_name || inputs.version ||
+            '0.0.0-test' }}
+        run: desktop/scripts/make-dmg.sh "$VERSION"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: dmg
+          path: desktop/build/Nadir-MLX-*.dmg*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 5
+
+  # Apart from the build: the packages of the app never see a token that can
+  # write to the repository.
+  attach:
+    needs: dmg
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: dmg
+
+      - name: Check the file and attach it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          sha256sum --check ./*.sha256
+          gh release upload "$TAG" ./*.dmg ./*.sha256 --clobber
+
+      - name: Say in the release notes that the app is not signed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          gh release view "$TAG" --json body --jq .body > notes.md
+          if ! grep -q "not signed by Apple" notes.md; then
+            printf '\n\n%s\n' "The Mac app is not signed by Apple yet: \
+          macOS asks for a confirmation the first time. See \
+          https://assiadialeb.github.io/nadir-mlx/installation/" >> notes.md
+            gh release edit "$TAG" --notes-file notes.md
+          fi
