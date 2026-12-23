@@ -38,7 +38,8 @@ def kind_choices() -> list[tuple[str, str]]:
     return [(mode, kind) for mode, (kind, _use) in KINDS.items()]
 
 
-def _kind_fields(mode: str) -> dict[str, str]:
+def model_kind(mode: str) -> dict[str, str]:
+    """Plain name, icon and colour of a kind of model."""
     kind, use = KINDS.get(mode, KINDS["TEXT"])
     return {
         "mode": mode,
@@ -77,7 +78,7 @@ def _server_row(instance: InferenceInstance, model: dict[str, Any] | None) -> di
         "is_enabled": instance.status in ("RUNNING", "LOADING") or dot == "asleep",
         "is_available": dot in ("ready", "busy", "asleep"),
         "can_test": instance.status == "RUNNING" and instance.launch_mode in ("TEXT", "MULTIMODAL"),
-        **_kind_fields(instance.launch_mode),
+        **model_kind(instance.launch_mode),
     }
 
 
@@ -95,7 +96,7 @@ def _model_row(model: dict[str, Any]) -> dict[str, Any]:
         "is_on": False,
         "is_enabled": False,
         "is_available": False,
-        **_kind_fields(modes[0] if modes else "TEXT"),
+        **model_kind(modes[0] if modes else "TEXT"),
     }
 
 

@@ -83,7 +83,7 @@ def admin(client, django_user_model):
 def form(**changes: str) -> dict[str, str]:
     """The form as the browser sends it, with some values changed."""
     data = {}
-    for section in ("main", "advanced"):
+    for section in ("access", "memory", "advanced"):
         for row in app_settings.form_fields(section):
             if row["field"].kind != "switch" or row["checked"]:
                 data[row["field"].key] = row["value"]
@@ -371,7 +371,7 @@ def test_restart_is_offered_only_under_serve(admin, monkeypatch) -> None:
     assert admin.post(reverse("settings_restart")).status_code == 409
     monkeypatch.setenv(serve_supervisor.SERVE_PARENT_PID_ENV, str(os.getppid()))
     app_settings.save_settings(form(DJANGO_HTTP_PORT="8123"))
-    assert "Restart now" in admin.get(reverse("settings")).content.decode()
+    assert "Restart Now" in admin.get(reverse("settings")).content.decode()
     with patch("orchestrator.settings_views.threading.Timer") as timer:
         assert admin.post(reverse("settings_restart")).json() == {"port": 8123}
     timer.return_value.start.assert_called_once()

@@ -1,202 +1,74 @@
 {% extends 'orchestrator/base.html' %}
+{% load static %}
 
 {% block title %}Settings — Nadir MLX{% endblock %}
 
-{% block content %}
-<div class="max-w-4xl mx-auto space-y-8">
+{% block page %}
+<header class="flex items-center gap-3 px-6 py-3 border-b border-slate-200">
     <div>
-        <h1 class="text-3xl font-bold tracking-tight text-slate-900">Settings</h1>
-        <p class="text-sm text-slate-600 mt-1">Changes apply after a restart, except API keys, which apply at once.</p>
+        <h1 class="text-lg font-bold">Settings</h1>
+        <p class="text-xs text-slate-500">Changes apply after a restart. Keys apply at once.</p>
     </div>
+</header>
+
+<div class="max-w-3xl mx-auto px-6 py-6 space-y-6" id="settings-page">
+    {% include 'orchestrator/partials/messages.html' %}
 
     {% if restart_needed %}
-    <div class="p-4 rounded-xl border bg-amber-50 border-amber-200 text-amber-900 flex flex-wrap items-center justify-between gap-3">
-        <div class="text-sm">
+    <div class="card flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
+        <div class="flex-1 min-w-[220px]">
             <p class="font-semibold">Restart Nadir to apply your changes.</p>
-            <p>{% if can_restart %}Models keep running. Requests in progress are interrupted.{% else %}Stop Nadir, then start it again.{% endif %}</p>
+            <p class="text-xs text-slate-500">{% if can_restart %}Models keep running. Requests in progress are interrupted.{% else %}Stop Nadir, then start it again.{% endif %}</p>
         </div>
         {% if can_restart %}
-        <button type="button" id="restart-button" data-url="{% url 'settings_restart' %}" class="btn btn--main">Restart now</button>
+        <button type="button" id="restart-button" data-url="{% url 'settings_restart' %}" class="btn btn--main">Restart Now</button>
         {% endif %}
     </div>
     {% endif %}
-    <p id="restart-status" role="status" class="text-sm text-slate-700" hidden></p>
+    <p id="restart-status" role="status" class="text-sm text-slate-600" hidden></p>
 
-    <section class="bg-white border border-slate-200 rounded-2xl shadow-lg">
-        {% include 'orchestrator/partials/settings_key.html' with key=gateway_key %}
+    <section aria-label="Access">
+        <h2 class="group-title">Access</h2>
+        <div class="card">
+            {% for row in access_fields %}{% include 'orchestrator/partials/settings_field.html' %}{% endfor %}
+            {% include 'orchestrator/partials/settings_key.html' with key=gateway_key %}
+        </div>
     </section>
 
-    <section class="bg-white border border-slate-200 rounded-2xl shadow-lg">
-        {% include 'orchestrator/partials/settings_models_folder.html' %}
+    <section aria-label="Models and memory">
+        <h2 class="group-title">Models and memory</h2>
+        <div class="card">
+            {% include 'orchestrator/partials/settings_models_folder.html' %}
+            {% for row in memory_fields %}{% include 'orchestrator/partials/settings_field.html' %}{% endfor %}
+        </div>
     </section>
 
-    <form method="post" action="{% url 'settings' %}" class="space-y-8">
+    <details class="card" id="advanced"{% if advanced_open %} open{% endif %}>
+        <summary class="details-link">Advanced{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</summary>
+        <div class="border-t border-slate-200">
+            {% for row in advanced_fields %}{% include 'orchestrator/partials/settings_field.html' %}{% endfor %}
+            {% include 'orchestrator/partials/settings_key.html' with key=mcp_key %}
+        </div>
+    </details>
+
+    {# The fields are in the lists above: each names this form. #}
+    <form method="post" action="{% url 'settings' %}" id="settings-form" class="save-bar"{% if not is_unsaved %} hidden{% endif %}>
         {% csrf_token %}
-        <section class="bg-white border border-slate-200 rounded-2xl shadow-lg divide-y divide-slate-100">
-            {% for row in main_fields %}{% include 'orchestrator/partials/settings_field.html' %}{% endfor %}
-        </section>
-
-        <details class="bg-white border border-slate-200 rounded-2xl shadow-lg" {% if advanced_open %}open{% endif %}>
-            <summary class="p-6 text-sm font-semibold text-slate-900 cursor-pointer">Advanced</summary>
-            <div class="divide-y divide-slate-100 border-t border-slate-100">
-                {% for row in advanced_fields %}{% include 'orchestrator/partials/settings_field.html' %}{% endfor %}
-            </div>
-        </details>
-
+        <span class="flex-1">Your changes are not saved.</span>
+        <a href="{% url 'settings' %}" class="btn">Discard</a>
         <button type="submit" class="btn btn--main">Save</button>
     </form>
-
-    <section class="bg-white border border-slate-200 rounded-2xl shadow-lg">
-        {% include 'orchestrator/partials/settings_key.html' with key=mcp_key %}
-    </section>
 </div>
 
-<script>
-const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
-
-async function post(url) {
-    const response = await fetch(url, { method: 'POST', headers: { 'X-CSRFToken': csrfToken } });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'Nadir did not answer as expected.');
-    return data;
-}
-
-document.querySelectorAll('form[data-confirm]').forEach(form => {
-    form.addEventListener('submit', event => {
-        if (!globalThis.confirm(form.dataset.confirm)) event.preventDefault();
-    });
-});
-
-document.querySelectorAll('[data-fill]').forEach(button => {
-    button.addEventListener('click', () => {
-        document.getElementById(button.dataset.fill).value = button.dataset.value;
-        button.remove();
-    });
-});
-
-document.querySelectorAll('[data-key-row]').forEach(row => {
-    const show = row.querySelector('[data-key-show]');
-    if (!show) return;
-    const value = row.querySelector('[data-key-value]');
-    const message = row.querySelector('[data-key-message]');
-    const masked = value.textContent;
-
-    show.addEventListener('click', async () => {
-        message.textContent = '';
-        if (show.textContent === 'Hide') {
-            value.textContent = masked;
-            show.textContent = 'Show';
-            return;
-        }
-        try {
-            value.textContent = (await post(show.dataset.url)).key;
-            show.textContent = 'Hide';
-        } catch (error) {
-            message.textContent = error.message;
-        }
-    });
-
-    row.querySelector('[data-key-copy]').addEventListener('click', async event => {
-        const key = post(event.currentTarget.dataset.url).then(data => data.key);
-        try {
-            // Safari only allows the copy if it starts during the click.
-            const text = key.then(content => new Blob([content], { type: 'text/plain' }));
-            await navigator.clipboard.write([new ClipboardItem({ 'text/plain': text })]);
-            message.textContent = 'Copied.';
-        } catch {
-            try {
-                value.textContent = await key;
-                show.textContent = 'Hide';
-                message.textContent = 'Select the key and copy it.';
-            } catch (error) {
-                message.textContent = error.message;
-            }
-        }
-    });
-});
-
-const pause = delay => new Promise(resolve => setTimeout(resolve, delay));
-
-async function answers(url) {
-    try {
-        await fetch(url, { mode: 'no-cors', cache: 'no-store' });
-        return true;
-    } catch {
-        return false;
-    }
-}
-
-async function followRestart(port) {
-    const status = document.getElementById('restart-status');
-    status.hidden = false;
-    status.textContent = 'Restarting Nadir…';
-    const current = `${location.origin}/login/`;
-    const next = `${location.protocol}//${location.hostname}:${port}`;
-    const stopBy = Date.now() + 15000;
-    while (Date.now() < stopBy && await answers(current)) await pause(250);
-    const startBy = Date.now() + 90000;
-    while (Date.now() < startBy) {
-        if (await answers(`${next}/login/`)) {
-            location.href = `${next}/settings/`;
-            return;
-        }
-        await pause(500);
-    }
-    status.textContent = 'Nadir did not come back. Look at its log.';
-}
-
-document.getElementById('restart-button')?.addEventListener('click', async event => {
-    const button = event.currentTarget;
-    button.disabled = true;
-    try {
-        const { port } = await post(button.dataset.url);
-        await followRestart(port);
-    } catch (error) {
-        const status = document.getElementById('restart-status');
-        status.hidden = false;
-        status.textContent = error.message;
-        button.disabled = false;
-    }
-});
-
-async function followMove(box) {
-    const bar = box.querySelector('progress');
-    const text = box.querySelector('[role=status]');
-    const inGB = bytes => (bytes / 1e9).toFixed(1);
-    let port = location.port;
-    while (true) {
-        let change;
-        try {
-            change = await (await fetch(box.dataset.url, { cache: 'no-store' })).json();
-        } catch {
-            // Nadir may restart between two questions.
-            return followRestart(port);
-        }
-        port = change.port;
-        if (change.state !== 'running') {
-            if (change.restarting) return followRestart(port);
-            return location.reload();
-        }
-        if (change.total) {
-            bar.max = change.total;
-            bar.value = change.copied;
-            text.textContent = `Moving the models: ${inGB(change.copied)} of ${inGB(change.total)} GB`;
-        }
-        await pause(1000);
-    }
-}
-const progress = document.querySelector('[data-models-progress]');
-if (progress) followMove(progress);
-
-// Only in the desktop app: the macOS folder picker.
-const picker = globalThis.webkit?.messageHandlers?.chooseFolder;
-const chooseButton = document.getElementById('choose-folder');
-if (picker && chooseButton) {
-    chooseButton.hidden = false;
-    chooseButton.addEventListener('click', async () => {
-        const path = await picker.postMessage(null);
-        if (path) document.getElementById('id_folder').value = path;
-    });
-}
-</script>
+<dialog class="sheet sheet--small" id="confirm-sheet" aria-labelledby="confirm-title">
+    <div class="space-y-4">
+        <h2 id="confirm-title" class="text-base font-bold"></h2>
+        <p class="text-sm text-slate-600" id="confirm-text"></p>
+        <div class="flex justify-end gap-2">
+            <button type="button" class="btn" data-close>Cancel</button>
+            <button type="button" class="btn btn--danger" id="confirm-button"></button>
+        </div>
+    </div>
+</dialog>
+<script src="{% static 'orchestrator/js/settings.js' %}" defer></script>
 {% endblock %}
