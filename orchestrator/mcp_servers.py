@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import os
 import re
 import shlex
 import shutil
@@ -103,7 +104,8 @@ def program_server(name: str, command: str) -> Server:
         ServerError: with the reason for the user.
     """
     try:
-        parts = shlex.split(command)
+        # As a terminal does with ~/Documents.
+        parts = [os.path.expanduser(part) for part in shlex.split(command)]
     except ValueError as error:
         raise ServerError("This command cannot be read: a quote is not closed.") from error
     if not parts or len(command) > _LONGEST_FIELD:

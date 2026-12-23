@@ -147,34 +147,43 @@ async def _program(command: Sequence[str], keys: dict[str, str], errors: IO[str]
 # --- The reason of a failure ---
 
 
-def _causes(error: BaseException) -> Iterator[BaseException]:
-    if isinstance(error, BaseExceptionGroup):
-        for part in error.exceptions:
-            yield from _causes(part)
-    else:
+def _causes(error: Any) -> Iterator[BaseException]:
+    """What failed, in the groups of the library."""
+    parts = getattr(error, "exceptions", None)
+    if parts is None:
         yield error
+        return
+    for part in parts:
+        yield from _causes(part)
+
+
+# The first that fits: a TimeoutError is an OSError too.
+_FAILURES: tuple[tuple[tuple[type[BaseException], ...], str], ...] = (
+    ((TimeoutError, httpx.TimeoutException), "The server did not answer in {seconds:.0f} seconds."),
+    ((httpx.HTTPError,), "Nothing answers at this address. Check it, and the network."),
+    ((OSError,), "The program cannot start."),
+    ((RuntimeError, ValueError), "The answer of the server cannot be read."),
+)
 
 
 def _reason(causes: list[BaseException], seconds: float) -> str:
-    for cause in causes:
-        if isinstance(cause, LinkError):
-            return str(cause)
-        if isinstance(cause, httpx.HTTPStatusError):
-            return _refusal(cause.response.status_code)
-    for cause in causes:
-        if isinstance(cause, (TimeoutError, httpx.TimeoutException)):
-            return f"The server did not answer in {seconds:.0f} seconds."
-        if isinstance(cause, httpx.HTTPError):
-            return "Nothing answers at this address. Check it, and the network."
-        if isinstance(cause, OSError):
-            return "The program cannot start."
-        if isinstance(cause, McpError) and cause.error.message == _NOT_FOUND:
-            return _refusal(404)
-        if isinstance(cause, McpError) and "closed" not in cause.error.message.lower():
-            return f"The server answered: {cause.error.message[:300]}"
-        if isinstance(cause, (RuntimeError, ValueError)):
-            return "The answer of the server cannot be read."
-    return "The server stopped before it answered."
+    told = next(filter(None, map(_told_by_server, causes)), None)
+    if told:
+        return told
+    failures = (words for cause in causes for kinds, words in _FAILURES if isinstance(cause, kinds))
+    return next(failures, "The server stopped before it answered.").format(seconds=seconds)
+
+
+def _told_by_server(cause: BaseException) -> str | None:
+    if isinstance(cause, LinkError):
+        return str(cause)
+    if isinstance(cause, httpx.HTTPStatusError):
+        return _refusal(cause.response.status_code)
+    message = cause.error.message if isinstance(cause, McpError) else ""
+    if message == _NOT_FOUND:
+        return _refusal(404)
+    # "Connection closed" only says that it stopped.
+    return f"The server answered: {message[:300]}" if message and "closed" not in message.lower() else None
 
 
 def _refusal(code: int) -> str:

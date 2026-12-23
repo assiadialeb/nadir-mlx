@@ -401,7 +401,7 @@
 
     const number = (id) => (byId(id).value === '' ? null : byId(id).valueAsNumber);
 
-    const chatRequest = () => ({
+    const chatRequest = (turn) => ({
         messages: messages.map(({ sound: _sound, ...message }) => message),
         system: byId('chat-system').value,
         skills: skills(),

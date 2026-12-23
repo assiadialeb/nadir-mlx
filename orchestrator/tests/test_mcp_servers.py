@@ -10,6 +10,7 @@ import threading
 import time
 from collections.abc import Iterator
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import uvicorn
@@ -211,6 +212,11 @@ def test_the_local_network_can_use_http(host) -> None:
     assert mcp_servers.web_server("a", f"http://{host}:8000/mcp").address
 
 
+def test_a_command_is_read_as_a_terminal_does() -> None:
+    server = mcp_servers.program_server("a", "ls ~/Documents 'my file'")
+    assert server.command == ("ls", str(Path.home() / "Documents"), "my file")
+
+
 def test_the_key_goes_in_the_header_that_the_server_wants() -> None:
     assert mcp_servers.web_keys("") == {}
     assert mcp_servers.web_keys(" k ") == {"Authorization": "Bearer k"}
@@ -279,7 +285,7 @@ def test_an_address_without_a_server_says_so(address) -> None:
     (KeyError("x"), "stopped before"),
 ])
 def test_other_failures_are_told_in_plain_words(cause, reason) -> None:
-    causes = list(mcp_link._causes(ExceptionGroup("several", [ExceptionGroup("tasks", [cause])])))
+    causes = list(mcp_link._causes(SimpleNamespace(exceptions=[SimpleNamespace(exceptions=[cause])])))
     assert reason in mcp_link._reason(causes, 1)
     assert "code 500" in mcp_link._refusal(500)
 

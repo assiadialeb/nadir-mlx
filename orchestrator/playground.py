@@ -285,15 +285,20 @@ def stream_answer(request: dict[str, Any], servers: Iterable[str] = ()) -> Itera
                 yield {"error": refusal(answer)}
                 return
             for event in _events(answer.iter_lines(), measure):
-                if "calls" in event:
-                    calls = event.pop("calls")[:max(calls_left(request["messages"]), 0)]
-                    usable = usable_tools(list(servers)) if calls else {}
-                    event |= {"calls": [describe_call(call, usable) for call in calls]} if calls else {}
-                yield event
+                yield _with_calls(event, request, list(servers)) if "calls" in event else event
     except httpx.ConnectError:
         yield {"error": UNREACHABLE}
     except httpx.HTTPError:
         yield {"error": CUT}
+
+
+def _with_calls(event: dict[str, Any], request: dict[str, Any], servers: list[str]) -> dict[str, Any]:
+    """What the model asks, as the page shows it, up to the limit."""
+    calls = event["calls"][:max(calls_left(request["messages"]), 0)]
+    if not calls:
+        return {"done": event["done"]}
+    usable = usable_tools(servers)
+    return {**event, "calls": [describe_call(call, usable) for call in calls]}
 
 
 def _events(lines: Iterable[str], measure: _Measure) -> Iterator[dict[str, Any]]:
