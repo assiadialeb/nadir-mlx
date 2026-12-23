@@ -103,8 +103,7 @@ jobs:
             gh release edit "$TAG" --notes-file notes.md
           fi
 
-      # Last: the notes are part of it, and installed apps find the update once
-      # this file is there.
+      # After the notes: they are part of it.
       - name: Offer the update to the installed apps
         if: hashFiles('desktop/update-public-key.txt') != ''
         env:
@@ -122,3 +121,11 @@ jobs:
           desktop/scripts/appcast.py "$TAG" ./*.dmg \
             --notes notes.md --output appcast.xml
           gh release upload "$TAG" appcast.xml --clobber
+
+      # Last: until then, the installed apps read the file of the former release.
+      - name: Make the release the latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: desktop/scripts/make-latest.sh "$TAG"
