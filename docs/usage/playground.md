@@ -2,7 +2,7 @@
 
 Try a model without another app: open **Playground** in the sidebar, choose a model and write a message.
 
-The menu lists the Text and Vision models that are running, and those that are asleep: they wake up at the first message, which takes longer. To use another model, turn it on in **Models** first.
+The menu lists the Text, Vision and Images models that are running, and those that are asleep: they wake up at the first message, which takes longer. Voice, Transcription, Search and Ranking models cannot be tried there yet. To use another model, turn it on in **Models** first.
 
 ## What you can do
 
@@ -12,7 +12,18 @@ The menu lists the Text and Vision models that are running, and those that are a
 - Change the model during a conversation: the new one reads what was said before. A Text model does not see the pictures.
 - **Enter** sends the message, **Shift + Enter** starts a new line.
 
-## Options
+## Create images
+
+Choose an Images model and describe what you want to see. Each message makes one new image: the model does not know the ones before.
+
+- **Options** gives the size and the quality. A small or fast image comes sooner.
+- **Save Image** keeps it on your Mac. Otherwise it is gone when you leave the page.
+- **Stop** stops waiting. The model still finishes the image it started, then it is free.
+- Under the image: the time it took and its size.
+
+If an image takes more than 5 minutes, Nadir gives up: choose a smaller size, or see the timeouts of the [image runbook](gateway-runbooks/image.md).
+
+## Options of the chat
 
 | Option | Meaning |
 |---|---|
@@ -22,7 +33,7 @@ The menu lists the Text and Vision models that are running, and those that are a
 
 They apply to the next message, and only to this page: the options of the model for your apps do not change.
 
-## Under each answer
+## Under each answer of a chat
 
 - **First token**: the wait before the first word, reasoning included.
 - **Tokens/s**: how fast the model writes. Not shown for an answer of a few words.

@@ -33,7 +33,7 @@ from orchestrator.gateway.router import CHAT_COMPLETIONS_PATH
 from orchestrator.gateway.upstream_concurrency import batch_line_parallelism
 from orchestrator.gateway_client_auth import gateway_api_key
 from orchestrator.models import GatewayBatchFile, GatewayBatchJob
-from orchestrator.security_utils import public_error_message, validated_gateway_chat_completions_url
+from orchestrator.security_utils import build_validated_http_url, public_error_message, validated_launch_port
 
 logger = logging.getLogger(__name__)
 
@@ -435,17 +435,17 @@ def _process_batch_line(line: dict[str, Any], *, line_no: int) -> dict[str, Any]
     return _post_chat_completion(custom_id, body)
 
 
-def local_gateway_chat_url() -> str:
-    """Address of the chat of this gateway, from this Mac."""
+def local_gateway_url(path: str) -> str:
+    """Address of a service of this gateway, from this Mac."""
     host = str(settings.NADIR_GATEWAY_HOST or "127.0.0.1").strip() or "127.0.0.1"
     if host in {"0.0.0.0", "::"}:
         host = "127.0.0.1"
-    return validated_gateway_chat_completions_url(host, int(settings.NADIR_GATEWAY_PORT))
+    return build_validated_http_url(host, validated_launch_port(int(settings.NADIR_GATEWAY_PORT)), path)
 
 
 def _post_chat_completion(custom_id: str, body: dict[str, Any]) -> dict[str, Any]:
     timeout = env_float("NADIR_BATCH_LINE_TIMEOUT_SECONDS", 600.0)
-    url = local_gateway_chat_url()
+    url = local_gateway_url(CHAT_COMPLETIONS_PATH)
     headers = {"Content-Type": "application/json", PRIORITY_HEADER: PRIORITY_BATCH}
     api_key = gateway_api_key()
     if api_key:

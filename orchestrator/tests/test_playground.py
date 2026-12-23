@@ -90,13 +90,13 @@ def test_the_page_lists_the_models_that_can_answer(page) -> None:
     make_model("off", status="STOPPED", port=11402)
     make_model("starts", status="LOADING", port=11403)
     make_model("voice", mode="TTS", port=11404)
-    assert [(row["name"], row["sees_images"], row["is_asleep"]) for row in playground.chat_models()] == [
-        ("on", False, False), ("sleeps", True, True),
+    assert [(row["name"], row["mode"], row["is_asleep"]) for row in playground.playground_models()] == [
+        ("on", "TEXT", False), ("sleeps", "MULTIMODAL", True),
     ]
     html = page.get("/playground/").content.decode()
     assert "sleeps (asleep)" in html
     assert ">off<" not in html
-    assert "No model to talk to" not in html
+    assert "No model to try" not in html
     assert 'href="/playground/" class="app-link" title="Playground" aria-current="page"' in html
 
 
@@ -107,13 +107,13 @@ def test_the_models_page_opens_the_playground_on_a_model(page, monkeypatch) -> N
     two = make_model("two", port=11401)
     link = f"/playground/?model={two.pk}"
     assert link in page.get("/servers/").content.decode()
-    assert f'<option value="{two.pk}" selected>two' in page.get(link).content.decode()
+    assert f'<option value="{two.pk}" data-mode="TEXT" selected>two' in page.get(link).content.decode()
 
 
 @pytest.mark.ac("MLX-170:AC7")
 def test_without_a_model_the_page_leads_to_the_models(page) -> None:
     html = page.get("/playground/").content.decode()
-    assert "No model to talk to" in html
+    assert "No model to try" in html
     assert '<a href="/servers/" class="btn btn--main">Open Models</a>' in html
 
 

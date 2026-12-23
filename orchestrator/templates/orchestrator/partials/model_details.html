@@ -50,7 +50,7 @@
 
     <div class="card">
         <button type="button" class="details-link" data-options="{{ row.name }}" data-mode="{{ row.mode }}"{% if server %} data-server="{{ server.pk }}" data-port="{{ server.port }}" data-url="{% url 'edit_instance' server.pk %}"{% if row.is_on %} data-on{% endif %}{% endif %}>Options…{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</button>
-        {% if row.can_chat %}
+        {% if row.can_try %}
         <a href="{% url 'playground' %}?model={{ server.pk }}" class="details-link">Try in Playground{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</a>
         {% endif %}
         {% if row.can_test %}

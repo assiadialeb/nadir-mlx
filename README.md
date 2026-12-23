@@ -48,7 +48,7 @@ To contribute, or to run Nadir without the app: [installation from source](docs/
 | **Multi-instance** | Run several models in parallel on different ports |
 | **Smart detection** | Auto-detect text, multimodal, embedding, reranker, and image-generation capabilities |
 | **Reliable lifecycle** | Process-group shutdown + port verification on stop (no ghost listeners) |
-| **Playground** | Chat with a running Text or Multimodal model, with pictures, without another app |
+| **Playground** | Try a running model without another app: chat, with pictures, and create images |
 | **Benchmarks** | Performance (llmbench), quality (platform + optional industry), complete runs |
 | **Nadir Gateway** | Single `:11380/v1` entry; alias routing; `on_demand` wake + idle offload; global concurrency queue with **interactive-before-batch** priority |
 | **Batch API** | OpenAI-compatible `/v1/files` + `/v1/batches` for chat JSONL; streaming upload; incremental output; auto worker |

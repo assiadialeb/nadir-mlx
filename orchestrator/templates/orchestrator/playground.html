@@ -9,7 +9,10 @@
     <header class="flex flex-wrap items-center gap-2 px-6 py-3 border-b border-slate-200">
         <h1 class="flex-1 min-w-[110px] text-lg font-bold">Playground</h1>
         <select id="chat-model" aria-label="Model" class="field max-w-[280px]" data-live="models">
-            {% for model in models %}<option value="{{ model.id }}"{% if model.sees_images %} data-sees{% endif %}{% if model.id|stringformat:'d' == chosen %} selected{% endif %}>{{ model.name }}{% if model.is_asleep %} (asleep){% endif %}</option>
+            {% regroup models by kind as kinds %}
+            {% for kind in kinds %}<optgroup label="{{ kind.grouper }}">
+                {% for model in kind.list %}<option value="{{ model.id }}" data-mode="{{ model.mode }}"{% if model.id|stringformat:'d' == chosen %} selected{% endif %}>{{ model.name }}{% if model.is_asleep %} (asleep){% endif %}</option>
+                {% endfor %}</optgroup>
             {% empty %}<option value="">No model</option>
             {% endfor %}
         </select>
@@ -18,7 +21,7 @@
     </header>
 
     <section id="chat-options" class="px-6 py-4 border-b border-slate-200" aria-label="Options" hidden>
-        <div class="chat-column card">
+        <div class="chat-column card" data-for="chat">
             <div class="setting">
                 <label for="chat-system" class="setting-name">Instructions<span class="setting-help">What the model must know or do in the whole conversation.</span></label>
                 <textarea id="chat-system" rows="3" class="field flex-1" placeholder="You are a helpful assistant."></textarea>
@@ -32,19 +35,29 @@
                 <input type="number" id="chat-length" min="1" max="{{ max_tokens_limit }}" value="2048" required class="field w-24">
             </div>
         </div>
+        <div class="chat-column card" data-for="image" hidden>
+            <div class="setting">
+                <label for="chat-size" class="setting-name">Size<span class="setting-help">A large image takes longer. Auto: the choice of the model.</span></label>
+                <select id="chat-size" class="field">{% for value, label in sizes %}<option value="{{ value }}">{{ label }}{% if value %} ({{ value }}){% endif %}</option>{% endfor %}</select>
+            </div>
+            <div class="setting">
+                <label for="chat-quality" class="setting-name">Quality<span class="setting-help">How long the model works on the image.</span></label>
+                <select id="chat-quality" class="field">{% for value, label in qualities %}<option value="{{ value }}"{% if value == 'balanced' %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+            </div>
+        </div>
     </section>
 
     <div class="chat-log" id="chat-log">
         <div data-live="no-model">
             {% if not models %}
             <div class="chat-column card p-6 text-center space-y-3">
-                <p class="text-sm font-semibold">No model to talk to</p>
-                <p class="text-xs text-slate-500">Turn on a Text or Vision model, then come back.</p>
+                <p class="text-sm font-semibold">No model to try</p>
+                <p class="text-xs text-slate-500">Turn on a Text, Vision or Images model, then come back.</p>
                 <a href="{% url 'servers' %}" class="btn btn--main">Open Models</a>
             </div>
             {% endif %}
         </div>
-        <p class="chat-column text-center text-xs text-slate-500" id="chat-hint"{% if not models %} hidden{% endif %}>Write a message to try the model. The conversation stays on this page: it is gone when you leave it.</p>
+        <p class="chat-column text-center text-xs text-slate-500" id="chat-hint"{% if not models %} hidden{% endif %}><span data-for="chat">Write a message to try the model.</span><span data-for="image" hidden>Describe the image you want.</span> What you do here stays on this page: it is gone when you leave it.<br>Voice, Transcription, Search and Ranking models cannot be tried here yet.</p>
         <div class="chat-column space-y-5" id="chat-messages" role="log" aria-label="Conversation"></div>
     </div>
 

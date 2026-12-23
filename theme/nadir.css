@@ -700,6 +700,11 @@ label > .field {
     border-radius: 10px;
 }
 
+.chat-made {
+    max-height: 60vh;
+    border-radius: 12px;
+}
+
 .chat-author,
 .chat-measures,
 .chat-thoughts {
