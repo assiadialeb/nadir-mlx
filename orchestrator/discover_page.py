@@ -42,7 +42,7 @@ def _card(model: dict[str, Any]) -> dict[str, Any]:
 def _note(model: dict[str, Any]) -> tuple[str, bool]:
     """The one thing to know before a download, and whether it is a warning."""
     if model["download_status"] == "FAILED":
-        return "Download stopped", True
+        return "Download stopped: see why", True
     if not model["is_mlx"]:
         return "Not made for MLX", True
     return model["mac_fit_label"], model["mac_fit_tier"] in ("tight", "too_large")

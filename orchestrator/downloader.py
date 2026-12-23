@@ -5,6 +5,7 @@ from huggingface_hub import snapshot_download
 from django.conf import settings
 
 from .first_model import start_if_first
+from .huggingface_client import download_error, huggingface_key
 from .models import ModelDownload
 from .models_folder import assert_available
 from .model_utils import (
@@ -27,7 +28,7 @@ def _download_thread(repo_id: str, download_id: int) -> None:
         snapshot_download(
             repo_id=repo_id,
             local_dir=local_dir,
-            local_dir_use_symlinks=False,
+            token=huggingface_key(),
         )
 
         if not is_model_complete(local_dir):
@@ -43,7 +44,7 @@ def _download_thread(repo_id: str, download_id: int) -> None:
             record.error_message = ""
         else:
             record.status = "FAILED"
-            record.error_message = str(exc)
+            record.error_message = download_error(exc, repo_id)
         record.save(update_fields=["status", "error_message"])
     if record.status == "COMPLETED":
         start_if_first(get_folder_name(repo_id))

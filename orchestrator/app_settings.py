@@ -81,6 +81,11 @@ FIELDS = (
         "number", "3600", section="advanced", minimum="1", maximum="43200", unit="minutes", factor=60,
     ),
     Field(
+        "HF_XET_HIGH_PERFORMANCE", "Fastest downloads",
+        "Uses all the network and more of the Mac while a model downloads.",
+        "switch", "false", section="advanced",
+    ),
+    Field(
         "DJANGO_HTTP_PORT", "Port of this window", "The address of the dashboard.",
         "number", "8000", section="advanced", minimum="1024", maximum="65535",
     ),
