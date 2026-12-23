@@ -501,6 +501,25 @@
         throw new Error('The answer stopped before its end.');
     }
 
+    // A model could go round in circles: the user says when it goes on.
+    function pause(parent, turn) {
+        const box = add(parent, 'div', 'chat-agreement chat-pause');
+        box.setAttribute('role', 'status');
+        add(box, 'p', 'font-semibold', `The model did ${page.dataset.mostCalls} actions. Let it continue?`);
+        const button = add(add(box, 'div', 'flex gap-2'), 'button', 'btn btn--main', 'Continue');
+        button.type = 'button';
+        button.addEventListener('click', () => {
+            if (stopping) return;
+            box.remove();
+            if (kind() !== turn.kind) model.value = turn.model;
+            const message = { role: 'user', text: 'Continue.', images: [] };
+            messages.push(message);
+            showQuestion(message);
+            ask({ kind: turn.kind, model: model.value, text: message.text });
+        });
+        goToBottom();
+    }
+
     // A model that uses tools answers in several steps: it asks, Nadir-MLX acts, it goes on.
     async function ask(turn) {
         const conversation = messages;
@@ -519,11 +538,13 @@
     async function answer(turn, conversation, signal) {
         const view = answerView(turn.name);
         let calls = [];
+        let isLast = false;
         goToBottom();
         try {
             const end = await receive(turn, view, signal);
             view.end(measures(end.done));
             calls = end.calls ?? [];
+            isLast = Boolean(end.is_last);
         } catch (error) {
             if (!signal.aborted) {
                 // The browser gives its own words when Nadir-MLX is closed.
@@ -535,6 +556,10 @@
         if (view.answer.text || calls.length) conversation.push({ role: 'assistant', text: view.answer.text, calls });
         for (const call of calls) {
             conversation.push({ role: 'tool', id: call.id, name: call.name, text: await act(view.node, call, turn, signal) });
+        }
+        if (isLast && !signal.aborted) {
+            pause(view.node, turn);
+            return false;
         }
         return calls.length > 0 && !signal.aborted;
     }
@@ -575,7 +600,7 @@
         const turn = { kind: kind(), model: model.value, text: words, sound: file?.url };
         // The images are not part of the conversation with a chat model.
         if (turn.kind === 'chat') messages.push(message);
-        for (const again of list.querySelectorAll('.chat-error button')) again.remove();
+        for (const again of list.querySelectorAll('.chat-error button, .chat-pause')) again.remove();
         showQuestion(message);
         images = [];
         sound = null;

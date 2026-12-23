@@ -92,6 +92,8 @@ def list_downloaded_models_sync() -> list[dict[str, Any]]:
 def gateway_base_url() -> str:
     """Build the local gateway base URL from env."""
     host = (os.environ.get("NADIR_GATEWAY_HOST") or "127.0.0.1").strip() or "127.0.0.1"
+    if host in {"0.0.0.0", "::"}:  # Listens everywhere: this Mac included.
+        host = "127.0.0.1"
     port = (os.environ.get("NADIR_GATEWAY_PORT") or "11380").strip() or "11380"
     return f"http://{host}:{port}"
 

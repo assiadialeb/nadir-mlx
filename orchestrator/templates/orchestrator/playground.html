@@ -4,7 +4,7 @@
 {% block title %}Playground — Nadir MLX{% endblock %}
 
 {% block page %}
-<div class="chat-page" id="playground" data-user="{{ user.pk }}" data-url="{% url 'playground_chat' %}" data-tool-url="{% url 'playground_tool' %}" data-skills-url="{% url 'skills_size' %}" data-most-images="{{ most_images }}" data-most-sound="{{ most_sound_bytes }}">
+<div class="chat-page" id="playground" data-user="{{ user.pk }}" data-url="{% url 'playground_chat' %}" data-tool-url="{% url 'playground_tool' %}" data-skills-url="{% url 'skills_size' %}" data-most-calls="{{ most_calls }}" data-most-images="{{ most_images }}" data-most-sound="{{ most_sound_bytes }}">
     {% csrf_token %}
     <header class="flex flex-wrap items-center gap-2 px-6 py-3 border-b border-slate-200">
         <h1 class="flex-1 min-w-[110px] text-lg font-bold">Playground</h1>
