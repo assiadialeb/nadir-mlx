@@ -18,6 +18,7 @@ from orchestrator.batch_services import local_gateway_url
 from orchestrator.gateway_client_auth import gateway_auth_headers
 from orchestrator.lifecycle_selectors import is_on_demand_lifecycle
 from orchestrator.models import InferenceInstance
+from orchestrator.skills import skills_text
 
 # Kinds of models, in the order of the menu.
 MODES = ("TEXT", "MULTIMODAL", "IMAGE", "TTS", "STT")
@@ -80,7 +81,7 @@ def chat_request(data: dict[str, Any], instance: InferenceInstance) -> dict[str,
         ValueError: with a message for the user.
     """
     messages = _messages(data.get("messages"), sees_images=instance.launch_mode == "MULTIMODAL")
-    system = str(data.get("system") or "").strip()
+    system = "\n\n".join(filter(None, [str(data.get("system") or "").strip(), skills_text(data.get("skills") or [])]))
     if system:
         messages.insert(0, {"role": "system", "content": system})
     request: dict[str, Any] = {

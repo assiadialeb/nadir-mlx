@@ -117,6 +117,42 @@
         addImages(files);
     });
 
+    // --- Skills ---
+
+    const skills = () => [...page.querySelectorAll('#chat-skills input:checked')].map((box) => box.value);
+    let lastMeasure = 0;
+
+    function warn(node, isWarning) {
+        node.classList.toggle('text-amber-700', isWarning);
+        node.classList.toggle('text-slate-500', !isWarning);
+    }
+
+    async function showSkills() {
+        const used = byId('chat-skills-used');
+        const names = skills();
+        const measure = ++lastMeasure;
+        const label = `Skills in use: ${names.join(', ')}`;
+        used.hidden = names.length === 0;
+        used.textContent = label;
+        warn(used, false);
+        if (!names.length || !model.value || kind() !== 'chat') return;
+        const query = new URLSearchParams([['model', model.value], ...names.map((name) => ['skill', name])]);
+        const size = await fetch(`${page.dataset.skillsUrl}?${query}`).then((answer) => answer.json()).catch(() => ({}));
+        // Another choice was made in the meantime.
+        if (measure !== lastMeasure || (!size.tokens && !size.error)) return;
+        if (size.error) {
+            used.textContent = `${label}. ${size.error}`;
+        } else {
+            const percent = Math.round((size.tokens / size.context) * 100);
+            const share = size.context ? `, ${percent < 1 ? 'less than 1' : percent}% of what this model can read` : '';
+            used.textContent = `${label} · ${size.is_exact ? '' : 'about '}${size.tokens.toLocaleString('en')} tokens${share}.`;
+        }
+        warn(used, Boolean(size.error) || size.fits === false);
+        if (size.fits === false) used.textContent += ' Too long for this model: use fewer skills, or another model.';
+    }
+    byId('chat-skills')?.addEventListener('change', showSkills);
+    model.addEventListener('change', showSkills);
+
     // --- Sounds ---
 
     const readFile = (file) => new Promise((resolve, reject) => {
@@ -277,6 +313,7 @@
     const chatRequest = () => ({
         messages: messages.map(({ role, text: words, images: pictures }) => ({ role, text: words, images: pictures })),
         system: byId('chat-system').value,
+        skills: skills(),
         temperature: number('chat-temperature'),
         max_tokens: number('chat-length'),
     });
@@ -413,5 +450,6 @@
     globalThis.addEventListener('pagehide', () => stopping?.abort());
 
     refresh();
+    showSkills(); // The browser can keep the choices when the page is loaded again.
     text.focus();
 })();

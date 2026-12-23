@@ -43,10 +43,30 @@ Choose a Transcription model, then **Choose Sound File** and **Transcribe**. **C
 | Option | Meaning |
 |---|---|
 | Instructions | What the model must know or do in the whole conversation (system prompt) |
+| Skills | Instructions kept in Nadir, see below |
 | Temperature | From 0 (steady) to 2 (inventive). Empty: the choice of the model |
 | Maximum length | Of one answer, in tokens. The reasoning counts too |
 
 They apply to the next message, and only to this page: the options of the model for your apps do not change.
+
+## Skills
+
+A skill is a set of instructions that teaches a model how to do a task: write in a style, review a text, follow a procedure. It works with any model that chats.
+
+Open **Options**, then **Manage Skills**:
+
+- **Write a Skill**: give a name, a description and the instructions.
+- **Add a Folder** or **Add a .zip File**: a skill made elsewhere, with its `SKILL.md` file at the top of its folder. `SKILL.md` starts with a `name` and a `description` between two lines of three hyphens; the instructions follow.
+- **Read**, **Edit** or **Remove** a skill. The switch hides it from the playground without removing it.
+
+Then tick the skills of your conversation in **Options**. Above your message, Nadir shows which ones are in use and how much of what the model can read they take. A long skill makes the first answer slower.
+
+Good to know:
+
+- A skill commands the model. Read one that comes from the internet before you use it.
+- Only the instructions are kept. Nadir shows the names of the other files, but the model cannot read them, and Nadir never runs a script.
+- Skills only apply to the playground. The answers that your apps get do not change.
+- They are kept in `data/skills`, with the data of Nadir: an update of the app does not touch them.
 
 ## Under each answer of a chat
 

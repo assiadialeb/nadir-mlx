@@ -15,6 +15,7 @@ from .model_rows import model_kind
 from .playground import MAX_TOKENS_LIMIT, MOST_IMAGES, chat_request, chosen_model, playground_models, stream_answer
 from .playground_images import QUALITIES, SIZES, image_request, make_image
 from .playground_voice import LANGUAGES, MOST_SOUND_BYTES, VOICES, sound_request, speak, speech_request, transcribe
+from .skills import all_skills
 
 # Eight pictures, already made smaller by the page, and a long conversation. Or a sound file.
 _MOST_BYTES = 40 * 1024 * 1024
@@ -33,6 +34,7 @@ def playground_view(request: HttpRequest) -> HttpResponse:
         "voices": VOICES,
         "languages": LANGUAGES,
         "most_sound_bytes": MOST_SOUND_BYTES,
+        "skills": [skill for skill in all_skills() if skill.is_on],
     })
 
 
