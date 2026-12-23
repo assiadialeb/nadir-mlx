@@ -320,9 +320,9 @@
         const box = add(parent, 'details', 'chat-call');
         const summary = add(box, 'summary');
         add(summary, 'span', 'font-semibold', call.name);
+        if (call.about) add(summary, 'span', '', call.about);
         const state = add(summary, 'span', 'text-slate-500');
         if (call.what) add(box, 'p', '', call.what);
-        if (call.about) add(box, 'p', 'font-semibold', call.about);
         add(box, 'pre', '', shown(call.arguments));
 
         function end(words, text, isWrong = false) {
@@ -366,8 +366,7 @@
         add(question, 'p', 'font-semibold', 'Let the model do this?');
         if (call.warning) add(question, 'p', 'text-amber-700', call.warning);
         const buttons = add(question, 'div', 'flex gap-2');
-        goToBottom();
-        return new Promise((resolve) => {
+        const answer = new Promise((resolve) => {
             function choose(choice) {
                 question.remove();
                 resolve(choice);
@@ -379,6 +378,8 @@
             }
             signal.addEventListener('abort', () => choose('stop'), { once: true });
         });
+        goToBottom();
+        return answer;
     }
 
     async function run(call, turn, signal) {
