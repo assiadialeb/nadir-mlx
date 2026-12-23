@@ -305,6 +305,10 @@ private struct FakeApp {
         let checkout = try FakeCheckout(python: FakeCheckout.working(title: "Something else"))
         let other = try checkout.stack(readyTimeout: 2)
         await other.start()  // Its page is not Nadir's, so it never becomes ready.
+        // On a slow Mac, the program can take the port after that.
+        for _ in 0..<150 where await Dashboard.probe(other.dashboard) != .otherProgram {
+            try await Task.sleep(for: .milliseconds(100))
+        }
         let stack = try checkout.stack()
         await stack.start()
         guard case .failed(let reason) = stack.state else { Issue.record("\(stack.state)"); return }
