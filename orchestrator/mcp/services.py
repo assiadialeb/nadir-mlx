@@ -9,6 +9,7 @@ import httpx
 from asgiref.sync import sync_to_async
 
 from orchestrator.gateway_aliases import instance_gateway_aliases, instance_primary_gateway_alias
+from orchestrator.gpu_memory import instance_start_warning
 from orchestrator.models import InferenceInstance
 from orchestrator.server_manager import request_instance_stop, restart_instance
 from orchestrator.ui_selectors import list_installed_models
@@ -51,10 +52,11 @@ def start_instance_sync(instance_id: int) -> dict[str, Any]:
             "message": "Instance already running.",
             "instance": _serialize_instance(instance),
         }
+    warning = instance_start_warning(instance)
     updated = restart_instance(instance)
     return {
         "ok": True,
-        "message": f"Instance started on port {updated.port}.",
+        "message": f"Instance started on port {updated.port}.{' ' + warning if warning else ''}",
         "instance": _serialize_instance(updated),
     }
 

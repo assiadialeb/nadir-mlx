@@ -59,7 +59,7 @@ claude mcp add --scope user --transport http nadir http://127.0.0.1:11381/mcp --
 | `nadir_benchmark_get` | Progress and results of a benchmark | |
 | `nadir_benchmarks_list` | Most recent benchmarks | |
 | `nadir_benchmarks_compare` | Two results side by side, with the options that differ | |
-| `nadir_memory_get` | Memory of the Mac, to keep free, and needed by each model | |
+| `nadir_memory_get` | Memory of the Mac, limit for all the models, to keep free, and needed by each model | |
 
 Each tool tells the assistant whether it changes something, so that it can ask you first.
 

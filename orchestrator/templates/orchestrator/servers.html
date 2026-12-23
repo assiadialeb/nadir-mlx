@@ -117,6 +117,17 @@
     </form>
 </dialog>
 
+<dialog class="sheet sheet--small" id="memory-sheet" aria-labelledby="memory-title">
+    <div class="space-y-4">
+        <h2 id="memory-title" class="text-base font-bold break-all">Not enough memory for <span data-name></span>?</h2>
+        <p class="text-sm text-slate-600" data-text></p>
+        <div class="flex justify-end gap-2">
+            <button type="button" class="btn" data-close>Cancel</button>
+            <button type="button" class="btn btn--main" id="memory-start">Start Anyway</button>
+        </div>
+    </div>
+</dialog>
+
 <dialog class="sheet sheet--small" id="delete-sheet" aria-labelledby="delete-title">
     <form method="POST" data-model-url="{% url 'delete_model' %}">
         {% csrf_token %}

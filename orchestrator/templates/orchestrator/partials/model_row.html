@@ -7,12 +7,12 @@
     {% if row.instance.exposed_beyond_loopback %}<span class="text-amber-700" title="Every device of the network can use this model without a key">{% include 'orchestrator/partials/icon.html' with name='warning' size=16 %}</span>{% endif %}
     <span class="flex items-center gap-2 text-xs text-slate-600 whitespace-nowrap"><span class="dot {{ row.dot_class }}"></span>{{ row.state }}</span>
     {% if row.instance %}
-    <form method="POST" action="{% url 'restart_instance' row.instance.pk %}">
+    <form method="POST" action="{% url 'restart_instance' row.instance.pk %}"{% if row.memory_warning %} data-memory="{{ row.memory_warning }}" data-memory-name="{{ row.name }}"{% endif %}>
         {% csrf_token %}
         <button type="submit" class="switch" role="switch" aria-checked="{{ row.is_enabled|yesno:'true,false' }}" aria-label="Run {{ row.name }}"
             {% if row.is_enabled %}data-stop="{% if row.dot == 'asleep' %}{% url 'lifecycle' row.instance.pk %}{% else %}{% url 'stop_instance' row.instance.pk %}{% endif %}" data-name="{{ row.name }}" data-when="{% if row.dot == 'asleep' %}asleep{% elif row.instance.lifecycle_on_demand %}on_demand{% else %}other{% endif %}"{% endif %}></button>
     </form>
     {% else %}
-    <button type="button" class="switch" role="switch" aria-checked="false" aria-label="Run {{ row.name }}" data-start="{{ row.name }}" data-mode="{{ row.mode }}"></button>
+    <button type="button" class="switch" role="switch" aria-checked="false" aria-label="Run {{ row.name }}" data-start="{{ row.name }}" data-mode="{{ row.mode }}"{% if row.memory_warning %} data-memory="{{ row.memory_warning }}" data-memory-name="{{ row.name }}"{% endif %}></button>
     {% endif %}
 </div>

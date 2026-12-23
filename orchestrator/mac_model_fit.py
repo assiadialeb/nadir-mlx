@@ -10,6 +10,7 @@ from typing import Any, Literal
 
 import platform
 
+from orchestrator.gpu_memory import gpu_limit_bytes
 from orchestrator.memory_pressure import (
     TransformerShape,
     estimate_kv_cache_bytes,
@@ -62,7 +63,7 @@ _TIER_FALLBACK_BANDWIDTH: dict[ChipTier, int] = {
 
 _COMFORTABLE_RATIO = 0.55
 _TIGHT_RATIO = 0.85
-# mlx wired GPU pool is typically ~75% of unified RAM on Apple Silicon.
+# Only when the real limit of the Mac cannot be read.
 _GPU_POOL_RATIO = 0.75
 _MIN_FOOTPRINT_BYTES = 2 * 1024**3
 _RUNTIME_WEIGHT_FACTOR = 1.15
@@ -77,6 +78,7 @@ class MacHardwareProfile:
     chip_label: str
     bandwidth_class: BandwidthClass
     is_apple_silicon: bool
+    gpu_limit_bytes: int | None = None
 
 
 @dataclass(frozen=True)
@@ -197,8 +199,8 @@ def classify_mac_fit(
             interactive_score=0,
         )
 
-    comfortable_cap = int(budget * _COMFORTABLE_RATIO)
     tight_cap = _tight_cap_bytes(profile, budget)
+    comfortable_cap = min(int(budget * _COMFORTABLE_RATIO), tight_cap)
     if footprint_bytes <= comfortable_cap:
         tier: MacFitTier = "comfortable"
         label = "Fits this Mac"
@@ -326,15 +328,16 @@ def _detect_mac_hardware_profile() -> MacHardwareProfile:
         chip_label=chip_label,
         bandwidth_class=bandwidth,
         is_apple_silicon=is_apple,
+        gpu_limit_bytes=gpu_limit_bytes(),
     )
 
 
 def _tight_cap_bytes(profile: MacHardwareProfile, budget: int) -> int:
-    """Cap tight tier at min(85% of budget, ~75% of unified RAM)."""
+    """Cap tight tier at min(85% of budget, what macOS lets the GPU use)."""
     ratio_cap = int(budget * _TIGHT_RATIO)
     if not profile.total_ram_bytes:
         return ratio_cap
-    gpu_pool_cap = int(profile.total_ram_bytes * _GPU_POOL_RATIO)
+    gpu_pool_cap = profile.gpu_limit_bytes or int(profile.total_ram_bytes * _GPU_POOL_RATIO)
     return min(ratio_cap, gpu_pool_cap)
 
 

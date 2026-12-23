@@ -8,6 +8,7 @@ from orchestrator.benchmark_results import PRESETS, preset_name
 from orchestrator.benchmark_selectors import build_benchmark_status_payload, comparison_rows
 from orchestrator.benchmark_service import VALID_BENCHMARK_KINDS, start_benchmark
 from orchestrator.mcp.options import option_values
+from orchestrator.gpu_memory import gpu_limit_bytes
 from orchestrator.memory_pressure import (
     estimate_instance_footprint_bytes,
     host_available_bytes,
@@ -140,6 +141,7 @@ def memory_state() -> dict[str, Any]:
         "in_use": _gigabytes(used),
         "to_keep_free": _gigabytes(reserve),
         "available_for_models": _gigabytes(available),
+        "limit_for_all_models": _gigabytes(gpu_limit_bytes()),
         "models": [
             {
                 "instance_id": instance.pk,

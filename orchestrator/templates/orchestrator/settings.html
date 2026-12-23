@@ -39,6 +39,12 @@
         <h2 class="group-title">Models and memory</h2>
         <div class="card">
             {% include 'orchestrator/partials/settings_models_folder.html' %}
+            {% if gpu_memory.limit %}
+            <div class="setting">
+                <span>Memory for models<span class="setting-help">{% if gpu_memory.setting_mb %}This limit was changed by a setting of this Mac: <code>iogpu.wired_limit_mb</code> is {{ gpu_memory.setting_mb }}. Nadir does not change it.{% else %}The most that macOS lets all the models use together.{% endif %}</span></span>
+                <span class="text-slate-500 whitespace-nowrap">{{ gpu_memory.limit }} at most</span>
+            </div>
+            {% endif %}
             {% for row in memory_fields %}{% include 'orchestrator/partials/settings_field.html' %}{% endfor %}
         </div>
     </section>

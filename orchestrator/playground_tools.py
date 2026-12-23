@@ -21,6 +21,7 @@ from pydantic import TypeAdapter, ValidationError
 from orchestrator.mcp.options import can_change_options
 from orchestrator.mcp.server import mcp
 from orchestrator.mcp_servers import Server, ServerError, all_servers, run_tool
+from orchestrator.gpu_memory import gpu_room_bytes
 from orchestrator.memory_pressure import estimate_instance_footprint_bytes, host_available_bytes
 from orchestrator.model_utils import resolve_model_dir
 from orchestrator.models import InferenceInstance
@@ -273,10 +274,13 @@ def _memory_problem(target: InferenceInstance) -> str | None:
     needed = _footprint(target)
     if target.status == "RUNNING":
         available += needed
+    room = gpu_room_bytes(except_id=target.pk)
+    if room is not None:
+        available = min(available, room)
     if needed <= available:
         return None
     return (
-        f"{target.model_name} needs about {needed / 1024**3:.0f} GB, and {max(available, 0) / 1024**3:.0f} GB are free. "
+        f"{target.model_name} needs about {needed / 1024**3:.0f} GB, and {max(available, 0) / 1024**3:.0f} GB can still be used. "
         "Starting it could stop the model of this conversation. Turn off another model first."
     )
 

@@ -8,6 +8,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Any, Iterable
 
+from orchestrator.gpu_memory import gpu_limit_bytes, running_bytes, start_warning
 from orchestrator.instance_locks import is_slot_lock_held_elsewhere
 from orchestrator.lifecycle_selectors import enrich_instance_lifecycle_ui
 from orchestrator.mac_model_fit import load_mac_hardware_profile
@@ -144,6 +145,7 @@ def build_rows(
     sort: str = "name_asc",
 ) -> dict[str, list[dict[str, Any]]]:
     """Rows of the three lists: available to applications, off, and models that cannot run."""
+    instances = list(instances)
     by_model: dict[str, list[InferenceInstance]] = {}
     for instance in instances:
         by_model.setdefault(instance.model_name, []).append(instance)
@@ -171,7 +173,20 @@ def build_rows(
         for server in servers:
             row = _server_row(server, None if model.get("is_missing") else model)
             lists["available" if row["is_available"] else "off"].append(row)
+    _add_memory_warnings([*lists["available"], *lists["off"]], instances)
     return lists
+
+
+def _add_memory_warnings(rows: list[dict[str, Any]], instances: list[InferenceInstance]) -> None:
+    """What the page says before it starts a model that is too large with those already running."""
+    limit = gpu_limit_bytes()
+    if limit is None:
+        return
+    used = running_bytes(instances)
+    for row in rows:
+        if row["model"] and not row["is_on"]:
+            config = row["instance"].server_config if row["instance"] else None
+            row["memory_warning"] = start_warning(row["name"], config, row["mode"], limit=limit, used=used)
 
 
 def memory_summary(models: list[dict[str, Any]], instances: Iterable[InferenceInstance]) -> dict[str, Any]:
