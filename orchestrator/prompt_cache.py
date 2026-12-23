@@ -11,8 +11,8 @@ logger = logging.getLogger(__name__)
 
 _DEFAULT_CACHE_SIZE = 10
 _GIB = 1024**3
-# mlx-vlm keeps whole states. Measured with Gemma 4 12B and 6900 tokens: the next message
-# of a conversation needs 2 GiB, another question on the same start needs more.
+# mlx-vlm keeps whole states. Measured with Gemma 4 12B and 6600 tokens: 1 GiB is enough for
+# the next message of a conversation, 2 GiB for another conversation with the same start.
 _MULTIMODAL_SHARE = 8
 _MULTIMODAL_MIN_BYTES = 1 * _GIB
 _MULTIMODAL_MAX_BYTES = 8 * _GIB

@@ -122,6 +122,9 @@ def _configure_prompt_cache(max_bytes: str | None) -> None:
         os.environ["APC_MEMORY_MAX_GB"] = str(int(max_bytes) / 1024**3)
         # With 2, the default, a long prompt evicts its own start: another question cannot reuse it.
         os.environ["APC_CHECKPOINT_ENTRIES"] = "8"
+        # The end of a prompt opens the answer, and changes in the next message. With 1, the default,
+        # the state is kept after it and is lost: only the marks set every 2048 tokens are found again.
+        os.environ["APC_CHECKPOINT_GUARD_TOKENS"] = "32"
 
 
 def main() -> None:

@@ -86,7 +86,10 @@ def test_the_choice_is_only_for_the_models_that_read_images() -> None:
 @pytest.mark.parametrize(
     ("limit", "expected"),
     [
-        (str(2 * GIB), {"APC_ENABLED": "1", "APC_MEMORY_MAX_GB": "2.0", "APC_CHECKPOINT_ENTRIES": "8"}),
+        (str(2 * GIB), {
+            "APC_ENABLED": "1", "APC_MEMORY_MAX_GB": "2.0",
+            "APC_CHECKPOINT_ENTRIES": "8", "APC_CHECKPOINT_GUARD_TOKENS": "32",
+        }),
         (None, {"APC_ENABLED": "0"}),
     ],
 )
