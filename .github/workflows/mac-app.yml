@@ -1,0 +1,29 @@
+# Tests of the Mac app (desktop/).
+name: Mac app
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ["desktop/**", ".github/workflows/mac-app.yml"]
+  push:
+    branches: [main]
+    paths: ["desktop/**", ".github/workflows/mac-app.yml"]
+  workflow_dispatch:
+
+# A new commit replaces the run of the former one. A release is never cancelled.
+concurrency:
+  group: mac-app-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Swift tests
+        run: swift test --package-path desktop
