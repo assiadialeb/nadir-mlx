@@ -11,10 +11,14 @@ LIFECYCLE_MODE_ALWAYS_ON = "always_on"
 LIFECYCLE_MODE_ON_DEMAND = "on_demand"
 LIFECYCLE_MODE_MANUAL = "manual"
 
-LIFECYCLE_MODE_CHOICES: tuple[tuple[str, str], ...] = (
-    (LIFECYCLE_MODE_ALWAYS_ON, "Always on"),
-    (LIFECYCLE_MODE_ON_DEMAND, "On demand (idle offload)"),
-    (LIFECYCLE_MODE_MANUAL, "Manual (UI start only)"),
+# What happens when the model is not used: (value, label, what it means).
+LIFECYCLE_UI_CHOICES: tuple[tuple[str, str, str], ...] = (
+    (LIFECYCLE_MODE_ALWAYS_ON, "Stay ready", "Stays in memory, and answers at once."),
+    (LIFECYCLE_MODE_ON_DEMAND, "Sleep", "Leaves memory, and wakes up at the next request."),
+    (LIFECYCLE_MODE_MANUAL, "Manual", "Starts only when you turn it on."),
+)
+LIFECYCLE_MODE_CHOICES: tuple[tuple[str, str], ...] = tuple(
+    (value, label) for value, label, _meaning in LIFECYCLE_UI_CHOICES
 )
 
 DEFAULT_IDLE_MINUTES = 30
@@ -145,6 +149,7 @@ def enrich_instance_lifecycle_ui(instance: InferenceInstance) -> None:
     """Attach lifecycle display attributes for templates (MLX-44)."""
     from orchestrator.instance_locks import is_slot_lock_held_elsewhere
 
+    instance.lifecycle_mode = get_lifecycle_mode(instance.server_config)
     instance.lifecycle_on_demand = is_on_demand_lifecycle(instance.server_config)
     instance.lifecycle_pinned = is_pinned_lifecycle(instance.server_config)
     instance.transition_in_progress = is_slot_lock_held_elsewhere(instance.port)

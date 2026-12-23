@@ -1,0 +1,50 @@
+{% load models_folder %}
+{% with page=request.resolver_match.url_name %}
+<aside class="app-side">
+    <div class="px-1 pb-3">{% include 'orchestrator/partials/brand_mark.html' %}</div>
+    <nav aria-label="Pages" class="flex flex-col gap-0.5">
+        <a href="{% url 'servers' %}" class="app-link" title="Models"{% if page == 'servers' or page == 'models' and request.GET.tab != 'hub' %} aria-current="page"{% endif %}>
+            {% include 'orchestrator/partials/icon.html' with name='models' %}<span class="app-label">Models</span>
+        </a>
+        <a href="{% url 'models' %}?tab=hub" class="app-link" title="Discover"{% if page == 'models' and request.GET.tab == 'hub' %} aria-current="page"{% endif %}>
+            {% include 'orchestrator/partials/icon.html' with name='discover' %}<span class="app-label">Discover</span>
+        </a>
+        <a href="{% url 'activity' %}" class="app-link" title="Activity"{% if page == 'activity' or page == 'view_logs' %} aria-current="page"{% endif %}>
+            {% include 'orchestrator/partials/icon.html' with name='activity' %}<span class="app-label">Activity</span>
+        </a>
+        <a href="{% url 'benchmark' %}" class="app-link" title="Benchmarks"{% if page|slice:':9' == 'benchmark' %} aria-current="page"{% endif %}>
+            {% include 'orchestrator/partials/icon.html' with name='benchmarks' %}<span class="app-label">Benchmarks</span>
+        </a>
+        {% if user.is_staff %}
+        <a href="{% url 'settings' %}" class="app-link" title="Settings"{% if page == 'settings' %} aria-current="page"{% endif %}>
+            {% include 'orchestrator/partials/icon.html' with name='settings' %}<span class="app-label">Settings</span>
+        </a>
+        {% endif %}
+    </nav>
+
+    <div class="app-foot">
+        {% gateway_address as address %}
+        <div class="card p-3 flex flex-col gap-2">
+            <span class="text-xs font-semibold">Address for your apps</span>
+            <code class="text-xs text-slate-500 break-all">{{ address }}</code>
+            <button type="button" class="btn" data-copy="{{ address }}">
+                {% include 'orchestrator/partials/icon.html' with name='copy' size=13 %}<span>Copy Address</span>
+            </button>
+        </div>
+        {% include 'orchestrator/partials/theme_select.html' %}
+        {% if not user.is_desktop_app %}
+        <div class="flex items-center justify-between gap-2 px-1">
+            {% if user.is_staff %}
+            <a href="{% url 'admin:index' %}" class="text-xs text-slate-600 hover:text-indigo-700 truncate" title="Django admin">{{ user.username }}</a>
+            {% else %}
+            <span class="text-xs text-slate-600 truncate">{{ user.username }}</span>
+            {% endif %}
+            <form method="post" action="{% url 'logout' %}">
+                {% csrf_token %}
+                <button type="submit" class="text-xs text-rose-600 hover:text-rose-700 whitespace-nowrap">Sign out</button>
+            </form>
+        </div>
+        {% endif %}
+    </div>
+</aside>
+{% endwith %}

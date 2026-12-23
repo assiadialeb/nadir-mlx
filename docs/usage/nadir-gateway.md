@@ -53,11 +53,11 @@ curl http://127.0.0.1:11380/health
 
 For each model you want to expose:
 
-1. Open **http://127.0.0.1:8000** → **Servers**
-2. Pick launch mode (Text, Embeddings, Image, …) and model
-3. Note the **Gateway alias** (defaults to the model folder name; editable before start)
-4. Set **lifecycle** in server config: `always_on` (stay loaded) or `on_demand` (idle offload)
-5. For `always_on`, wait until status is **Running** before the first request. For `on_demand`, you may leave the instance **Stopped** — the gateway wakes it on first traffic.
+1. Open **http://127.0.0.1:8000** → **Models** and select the model
+2. Open **Options…** to choose what it is used as (Text, Search, Images, …)
+3. Note its **Name in your apps** (defaults to the model folder name)
+4. Choose what happens **When not in use**: **Stay ready** (`always_on`) or **Sleep** (`on_demand`, idle offload), then turn the model on
+5. For `always_on`, wait until status is **Running** before the first request. For `on_demand`, you may leave the instance **Asleep** — the gateway wakes it on first traffic.
 
 ### 3. Discover aliases
 
@@ -288,7 +288,7 @@ mlx-lm keeps an LRU of **prefix KV caches** (`--prompt-cache-size` / `--prompt-c
 | Instance knobs | TEXT Advanced JSON: `prompt_cache_size` (RAM-aware default entry count). Optional `prompt_cache_bytes` only when you want a hard cap — omit it for agent workloads. See [server-config-reference](server-config-reference.md). |
 | Tool order | Clients must keep the **tools array order** identical across turns. |
 | Façades | Anthropic / OpenAI / Responses / Ollama canonicalize nested JSON object keys (schemas + tool arguments) so translation does not reshuffle the shared prefix. |
-| Observability | mlx-lm reports `usage.prompt_tokens_details.cached_tokens`. Gateway telemetry (MLX-123) stores it; Servers UI shows per-request Cache and a recent **hit rate**. |
+| Observability | mlx-lm reports `usage.prompt_tokens_details.cached_tokens`. Gateway telemetry (MLX-123) stores it; the Activity page shows per-request reused tokens and a recent **hit rate**. |
 | Anthropic clients | `/v1/messages` maps `cached_tokens` → `usage.cache_read_input_tokens` and sets `input_tokens` to non-cached prompt tokens (Claude Code / SDK parity). |
 | Manual cache replay | `NADIR_GATEWAY_MODEL=<alias> python scripts/gateway_anthropic_cache_replay.py` — three stable-prefix turns; expect high `cache_read_input_tokens` on turns 2–3. |
 
@@ -358,7 +358,7 @@ The gateway is designed for **local-first** use. Browser CSRF and DNS-rebinding 
 | `NADIR_GATEWAY_WAKE_TIMEOUT_SECONDS` | `300` | Max wait for `on_demand` wake + health |
 | `NADIR_GATEWAY_WAKE_POLL_INTERVAL_SECONDS` | `1` | Health poll interval during wake |
 | `NADIR_GATEWAY_ACTIVITY_HEARTBEAT_SECONDS` | `15` | Mid-request `last_used_at` refresh (SSE + long JSON) |
-| `NADIR_GATEWAY_TELEMETRY_ENABLED` | `true` | Per-request TTFT / prefill / cache metrics (logs + Servers UI) for OpenAI chat, Anthropic, Responses, and Ollama |
+| `NADIR_GATEWAY_TELEMETRY_ENABLED` | `true` | Per-request TTFT / prefill / cache metrics (logs + Activity page) for OpenAI chat, Anthropic, Responses, and Ollama |
 | `NADIR_GATEWAY_TELEMETRY_FORCE_USAGE` | `true` | Force upstream `stream_options.include_usage` for token/cache counts; usage-only SSE chunks are **stripped** from OpenAI clients that did not opt in (regression C1) |
 | `NADIR_GATEWAY_TELEMETRY_RETAIN` | `100` | Max recent timing rows kept in the local DB (pruned in batches) |
 | `NADIR_IDLE_OFFLOAD_ENABLED` | `true` | Stop idle `on_demand` instances in background |

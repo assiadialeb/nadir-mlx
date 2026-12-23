@@ -64,103 +64,103 @@ class ConfigFieldSpec:
 COMMON_FIELDS: tuple[ConfigFieldSpec, ...] = (
     ConfigFieldSpec(
         name="host",
-        label="Network interface",
+        label="Direct access",
         widget="select",
         modes=ALL_LAUNCH_MODES,
         default=None,
         choices=(
-            ("127.0.0.1", "Local only (127.0.0.1) — recommended"),
-            ("0.0.0.0", "All interfaces (0.0.0.0) — no auth on mlx-lm/mlx-vlm"),
+            ("127.0.0.1", "This Mac only (127.0.0.1)"),
+            ("0.0.0.0", "All devices, without a key (0.0.0.0)"),
         ),
         help_text=(
-            "Prefer 127.0.0.1 and expose clients only through the Nadir gateway. "
-            "0.0.0.0 makes the inference port reachable on the LAN without auth."
+            "Your apps use the address shown in the sidebar. With direct access, "
+            "every device of the network can use this model without a key."
         ),
     ),
     ConfigFieldSpec(
         name="model_id",
-        label="Gateway alias",
+        label="Name in your apps",
         widget="text",
         modes=("TEXT", "MULTIMODAL", "EMBEDDING", "RERANKER", "IMAGE", "TTS", "STT"),
         placeholder="Prefilled from model folder name",
-        help_text="Value sent in the OpenAI `model` field.",
+        help_text="What your apps send as the model name.",
     ),
     ConfigFieldSpec(
         name="gateway_aliases",
-        label="Extra gateway aliases",
+        label="Other names",
         widget="text",
         modes=ALL_LAUNCH_MODES,
         placeholder="dev-alias, prod-alias",
-        help_text="Optional comma-separated aliases that route to this instance.",
+        help_text="Separated by commas.",
     ),
 )
 
 MODE_FIELDS: tuple[ConfigFieldSpec, ...] = (
     ConfigFieldSpec(
         name="max_tokens",
-        label="Max tokens (server default)",
+        label="Longest answer (tokens)",
         widget="number",
         modes=("TEXT", "MULTIMODAL"),
         placeholder="512",
         min_value=1,
         max_value=131_072,
-        help_text="Default cap when the client omits max_tokens.",
+        help_text="When the app does not say.",
     ),
     ConfigFieldSpec(
         name="max_concurrent_upstream",
-        label="Max concurrent upstream requests",
+        label="Requests at the same time",
         widget="number",
         modes=("TEXT", "MULTIMODAL"),
-        placeholder="Gateway default",
+        placeholder="Auto",
         min_value=0,
         max_value=512,
         help_text=(
-            "Queue excess gateway requests instead of overloading MLX. "
-            "0 = unlimited for this instance. Empty = use NADIR_GATEWAY_MAX_CONCURRENT_UPSTREAM."
+            "The others wait for their turn. 0: no limit. "
+            "Empty: the value of the settings."
         ),
     ),
     ConfigFieldSpec(
         name="max_kv_size",
-        label="Max KV cache size",
+        label="Memory for the conversation (tokens)",
         widget="number",
         modes=("MULTIMODAL",),
         placeholder="Auto",
         min_value=512,
         max_value=1_000_000,
-        help_text="Context memory limit (tokens). Useful for large VLM models.",
+        help_text="A limit helps with large models.",
     ),
     ConfigFieldSpec(
         name="trust_remote_code",
-        label="Trust remote code",
+        label="Allow the code of the model",
         widget="checkbox",
         modes=("TEXT", "MULTIMODAL"),
         default=False,
         help_text=(
-            "WARNING: executes Python from the Hugging Face repo (custom tokenizers "
-            "or architectures). Enable only for models you trust."
+            "Warning: this runs Python code downloaded from Hugging Face. "
+            "Only for models you trust."
         ),
     ),
     ConfigFieldSpec(
         name="enable_thinking",
-        label="Enable thinking",
+        label="Think before answering",
         widget="checkbox",
         modes=("TEXT", "MULTIMODAL"),
         default=False,
         help_text=(
-            "Expose internal reasoning (disable for report-style clients such as Spectra)."
+            "Slower, and better on hard questions. The app receives the reasoning too."
         ),
     ),
     ConfigFieldSpec(
         name="disable_batching",
-        label="Disable batching",
+        label="One document at a time",
         widget="checkbox",
         modes=("RERANKER",),
         default=False,
-        help_text="Debug or local-reranker compatibility.",
+        help_text="Slower. For models that fail with several.",
     ),
     ConfigFieldSpec(
         name="default_quality",
-        label="Default quality",
+        label="Quality",
         widget="select",
         modes=("IMAGE",),
         default="balanced",
@@ -169,7 +169,7 @@ MODE_FIELDS: tuple[ConfigFieldSpec, ...] = (
             ("balanced", "Balanced"),
             ("quality", "Quality"),
         ),
-        help_text="Preset when the API request omits quality.",
+        help_text="When the app does not say.",
     ),
     ConfigFieldSpec(
         name="voice_id",
@@ -178,11 +178,11 @@ MODE_FIELDS: tuple[ConfigFieldSpec, ...] = (
         modes=("TTS",),
         default=DEFAULT_KOKORO_VOICE,
         choices=KOKORO_VOICES,
-        help_text="Default Kokoro voice when the client omits voice.",
+        help_text="When the app does not say.",
     ),
     ConfigFieldSpec(
         name="speaking_rate",
-        label="Speaking rate",
+        label="Speed",
         widget="number",
         modes=("TTS",),
         default=1.0,
@@ -190,28 +190,28 @@ MODE_FIELDS: tuple[ConfigFieldSpec, ...] = (
         min_value=0.25,
         max_value=4.0,
         step=0.05,
-        help_text="Speed multiplier (TTS backend dependent).",
+        help_text="1 is the normal speed.",
     ),
     ConfigFieldSpec(
         name="lang_code",
-        label="Language (Kokoro)",
+        label="Language",
         widget="select",
         modes=("TTS",),
         default=DEFAULT_KOKORO_LANG_CODE,
         choices=KOKORO_LANG_CODES,
-        help_text="Default Kokoro phonetic language code.",
+        help_text="How the text is pronounced.",
     ),
     ConfigFieldSpec(
         name="language",
-        label="Language (transcription)",
+        label="Language",
         widget="text",
         modes=("STT",),
         placeholder="Auto-detect",
-        help_text="ISO code (e.g. en, fr). Leave empty for auto-detection.",
+        help_text="For example en or fr. Empty: detected by itself.",
     ),
     ConfigFieldSpec(
         name="chunk_duration",
-        label="Segment duration (s)",
+        label="Length of each part (seconds)",
         widget="number",
         modes=("STT",),
         default=30.0,
@@ -219,71 +219,71 @@ MODE_FIELDS: tuple[ConfigFieldSpec, ...] = (
         min_value=1.0,
         max_value=120.0,
         step=0.5,
-        help_text="STT audio window size in seconds (Whisper / Parakeet).",
+        help_text="The recording is cut in parts of this length.",
     ),
 )
 
 OPS_FIELDS: tuple[ConfigFieldSpec, ...] = (
     ConfigFieldSpec(
         name="lifecycle_mode",
-        label="Lifecycle mode",
+        label="When not in use",
         widget="select",
         modes=ALL_LAUNCH_MODES,
         default=LIFECYCLE_MODE_ALWAYS_ON,
         choices=LIFECYCLE_MODE_CHOICES,
-        help_text="On demand stops the instance after idle_minutes without gateway traffic.",
+        help_text="Sleep: leaves memory, and wakes up at the next request.",
     ),
     ConfigFieldSpec(
         name="idle_minutes",
-        label="Idle minutes before offload",
+        label="Sleep after (minutes)",
         widget="number",
         modes=ALL_LAUNCH_MODES,
         default=DEFAULT_IDLE_MINUTES,
         min_value=MIN_IDLE_MINUTES,
         max_value=MAX_IDLE_MINUTES,
-        help_text="Per-instance idle threshold when lifecycle mode is on demand (5–1440).",
+        help_text="From 5 to 1440.",
     ),
     ConfigFieldSpec(
         name="pinned",
-        label="Pin against LRU eviction",
+        label="Never stop to free memory",
         widget="checkbox",
         modes=ALL_LAUNCH_MODES,
         default=False,
-        help_text="Never stop this instance under memory-pressure LRU (idle offload still applies when on demand).",
+        help_text="It still falls asleep when you chose Sleep.",
     ),
     ConfigFieldSpec(
         name="warmup_on_load",
-        label="Warmup after load",
+        label="Prepare after start",
         widget="checkbox",
         modes=ALL_LAUNCH_MODES,
         default=True,
-        help_text="Run a 1-token generation after wake/start so Metal compile is paid before the first user request.",
+        help_text="The first answer comes faster.",
     ),
     ConfigFieldSpec(
         name="speculative_wake",
-        label="Speculative wake on discovery",
+        label="Wake up when an app looks at it",
         widget="checkbox",
         modes=ALL_LAUNCH_MODES,
         default=False,
-        help_text="When on demand and stopped, wake in the background on GET /v1/models/{id} or Ollama /api/show.",
+        help_text="For models that sleep: ready sooner for the first request.",
     ),
     ConfigFieldSpec(
         name="auto_restart",
-        label="Auto-restart on failure",
+        label="Start again after a failure",
         widget="checkbox",
         modes=ALL_LAUNCH_MODES,
         default=False,
-        help_text="Relaunch automatically when health checks report DOWN (opt-in).",
+        help_text="When the model stops answering.",
     ),
     ConfigFieldSpec(
         name="auto_restart_max_retries",
-        label="Max auto-restart attempts",
+        label="Tries after a failure",
         widget="number",
         modes=ALL_LAUNCH_MODES,
         default=3,
         min_value=1,
         max_value=20,
-        help_text="Stop retrying after this many attempts (1 hour freeze).",
+        help_text="Then it waits one hour.",
     ),
 )
 

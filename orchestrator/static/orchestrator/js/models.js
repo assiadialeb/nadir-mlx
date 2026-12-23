@@ -1,0 +1,375 @@
+// The Models page: the details panel, and the options, stop and delete sheets.
+(() => {
+    const REFRESH_MS = 4000;
+    const QUANTIZED_DRAFT = /(qat|[-_]4bit|[-_]8bit)/i;
+    const GROUPS = { model_id: 'basics', gateway_aliases: 'basics', host: 'network' };
+
+    const byId = (id) => document.getElementById(id);
+    const data = JSON.parse(byId('models-page-data').textContent);
+    const page = byId('models-page');
+    const list = page.querySelector('.models-list');
+    const form = byId('options-form');
+    const advanced = byId('options-advanced');
+    const modeSelect = byId('options-mode');
+    const profileSelect = byId('options-profile');
+    let current = null; // What the options sheet shows: { name, server, isOn }
+    let touched = false;
+
+    // --- Details panel ---
+
+    function select(key, open) {
+        const details = [...page.querySelectorAll('[data-details]')];
+        const shown = details.find((item) => item.dataset.details === key) ?? details[0];
+        if (!shown) return;
+        for (const item of details) item.hidden = item !== shown;
+        for (const row of page.querySelectorAll('[data-row]')) {
+            row.toggleAttribute('data-selected', row.dataset.row === shown.dataset.details);
+        }
+        page.toggleAttribute('data-open', open);
+        remember('nadir-model', shown.dataset.details);
+        remember('nadir-model-open', open ? '1' : '');
+    }
+
+    function remember(key, value) {
+        try {
+            sessionStorage.setItem(key, value);
+        } catch {
+            // Storage is blocked: the choice is lost with the page.
+        }
+    }
+
+    function remembered(key) {
+        try {
+            return sessionStorage.getItem(key);
+        } catch {
+            return null;
+        }
+    }
+
+    // --- Fields of the options sheet ---
+
+    function savedValue(field, mode, config) {
+        if (field.name === 'enable_thinking') {
+            const options = config.advanced ?? {};
+            const holder = mode === 'TEXT' ? options.chat_template_args : options;
+            return holder?.enable_thinking;
+        }
+        return field.section === 'ops' ? config.ops?.[field.name] : config[field.name];
+    }
+
+    function setValue(input, value) {
+        if (input.type === 'checkbox') input.checked = Boolean(value);
+        else input.value = Array.isArray(value) ? value.join(', ') : value ?? '';
+    }
+
+    function createInput(field) {
+        const input = document.createElement(field.widget === 'select' ? 'select' : 'input');
+        if (field.widget === 'select') {
+            for (const { value, label } of field.choices) input.append(new Option(label, value));
+        } else {
+            input.type = ['number', 'checkbox'].includes(field.widget) ? field.widget : 'text';
+            if (field.placeholder) input.placeholder = field.placeholder;
+            if (field.min != null) input.min = field.min;
+            if (field.max != null) input.max = field.max;
+            if (field.step != null) input.step = field.step;
+        }
+        if (input.type !== 'checkbox') input.className = 'field w-44';
+        input.id = `config_${field.name}`;
+        input.name = `config_${field.name}`;
+        return input;
+    }
+
+    function createRow(field, value) {
+        const row = document.createElement('div');
+        row.className = 'setting';
+        row.id = `row_${field.name}`;
+        const label = document.createElement('label');
+        label.htmlFor = `config_${field.name}`;
+        label.textContent = field.label;
+        if (field.help_text) {
+            const help = document.createElement('span');
+            help.className = 'setting-help';
+            help.textContent = field.help_text;
+            label.append(help);
+        }
+        const input = createInput(field);
+        setValue(input, value ?? field.default);
+        row.append(label, input);
+        return row;
+    }
+
+    function syncIdleMinutes() {
+        const mode = byId('config_lifecycle_mode');
+        const row = byId('row_idle_minutes');
+        if (mode && row) row.hidden = mode.value !== 'on_demand';
+    }
+
+    function renderFields(mode, config) {
+        const groups = {};
+        for (const box of form.querySelectorAll('[data-fields]')) {
+            box.replaceChildren();
+            groups[box.dataset.fields] = box;
+        }
+        for (const field of data.fields[mode] ?? []) {
+            const group = field.section === 'ops' ? 'ops' : GROUPS[field.name] ?? 'main';
+            groups[group].append(createRow(field, savedValue(field, mode, config)));
+        }
+        byId('options-main').hidden = !groups.main.childElementCount;
+        byId('config_lifecycle_mode')?.addEventListener('change', syncIdleMinutes);
+        syncIdleMinutes();
+        const keys = data.advancedKeys[mode] ?? [];
+        byId('options-keys').textContent = keys.length
+            ? `Allowed: ${keys.join(', ')}`
+            : 'Nothing more to set for this kind of model.';
+    }
+
+    // --- All settings (JSON) ---
+
+    /** The object typed by the user, or null when it is not valid JSON. */
+    function readAdvanced() {
+        try {
+            return JSON.parse(advanced.value.trim() || '{}');
+        } catch {
+            return null;
+        }
+    }
+
+    function writeAdvanced(value) {
+        advanced.value = Object.keys(value).length ? JSON.stringify(value, null, 2) : '';
+    }
+
+    /** Thinking has its own checkbox: it is left out of the JSON. */
+    function withoutThinking(options) {
+        const copy = structuredClone(options ?? {});
+        delete copy.enable_thinking;
+        if (copy.chat_template_args) {
+            delete copy.chat_template_args.enable_thinking;
+            if (!Object.keys(copy.chat_template_args).length) delete copy.chat_template_args;
+        }
+        return copy;
+    }
+
+    function applyDefaults(defaults) {
+        for (const [key, value] of Object.entries(defaults ?? {})) {
+            const input = key === 'advanced' ? null : byId(`config_${key}`);
+            if (input) setValue(input, value);
+        }
+        const typed = readAdvanced();
+        if (!typed || !defaults?.advanced) return;
+        for (const [key, value] of Object.entries(defaults.advanced)) {
+            if (typed[key] == null || typed[key] === '') typed[key] = value;
+        }
+        writeAdvanced(typed);
+    }
+
+    // --- Fast generation (MTP) with a second, small model ---
+
+    function suggestAssistant(mode) {
+        const hint = byId('options-mtp');
+        const assistant = mode === 'MULTIMODAL' ? data.mtpAssistants[current.name] : null;
+        const typed = readAdvanced();
+        const wanted = Boolean(assistant && typed && String(typed.draft_kind).toLowerCase() === 'mtp');
+        hint.hidden = !wanted;
+        if (!wanted) return;
+        if (!typed.draft_model) {
+            typed.draft_model = assistant;
+            writeAdvanced(typed);
+        }
+        hint.textContent = `Faster with ${assistant}. You can change it in All settings.`;
+    }
+
+    function warnAboutDraft() {
+        const typed = readAdvanced();
+        const isMtp = String(typed?.draft_kind).toLowerCase() === 'mtp';
+        const warning = byId('options-mtp-warning');
+        warning.hidden = !(isMtp && QUANTIZED_DRAFT.test(typed.draft_model ?? ''));
+        warning.textContent = 'This draft_model is compressed (qat, 4bit or 8bit): it stops the server. Choose a bf16 one.';
+    }
+
+    // --- Options sheet ---
+
+    function fillNew(mode) {
+        renderFields(mode, {});
+        writeAdvanced({});
+        applyDefaults(data.defaults[mode]?.[current.name]);
+        const name = byId('config_model_id');
+        if (name && !name.value) name.value = current.name;
+        suggestAssistant(mode);
+    }
+
+    function fillProfiles(mode) {
+        const profiles = data.profiles[mode]?.[current.name] ?? [];
+        profileSelect.replaceChildren(
+            new Option('Standard', ''),
+            ...profiles.map(({ id, label }) => new Option(label, id)),
+        );
+        // For a saved server, a profile would replace what the user set.
+        byId('options-profile-row').hidden = !profiles.length || Boolean(current.server);
+    }
+
+    function fill(mode) {
+        if (current.server) {
+            const config = data.configs[current.server] ?? {};
+            renderFields(mode, config);
+            writeAdvanced(withoutThinking(config.advanced));
+        } else {
+            fillNew(mode);
+        }
+        fillProfiles(mode);
+        warnAboutDraft();
+    }
+
+    function showButtons() {
+        const { server, isOn } = current;
+        byId('options-duplicate').hidden = !server;
+        byId('options-save').hidden = !server || isOn;
+        let label = 'Start';
+        if (server) label = isOn ? 'Save and Restart' : 'Save and Start';
+        byId('options-start').textContent = label;
+        byId('options-note').textContent = isOn
+            ? 'It restarts to use the new options: your apps wait a moment.'
+            : '';
+    }
+
+    function describeProfile() {
+        const meta = data.registry[current.name] ?? {};
+        const parts = [meta.family_id, meta.upstream].filter(Boolean);
+        byId('options-registry').textContent = parts.length ? `Known model: ${parts.join(' · ')}` : '';
+    }
+
+    function prepare(button) {
+        const { options, start, mode, server, port, url } = button.dataset;
+        current = { name: options ?? start, server, isOn: 'on' in button.dataset };
+        form.action = url ?? form.dataset.startUrl;
+        byId('options-title').textContent = current.name;
+        byId('options-model').value = current.name;
+        byId('options-port').value = port ?? '';
+        const modes = new Set([...(data.modes[current.name] ?? []), mode]);
+        modeSelect.replaceChildren(...[...modes].map((item) => new Option(data.kinds[item] ?? item, item)));
+        modeSelect.value = mode;
+        describeProfile();
+        fill(mode);
+        showButtons();
+        return modes.size;
+    }
+
+    function duplicate() {
+        current = { name: current.name, isOn: false };
+        form.action = form.dataset.startUrl;
+        byId('options-port').value = '';
+        const name = byId('config_model_id');
+        name.value = `${name.value || current.name}-2`;
+        byId('config_gateway_aliases').value = '';
+        fillProfiles(modeSelect.value);
+        showButtons();
+        byId('options-note').textContent = 'A second server for this model, with its own name and options.';
+        name.focus();
+    }
+
+    /** Turned on for the first time: with one possible use, there is nothing to ask. */
+    function start(button) {
+        const choices = prepare(button);
+        if (choices > 1) {
+            byId('options-sheet').showModal();
+            return;
+        }
+        button.disabled = true;
+        form.submit();
+    }
+
+    // --- Stop and delete ---
+
+    function askStop(button) {
+        const sheet = byId('stop-sheet');
+        sheet.querySelector('form').action = button.dataset.stop;
+        sheet.querySelector('[data-name]').textContent = button.dataset.name;
+        for (const text of sheet.querySelectorAll('[data-when]')) {
+            text.hidden = text.dataset.when !== button.dataset.when;
+        }
+        sheet.showModal();
+    }
+
+    function askDelete(button) {
+        const sheet = byId('delete-sheet');
+        const { model, size, serverUrl } = button.dataset;
+        const hasFiles = !('noFiles' in button.dataset);
+        const target = sheet.querySelector('form');
+        const [settings, files] = target.elements.what;
+        const setAction = () => { target.action = files.checked ? target.dataset.modelUrl : serverUrl; };
+        sheet.querySelector('[data-name]').textContent = model;
+        sheet.querySelector('[data-size]').textContent = size ? `Frees ${size}.` : '';
+        sheet.querySelector('[data-settings-choice]').hidden = !serverUrl;
+        sheet.querySelector('[data-files-choice]').hidden = !hasFiles;
+        target.elements.model_name.value = model;
+        settings.checked = Boolean(serverUrl);
+        files.checked = !serverUrl;
+        settings.onchange = setAction;
+        files.onchange = setAction;
+        setAction();
+        sheet.showModal();
+    }
+
+    // --- Events ---
+
+    const actions = {
+        select: (button) => select(button.dataset.select, true),
+        options: (button) => { prepare(button); byId('options-sheet').showModal(); },
+        start,
+        delete: askDelete,
+        close: (button) => button.closest('dialog').close(),
+    };
+
+    document.addEventListener('click', (event) => {
+        const button = event.target.closest('button');
+        if (!button) return;
+        if ('stop' in button.dataset) {
+            event.preventDefault();
+            askStop(button);
+            return;
+        }
+        const action = Object.keys(actions).find((name) => name in button.dataset);
+        if (action) actions[action](button);
+    });
+
+    byId('details-back')?.addEventListener('click', () => {
+        select(remembered('nadir-model'), false);
+    });
+    byId('options-duplicate').addEventListener('click', duplicate);
+    byId('options-save').addEventListener('click', () => { byId('options-restart').disabled = true; });
+    byId('options-start').addEventListener('click', () => { byId('options-restart').disabled = false; });
+    modeSelect.addEventListener('change', () => fill(modeSelect.value));
+    advanced.addEventListener('input', warnAboutDraft);
+    profileSelect.addEventListener('change', () => {
+        const mode = modeSelect.value;
+        const profile = data.profiles[mode]?.[current.name]?.find(({ id }) => id === profileSelect.value);
+        fillNew(mode);
+        applyDefaults(profile?.server_config);
+        suggestAssistant(mode);
+        warnAboutDraft();
+    });
+
+    for (const lifecycle of page.querySelectorAll('[data-lifecycle-form]')) {
+        lifecycle.addEventListener('change', () => lifecycle.requestSubmit());
+    }
+    const filter = byId('models-filter');
+    for (const choice of filter?.querySelectorAll('select') ?? []) {
+        choice.addEventListener('change', () => filter.requestSubmit());
+    }
+
+    // --- Starts and stops run in the background: the page follows them ---
+
+    function followTransitions() {
+        if (!page.querySelector('[data-instance-transition]')) return;
+        setTimeout(() => {
+            if (touched) return;
+            if (document.querySelector('dialog[open]')) followTransitions();
+            else globalThis.location.reload();
+        }, REFRESH_MS);
+    }
+
+    page.addEventListener('input', () => { touched = true; });
+    globalThis.addEventListener('pagehide', () => remember('nadir-scroll', String(list.scrollTop)));
+    list.scrollTop = Number(remembered('nadir-scroll')) || 0;
+    select(remembered('nadir-model'), remembered('nadir-model-open') === '1');
+    followTransitions();
+})();

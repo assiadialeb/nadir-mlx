@@ -498,7 +498,7 @@ Example workflow:
 
 ## Privacy & security
 
-- **No outbound telemetry** — Nadir MLX does not phone home or use cloud analytics (optional **local** gateway TTFT / cache metrics stay in your DB and Servers UI only)
+- **No outbound telemetry** — Nadir MLX does not phone home or use cloud analytics (optional **local** gateway TTFT / cache metrics stay in your DB and Activity page only)
 - **Local processing** — inference never leaves your Mac (except Hugging Face downloads you trigger)
 - **Session auth** — protect the dashboard with Django users
 - **Loopback by default** — gateway and MLX instances bind to `127.0.0.1`; prefer the gateway for clients and keep inference ports private

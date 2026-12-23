@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import re
 from collections.abc import Mapping
 from typing import Any, Literal
@@ -618,8 +617,3 @@ def build_models_by_server_type(installed_models: list[dict[str, Any]]) -> dict[
             if model.get(capability_key)
         )
     return mapping
-
-
-def models_by_server_type_json(installed_models: list[dict[str, Any]]) -> str:
-    """Serialize compatible models for client-side select filtering."""
-    return json.dumps(build_models_by_server_type(installed_models))

@@ -1,0 +1,161 @@
+"""Rows of the Models page: one per server, and one per installed model that has none."""
+
+from __future__ import annotations
+
+from typing import Any, Iterable
+
+from orchestrator.lifecycle_selectors import enrich_instance_lifecycle_ui
+from orchestrator.mac_model_fit import load_mac_hardware_profile
+from orchestrator.memory_pressure import host_available_bytes
+from orchestrator.models import InferenceInstance
+from orchestrator.server_types import SERVER_TYPES
+from orchestrator.ui_selectors import LAUNCH_MODE_CAPABILITY_KEYS, apply_installed_models_filters
+
+# Plain names of what a model does: (kind, use).
+KINDS: dict[str, tuple[str, str]] = {
+    "TEXT": ("Text", "Chat and writing"),
+    "MULTIMODAL": ("Vision", "Chat with pictures"),
+    "EMBEDDING": ("Search", "Search in documents"),
+    "RERANKER": ("Ranking", "Sort search results"),
+    "IMAGE": ("Images", "Create images"),
+    "TTS": ("Voice", "Text to speech"),
+    "STT": ("Transcription", "Speech to text"),
+}
+_API_PATHS = {server_type["id"]: server_type["api_hint"] for server_type in SERVER_TYPES}
+_STATES = {
+    "ready": ("Running", "ready"),
+    "running": ("Running", "ready"),
+    "waking": ("Starting…", "busy"),
+    "loading": ("Starting…", "busy"),
+    "sleeping": ("Asleep", "asleep"),
+    "stopped": ("Stopped", "stopped"),
+    "failed": ("Did not start", "failed"),
+}
+_GB = 1024**3
+
+
+def kind_choices() -> list[tuple[str, str]]:
+    return [(mode, kind) for mode, (kind, _use) in KINDS.items()]
+
+
+def _kind_fields(mode: str) -> dict[str, str]:
+    kind, use = KINDS.get(mode, KINDS["TEXT"])
+    return {
+        "mode": mode,
+        "kind": kind,
+        "use": use,
+        "api_path": _API_PATHS.get(mode, ""),
+        "tile_class": _tile_class(mode),
+    }
+
+
+def _tile_class(mode: str) -> str:
+    return f"tile--{mode.lower()}"
+
+
+def model_modes(model: dict[str, Any]) -> list[str]:
+    """Kinds of server this model can run as, the most likely first."""
+    return [mode for mode, key in LAUNCH_MODE_CAPABILITY_KEYS.items() if model.get(key)]
+
+
+def _server_row(instance: InferenceInstance, model: dict[str, Any] | None) -> dict[str, Any]:
+    enrich_instance_lifecycle_ui(instance)
+    state, dot = _STATES.get(instance.status_badge_variant, _STATES["stopped"])
+    if instance.transition_in_progress and instance.status != "LOADING":
+        state = "Working…"
+    return {
+        "key": f"server-{instance.pk}",
+        "name": instance.model_name,
+        "model": model,
+        "instance": instance,
+        "alias": (instance.server_config or {}).get("model_id") or instance.model_name,
+        "state": state,
+        "dot": dot,
+        "dot_class": f"dot--{dot}",
+        "is_on": instance.status in ("RUNNING", "LOADING"),
+        # A model that sleeps is on: it wakes up at the next request.
+        "is_enabled": instance.status in ("RUNNING", "LOADING") or dot == "asleep",
+        "is_available": dot in ("ready", "busy", "asleep"),
+        "can_test": instance.status == "RUNNING" and instance.launch_mode in ("TEXT", "MULTIMODAL"),
+        **_kind_fields(instance.launch_mode),
+    }
+
+
+def _model_row(model: dict[str, Any]) -> dict[str, Any]:
+    modes = model_modes(model)
+    return {
+        "key": f"model-{model['name']}",
+        "name": model["name"],
+        "model": model,
+        "instance": None,
+        "alias": model["name"],
+        "state": "Stopped",
+        "dot": "stopped",
+        "dot_class": "dot--stopped",
+        "is_on": False,
+        "is_enabled": False,
+        "is_available": False,
+        **_kind_fields(modes[0] if modes else "TEXT"),
+    }
+
+
+def build_rows(
+    models: list[dict[str, Any]],
+    instances: Iterable[InferenceInstance],
+    *,
+    query: str = "",
+    capability: str = "",
+    sort: str = "name_asc",
+) -> dict[str, list[dict[str, Any]]]:
+    """Rows of the three lists: available to applications, off, and models that cannot run."""
+    by_model: dict[str, list[InferenceInstance]] = {}
+    for instance in instances:
+        by_model.setdefault(instance.model_name, []).append(instance)
+
+    # A server whose model was deleted or moved stays in the list, so that it can be removed.
+    known = {model["name"] for model in models}
+    orphans = [
+        {
+            "name": name,
+            "disk_size_bytes": 0,
+            "is_missing": True,
+            "has_launch_mode": True,
+            **{LAUNCH_MODE_CAPABILITY_KEYS[server.launch_mode]: True for server in servers},
+        }
+        for name, servers in by_model.items()
+        if name not in known
+    ]
+    lists: dict[str, list[dict[str, Any]]] = {"available": [], "off": [], "unsupported": []}
+    for model in apply_installed_models_filters(
+        [*models, *orphans], query=query, capability=capability, sort=sort
+    ):
+        servers = by_model.get(model["name"], [])
+        if not servers:
+            lists["off" if model["has_launch_mode"] else "unsupported"].append(_model_row(model))
+        for server in servers:
+            row = _server_row(server, None if model.get("is_missing") else model)
+            lists["available" if row["is_available"] else "off"].append(row)
+    return lists
+
+
+def memory_summary(models: list[dict[str, Any]], instances: Iterable[InferenceInstance]) -> dict[str, Any]:
+    """Memory of the Mac: what the files of running models take, and what is free now."""
+    sizes = {model["name"]: model["disk_size_bytes"] for model in models}
+    total = load_mac_hardware_profile().total_ram_bytes
+    available = host_available_bytes()
+    parts = [
+        {
+            "name": instance.model_name,
+            "tile_class": _tile_class(instance.launch_mode),
+            "gb": round(sizes[instance.model_name] / _GB, 1),
+            "percent": round(100 * sizes[instance.model_name] / total, 1) if total else 0,
+        }
+        for instance in instances
+        if instance.status == "RUNNING" and sizes.get(instance.model_name)
+    ]
+    return {
+        "parts": sorted(parts, key=lambda part: part["gb"], reverse=True),
+        "used_gb": round(sum(part["gb"] for part in parts), 1),
+        "total_gb": round(total / _GB) if total else None,
+        "free_gb": round(available / _GB) if available else None,
+    }

@@ -1,0 +1,54 @@
+<dialog class="sheet" id="options-sheet" aria-labelledby="options-title">
+    <form method="POST" id="options-form" data-start-url="{% url 'start_instance' %}">
+        {% csrf_token %}
+        <input type="hidden" name="model_name" id="options-model">
+        <input type="hidden" name="restart_after" id="options-restart" value="1">
+        <div class="space-y-5">
+        <div>
+            <h2 id="options-title" class="text-base font-bold break-all"></h2>
+            <p class="text-xs text-slate-500" id="options-note"></p>
+        </div>
+        <section>
+            <h3 class="group-title">Basics</h3>
+            <div class="card">
+                <div data-fields="basics"></div>
+                <div class="setting"><label for="options-mode">Use as<span class="setting-help">What the model does for your apps.</span></label><select name="launch_mode" id="options-mode" class="field"></select></div>
+                <div class="setting" id="options-profile-row"><label for="options-profile">Performance<span class="setting-help">Faster settings made for this model.</span></label><select id="options-profile" class="field"></select></div>
+            </div>
+            <p class="setting-help" id="options-registry"></p>
+        </section>
+        <section id="options-main">
+            <h3 class="group-title">This kind of model</h3>
+            <div class="card" data-fields="main"></div>
+        </section>
+        <div class="card">
+            <details>
+                <summary class="details-link">Start and restart{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</summary>
+                <div class="border-t border-slate-200" data-fields="ops"></div>
+            </details>
+            <details class="border-t border-slate-200">
+                <summary class="details-link">Port and network{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</summary>
+                <div class="border-t border-slate-200">
+                    <div class="setting"><label for="options-port">Port<span class="setting-help">Empty: chosen by itself.</span></label><input type="number" name="port" id="options-port" min="1024" max="65535" placeholder="Auto" class="field w-24"></div>
+                    <div data-fields="network"></div>
+                </div>
+            </details>
+            <details class="border-t border-slate-200" id="options-advanced-fold">
+                <summary class="details-link">All settings (JSON){% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</summary>
+                <div class="border-t border-slate-200 p-3 space-y-2">
+                    <textarea name="config_advanced" id="options-advanced" rows="5" aria-label="All settings in JSON" class="field w-full p-3 font-mono" placeholder='{"adapter_path": "/path/to/lora"}'></textarea>
+                    <p class="setting-help" id="options-keys"></p>
+                </div>
+            </details>
+        </div>
+        <p class="text-xs text-slate-500" id="options-mtp" hidden></p>
+        <p class="text-xs text-amber-700" id="options-mtp-warning" role="alert" hidden></p>
+        <div class="flex flex-wrap gap-2">
+            <button type="button" class="btn" id="options-duplicate">Duplicate</button>
+            <button type="button" class="btn ml-auto" data-close>Cancel</button>
+            <button type="submit" class="btn" id="options-save">Save</button>
+            <button type="submit" class="btn btn--main" id="options-start"></button>
+        </div>
+        </div>
+    </form>
+</dialog>

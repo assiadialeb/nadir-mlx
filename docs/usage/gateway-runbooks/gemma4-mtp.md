@@ -15,16 +15,15 @@ Operational procedure for **Multi-Token Prediction (MTP)** on Gemma 4 E2B/E4B vi
 
 ## 1. Create the MULTIMODAL server (UI)
 
-1. Open **Servers** → **Create server**
-2. **Server type:** Multimodal
-3. **Model:** `gemma-4-E4B-it-qat-4bit` (or E2B QAT variant)
-4. Expand **Server configuration**
-5. Either:
-   - Select performance profile **Gemma 4 E4B MTP (perf)**, or
+1. Open **Models** and select `gemma-4-E4B-it-qat-4bit` (or E2B QAT variant)
+2. Click **Options…**
+3. **Use as:** Vision
+4. Either:
+   - Select the **Performance** profile **Gemma 4 E4B MTP (perf)**, or
    - Rely on auto-suggest (QAT target → bf16 assistant hint), or
-   - Paste Advanced JSON manually (see below)
-6. Set **Gateway alias** (e.g. `gemma-4-e4b-mtp`)
-7. **Start server** and wait until status is **Running**
+   - Paste **All settings (JSON)** manually (see below)
+5. Set **Name in your apps** (e.g. `gemma-4-e4b-mtp`)
+6. Click **Start** and wait until status is **Running**
 
 **Advanced JSON (manual):**
 
@@ -85,7 +84,7 @@ Use the **Benchmark** page with the same instance, or compare draft on/off in a 
 ## Read logs
 
 ```bash
-# From Django UI: Servers → instance → View logs
+# From Django UI: Models → model → Show log
 # Or on disk:
 tail -f logs/<model-folder>_<port>.log
 ```

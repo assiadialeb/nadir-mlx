@@ -47,7 +47,7 @@ def _selector(html: str) -> str:
 
 
 @pytest.mark.ac("MLX-150:AC1")
-@pytest.mark.parametrize("path", ["/servers/", "/models/", "/benchmark/", "/benchmark/history/", "/settings/"])
+@pytest.mark.parametrize("path", ["/servers/", "/models/", "/activity/", "/benchmark/", "/benchmark/history/", "/settings/"])
 def test_every_page_offers_the_three_themes(signed_in, path) -> None:
     selector = _selector(signed_in.get(path).content.decode())
     assert re.findall(r'value="(\w+)"', selector) == ["light", "dark", "system"]
@@ -229,16 +229,30 @@ def test_dark_chart_colours_stand_out() -> None:
     assert all(_contrast(dark[name], dark["white"]) >= 3 for name in series)
 
 
-@pytest.mark.ac("MLX-150:AC6")
-def test_light_colours_are_those_of_tailwind() -> None:
+@pytest.mark.ticket("MLX-159")
+@pytest.mark.ac("MLX-159:AC1")
+def test_light_colours_are_those_of_the_approved_design() -> None:
     light = _palette(":root")
     assert light.keys() == _palette(":root.dark").keys()
     assert light["white"] == (255, 255, 255)
-    assert light["slate-50"] == (248, 250, 252)
-    assert light["slate-900"] == (15, 23, 42)
-    assert light["indigo-600"] == (79, 70, 229)
-    assert light["amber-700"] == (180, 83, 9)
+    assert light["slate-50"] == (245, 245, 247)
+    assert light["slate-900"] == (29, 29, 31)
+    assert light["indigo-600"] == (0, 98, 196)
+    assert light["amber-700"] == (138, 82, 0)
     assert light["rose-700"] == (190, 18, 60)
+
+
+@pytest.mark.ticket("MLX-159")
+@pytest.mark.ac("MLX-159:AC1")
+@pytest.mark.parametrize("theme", [":root", ":root.dark"])
+def test_texts_are_readable_on_the_window_and_the_sidebar(theme) -> None:
+    colours = _palette(theme)
+    texts = ["slate-500", "slate-600", "slate-700", "slate-800", "slate-900", "indigo-600", "indigo-700",
+             "rose-600", "amber-700"]
+    unreadable = {(text, back): round(_contrast(colours[text], colours[back]), 2)
+                  for text in texts for back in ("white", "slate-50", "side")
+                  if _contrast(colours[text], colours[back]) < 4.5}
+    assert not unreadable
 
 
 # Styles and font served by Nadir

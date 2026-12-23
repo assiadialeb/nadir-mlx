@@ -18,7 +18,7 @@ Last updated: November 2026 — batch v2 (MLX-133), Anthropic cache usage (MLX-1
 | Wake / idle stop for instances | ✅ [runbook](instance-lifecycle.md) |
 | Activity heartbeat + LRU eviction grace | ✅ mid-request `last_used_at` (~15s); grace ≥ `2 ×` heartbeat |
 | Global upstream cap + batch share | ✅ `NADIR_GATEWAY_MAX_CONCURRENT_GLOBAL` + `X-Nadir-Priority: batch` / `NADIR_GATEWAY_BATCH_MAX_SHARE` |
-| Gateway TTFT / cache telemetry | ✅ `NADIR_GATEWAY_TELEMETRY_*`; Servers UI + DB retain; usage-only SSE stripped when client did not opt in |
+| Gateway TTFT / cache telemetry | ✅ `NADIR_GATEWAY_TELEMETRY_*`; Activity page + DB retain; usage-only SSE stripped when client did not opt in |
 | Anthropic prompt cache usage fields | ✅ `cache_read_input_tokens`; `input_tokens` = non-cached (JSON + stream `message_delta`) |
 | API key auth on gateway | ✅ optional on loopback; required for non-loopback binds via `NADIR_GATEWAY_API_KEY` |
 | Trusted Host / Origin guard | ✅ `TrustedHostMiddleware` + reject unknown `Origin`; JSON `Content-Type` required (or absent) |
