@@ -12,7 +12,7 @@ from django.core.management import call_command
 from django.core.management.base import BaseCommand
 from django.db import connection
 
-from mlx_orchestrator.database import enable_sqlite_wal
+from mlx_orchestrator.database import back_up_before_migrations, enable_sqlite_wal
 from orchestrator.app_access import refuse_on_network
 from orchestrator.models_folder import use_default_on_new_install
 from orchestrator.serve_supervisor import (
@@ -84,6 +84,9 @@ class Command(BaseCommand):
         enable_sqlite_wal(connection)
 
         if not options["skip_migrate"]:
+            backup = back_up_before_migrations(connection)
+            if backup:
+                self.stdout.write(f"The database was copied to {backup}")
             self.stdout.write("Running migrate…")
             self.stdout.flush()
             call_command("migrate", interactive=False, verbosity=1)

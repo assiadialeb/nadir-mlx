@@ -24,7 +24,7 @@ The app is not signed by Apple yet, so macOS stops it the first time. Only do th
 2. Open **System Settings > Privacy & Security**, and scroll down to **Security**.
 3. Next to the message about Nadir-MLX, click **Open Anyway**, and confirm.
 
-macOS asks once for each version.
+macOS asks once for each version that you download by hand, not for the updates made from the app.
 
 ??? note "Check the downloaded file"
     Each release also has a `.sha256` file. With both files in Downloads:
@@ -55,7 +55,15 @@ Closing the window leaves the models running for your apps. **Quit Nadir-MLX**, 
 
 ## Update
 
-Quit Nadir-MLX, download the new version, and replace the app in Applications. Your models and settings stay: nothing is stored inside the app.
+Click **Check for Updates…** in the menu of the icon, then **Install Update**. Nadir-MLX downloads the new version, stops the models, and opens again. Models set to **Always on** start again by themselves.
+
+Your models and settings stay: nothing is stored inside the app.
+
+- **Automatic check:** Nadir-MLX asks you once if it can look for updates each day. To change your mind, open the window, then **Nadir-MLX > Check for Updates Automatically** in the menu bar. The check asks GitHub for the latest version, and sends nothing about you or your models. Nothing is installed without your click.
+- **From version 0.5.0:** it cannot update itself. Quit it, download the new version, and replace the app in Applications. The next updates are made from the app.
+
+??? note "Go back to the state before an update"
+    When an update changes the database, a copy is made first: `db.sqlite3.before-update`, in `~/Library/Application Support/Nadir`. To use it, quit Nadir-MLX, delete `db.sqlite3`, `db.sqlite3-wal` and `db.sqlite3-shm`, rename the copy to `db.sqlite3`, and put the former app back in Applications.
 
 ## Uninstall
 

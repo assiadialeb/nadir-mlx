@@ -32,6 +32,10 @@
     <string>Nadir-MLX stores its models in the folder you chose.</string>
     <key>NSDesktopFolderUsageDescription</key>
     <string>Nadir-MLX stores its models in the folder you chose.</string>
+    <key>SUVerifyUpdateBeforeExtraction</key>
+    <true/>
+    <key>SUAllowsAutomaticUpdates</key>
+    <false/>
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsLocalNetworking</key>

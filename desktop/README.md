@@ -7,7 +7,8 @@ A small native app: a menu bar icon, the dashboard in its own window, and a real
 | For | using Nadir | developing Nadir |
 | Contains | Python, Nadir and its packages | only the window |
 | Needs | macOS 15, Apple Silicon | macOS 14, a Nadir folder with its `venv` |
-| Size | about 1.6 GB, 300 MB compressed | under 1 MB |
+| Size | about 1.6 GB, 540 MB compressed | about 4 MB |
+| Updates | from the app | with the folder |
 
 Building either one needs the Xcode command line tools. Xcode itself is not needed.
 
@@ -41,13 +42,31 @@ Publishing a GitHub release builds `Nadir-MLX-<version>.dmg` on a Mac runner and
 
   It takes the code of the tag on GitHub, not the files of this folder, and runs the Swift tests first. It never replaces a file already attached. `--dry-run` does everything except attaching.
 
+## Updates
+
+The standalone app updates itself with [Sparkle](https://sparkle-project.org). It reads `appcast.xml` from the latest release: version, notes, address of the `.dmg` and its signature. It refuses a file that is not signed with the update key, and keeps the installed version when anything fails. An Apple certificate is not needed.
+
+**Once, before the first release with updates:**
+
+```bash
+desktop/scripts/create-update-key.sh
+```
+
+It creates the key in the Keychain of this Mac, gives it to GitHub as the secret `NADIR_UPDATE_KEY`, and writes the public key to `desktop/update-public-key.txt`, to commit. Without that file, the app is built without updates.
+
+**Keep a copy of the private key in a password manager.** If it is lost, the installed apps refuse every later version: each user has to replace the app by hand.
+
+**At each release,** the workflow or `publish-dmg.sh` signs the `.dmg` and attaches `appcast.xml` last. The notes shown in the app are those of the release at that moment. A pre-release is never offered. Until the file is attached, the check of the app says to try again later.
+
+Before an update that changes the database, `manage.py serve` copies it to `db.sqlite3.before-update`. Only the last copy is kept.
+
 ## Data of the standalone app
 
 Nothing is written inside the app: replacing it with a newer one keeps everything.
 
 | What | Where |
 |---|---|
-| Database, settings, logs of the models, optional `.env` | `~/Library/Application Support/Nadir` |
+| Database and its copy before the last update, settings, logs of the models, optional `.env` | `~/Library/Application Support/Nadir` |
 | Models | `~/Nadir/Models`, or the folder chosen in the settings page |
 | API keys | macOS Keychain |
 | Log of the app | `~/Library/Logs/Nadir` |
@@ -73,6 +92,7 @@ The app holds two versions of MLX. On macOS 26 and later it uses the one that kn
 | Show Logs | Opens the log of the app |
 | Choose Nadir-MLX Folder… | Uses the Nadir of another folder, for developers |
 | Use Built-in Nadir-MLX | Only when another folder is used |
+| Check for Updates… | Standalone app only. Becomes "Update to …" when a new version waits |
 | Quit Nadir-MLX (⌘Q) | Stops everything |
 
 The models and the address only show for a Nadir started by the app: another one does not know its secret.

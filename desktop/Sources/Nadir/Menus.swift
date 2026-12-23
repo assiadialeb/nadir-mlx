@@ -23,7 +23,7 @@ extension NadirStack.State {
 /// Menus shown while the window is open; they also give copy, paste and quit shortcuts.
 @MainActor
 enum MainMenu {
-    static func make() -> NSMenu {
+    static func make(offersUpdates: Bool = false) -> NSMenu {
         let main = NSMenu()
         add(to: main, "Nadir-MLX", [
             NSMenuItem(
@@ -31,6 +31,7 @@ enum MainMenu {
                 action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
                 keyEquivalent: ""
             ),
+        ] + (offersUpdates ? updates : []) + [
             .separator(),
             NSMenuItem(title: "Settings…", action: #selector(AppDelegate.openSettings), keyEquivalent: ","),
             .separator(),
@@ -59,6 +60,17 @@ enum MainMenu {
             NSMenuItem(title: "Minimize", action: #selector(NSWindow.performMiniaturize), keyEquivalent: "m"),
         ])
         return main
+    }
+
+    private static var updates: [NSMenuItem] {
+        [
+            NSMenuItem(title: "Check for Updates…", action: #selector(AppDelegate.checkForUpdates), keyEquivalent: ""),
+            NSMenuItem(
+                title: "Check for Updates Automatically",
+                action: #selector(AppDelegate.toggleUpdateChecks),
+                keyEquivalent: ""
+            ),
+        ]
     }
 
     private static func add(to main: NSMenu, _ title: String, _ items: [NSMenuItem]) {

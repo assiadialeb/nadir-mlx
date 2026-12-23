@@ -8,12 +8,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var stack: NadirStack?
     private var statusMenu: StatusMenu?
     private var window: DashboardWindow?
+    private var updater: AppUpdater?
     private var quitApproved = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if handOverToRunningCopy() { return }
-        NSApp.mainMenu = MainMenu.make()
+        updater = AppUpdater()
+        NSApp.mainMenu = MainMenu.make(offersUpdates: updater != nil)
         statusMenu = StatusMenu(target: self)
+        if let updater {
+            statusMenu?.showUpdates(waiting: updater.waiting)
+            updater.onChange = { [weak self] in self?.statusMenu?.showUpdates(waiting: $0) }
+        }
         statusMenu?.content = { [weak self] in await self?.stack?.menu() }
         statusMenu?.onSwitch = { [weak self] model, isOn in self?.turn(model, on: isOn) }
         window = DashboardWindow(target: self)
@@ -128,6 +134,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window?.show(page: "settings/")
     }
 
+    @objc func checkForUpdates(_ sender: Any?) {
+        updater?.check()
+    }
+
+    @objc func toggleUpdateChecks(_ sender: Any?) {
+        guard let updater else { return }
+        updater.checksAutomatically.toggle()
+    }
+
     @objc func copyAddress(_ sender: NSMenuItem) {
         guard let address = sender.representedObject as? String else { return }
         NSPasteboard.general.clearContents()
@@ -233,6 +248,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 extension AppDelegate: NSMenuItemValidation {
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        item.action != #selector(openSettings) || stack?.state == .running
+        switch item.action {
+        case #selector(openSettings):
+            return stack?.state == .running
+        case #selector(checkForUpdates):
+            return updater?.canCheck ?? false
+        case #selector(toggleUpdateChecks):
+            item.state = updater?.checksAutomatically == true ? .on : .off
+            return updater != nil
+        default:
+            return true
+        }
     }
 }
