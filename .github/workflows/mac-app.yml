@@ -94,6 +94,6 @@ jobs:
           if ! grep -q "not signed by Apple" notes.md; then
             printf '\n\n%s\n' "The Mac app is not signed by Apple yet: \
           macOS asks for a confirmation the first time. See \
-          https://assiadialeb.github.io/nadir-mlx/installation/" >> notes.md
+          https://assiadialeb.github.io/nadir-mlx/installation.html" >> notes.md
             gh release edit "$TAG" --notes-file notes.md
           fi
