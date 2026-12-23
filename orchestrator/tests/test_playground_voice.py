@@ -8,12 +8,15 @@ import json
 import logging
 import wave
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
+import numpy as np
 import pytest
 from django.contrib.auth import get_user_model
 
-from orchestrator import playground_voice, playground_work
+from orchestrator import playground_voice, playground_work, stt_server
+from orchestrator.stt_streaming import TranscriptionOptions
 from orchestrator.tests.test_playground import make_model, one_answer, send
 
 pytestmark = [pytest.mark.ticket("MLX-177"), pytest.mark.django_db]
@@ -101,6 +104,22 @@ def test_a_sound_becomes_a_text(page, ear) -> None:
     assert b'name="language"' not in asked[1].content
     assert events[0]["transcript"] == "Bonjour."
     assert events[0]["done"]["sound_seconds"] == 3.2
+
+
+@pytest.mark.ac("MLX-177:AC6")
+@pytest.mark.parametrize("backend", ["whisper", "parakeet"])
+def test_the_length_is_that_of_the_whole_file(monkeypatch, backend) -> None:
+    """Parakeet gives no segments, and those of Whisper stop at the last word."""
+    monkeypatch.setattr(stt_server, "_waveform_for_backend", lambda waveform, _backend: waveform)
+    model = SimpleNamespace(generate=lambda _sound, **_options: SimpleNamespace(
+        text="Bonjour.", segments=[{"start": 0.0, "end": 1.0}] if backend == "whisper" else None
+    ))
+    options = TranscriptionOptions(
+        task="transcribe", language=None, chunk_duration=30.0, word_timestamps=False,
+        prompt=None, temperature=None, backend=backend,
+    )
+    result = stt_server._run_transcription(model, np.zeros(40_000, dtype=np.float32), options)
+    assert result["duration"] == 2.5
 
 
 def test_an_unknown_length_is_left_out(page, ear) -> None:

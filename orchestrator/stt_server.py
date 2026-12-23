@@ -39,6 +39,8 @@ logger = logging.getLogger(__name__)
 
 app = FastAPI(title="MLX STT Server")
 _state: dict[str, object] = {}
+# Samples per second of a decoded file.
+WAVEFORM_RATE = 16_000
 
 
 class TranscriptionDefaults(BaseModel):
@@ -204,7 +206,10 @@ def _run_transcription(
 ) -> dict[str, Any]:
     model_input = _waveform_for_backend(waveform, options.backend)
     result = stt_model.generate(model_input, **build_generate_kwargs(options, stream=False))
-    return _transcription_payload_from_result(result, task=options.task)
+    payload = _transcription_payload_from_result(result, task=options.task)
+    # Of the whole file: Parakeet gives no segments, and those of Whisper stop at the last word.
+    payload["duration"] = len(waveform) / WAVEFORM_RATE
+    return payload
 
 
 def _build_stt_response(payload: dict[str, Any], response_format: str) -> Response:

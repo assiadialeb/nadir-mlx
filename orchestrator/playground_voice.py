@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import base64
-import binascii
 import io
 import wave
 from collections.abc import Iterator
@@ -84,7 +83,7 @@ def sound_request(data: dict[str, Any], instance: InferenceInstance) -> dict[str
         raise ValueError(_UNEXPECTED)
     try:
         content = base64.b64decode(encoded, validate=True)
-    except binascii.Error as error:
+    except ValueError as error:
         raise ValueError(_UNEXPECTED) from error
     if not content:
         raise ValueError("This file is empty.")
