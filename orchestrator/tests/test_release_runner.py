@@ -20,6 +20,11 @@ echo "gh $*" >> "$FAKE/calls"
 case "$*" in
   "repo view"*) echo someone/nadir ;;
   *approval*) echo "${{POLICY:-all_external_contributors}}" ;;
+  *git/ref/tags*) [ -n "${{TAG_EXISTS:-}}" ] ;;
+  *commits/main*) echo abc123 ;;
+  "release create"*) [ -f "$FAKE/vm" ] && exit "${{PUBLISH:-0}}"; exit 9 ;;
+  "run list"*) echo 77 ;;
+  "run watch"*) [ ! -f "$FAKE/vm" ] && exit "${{WATCH:-0}}"; exit 9 ;;
   *generate-jitconfig*) [ -z "${{NO_RUNNER:-}}" ] || exit 1; echo 42; echo {SECRET} ;;
 esac
 """
@@ -60,10 +65,13 @@ def runner(tmp_path):
         (programs / name).chmod(0o755)
     (programs / "softnet").chmod(0o4755)
 
-    def run(**env: str) -> subprocess.CompletedProcess[str]:
+    (tmp_path / "notes.md").write_text("What is new\n")
+
+    def run(*args: str, reply: str = "", **env: str) -> subprocess.CompletedProcess[str]:
         path = f"{programs}{os.pathsep}{os.environ['PATH']}"
         return subprocess.run(
-            [str(scripts / "release-runner.sh")],
+            [str(scripts / "release-runner.sh"), *args],
+            cwd=tmp_path, input=reply,
             env={**os.environ, "PATH": path, "FAKE": str(tmp_path), "NADIR_RUNNER_PAUSE": "0", **env},
             capture_output=True, text=True, check=False, timeout=60,
         )
@@ -199,3 +207,56 @@ def test_the_documentation_gives_the_command_and_the_way_back() -> None:
     assert "desktop/scripts/release-runner.sh" in guide
     assert "To go back to GitHub" in guide
     assert "publish-dmg.sh v0.6.0" in guide
+
+
+RELEASE = ("v1.2.3", "notes.md")
+
+
+@pytest.mark.ac("MLX-179:AC5")
+def test_one_command_publishes_the_release_and_waits_for_its_files(runner) -> None:
+    result = runner(*RELEASE, reply="y\n")
+    assert result.returncode == 0, result.stderr
+    calls = runner.calls()
+    create = next(line for line in calls.splitlines() if line.startswith("gh release create"))
+    assert create.startswith("gh release create v1.2.3 --repo someone/nadir --target abc123")
+    assert "--latest=false" in create
+    assert "--prerelease" not in create
+    assert calls.index("gh variable set") < calls.index(create) < calls.index("run.sh")
+    assert "gh run watch 77" in calls
+    assert "v1.2.3 is ready" in result.stdout
+    assert _nothing_left(runner)
+
+
+@pytest.mark.ac("MLX-179:AC5")
+def test_a_pre_release_is_published_as_such(runner) -> None:
+    assert runner("v1.2.3-beta.1", "notes.md", reply="y\n").returncode == 0
+    assert "--prerelease" in runner.calls()
+
+
+@pytest.mark.ac("MLX-179:AC5")
+@pytest.mark.parametrize(
+    ("args", "reply", "env"),
+    [
+        (RELEASE, "n\n", {}),
+        (RELEASE, "", {}),
+        (RELEASE, "y\n", {"TAG_EXISTS": "1"}),
+        (RELEASE, "y\n", {"REACHES": "1"}),
+        (("v1.2.3",), "y\n", {}),
+        (("1.2.3", "notes.md"), "y\n", {}),
+        (("v1.2.3", "missing.md"), "y\n", {}),
+    ],
+)
+def test_nothing_is_published_without_a_yes_and_a_working_machine(runner, args, reply, env) -> None:
+    assert runner(*args, reply=reply, **env).returncode != 0
+    calls = runner.folder / "calls"
+    assert not calls.exists() or "release create" not in calls.read_text()
+    assert not (runner.folder / "vm").exists()
+
+
+@pytest.mark.ac("MLX-179:AC5")
+@pytest.mark.parametrize("problem", [{"PUBLISH": "1"}, {"WATCH": "1"}])
+def test_a_release_without_its_files_is_not_said_ready(runner, problem) -> None:
+    result = runner(*RELEASE, reply="y\n", **problem)
+    assert result.returncode != 0
+    assert "is ready" not in result.stdout
+    assert _nothing_left(runner)

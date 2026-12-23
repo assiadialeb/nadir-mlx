@@ -76,15 +76,15 @@ GitHub sometimes has no Mac runner for hours. This command makes a virtual Mac o
 
 The first run downloads macOS 26 with the Swift tools: about 27 GB, and up to 50 GB on the disk. To get that space back, delete the image with `tart delete` and the name given by `tart list --source oci`.
 
-**At each release:**
+**At each release,** write the notes in a file, then:
 
-1. Start the command and wait for "Ready for one job":
+```bash
+desktop/scripts/release-runner.sh v0.6.0 notes.md
+```
 
-   ```bash
-   desktop/scripts/release-runner.sh
-   ```
+It shows the last change on `main` and asks before going on. Then it starts the virtual Mac, publishes the release from that change, deletes the virtual Mac after the build, and waits until the release has all its files. If the virtual Mac does not start, nothing is published.
 
-2. Publish the release as above. To try without a release, run the "Mac app" workflow by hand on GitHub.
+**To try without a release,** start it without a tag. At "Ready for one job", run the "Mac app" workflow by hand on GitHub.
 
 The virtual Mac runs the Swift tests and builds the `.dmg`. The rest does not change: GitHub attaches the file, signs the update and makes the release the latest.
 

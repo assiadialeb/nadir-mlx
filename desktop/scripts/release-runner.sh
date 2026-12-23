@@ -1,13 +1,17 @@
 #!/bin/bash
 # Build the .dmg of a release on a clean virtual Mac, made for one job then deleted.
-# Start it, then publish the release: see "Release" in desktop/README.md. Ctrl+C stops it.
-#   release-runner.sh
+# See "Release" in desktop/README.md. Ctrl+C stops it.
+#   release-runner.sh v0.6.0 notes.md   publishes the release once the machine is ready
+#   release-runner.sh                   waits for a run started by hand
 set -euo pipefail
 
-if [ $# -ne 0 ]; then
-  echo "Usage: release-runner.sh" >&2
+tag="${1:-}"
+notes="${2:-}"
+if [ $# -ne 0 ] && { [ $# -ne 2 ] || ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || [ ! -s "$notes" ]; }; then
+  echo "Usage: release-runner.sh [<tag> <file of the notes>], for example v0.6.0 notes.md" >&2
   exit 2
 fi
+if [ -n "$notes" ]; then notes="$(cd "$(dirname "$notes")" && pwd)/$(basename "$notes")"; fi
 
 # macOS 26, like the runner of GitHub, with the Swift tools. About 27 GB to download once.
 image="${NADIR_RUNNER_IMAGE:-ghcr.io/cirruslabs/macos-tahoe-base@sha256:f747a1980f560701c3f91ea5559371df4d12d2ff78a4b0bf34ba2d48135bb51a}"
@@ -37,7 +41,15 @@ if tart list --source local --quiet | grep -qxF "$vm"; then
   stop "The virtual Mac $vm already exists. If no other release-runner.sh is running: tart stop $vm; tart delete $vm"
 fi
 
-# shellcheck disable=SC2329  # Called by the trap.
+# Asked before the wait, so that nobody has to stay.
+if [ -n "$tag" ]; then
+  if gh api "repos/$repo/git/ref/tags/$tag" > /dev/null 2>&1; then stop "$tag already exists on GitHub."; fi
+  commit="$(gh api "repos/$repo/commits/main" --jq .sha)"
+  gh api "repos/$repo/commits/$commit" --jq '"Last change on main: " + (.commit.message | split("\n")[0])'
+  read -r -p "Publish $tag from it, with the notes of $notes? [y/N] " answer || true
+  [ "${answer:-}" = y ] || stop "Nothing was published."
+fi
+
 cleanup() {
   trap '' INT TERM HUP
   if [ "$announced" = yes ] && ! gh variable delete "$variable" --repo "$repo"; then
@@ -112,7 +124,13 @@ runner_id="${answer%%$'\n'*}"
 
 gh variable set "$variable" --repo "$repo" --body "$label"
 announced=yes
-echo "Ready for one job. Publish the release, or start the \"Mac app\" workflow by hand."
+if [ -n "$tag" ]; then
+  options=(--latest=false)
+  if [[ "$tag" == *-* ]]; then options+=(--prerelease); fi
+  gh release create "$tag" --repo "$repo" --target "$commit" --title "$tag" --notes-file "$notes" "${options[@]}"
+else
+  echo "Ready for one job. Start the \"Mac app\" workflow by hand."
+fi
 
 # Through the input: never in a file of this Mac, nor in the list of its programs.
 printf '%s\n' "${answer#*$'\n'}" | tart exec -i "$vm" /bin/bash -lc '
@@ -120,4 +138,16 @@ printf '%s\n' "${answer#*$'\n'}" | tart exec -i "$vm" /bin/bash -lc '
   export ACTIONS_RUNNER_INPUT_JITCONFIG
   export ACTIONS_RUNNER_HOOK_JOB_STARTED="$HOME/check-job.sh"
   cd "$HOME/actions-runner" && exec ./run.sh'
-echo "The job is finished: its result is on GitHub."
+cleanup
+trap - EXIT INT TERM HUP
+if [ -z "$tag" ]; then
+  echo "The job is finished: its result is on GitHub."
+  exit 0
+fi
+
+# GitHub still has to attach the file and offer the update.
+run="$(gh run list --repo "$repo" --workflow mac-app.yml --event release --branch "$tag" --limit 1 --json databaseId --jq '.[0].databaseId')"
+if [ -z "$run" ] || ! gh run watch "$run" --repo "$repo" --exit-status > /dev/null; then
+  stop "$tag is published, but its files are not complete: see https://github.com/$repo/actions. The former release stays the latest."
+fi
+echo "$tag is ready: https://github.com/$repo/releases/tag/$tag"
