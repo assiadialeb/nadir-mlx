@@ -4,7 +4,7 @@
 {% block title %}Playground — Nadir MLX{% endblock %}
 
 {% block page %}
-<div class="chat-page" id="playground" data-url="{% url 'playground_chat' %}" data-tool-url="{% url 'playground_tool' %}" data-skills-url="{% url 'skills_size' %}" data-most-images="{{ most_images }}" data-most-sound="{{ most_sound_bytes }}">
+<div class="chat-page" id="playground" data-user="{{ user.pk }}" data-url="{% url 'playground_chat' %}" data-tool-url="{% url 'playground_tool' %}" data-skills-url="{% url 'skills_size' %}" data-most-images="{{ most_images }}" data-most-sound="{{ most_sound_bytes }}">
     {% csrf_token %}
     <header class="flex flex-wrap items-center gap-2 px-6 py-3 border-b border-slate-200">
         <h1 class="flex-1 min-w-[110px] text-lg font-bold">Playground</h1>
@@ -90,13 +90,13 @@
             </div>
             {% endif %}
         </div>
-        <p class="chat-column text-center text-xs text-slate-500" id="chat-hint"{% if not models %} hidden{% endif %}><span data-for="chat">Write a message to try the model.</span><span data-for="image" hidden>Describe the image you want.</span><span data-for="speech" hidden>Write a text to hear it.</span><span data-for="transcription" hidden>Choose a sound file to read what is said in it.</span> What you do here stays on this page: it is gone when you leave it.<br>Search and Ranking models cannot be tried here yet.</p>
+        <p class="chat-column text-center text-xs text-slate-500" id="chat-hint"{% if not models %} hidden{% endif %}><span data-for="chat">Write a message to try the model.</span><span data-for="image" hidden>Describe the image you want.</span><span data-for="speech" hidden>Write a text to hear it.</span><span data-for="transcription" hidden>Choose a sound file to read what is said in it.</span> The conversation stays on this page: it is gone when you leave it. Your options are kept.<br>Search and Ranking models cannot be tried here yet.</p>
         <div class="chat-column space-y-5" id="chat-messages" role="log" aria-label="Conversation"></div>
     </div>
 
     <form id="chat-form" class="px-6 pb-5 pt-2">
         <div class="chat-column chat-composer">
-            <div data-for="chat"><p class="text-xs text-slate-500" id="chat-skills-used" role="status" hidden></p></div>
+            <div data-for="chat"><p class="text-xs text-slate-500" id="chat-skills-used" role="status" hidden></p>{% if user.is_staff %}<p class="text-xs text-slate-500" id="chat-tools-used" role="status" hidden></p>{% endif %}</div>
             <div class="flex flex-wrap gap-2" id="chat-images"></div>
             <textarea id="chat-text" rows="1" aria-label="Message" placeholder="Message" data-for="chat image speech"></textarea>
             <div class="flex items-center gap-2">

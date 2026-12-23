@@ -48,7 +48,7 @@ Choose a Transcription model, then **Choose Sound File** and **Transcribe**. **C
 | Temperature | From 0 (steady) to 2 (inventive). Empty: the choice of the model |
 | Maximum length | Of one answer, in tokens. The reasoning counts too |
 
-They apply to the next message, and only to this page: the options of the model for your apps do not change.
+They apply to the next message, and are kept on this Mac for your next visits. They only concern the Playground: the options of the model for your apps do not change.
 
 ## Skills
 
@@ -71,7 +71,7 @@ Good to know:
 
 ## Tools
 
-In **Options**, choose what a model can use to act: **Nadir**, or the MCP servers you add. Nothing is chosen until you do it, in each conversation.
+In **Options**, choose what a model can use to act: **Nadir**, or the MCP servers you add. Nothing is chosen at first. Your choice is kept for the next conversations, and a line above your message says which tools are in use.
 
 With **Nadir**, a model can look at your models and manage them. For example: "Which models are running?" or "Stop the image model and start Whisper". These are the [tools of the MCP server](mcp.md#tools): you do not need to turn it on.
 

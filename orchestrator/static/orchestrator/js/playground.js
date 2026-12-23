@@ -53,6 +53,8 @@
         if (!tools) return;
         tools.disabled = !knowsTools();
         byId('chat-tools-problem').hidden = knowsTools() || !model.value;
+        byId('chat-tools-used').hidden = servers().length === 0;
+        byId('chat-tools-used').textContent = `Tools in use: ${[...tools.querySelectorAll(':checked')].map((box) => box.labels[0].textContent).join(', ')}`;
     }
     model.addEventListener('change', refresh);
     // The list of models follows what happens elsewhere: see live.js.
@@ -158,6 +160,47 @@
     }
     byId('chat-skills')?.addEventListener('change', showSkills);
     model.addEventListener('change', showSkills);
+
+    // --- The options, kept from one visit to the next ---
+
+    const OPTIONS = `nadir-playground-${page.dataset.user}`;
+    const options = [...byId('chat-options').querySelectorAll('input, select, textarea')];
+    // A box goes with its group: a skill and a server can have the same name.
+    const optionName = (field) => (field.type === 'checkbox' ? `${field.closest('[id]').id}:${field.value}` : field.id);
+
+    function keepOptions() {
+        const values = options.map((field) => [optionName(field), field.type === 'checkbox' ? field.checked : field.value]);
+        try {
+            localStorage.setItem(OPTIONS, JSON.stringify(Object.fromEntries(values)));
+        } catch {
+            // The choices last as long as the page.
+        }
+    }
+
+    function restoreOptions() {
+        let kept;
+        try {
+            kept = JSON.parse(localStorage.getItem(OPTIONS)) ?? {};
+        } catch {
+            return;
+        }
+        for (const field of options) {
+            const value = kept[optionName(field)];
+            if (field.type === 'checkbox') field.checked = value === true;
+            else if (typeof value === 'string') restoreValue(field, value);
+        }
+    }
+
+    function restoreValue(field, value) {
+        const before = field.value;
+        field.value = value;
+        // A choice that is no longer in the list, or a number that is not valid.
+        if (field.value !== value || !field.checkValidity()) field.value = before;
+    }
+    byId('chat-options').addEventListener('input', () => {
+        keepOptions();
+        refresh();
+    });
 
     // --- Sounds ---
 
@@ -558,7 +601,8 @@
     });
     globalThis.addEventListener('pagehide', () => stopping?.abort());
 
+    restoreOptions();
     refresh();
-    showSkills(); // The browser can keep the choices when the page is loaded again.
+    showSkills();
     text.focus();
 })();

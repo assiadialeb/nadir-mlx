@@ -365,3 +365,19 @@ def test_an_error_of_a_tool_is_a_result_that_the_model_reads(page, talker, name,
 def test_a_long_result_is_cut(page, talker, monkeypatch) -> None:
     monkeypatch.setattr(tools, "_LONGEST_RESULT", 30)
     assert run(page, talker, "nadir_instances_list")[1]["text"].endswith("… The rest is too long, and left out.")
+
+
+# --- The options are kept ---
+
+
+@pytest.mark.ac("MLX-173:AC1")
+def test_the_choices_are_kept_for_each_user_and_shown(page, talker) -> None:
+    html = page.get("/playground/").content.decode()
+    user = get_user_model().objects.get(username="chief")
+    assert f'data-user="{user.pk}"' in html
+    assert 'id="chat-tools-used"' in html
+    assert "Your options are kept." in html
+    script = SCRIPT.read_text()
+    # Before the page is first drawn, or the choices would not be seen.
+    assert "    restoreOptions();\n    refresh();\n    showSkills();\n" in script
+    assert "`nadir-playground-${page.dataset.user}`" in script
