@@ -61,15 +61,7 @@
     </form>
 </div>
 
-<dialog class="sheet sheet--small" id="confirm-sheet" aria-labelledby="confirm-title">
-    <div class="space-y-4">
-        <h2 id="confirm-title" class="text-base font-bold"></h2>
-        <p class="text-sm text-slate-600" id="confirm-text"></p>
-        <div class="flex justify-end gap-2">
-            <button type="button" class="btn" data-close>Cancel</button>
-            <button type="button" class="btn btn--danger" id="confirm-button"></button>
-        </div>
-    </div>
-</dialog>
+{% include 'orchestrator/partials/confirm_sheet.html' %}
+<script src="{% static 'orchestrator/js/sheets.js' %}" defer></script>
 <script src="{% static 'orchestrator/js/settings.js' %}" defer></script>
 {% endblock %}

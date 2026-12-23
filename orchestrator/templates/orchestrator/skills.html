@@ -1,0 +1,93 @@
+{% extends 'orchestrator/base.html' %}
+{% load static %}
+
+{% block title %}Skills — Nadir MLX{% endblock %}
+
+{% block page %}
+<header class="flex flex-wrap items-center gap-2 px-6 py-3 border-b border-slate-200">
+    <div class="flex-1 min-w-[180px]">
+        <h1 class="text-lg font-bold">Skills</h1>
+        <p class="text-xs text-slate-500">Instructions that teach a model how to do a task. Choose them in the options of the Playground.</p>
+    </div>
+    <a href="{% url 'playground' %}" class="btn">Playground</a>
+    <button type="button" class="btn" id="skill-choose-folder">Add a Folder</button>
+    <button type="button" class="btn" id="skill-choose-zip">Add a .zip File</button>
+    {% if form.replaces %}<a href="{% url 'skills' %}" class="btn btn--main">Write a Skill</a>{% else %}<button type="button" class="btn btn--main" data-sheet="skill-sheet">Write a Skill</button>{% endif %}
+</header>
+
+<input type="file" id="skill-folder" aria-label="Folder of a skill" webkitdirectory hidden>
+<input type="file" id="skill-zip" aria-label="File of a skill" accept=".zip,.md" hidden>
+<form method="post" action="{% url 'skill_add' %}" enctype="multipart/form-data" id="skill-add" hidden>
+    {% csrf_token %}
+    <input type="file" name="file">
+    <input type="hidden" name="left_out">
+</form>
+
+<div class="max-w-3xl mx-auto px-6 py-6 space-y-4">
+    {% include 'orchestrator/partials/messages.html' %}
+    <p id="skill-problem" class="card px-4 py-3 text-sm text-rose-600" role="alert" hidden>There is no SKILL.md in this folder. Choose the folder of one skill.</p>
+
+    {% if skills %}
+    <div class="card">
+        {% for skill in skills %}
+        <div class="setting flex-wrap" id="skill-{{ skill.name }}">
+            <div class="setting-name">
+                <span>{{ skill.name }}</span>
+                <span class="setting-help">{{ skill.description }}</span>
+            </div>
+            <form method="post" action="{% url 'skill_switch' skill.name %}" data-auto-submit>
+                {% csrf_token %}
+                <input type="checkbox" role="switch" class="switch" name="is_on" value="true" aria-label="{{ skill.name }}"{% if skill.is_on %} checked{% endif %}>
+            </form>
+            <details class="w-full"{% if shown == skill.name %} open{% endif %}>
+                <summary class="details-link">Read{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</summary>
+                <div class="space-y-3 pt-2">
+                    {% if skill.left_out %}
+                    <p class="text-xs text-amber-700">It came with other files, that Nadir does not keep: the model cannot read them.{% if skill.scripts %} Some are scripts: Nadir never runs them.{% endif %}</p>
+                    <p class="text-xs text-slate-500 break-words">{{ skill.left_out|join:", " }}</p>
+                    {% endif %}
+                    <pre class="text-xs whitespace-pre-wrap break-words">{{ skill.instructions }}</pre>
+                    <div class="flex gap-2">
+                        <a href="{% url 'skills' %}?edit={{ skill.name }}" class="btn">Edit</a>
+                        <form method="post" action="{% url 'skill_remove' skill.name %}" data-confirm="Its text is deleted from Nadir. This cannot be undone." data-title="Remove {{ skill.name }}?" data-button="Remove">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn--remove">Remove</button>
+                        </form>
+                    </div>
+                </div>
+            </details>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="card p-6 text-center space-y-2">
+        <p class="text-sm font-semibold">No skill yet</p>
+        <p class="text-xs text-slate-500">Write one, or add the folder or the .zip file of a skill: it holds a SKILL.md file.</p>
+    </div>
+    {% endif %}
+    <p class="text-xs text-slate-500">A skill commands the model. Read one that comes from the internet before you use it.</p>
+</div>
+
+<dialog class="sheet" id="skill-sheet" aria-labelledby="skill-sheet-title"{% if form.is_open %} data-open{% endif %}>
+    <form method="post" action="{% url 'skill_save' %}" class="space-y-4">
+        {% csrf_token %}
+        <input type="hidden" name="replaces" value="{{ form.replaces }}">
+        <h2 id="skill-sheet-title" class="text-base font-bold">{% if form.replaces %}Edit {{ form.replaces }}{% else %}Write a skill{% endif %}</h2>
+        {% if form.error %}<p class="text-sm text-rose-600" role="alert">{{ form.error }}</p>{% endif %}
+        <label class="block space-y-1 text-sm"><span class="font-semibold">Name</span>
+            <input type="text" name="name" value="{{ form.name }}" maxlength="{{ longest_name }}" required placeholder="review-my-texts" autocapitalize="off" autocorrect="off" spellcheck="false" class="field w-full"></label>
+        <label class="block space-y-1 text-sm"><span class="font-semibold">Description</span>
+            <input type="text" name="description" value="{{ form.description }}" maxlength="{{ longest_description }}" required placeholder="What it does, and when to use it" class="field w-full"></label>
+        <label class="block space-y-1 text-sm"><span class="font-semibold">Instructions</span>
+            <textarea name="instructions" rows="12" required placeholder="What the model must do, step by step" class="field w-full">
+{{ form.instructions }}</textarea></label>
+        <div class="flex justify-end gap-2">
+            {% if form.replaces %}<a href="{% url 'skills' %}" class="btn">Cancel</a>{% else %}<button type="button" class="btn" data-close>Cancel</button>{% endif %}
+            <button type="submit" class="btn btn--main">Save</button>
+        </div>
+    </form>
+</dialog>
+{% include 'orchestrator/partials/confirm_sheet.html' %}
+<script src="{% static 'orchestrator/js/sheets.js' %}" defer></script>
+<script src="{% static 'orchestrator/js/skills.js' %}" defer></script>
+{% endblock %}
