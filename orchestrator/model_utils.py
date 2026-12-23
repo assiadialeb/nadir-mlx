@@ -18,6 +18,9 @@ CONFIG_JSON_ORIG = "config.json.orig"
 MISTRAL_PARAMS_JSON = "params.json"
 MISTRAL_CONSOLIDATED_INDEX = "consolidated.safetensors.index.json"
 
+# One part of the weights: model-00001-of-00014.safetensors.
+NUMBERED_SHARD_PATTERN = re.compile(r"^(.*)-(\d+)-of-(\d+)\.safetensors$")
+
 SAFE_MODEL_FOLDER_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 HF_REPO_ID_PATTERN = re.compile(r"^[\w.-]+/[\w.-]+$")
 
@@ -229,6 +232,16 @@ def _index_shards_complete(path: Path, index_name: str) -> bool:
     return all(_is_non_empty_model_file(path, shard) for shard in shard_files)
 
 
+def _numbered_shards_complete(files: list[Path]) -> bool:
+    """Return False while a part is missing. Useful before the index comes: files arrive in any order."""
+    parts: dict[tuple[str, int], set[int]] = {}
+    for file in files:
+        if match := NUMBERED_SHARD_PATTERN.match(file.name):
+            name, number, total = match.groups()
+            parts.setdefault((name, int(total)), set()).add(int(number))
+    return all(len(numbers) >= total for (_name, total), numbers in parts.items())
+
+
 def _read_native_mistral_params(path: Path) -> dict[str, Any]:
     """Read params.json of a native Mistral snapshot, or {} when absent or invalid."""
     params_path = _model_file(path, MISTRAL_PARAMS_JSON)
@@ -278,7 +291,7 @@ def is_model_complete(model_path: os.PathLike[str] | str) -> bool:
 
     safetensors = list(path.glob("*.safetensors"))
     if safetensors and all(file.stat().st_size > 0 for file in safetensors):
-        return True
+        return _numbered_shards_complete(safetensors)
 
     return _has_npz_weights(path)
 
@@ -617,18 +630,21 @@ def requires_relaxed_weight_loading(model_path: os.PathLike[str] | str) -> bool:
 
 
 def sync_model_download_status() -> None:
-    """Reconcile ModelDownload records with the actual filesystem state."""
+    """Accept a failed download whose files are all there now.
+
+    A download in progress is left alone: only its own thread knows when it ends.
+    """
     from .models import ModelDownload
     from .models_folder import folder_problem
 
     if folder_problem():
         return
-    for record in ModelDownload.objects.all():
+    for record in ModelDownload.objects.exclude(status__in=("COMPLETED", "DOWNLOADING")):
         try:
             local_path = coerce_model_path(record.local_path)
         except ValueError:
             continue
-        if is_model_complete(local_path) and record.status != "COMPLETED":
+        if is_model_complete(local_path):
             record.status = "COMPLETED"
             record.error_message = ""
             record.save(update_fields=["status", "error_message"])
