@@ -165,24 +165,29 @@ def _messages(items: Any, *, sees_images: bool, knows_tools: bool) -> list[dict[
         raise ValueError("Write a message first.")
     messages: list[dict[str, Any]] = []
     for item in items:
-        if isinstance(item, dict) and (item.get("calls") or item.get("role") == "tool"):
-            if knows_tools:
-                messages.append(_tool_message(item))
-                continue
-            if item["role"] == "tool":
-                continue
-        role, parts = _message_parts(item)
-        # Two in a row, after an error or a stop: many models refuse that.
-        if messages and messages[-1]["role"] == role and "tool_calls" not in messages[-1]:
-            messages[-1]["content"] += parts
-        else:
-            messages.append({"role": role, "content": parts})
+        _add_message(messages, item, knows_tools=knows_tools)
     if sum(part["type"] == "image_url" for message in messages for part in _parts(message)) > MOST_IMAGES:
         raise ValueError(f"A conversation can hold {MOST_IMAGES} pictures. Start a new one.")
     for message in messages:
         if not isinstance(message["content"], str):
             message["content"] = _content(message["content"], sees_images=sees_images)
     return messages
+
+
+def _add_message(messages: list[dict[str, Any]], item: Any, *, knows_tools: bool) -> None:
+    is_result = isinstance(item, dict) and item.get("role") == "tool"
+    if is_result or (isinstance(item, dict) and item.get("calls")):
+        if knows_tools:
+            messages.append(_tool_message(item))
+            return
+        if is_result:
+            return
+    role, parts = _message_parts(item)
+    # Two in a row, after an error or a stop: many models refuse that.
+    if messages and messages[-1]["role"] == role and "tool_calls" not in messages[-1]:
+        messages[-1]["content"] += parts
+    else:
+        messages.append({"role": role, "content": parts})
 
 
 def _parts(message: dict[str, Any]) -> list[dict[str, Any]]:
