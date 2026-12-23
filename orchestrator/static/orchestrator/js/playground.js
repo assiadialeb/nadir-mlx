@@ -143,7 +143,8 @@
         if (size.error) {
             used.textContent = `${label}. ${size.error}`;
         } else {
-            const share = size.context ? `, ${Math.max(1, Math.round((size.tokens / size.context) * 100))}% of what this model can read` : '';
+            const percent = Math.round((size.tokens / size.context) * 100);
+            const share = size.context ? `, ${percent < 1 ? 'less than 1' : percent}% of what this model can read` : '';
             used.textContent = `${label} · ${size.is_exact ? '' : 'about '}${size.tokens.toLocaleString('en')} tokens${share}.`;
         }
         warn(used, Boolean(size.error) || size.fits === false);

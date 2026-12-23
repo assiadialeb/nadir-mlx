@@ -226,7 +226,7 @@ def test_a_skill_can_be_read_turned_off_and_removed(page, home) -> None:
     write(page, instructions="<script>alert(1)</script>")
     html = page.get(f"{PAGE}?show=short").content.decode()
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html
-    assert re.search(r'<details class="w-full" open>', html)
+    assert re.search(r'<details class="[^"]+" open>', html)
     page.post(f"{PAGE}short/switch/")
     assert not skills.get_skill("short").is_on
     assert 'value="short"' not in page.get("/playground/").content.decode()

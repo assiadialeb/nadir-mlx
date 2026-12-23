@@ -39,9 +39,9 @@
                 {% csrf_token %}
                 <input type="checkbox" role="switch" class="switch" name="is_on" value="true" aria-label="{{ skill.name }}"{% if skill.is_on %} checked{% endif %}>
             </form>
-            <details class="w-full"{% if shown == skill.name %} open{% endif %}>
+            <details class="-mx-3.5 basis-[calc(100%+28px)]"{% if shown == skill.name %} open{% endif %}>
                 <summary class="details-link">Read{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</summary>
-                <div class="space-y-3 pt-2">
+                <div class="space-y-3 px-3.5 pt-2">
                     {% if skill.left_out %}
                     <p class="text-xs text-amber-700">It came with other files, that Nadir does not keep: the model cannot read them.{% if skill.scripts %} Some are scripts: Nadir never runs them.{% endif %}</p>
                     <p class="text-xs text-slate-500 break-words">{{ skill.left_out|join:", " }}</p>
