@@ -18,13 +18,15 @@ case "${1:-}" in
 esac
 
 swift build --package-path "$desktop" -c release --product Nadir
-binary="$(swift build --package-path "$desktop" -c release --show-bin-path)/Nadir"
+products="$(swift build --package-path "$desktop" -c release --show-bin-path)"
 if [ "$standalone" = yes ]; then "$desktop/scripts/build-runtime.sh"; fi
 
 # Nadir.app is the former name: two copies with the same identifier confuse macOS.
 rm -rf "$app" "$desktop/build/Nadir.app"
-mkdir -p "$app/Contents/MacOS" "$resources"
-cp "$binary" "$app/Contents/MacOS/Nadir-MLX"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks" "$resources"
+cp "$products/Nadir" "$app/Contents/MacOS/Nadir-MLX"
+cp -Rc "$products/Sparkle.framework" "$app/Contents/Frameworks/"
+cp "$desktop/.build/artifacts/sparkle/Sparkle/LICENSE" "$resources/Sparkle-LICENSE.txt"
 sips -z 36 36 "$logo" --out "$resources/MenuIcon.png" >/dev/null
 
 iconset="$desktop/build/Nadir.iconset"
@@ -38,6 +40,11 @@ if [ -n "${NADIR_VERSION:-}" ]; then
   plutil -replace CFBundleVersion -string "${NADIR_VERSION%%-*}" "$app/Contents/Info.plist"
 fi
 if [ "$standalone" = yes ]; then
+  # Without a public key, the app has no updates: see "Updates" in README.md.
+  if [ -f "$desktop/update-public-key.txt" ]; then
+    plutil -insert SUPublicEDKey -string "$(cat "$desktop/update-public-key.txt")" "$app/Contents/Info.plist"
+    plutil -insert SUFeedURL -string "https://github.com/assiadialeb/nadir-mlx/releases/latest/download/appcast.xml" "$app/Contents/Info.plist"
+  fi
   # MLX is made for macOS 15 and later: see build-runtime.sh.
   plutil -replace LSMinimumSystemVersion -string "15.0" "$app/Contents/Info.plist"
   # -c: clones on APFS, so the copy takes no time and no space.

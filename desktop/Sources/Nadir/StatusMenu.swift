@@ -19,6 +19,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private let settings: NSMenuItem
     private let start: NSMenuItem
     private let builtIn: NSMenuItem
+    private let updates: NSMenuItem
     private let modelsEnd = NSMenuItem.separator()
     /// Made once and hidden when not used: macOS misplaces the entries added to an open menu.
     private let rows = (0..<StatusMenu.modelLimit).map { _ in MenuRow(hasSwitch: true) }
@@ -36,6 +37,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         settings = entry("Settings…", #selector(AppDelegate.openSettings), key: ",")
         start = entry("Start Nadir-MLX", #selector(AppDelegate.startNadir))
         builtIn = entry("Use Built-in Nadir-MLX", #selector(AppDelegate.useBuiltIn))
+        updates = entry("Check for Updates…", #selector(AppDelegate.checkForUpdates))
+        updates.isHidden = true
         super.init()
         let header = NSMenuItem()
         header.view = status
@@ -56,6 +59,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             entry("Choose Nadir-MLX Folder…", #selector(AppDelegate.chooseFolder)),
             builtIn,
             .separator(),
+            updates,
             NSMenuItem(title: "Quit Nadir-MLX", action: #selector(NSApplication.terminate), keyEquivalent: "q"),
         ]
         item.menu = menu
@@ -78,6 +82,12 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         start.isHidden = !(state?.canStart ?? true)
         status.show(title: title, detail: nil, dot: state.dotColor)
         if state != .running { show(nil) }
+    }
+
+    /// Shown once the app knows that it can be updated. `waiting` is a version found, not installed yet.
+    func showUpdates(waiting: String?) {
+        updates.isHidden = false
+        updates.title = waiting.map { "Update to \($0)…" } ?? "Check for Updates…"
     }
 
     /// Nil hides the models: Nadir-MLX does not run, or was not started by this app.

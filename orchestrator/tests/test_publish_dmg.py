@@ -30,7 +30,7 @@ echo "$*" >> "$FAKE/calls"
 case "$*" in
   *"--json assets"*) cat "$FAKE/assets" ;;
   *"--json body"*) cat "$FAKE/notes" ;;
-  "release upload"*) cp "$4" "$5" "$FAKE/" ;;
+  "release upload"*) shift 3; cp "$@" "$FAKE/" ;;
   "release edit"*) cat > "$FAKE/new-notes" ;;
 esac
 """
@@ -139,3 +139,24 @@ def test_a_wrong_call_explains_how_to_use_it(release, args) -> None:
 def test_an_unknown_tag_attaches_nothing(release) -> None:
     assert release("v9.9.9").returncode != 0
     assert "release upload" not in (release.fake / "calls").read_text()
+
+
+@pytest.mark.ticket("MLX-161")
+@pytest.mark.ac("MLX-161:AC1")
+def test_the_update_is_offered_last_and_only_with_a_public_key(release) -> None:
+    assert release(TAG).returncode == 0
+    assert not (release.fake / "appcast.xml").exists()
+
+    desktop = release.checkout / "desktop"
+    (desktop / "update-public-key.txt").write_text("key")
+    _program(desktop / "scripts" / "appcast.py", '#!/bin/bash\ncat "$4" > "$6"\necho "$1 $(basename "$2")" >> "$6"\n')
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+    for command in (["add", "."], ["commit", "-q", "-m", "key"], ["tag", "-f", TAG], ["push", "-qf", "origin", TAG]):
+        subprocess.run([*git, *command], cwd=release.checkout, check=True, capture_output=True)
+
+    result = release(TAG)
+
+    assert result.returncode == 0, result.stderr
+    assert (release.fake / "appcast.xml").read_text() == f"What is new\n{TAG} {DMG}\n"
+    calls = (release.fake / "calls").read_text().splitlines()
+    assert calls[-1].endswith("appcast.xml")

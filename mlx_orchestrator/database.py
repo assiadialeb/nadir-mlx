@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import logging
 import os
+import sqlite3
 import time
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlparse
@@ -13,6 +15,7 @@ from urllib.parse import unquote, urlparse
 logger = logging.getLogger(__name__)
 
 SQLITE_LOCK_TIMEOUT_SECONDS = 20
+BACKUP_SUFFIX = ".before-update"
 
 
 def _env_bool(name: str) -> bool:
@@ -112,3 +115,36 @@ def enable_sqlite_wal(connection: Any, *, timeout_seconds: float = 5.0) -> bool:
     if mode != "wal":
         logger.warning("SQLite cannot use the WAL journal here (journal mode: %s)", mode)
     return mode == "wal"
+
+
+def back_up_before_migrations(connection: Any) -> Path | None:
+    """Copy the SQLite database when an update is about to change its tables.
+
+    Only the last copy is kept, next to the database. A copy that fails does not
+    keep Nadir from starting.
+    """
+    from django.db.migrations.executor import MigrationExecutor
+
+    if connection.vendor != "sqlite" or connection.is_in_memory_db():
+        return None
+    executor = MigrationExecutor(connection)
+    if not executor.loader.applied_migrations:
+        return None  # A new database: nothing to keep.
+    if not executor.migration_plan(executor.loader.graph.leaf_nodes()):
+        return None
+    database = Path(connection.settings_dict["NAME"])
+    copy = database.with_name(database.name + BACKUP_SUFFIX)
+    unfinished = copy.with_name(copy.name + ".tmp")
+    try:
+        unfinished.unlink(missing_ok=True)
+        # Only this user can read it: it holds the same data as the database.
+        os.close(os.open(unfinished, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+        connection.ensure_connection()
+        with closing(sqlite3.connect(unfinished)) as target:
+            connection.connection.backup(target)
+        unfinished.replace(copy)
+    except (OSError, sqlite3.Error) as exc:
+        logger.warning("The database was not copied before its update: %s", exc)
+        unfinished.unlink(missing_ok=True)
+        return None
+    return copy

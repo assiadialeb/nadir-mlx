@@ -71,6 +71,11 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          sparse-checkout: desktop
+          persist-credentials: false
+
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: dmg
@@ -97,3 +102,23 @@ jobs:
           https://assiadialeb.github.io/nadir-mlx/installation.html" >> notes.md
             gh release edit "$TAG" --notes-file notes.md
           fi
+
+      # Last: the notes are part of it, and installed apps find the update once
+      # this file is there.
+      - name: Offer the update to the installed apps
+        if: hashFiles('desktop/update-public-key.txt') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+          NADIR_UPDATE_KEY: ${{ secrets.NADIR_UPDATE_KEY }}
+        run: |
+          if [ -z "$NADIR_UPDATE_KEY" ]; then
+            echo "The secret NADIR_UPDATE_KEY is missing: see Updates in" \
+              "desktop/README.md." >&2
+            exit 1
+          fi
+          gh release view "$TAG" --json body --jq .body > notes.md
+          desktop/scripts/appcast.py "$TAG" ./*.dmg \
+            --notes notes.md --output appcast.xml
+          gh release upload "$TAG" appcast.xml --clobber

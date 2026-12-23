@@ -7,7 +7,7 @@ import WebKit
 @MainActor
 struct MenuTests {
     private func shortcuts() -> [String: Selector] {
-        let items = MainMenu.make().items.compactMap(\.submenu).flatMap(\.items)
+        let items = MainMenu.make(offersUpdates: true).items.compactMap(\.submenu).flatMap(\.items)
         return Dictionary(uniqueKeysWithValues: items.compactMap { item in item.action.map { (item.title, $0) } })
     }
 
@@ -29,6 +29,12 @@ struct MenuTests {
         for (title, action) in shortcuts() where !["Undo", "Redo"].contains(title) {
             #expect(receivers.contains { $0.instancesRespond(to: action) }, "\(title)")
         }
+    }
+
+    @Test func anAppWithoutUpdatesDoesNotOfferThem() {
+        let titles = MainMenu.make().items.compactMap(\.submenu).flatMap(\.items).map(\.title)
+        #expect(!titles.contains { $0.contains("Update") })
+        #expect(shortcuts()["Check for Updates…"] != nil)
     }
 
     @Test func copyFromAWebPageDoesNotCrash() throws {
@@ -102,6 +108,16 @@ struct StatusMenuTests {
         #expect(row.toggle.accessibilityLabel() == "Run Model 1")
     }
 
+    @Test func anUpdateThatWaitsShowsItsVersion() {
+        let status = StatusMenu(target: target)
+        status.update(.running)
+        #expect(!titles(status).contains("Check for Updates…"))
+        status.showUpdates(waiting: nil)
+        #expect(titles(status).suffix(2) == ["Check for Updates…", "Quit Nadir-MLX"])
+        status.showUpdates(waiting: "0.6.0")
+        #expect(titles(status).suffix(2) == ["Update to 0.6.0…", "Quit Nadir-MLX"])
+    }
+
     @Test func theAddressComesFromNadir() throws {
         let status = StatusMenu(target: target)
         status.update(.running)
@@ -109,5 +125,15 @@ struct StatusMenuTests {
         let entry = try #require(status.menu.items.first { $0.title == "Copy Address for Apps" })
         #expect(entry.representedObject as? String == "http://127.0.0.1:11380/v1")
         #expect(entry.isEnabled)
+    }
+}
+
+@MainActor
+struct AppUpdaterTests {
+    @Test func onlyAnAppWithAnAddressAndAKeyIsUpdated() {
+        #expect(AppUpdater.isAvailable(in: ["SUFeedURL": "https://example.com/a.xml", "SUPublicEDKey": "key"]))
+        #expect(!AppUpdater.isAvailable(in: ["SUFeedURL": "https://example.com/a.xml"]))
+        #expect(!AppUpdater.isAvailable(in: ["SUFeedURL": "https://example.com/a.xml", "SUPublicEDKey": ""]))
+        #expect(AppUpdater(bundle: Bundle(for: NSObject.self)) == nil)
     }
 }
