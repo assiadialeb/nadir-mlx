@@ -151,14 +151,24 @@ def parse_launch_mode(raw_mode: Optional[str]) -> LaunchMode:
 
 
 def is_port_free(port: int) -> bool:
-    """Check whether a TCP port is free on localhost."""
+    """Check that no program holds a TCP port of this Mac.
+
+    ``SO_REUSEADDR``, which the model servers set too, ignores the connections of a server
+    that has just stopped (TIME_WAIT). With it, macOS only reports a listener on the very
+    address asked for: hence both addresses.
+    """
     safe_port = validated_launch_port(port)
+    return all(_can_bind(host, safe_port) for host in ("127.0.0.1", "0.0.0.0"))
+
+
+def _can_bind(host: str, port: int) -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
-            sock.bind(("127.0.0.1", safe_port))
-            return True
+            sock.bind((host, port))
         except OSError:
             return False
+    return True
 
 
 def _find_listener_pids(port: int) -> list[int]:
