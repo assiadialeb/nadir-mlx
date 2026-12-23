@@ -36,7 +36,7 @@
     const kind = () => KINDS[mode()] ?? 'chat';
     const tools = byId('chat-tools'); // Only there for an administrator.
     const knowsTools = () => 'tools' in (model.selectedOptions[0]?.dataset ?? {});
-    const servers = () => (tools?.checked && knowsTools() ? ['nadir'] : []);
+    const servers = () => (tools && knowsTools() ? [...tools.querySelectorAll(':checked')].map((box) => box.value) : []);
 
     function refresh() {
         const isWriting = stopping !== null;
@@ -387,7 +387,7 @@
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': page.querySelector('[name=csrfmiddlewaretoken]').value },
             body: JSON.stringify({
-                model: Number(turn.model), servers: ['nadir'], name: call.name, arguments: call.arguments, agreed: call.asks,
+                model: Number(turn.model), servers: turn.servers, name: call.name, arguments: call.arguments, agreed: call.asks,
             }),
             signal,
         });
@@ -405,7 +405,7 @@
         messages: messages.map(({ sound: _sound, ...message }) => message),
         system: byId('chat-system').value,
         skills: skills(),
-        servers: servers(),
+        servers: turn.servers,
         temperature: number('chat-temperature'),
         max_tokens: number('chat-length'),
     });
@@ -463,6 +463,7 @@
         const conversation = messages;
         const control = new AbortController();
         turn.model = model.value;
+        turn.servers = servers();
         turn.name = model.selectedOptions[0]?.dataset.name ?? 'No model';
         stopping = control;
         refresh();

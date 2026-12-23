@@ -143,12 +143,17 @@ def expected_key(name: str) -> str:
 def replace_secret(name: str) -> str:
     """Create a new key, store it, and forget the former one."""
     value = f"nadir-{secrets.token_urlsafe(32)}"
+    store_secret(name, value)
+    return value
+
+
+def store_secret(name: str, value: str) -> None:
+    """Store a key that comes from elsewhere, and forget the former one."""
     account = f"{name}:{secrets.token_hex(8)}"
     _keychain_write(account, value)
     if _keychain_read(account) != value:
         raise SecretStoreError("The macOS Keychain did not keep the new key.")
     _record(name, account)
-    return value
 
 
 def remove_secret(name: str) -> None:

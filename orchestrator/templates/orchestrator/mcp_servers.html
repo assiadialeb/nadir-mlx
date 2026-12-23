@@ -1,0 +1,122 @@
+{% extends 'orchestrator/base.html' %}
+{% load static %}
+
+{% block title %}MCP Servers — Nadir MLX{% endblock %}
+
+{% block page %}
+<header class="flex flex-wrap items-center gap-2 px-6 py-3 border-b border-slate-200">
+    <div class="flex-1 min-w-[180px]">
+        <h1 class="text-lg font-bold">MCP Servers</h1>
+        <p class="text-xs text-slate-500">Tools that a model can use to act. Choose them in the options of the Playground.</p>
+    </div>
+    <a href="{% url 'playground' %}" class="btn">Playground</a>
+    <button type="button" class="btn" data-sheet="program-sheet">Add a Program</button>
+    <button type="button" class="btn btn--main" data-sheet="web-sheet">Add a Web Address</button>
+</header>
+
+<div class="max-w-3xl mx-auto px-6 py-6 space-y-4">
+    {% include 'orchestrator/partials/messages.html' %}
+
+    {% if servers %}
+    <div class="card">
+        {% for server in servers %}
+        <div class="setting flex-wrap" id="server-{{ server.name }}">
+            <div class="setting-name">
+                <span>{{ server.name }}</span>
+                <span class="setting-help break-words">{{ server.shown }}</span>
+                <span class="setting-help">{% if server.command %}Program of this Mac{% else %}Web address{% endif %} · {{ server.tools|length }} tool{{ server.tools|length|pluralize }}, about {{ server.tokens }} tokens in each message{% if server.keys %} · key in the Keychain{% endif %}</span>
+            </div>
+            <form method="post" action="{% url 'mcp_server_switch' server.name %}" data-auto-submit>
+                {% csrf_token %}
+                <input type="checkbox" role="switch" class="switch" name="value" value="true" aria-label="{{ server.name }}"{% if server.is_on %} checked{% endif %}>
+            </form>
+            <details class="-mx-3.5 basis-[calc(100%+28px)]"{% if shown == server.name %} open{% endif %}>
+                <summary class="details-link">Tools{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</summary>
+                <div class="space-y-3 px-3.5 pt-2">
+                    <form method="post" action="{% url 'mcp_server_switch' server.name %}" data-auto-submit>
+                        {% csrf_token %}
+                        <input type="hidden" name="what" value="trusts_reads">
+                        <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="value" value="true"{% if server.trusts_reads %} checked{% endif %}>Do not ask for the tools that only read</label>
+                        <p class="text-xs text-slate-500">Nadir cannot check what a server says of its tools. Turn this on only for a server you trust.</p>
+                    </form>
+                    <ul class="space-y-2 text-xs">
+                        {% for tool in server.tools %}
+                        <li class="break-words"><span class="font-semibold">{{ tool.name }}</span>{% if tool.annotations.readOnlyHint %} <span class="text-slate-500">only reads</span>{% endif %}<br><span class="text-slate-600">{{ tool.description|default:"No description."|truncatechars:300 }}</span></li>
+                        {% empty %}<li>This server gives no tool.</li>
+                        {% endfor %}
+                    </ul>
+                    <div class="flex gap-2">
+                        <form method="post" action="{% url 'mcp_server_check' server.name %}" data-wait="Checking…">
+                            {% csrf_token %}
+                            <button type="submit" class="btn">Check Now</button>
+                        </form>
+                        <form method="post" action="{% url 'mcp_server_remove' server.name %}" data-confirm="Nadir forgets this server and its key." data-title="Remove {{ server.name }}?" data-button="Remove">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn--remove">Remove</button>
+                        </form>
+                    </div>
+                </div>
+            </details>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="card p-6 text-center space-y-2">
+        <p class="text-sm font-semibold">No server yet</p>
+        <p class="text-xs text-slate-500">The tools of Nadir are always there. Add a server to let a model use something else: your files, a web site, a calendar.</p>
+    </div>
+    {% endif %}
+    <p class="text-xs text-slate-500">A server receives what the model sends it, and the model reads its answers. Only add servers you trust.</p>
+</div>
+
+<dialog class="sheet" id="web-sheet" aria-labelledby="web-sheet-title"{% if form.kind == 'web' %} data-open{% endif %}>
+    <form method="post" action="{% url 'mcp_server_add' %}" class="space-y-4" data-wait="Connecting…">
+        {% csrf_token %}
+        <input type="hidden" name="kind" value="web">
+        <h2 id="web-sheet-title" class="text-base font-bold">Add a web address</h2>
+        {% if form.kind == 'web' %}<p class="text-sm text-rose-600" role="alert">{{ form.error }}{% if form.had_key %} Write the key again: Nadir did not keep it.{% endif %}</p>{% endif %}
+        <label class="block space-y-1 text-sm"><span class="font-semibold">Name</span>
+            <input type="text" name="name" value="{% if form.kind == 'web' %}{{ form.name }}{% endif %}" maxlength="{{ longest_name }}" required placeholder="my-server" autocapitalize="off" autocorrect="off" spellcheck="false" class="field w-full"></label>
+        <label class="block space-y-1 text-sm"><span class="font-semibold">Address</span>
+            <input type="url" name="address" value="{{ form.address }}" required placeholder="https://example.com/mcp" autocorrect="off" spellcheck="false" class="field w-full"></label>
+        <label class="block space-y-1 text-sm"><span class="font-semibold">Key</span> <span class="text-slate-500">if the server asks for one</span>
+            <input type="password" name="key" autocomplete="off" class="field w-full"></label>
+        <label class="block space-y-1 text-sm"><span class="font-semibold">Header of the key</span> <span class="text-slate-500">only if the server has its own</span>
+            <input type="text" name="header" value="{{ form.header }}" placeholder="Authorization" autocorrect="off" spellcheck="false" class="field w-full"></label>
+        <p class="text-xs text-slate-500">The key goes in the Keychain of the Mac. Nadir never shows it again, and never gives it to a model.</p>
+        <div class="flex justify-end gap-2">
+            <button type="button" class="btn" data-close>Cancel</button>
+            <button type="submit" class="btn btn--main">Add</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog class="sheet" id="program-sheet" aria-labelledby="program-sheet-title"{% if form.kind == 'program' %} data-open{% endif %}>
+    <form method="post" action="{% url 'mcp_server_add' %}" class="space-y-4" data-wait="Starting…">
+        {% csrf_token %}
+        <input type="hidden" name="kind" value="program">
+        <h2 id="program-sheet-title" class="text-base font-bold">Add a program</h2>
+        {% if form.kind == 'program' %}<p class="text-sm text-rose-600" role="alert">{{ form.error }}{% if form.had_key %} Write the keys again: Nadir did not keep them.{% endif %}</p>{% endif %}
+        <label class="block space-y-1 text-sm"><span class="font-semibold">Name</span>
+            <input type="text" name="name" value="{% if form.kind == 'program' %}{{ form.name }}{% endif %}" maxlength="{{ longest_name }}" required placeholder="my-files" autocapitalize="off" autocorrect="off" spellcheck="false" class="field w-full"></label>
+        <label class="block space-y-1 text-sm"><span class="font-semibold">Command</span>
+            <input type="text" name="command" id="program-command" value="{{ form.command }}" required placeholder="npx -y @modelcontextprotocol/server-filesystem ~/Documents" autocapitalize="off" autocorrect="off" spellcheck="false" class="field w-full font-mono"></label>
+        <label class="block space-y-1 text-sm"><span class="font-semibold">Keys</span> <span class="text-slate-500">if the program asks for some, one for each line</span>
+            <textarea name="keys" rows="2" placeholder="API_KEY=…" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" class="field w-full font-mono"></textarea></label>
+        <p class="text-xs text-slate-500">The keys go in the Keychain of the Mac. Do not write them in the command: it stays visible.</p>
+        <div class="card px-4 py-3 space-y-2">
+            <p class="text-sm font-semibold">This command will run on your Mac:</p>
+            <pre class="text-xs whitespace-pre-wrap break-words" id="program-shown">{{ form.command|default:"…" }}</pre>
+            <p class="text-xs text-amber-700">It runs with your rights: it can read, change and send your files. It runs now to give its tools, then for each action.</p>
+            <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="agreed" id="program-agreed" value="true" required>I trust this program</label>
+        </div>
+        <div class="flex justify-end gap-2">
+            <button type="button" class="btn" data-close>Cancel</button>
+            <button type="submit" class="btn btn--main">Add and Run</button>
+        </div>
+    </form>
+</dialog>
+{% include 'orchestrator/partials/confirm_sheet.html' %}
+<script src="{% static 'orchestrator/js/sheets.js' %}" defer></script>
+<script src="{% static 'orchestrator/js/mcp_servers.js' %}" defer></script>
+{% endblock %}

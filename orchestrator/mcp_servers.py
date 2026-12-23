@@ -1,0 +1,299 @@
+"""MCP servers that the user adds to the Playground: web addresses, and programs of the Mac (MLX-173).
+
+``data/mcp-servers.json`` holds the servers and the tools they gave when the user added or
+checked them. A server that does not answer slows nothing down, and cannot change its tools
+unseen. The keys are in the Keychain: the file only has their names.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import json
+import re
+import shlex
+import shutil
+import threading
+from dataclasses import asdict, dataclass, replace
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qsl, urlsplit
+
+from django.conf import settings
+from mcp.types import Tool
+
+from mlx_orchestrator.user_settings import write_settings_file
+from orchestrator import mcp_link, secret_store
+
+LONGEST_NAME = 24
+_LONGEST_FIELD = 2000
+# What the Keychain takes in one line.
+_LONGEST_KEYS = 1500
+_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+_VARIABLE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_HEADER = re.compile(r"[A-Za-z0-9-]+")
+_LOOKS_SECRET = re.compile(r"key|token|secret|password|auth", re.IGNORECASE)
+_LOCK = threading.Lock()
+
+
+class ServerError(ValueError):
+    """A server that cannot be used, with the reason for the user."""
+
+
+@dataclass(frozen=True)
+class Server:
+    """A server: it has an address, or a command."""
+
+    name: str
+    address: str = ""
+    command: tuple[str, ...] = ()
+    # Names of the headers or variables whose values are in the Keychain.
+    keys: tuple[str, ...] = ()
+    is_on: bool = True
+    # Whether tools that say they only read run without asking.
+    trusts_reads: bool = False
+    tools: tuple[Tool, ...] = ()
+
+    @property
+    def shown(self) -> str:
+        """The address, or the command as a terminal would take it."""
+        return self.address or shlex.join(self.command)
+
+    @property
+    def tokens(self) -> int:
+        """About how much of each message the tools take: four characters for a token."""
+        return sum(len(tool.model_dump_json(exclude_none=True)) for tool in self.tools) // 4
+
+
+# --- What the user writes ---
+
+
+def web_server(name: str, address: str) -> Server:
+    """
+    Raises:
+        ServerError: with the reason for the user.
+    """
+    address = address.strip()
+    try:
+        parts = urlsplit(address)
+        host, _port = parts.hostname, parts.port
+    except ValueError:
+        host = None
+    if not host or parts.scheme not in ("http", "https") or len(address) > _LONGEST_FIELD:
+        raise ServerError("This address is not valid. It looks like https://example.com/mcp.")
+    if parts.scheme == "http" and not _is_near(host):
+        raise ServerError("Use an address that starts with https: with http, others could read what is sent.")
+    if parts.username or parts.password or any(_LOOKS_SECRET.search(name) for name, _value in parse_qsl(parts.query)):
+        raise ServerError("The address holds a key. Take it out, and write it in the field for the key.")
+    return Server(_checked_name(name), address=address)
+
+
+def _is_near(host: str) -> bool:
+    """On this Mac, or on the local network."""
+    if host == "localhost" or host.endswith((".localhost", ".local")):
+        return True
+    try:
+        return ipaddress.ip_address(host).is_private
+    except ValueError:
+        return False
+
+
+def program_server(name: str, command: str) -> Server:
+    """
+    Raises:
+        ServerError: with the reason for the user.
+    """
+    try:
+        parts = shlex.split(command)
+    except ValueError as error:
+        raise ServerError("This command cannot be read: a quote is not closed.") from error
+    if not parts or len(command) > _LONGEST_FIELD:
+        raise ServerError("Write the command that starts the server.")
+    if shutil.which(parts[0], path=mcp_link.programs_path()) is None:
+        raise ServerError(f"There is no program named {parts[0]} on this Mac. Install it first, or write its full path.")
+    return Server(_checked_name(name), command=tuple(parts))
+
+
+def _checked_name(name: str) -> str:
+    if len(name) > LONGEST_NAME or not _NAME.fullmatch(name):
+        raise ServerError(f"Choose a name of up to {LONGEST_NAME} letters, digits and hyphens.")
+    if name == "nadir":
+        raise ServerError("This name is that of the tools of Nadir. Choose another one.")
+    return name
+
+
+def web_keys(key: str, header: str = "") -> dict[str, str]:
+    """What is sent with each request.
+
+    Raises:
+        ServerError: with the reason for the user.
+    """
+    key, header = key.strip(), header.strip()
+    if not key:
+        return {}
+    if not key.isascii() or not key.isprintable():
+        raise ServerError("The key has characters that cannot be sent. Copy it again.")
+    if header and not _HEADER.fullmatch(header):
+        raise ServerError("The name of the header is not valid. It looks like X-API-Key.")
+    if header.lower() in ("", "authorization"):
+        return {"Authorization": key if " " in key else f"Bearer {key}"}
+    return {header: key}
+
+
+def program_keys(text: str) -> dict[str, str]:
+    """One ``NAME=value`` for each line.
+
+    Raises:
+        ServerError: with the reason for the user.
+    """
+    keys = {}
+    for number, line in enumerate(text.splitlines(), start=1):
+        if not line.strip():
+            continue
+        name, equals, value = line.strip().partition("=")
+        if not equals or not _VARIABLE.fullmatch(name):
+            # Without the line: it can hold a key.
+            raise ServerError(f"Line {number} of the keys is not valid. Write one NAME=value for each line.")
+        keys[name] = value
+    return keys
+
+
+# --- The file ---
+
+
+def _file() -> Path:
+    return Path(settings.NADIR_HOME) / "data" / "mcp-servers.json"
+
+
+def all_servers() -> list[Server]:
+    """By name. A damaged one is left out."""
+    try:
+        items = json.loads(_file().read_text(encoding="utf-8"))["servers"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+    servers = []
+    for item in items if isinstance(items, list) else []:
+        try:
+            servers.append(Server(**{
+                **item,
+                "command": tuple(item["command"]),
+                "keys": tuple(item["keys"]),
+                "tools": tuple(Tool.model_validate(tool) for tool in item["tools"]),
+            }))
+        except (KeyError, TypeError, ValueError):
+            continue
+    return sorted(servers, key=lambda server: server.name)
+
+
+def _write(servers: list[Server]) -> None:
+    write_settings_file({"servers": [
+        {**asdict(server), "tools": [tool.model_dump(mode="json", by_alias=True, exclude_none=True) for tool in server.tools]}
+        for server in servers
+    ]}, _file())
+
+
+def get_server(name: str) -> Server:
+    """
+    Raises:
+        ServerError: the server is not there.
+    """
+    for server in all_servers():
+        if server.name == name:
+            return server
+    raise ServerError("This server is no longer there.")
+
+
+def _replace(server: Server) -> None:
+    with _LOCK:
+        _write([server if other.name == server.name else other for other in all_servers()])
+
+
+def change_server(name: str, **changes: Any) -> None:
+    """
+    Raises:
+        ServerError: the server is not there.
+    """
+    _replace(replace(get_server(name), **changes))
+
+
+def remove_server(name: str) -> None:
+    """Forget a server and its keys."""
+    with _LOCK:
+        _write([server for server in all_servers() if server.name != name])
+    secret_store.remove_secret(_secret(name))
+
+
+# --- The keys ---
+
+
+def _secret(name: str) -> str:
+    return f"NADIR_MCP_SERVER_{name}"
+
+
+def _keys(server: Server) -> dict[str, str]:
+    if not server.keys:
+        return {}
+    try:
+        keys = json.loads(secret_store.secret_value(_secret(server.name)))
+    except ValueError as error:
+        raise ServerError(f"The key of {server.name} cannot be read in the Keychain. Is it unlocked?") from error
+    return keys
+
+
+# --- The exchange ---
+
+
+def add_server(server: Server, keys: dict[str, str]) -> Server:
+    """Keep a server, once it has answered.
+
+    Raises:
+        ServerError: with the reason for the user.
+    """
+    if any(other.name == server.name for other in all_servers()):
+        raise ServerError(f"There is already a server named {server.name}. Remove it first, or choose another name.")
+    text = json.dumps(keys)
+    if len(text) > _LONGEST_KEYS:
+        raise ServerError("The keys are too long.")
+    if keys and not secret_store.keychain_available():
+        raise ServerError("Nadir keeps keys in the Keychain, that only a Mac has.")
+    server = replace(server, keys=tuple(keys), tools=_ask_tools(server, keys))
+    if keys:
+        try:
+            secret_store.store_secret(_secret(server.name), text)
+        except secret_store.SecretStoreError as error:
+            raise ServerError(str(error)) from error
+    with _LOCK:
+        _write([*(other for other in all_servers() if other.name != server.name), server])
+    return server
+
+
+def _ask_tools(server: Server, keys: dict[str, str]) -> tuple[Tool, ...]:
+    try:
+        return tuple(mcp_link.list_tools(server.address, server.command, keys))
+    except mcp_link.LinkError as error:
+        raise ServerError(str(error)) from error
+
+
+def check_server(name: str) -> tuple[Server, list[str]]:
+    """Ask a server for its tools again. Gives the names of those that are new or changed.
+
+    Raises:
+        ServerError: with the reason for the user.
+    """
+    server = get_server(name)
+    before = {tool.name: tool for tool in server.tools}
+    tools = _ask_tools(server, _keys(server))
+    server = replace(server, tools=tools)
+    _replace(server)
+    return server, [tool.name for tool in tools if before.get(tool.name) != tool]
+
+
+def run_tool(server: Server, tool: str, values: dict[str, Any]) -> tuple[str, bool]:
+    """What a tool gave, and whether it failed.
+
+    Raises:
+        ServerError: with the reason for the user and the model.
+    """
+    try:
+        return mcp_link.call_tool(server.address, server.command, _keys(server), tool, values)
+    except mcp_link.LinkError as error:
+        raise ServerError(str(error)) from error

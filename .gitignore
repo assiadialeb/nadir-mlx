@@ -78,6 +78,7 @@ data/batch_files/
 data/django_secret_key
 data/runtime/
 data/skills/
+data/mcp-servers.json
 
 # macOS
 .DS_Store
