@@ -141,6 +141,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window?.show(page: "settings/")
     }
 
+    @objc func openDocumentation(_ sender: Any?) {
+        if let url = URL(string: MainMenu.documentation) { NSWorkspace.shared.open(url) }
+    }
+
     @objc func checkForUpdates(_ sender: Any?) {
         updater?.check()
     }

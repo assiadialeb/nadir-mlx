@@ -23,6 +23,9 @@ extension NadirStack.State {
 /// Menus shown while the window is open; they also give copy, paste and quit shortcuts.
 @MainActor
 enum MainMenu {
+    /// Also in orchestrator/templatetags/models_folder.py, for the pages.
+    static let documentation = "https://assiadialeb.github.io/nadir-mlx/"
+
     static func make(offersUpdates: Bool = false) -> NSMenu {
         let main = NSMenu()
         add(to: main, "Nadir-MLX", [
@@ -51,14 +54,21 @@ enum MainMenu {
             NSMenuItem(title: "Paste", action: #selector(NSText.paste), keyEquivalent: "v"),
             NSMenuItem(title: "Select All", action: #selector(NSText.selectAll), keyEquivalent: "a"),
         ])
+        let sidebar = NSMenuItem(title: "Show or Hide Sidebar", action: #selector(DashboardWindow.toggleSidebar), keyEquivalent: "s")
+        sidebar.keyEquivalentModifierMask = [.control, .command]
         add(to: main, "View", [
             NSMenuItem(title: "Reload", action: #selector(DashboardWindow.reloadPage), keyEquivalent: "r"),
             NSMenuItem(title: "Back", action: #selector(DashboardWindow.goBack), keyEquivalent: "["),
             NSMenuItem(title: "Forward", action: #selector(DashboardWindow.goForward), keyEquivalent: "]"),
+            .separator(),
+            sidebar,
         ])
         add(to: main, "Window", [
             NSMenuItem(title: "Close", action: #selector(NSWindow.performClose), keyEquivalent: "w"),
             NSMenuItem(title: "Minimize", action: #selector(NSWindow.performMiniaturize), keyEquivalent: "m"),
+        ])
+        add(to: main, "Help", [
+            NSMenuItem(title: "Nadir-MLX Documentation", action: #selector(AppDelegate.openDocumentation), keyEquivalent: "?"),
         ])
         return main
     }

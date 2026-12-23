@@ -121,12 +121,44 @@ select:not([multiple]) {
     color: rgb(var(--indigo-700));
 }
 
+.app-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 4px 12px;
+}
+
+.app-icon-button {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    color: rgb(var(--slate-500));
+}
+
+.app-icon-button:hover {
+    background: rgb(var(--slate-200) / 0.6);
+}
+
+.app-bottom {
+    margin-top: auto;
+    padding-top: 12px;
+}
+
+.app-more {
+    display: none;
+    width: 100%;
+}
+
 .app-foot {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    margin-top: auto;
-    padding-top: 12px;
+    padding-top: 6px;
 }
 
 .app-page {
@@ -136,13 +168,49 @@ select:not([multiple]) {
     overflow-y: auto;
 }
 
-@media (max-width: 760px) {
-    .app-side {
-        width: 60px;
-    }
+/* Only the icons: chosen by the user, or in a small window. See js/sidebar.js. */
+.side-small .app-side {
+    width: 60px;
+}
 
-    .app-label,
-    .app-foot {
+.side-small .app-top {
+    flex-direction: column;
+}
+
+.side-small .app-more {
+    display: flex;
+}
+
+/* Out of sight, but still read aloud. */
+.side-small .app-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.side-small .app-foot {
+    display: none;
+}
+
+.side-small .app-foot--shown {
+    display: flex;
+    position: fixed;
+    bottom: 10px;
+    left: 66px;
+    z-index: 50;
+    width: 236px;
+    padding: 10px;
+    border-radius: 12px;
+    background: rgb(var(--side));
+    box-shadow: 0 0 0 1px rgb(var(--slate-200)), 0 10px 30px rgb(0 0 0 / 0.25);
+}
+
+/* A small window has no room for the names. */
+@media (max-width: 760px) {
+    .app-toggle {
         display: none;
     }
 }

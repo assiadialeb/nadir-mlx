@@ -98,6 +98,8 @@ The app holds two versions of MLX. On macOS 26 and later it uses the one that kn
 
 The models and the address only show for a Nadir started by the app: another one does not know its secret.
 
+The menus of the window also have **View > Show or Hide Sidebar** (⌃⌘S) and **Help > Nadir-MLX Documentation**.
+
 ## Open at login
 
 With **Open at Login**, macOS opens Nadir-MLX when your session opens, not before. Only the icon appears: no window and no question. The gateway starts, models set to **Always on** that were running come back, and the others wake up at the first request.

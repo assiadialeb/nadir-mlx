@@ -1,7 +1,12 @@
 {% load models_folder %}
 {% with page=request.resolver_match.url_name %}
-<aside class="app-side">
-    <div class="px-1 pb-3">{% include 'orchestrator/partials/brand_mark.html' %}</div>
+<aside class="app-side" id="sidebar" aria-label="Sidebar">
+    <div class="app-top">
+        {% include 'orchestrator/partials/brand_mark.html' %}
+        <button type="button" class="app-icon-button app-toggle" data-side-toggle aria-controls="sidebar" aria-expanded="true" aria-label="Sidebar" title="Show or hide the names">
+            {% include 'orchestrator/partials/icon.html' with name='sidebar' %}
+        </button>
+    </div>
     <nav aria-label="Pages" class="flex flex-col gap-0.5">
         <a href="{% url 'servers' %}" class="app-link" title="Models"{% if page == 'servers' or page == 'models' and request.GET.tab != 'hub' %} aria-current="page"{% endif %}>
             {% include 'orchestrator/partials/icon.html' with name='models' %}<span class="app-label">Models</span>
@@ -22,7 +27,15 @@
         {% endif %}
     </nav>
 
-    <div class="app-foot">
+    <div class="app-bottom">
+        <a href="{% documentation_url %}" target="_blank" rel="noopener" class="app-link" title="Documentation">
+            {% include 'orchestrator/partials/icon.html' with name='docs' %}<span class="app-label">Documentation</span>
+        </a>
+        <button type="button" class="app-link app-more" data-side-more aria-controls="sidebar-more" aria-expanded="false" title="Address, theme and more">
+            {% include 'orchestrator/partials/icon.html' with name='more' %}<span class="app-label">Address, theme and more</span>
+        </button>
+    </div>
+    <div class="app-foot" id="sidebar-more">
         {% gateway_address as address %}
         <div class="card p-3 flex flex-col gap-2">
             <span class="text-xs font-semibold">Address for your apps</span>
