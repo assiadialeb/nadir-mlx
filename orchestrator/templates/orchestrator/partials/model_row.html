@@ -1,0 +1,18 @@
+<div class="model-row" data-row="{{ row.key }}"{% if row.dot == 'busy' or row.instance.transition_in_progress %} data-instance-transition="1"{% endif %}>
+    <span class="tile {{ row.tile_class }}">{% include 'orchestrator/partials/icon.html' with name=row.mode size=20 %}</span>
+    <button type="button" class="flex-1 min-w-0 text-left" data-select="{{ row.key }}">
+        <span class="block text-sm font-semibold truncate" title="{{ row.name }}">{{ row.name }}</span>
+        <span class="block text-xs text-slate-500 truncate">{{ row.kind }}{% if row.model %} · {{ row.model.disk_size_label }}{% else %} · files not found{% endif %}{% if row.alias != row.name %} · {{ row.alias }}{% endif %}</span>
+    </button>
+    {% if row.instance.exposed_beyond_loopback %}<span class="text-amber-700" title="Every device of the network can use this model without a key">{% include 'orchestrator/partials/icon.html' with name='warning' size=16 %}</span>{% endif %}
+    <span class="flex items-center gap-2 text-xs text-slate-600 whitespace-nowrap"><span class="dot {{ row.dot_class }}"></span>{{ row.state }}</span>
+    {% if row.instance %}
+    <form method="POST" action="{% url 'restart_instance' row.instance.pk %}">
+        {% csrf_token %}
+        <button type="submit" class="switch" role="switch" aria-checked="{{ row.is_enabled|yesno:'true,false' }}" aria-label="Run {{ row.name }}"
+            {% if row.is_enabled %}data-stop="{% if row.dot == 'asleep' %}{% url 'lifecycle' row.instance.pk %}{% else %}{% url 'stop_instance' row.instance.pk %}{% endif %}" data-name="{{ row.name }}" data-when="{% if row.dot == 'asleep' %}asleep{% elif row.instance.lifecycle_on_demand %}on_demand{% else %}other{% endif %}"{% endif %}></button>
+    </form>
+    {% else %}
+    <button type="button" class="switch" role="switch" aria-checked="false" aria-label="Run {{ row.name }}" data-start="{{ row.name }}" data-mode="{{ row.mode }}"></button>
+    {% endif %}
+</div>

@@ -10,9 +10,7 @@ from orchestrator.server_config_schema import config_fields_for_ui_json
 
 pytestmark = pytest.mark.ticket("MLX-148")
 
-SERVERS_TEMPLATE = (
-    Path(__file__).resolve().parents[1] / "templates" / "orchestrator" / "servers.html"
-)
+FORM_SCRIPT = Path(__file__).resolve().parents[1] / "static" / "orchestrator" / "js" / "models.js"
 
 
 def _number_fields() -> dict[tuple[str, str], dict]:
@@ -47,7 +45,7 @@ def test_ac2_segment_duration_accepts_decimals(value: float) -> None:
 
 
 def test_ac1_ac2_form_script_applies_the_step() -> None:
-    assert "input.step = field.step" in SERVERS_TEMPLATE.read_text(encoding="utf-8")
+    assert "input.step = field.step" in FORM_SCRIPT.read_text(encoding="utf-8")
 
 
 def test_ac3_defaults_are_valid_for_the_browser() -> None:

@@ -1,1007 +1,157 @@
 {% extends 'orchestrator/base.html' %}
+{% load static models_folder %}
 
-{% block title %}Servers — Nadir MLX{% endblock %}
+{% block title %}Models — Nadir MLX{% endblock %}
 
-{% block content %}
-<div class="space-y-8">
-    <div>
-        <h1 class="text-3xl font-bold tracking-tight text-slate-900">Inference servers</h1>
-        <p class="text-sm text-slate-600 mt-1">
-            Create and manage local OpenAI-compatible servers (ports 11400–11500).
-            Each server type exposes a dedicated API for its role.
-        </p>
-    </div>
-
-    <!-- Create server -->
-    <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-xl relative overflow-hidden">
-        <div class="absolute -top-12 -left-12 w-24 h-24 bg-indigo-500/5 rounded-full blur-2xl"></div>
-        <h2 class="text-lg font-bold text-slate-900 mb-4 flex items-center space-x-2 relative z-10">
-            <svg class="w-5 h-5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path></svg>
-            <span>Create server</span>
-        </h2>
-
-        <form action="{% url 'start_instance' %}" method="POST" id="create-server-form" class="relative z-10 space-y-4">
-            {% csrf_token %}
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div>
-                    <label for="launch_mode" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
-                        Server type
-                    </label>
-                    <select name="launch_mode" id="launch_mode"
-                        class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                        {% for server_type in server_types %}
-                        <option value="{{ server_type.id }}" data-api="{{ server_type.api_hint }}">
-                            {{ server_type.label }}
-                        </option>
-                        {% endfor %}
-                    </select>
-                    <p id="server-type-hint" class="field-hint mt-1.5"></p>
-                </div>
-
-                <div>
-                    <label for="model_name" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
-                        Model
-                    </label>
-                    <select name="model_name" id="model_name" required
-                        class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                        <option value="">Select a model</option>
-                    </select>
-                    <p id="model-empty-hint" class="field-hint field-hint--warning mt-1.5 hidden">
-                        No compatible model installed.
-                        <a href="{% url 'models' %}?tab=hub" class="underline font-semibold">Install from Hugging Face</a>
-                    </p>
-                    <p id="registry-hint" class="field-hint mt-1.5 hidden"></p>
-                    <p id="mtp-assistant-hint" class="field-hint mt-1.5 hidden"></p>
-                    <p id="mtp-assistant-warning" class="field-hint field-hint--warning mt-1.5 hidden"></p>
-                </div>
-
-                <div>
-                    <label for="port" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
-                        Port <span class="normal-case font-normal text-slate-400">(optional)</span>
-                    </label>
-                    <input type="number" name="port" id="port" min="1024" max="65535"
-                        class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-slate-50 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                        placeholder="e.g. 11400">
-                </div>
+{% block page %}
+<div class="models-page" id="models-page">
+    <div class="models-list">
+        <header class="flex flex-wrap items-center gap-3 px-6 py-3 border-b border-slate-200">
+            <div class="flex-1 min-w-[140px]">
+                <h1 class="text-lg font-bold">Models</h1>
+                <p class="text-xs text-slate-500">
+                    {{ running_count }} running{% if memory.total_gb %} · about {{ memory.used_gb }} GB{% endif %}
+                </p>
             </div>
-
-            <div class="border-t border-slate-100 pt-4">
-                <button type="button" id="toggle-config-panel"
-                    class="text-sm font-semibold text-slate-700 hover:text-indigo-600 flex items-center gap-2">
-                    <svg id="config-chevron" class="w-4 h-4 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
-                    Server configuration
-                </button>
-                <div id="config-panel" class="hidden mt-4 space-y-4">
-                    <div id="perf-profile-row" class="hidden">
-                        <label for="perf_profile" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
-                            Performance profile
-                        </label>
-                        <select id="perf_profile"
-                            class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                            <option value="">Default (registry only)</option>
-                        </select>
-                        <p class="field-hint mt-1.5">One-click MTP and tuning presets for supported models.</p>
-                    </div>
-                    <div id="config-fields" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
-                    <details class="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                        <summary class="text-sm font-semibold text-slate-700 cursor-pointer">Advanced (JSON)</summary>
-                        <p class="field-hint mt-2 mb-2" id="advanced-keys-hint"></p>
-                        <textarea name="config_advanced" id="config_advanced" rows="5"
-                            aria-label="Advanced launch JSON"
-                            class="w-full font-mono text-xs border border-slate-200 rounded-lg p-3 bg-white"
-                            placeholder='{"adapter_path": "/path/to/lora"}'></textarea>
-                    </details>
-                </div>
-            </div>
-
-            <div class="flex items-center justify-between pt-2">
-                <a href="{% url 'models' %}" class="text-xs text-indigo-600 hover:text-indigo-700 font-semibold">
-                    Manage installed models &rarr;
-                </a>
-                <button type="submit" id="create-server-btn"
-                    class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm rounded-lg transition-all active:scale-95 flex items-center space-x-2 shadow-md shadow-indigo-600/10 disabled:opacity-50 disabled:cursor-not-allowed">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                    <span>Start server</span>
-                </button>
-            </div>
-        </form>
-    </div>
-
-    <!-- Server list -->
-    <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-xl relative overflow-hidden">
-        <div class="absolute -top-12 -right-12 w-24 h-24 bg-emerald-500/5 rounded-full blur-2xl"></div>
-        <h2 class="text-lg font-bold text-slate-900 mb-4 flex items-center space-x-2 relative z-10">
-            <svg class="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2"></path></svg>
-            <span>Active servers and history</span>
-        </h2>
-
-        {% if instances %}
-        <div class="space-y-4 relative z-10">
-            {% for instance in instances %}
-            <div class="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3 hover:border-slate-300 transition-all"
-                {% if instance.status == 'LOADING' or instance.transition_in_progress %}data-instance-transition="1"{% endif %}>
-                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                    <div>
-                        <div class="flex flex-wrap items-center gap-2">
-                            {% if instance.launch_mode == 'MULTIMODAL' %}
-                            <span class="text-xxs px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-semibold">Multimodal</span>
-                            {% elif instance.launch_mode == 'EMBEDDING' %}
-                            <span class="text-xxs px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-semibold">Embeddings</span>
-                            {% elif instance.launch_mode == 'RERANKER' %}
-                            <span class="text-xxs px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-semibold">Rerank</span>
-                            {% elif instance.launch_mode == 'IMAGE' %}
-                            <span class="text-xxs px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-semibold">Image</span>
-                            {% elif instance.launch_mode == 'TTS' %}
-                            <span class="text-xxs px-2 py-0.5 rounded-full bg-fuchsia-50 text-fuchsia-700 border border-fuchsia-200 font-semibold">TTS</span>
-                            {% elif instance.launch_mode == 'STT' %}
-                            <span class="text-xxs px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 border border-violet-200 font-semibold">STT</span>
-                            {% else %}
-                            <span class="text-xxs px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">Text</span>
-                            {% endif %}
-                            <h3 class="text-sm font-bold text-slate-900 break-all" title="{{ instance.model_name }}">
-                                {{ instance.model_name }}
-                            </h3>
-                        </div>
-                        <div class="flex flex-wrap items-center gap-2 mt-1 text-xs text-slate-500">
-                            <span>Port: <strong class="text-slate-700">{{ instance.port }}</strong></span>
-                            <span>&bull;</span>
-                            <span>PID: <strong class="text-slate-700">{{ instance.pid|default:"N/A" }}</strong></span>
-                            <span>&bull;</span>
-                            <span>Started: {{ instance.created_at|date:"M j, H:i:s" }}</span>
-                            {% if instance.server_config.host %}
-                            <span>&bull;</span>
-                            <span>Host: <strong class="text-slate-700">{{ instance.server_config.host }}</strong></span>
-                            {% if instance.exposed_beyond_loopback %}
-                            <span class="inline-flex items-center px-1.5 py-0.5 rounded text-xxs font-semibold bg-amber-50 text-amber-700 border border-amber-200"
-                                title="The inference server has no authentication. Bind 127.0.0.1 and use the gateway.">LAN-exposed · no auth</span>
-                            {% endif %}
-                            {% endif %}
-                            <span>&bull;</span>
-                            <span class="inline-flex items-center gap-1">
-                                <span class="text-xxs font-semibold uppercase tracking-wider text-slate-400">Lifecycle</span>
-                                <strong class="text-slate-700">{{ instance.lifecycle_policy_label }}</strong>
-                            </span>
-                            {% if instance.lifecycle_on_demand and instance.last_used_at %}
-                            <span>&bull;</span>
-                            <span>Last request: {{ instance.last_used_at|date:"M j, H:i" }}</span>
-                            {% elif instance.lifecycle_on_demand and instance.status == 'RUNNING' %}
-                            <span>&bull;</span>
-                            <span class="text-slate-400">No gateway traffic yet</span>
-                            {% endif %}
-                        </div>
-                        <div class="flex flex-wrap items-center gap-2 mt-1.5">
-                            <span class="text-xxs font-semibold uppercase tracking-wider text-slate-400">Alias gateway</span>
-                            <code class="text-xs font-mono bg-white border border-slate-200 rounded px-2 py-0.5 text-indigo-700 gateway-alias-value">{{ instance.server_config.model_id|default:instance.model_name }}</code>
-                            <button type="button"
-                                class="copy-gateway-alias-btn px-2 py-0.5 text-xxs font-semibold rounded border border-slate-200 bg-white text-slate-600 hover:text-indigo-700 hover:border-indigo-200 transition-colors"
-                                data-alias="{{ instance.server_config.model_id|default:instance.model_name }}"
-                                title="Copy gateway alias">
-                                Copy
-                            </button>
-                        </div>
-                    </div>
-                    <div class="flex flex-wrap items-center gap-2">
-                        {% if instance.health_status == 'HEALTHY' %}
-                        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Health: OK</span>
-                        {% elif instance.health_status == 'DEGRADED' %}
-                        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">Health: Degraded</span>
-                        {% elif instance.health_status == 'DOWN' %}
-                        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">Health: Down</span>
-                        {% else %}
-                        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-slate-50 text-slate-600 border border-slate-200">Health: Unknown</span>
-                        {% endif %}
-                        {% if instance.status_badge_variant == 'ready' or instance.status_badge_variant == 'running' %}
-                        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 mr-1.5 animate-pulse"></span>
-                            {{ instance.status_badge_label }}
-                        </span>
-                        {% elif instance.status_badge_variant == 'waking' or instance.status_badge_variant == 'loading' %}
-                        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-                            <span class="w-1.5 h-1.5 rounded-full bg-amber-400 mr-1.5 animate-pulse"></span>
-                            {{ instance.status_badge_label }}
-                        </span>
-                        {% elif instance.status_badge_variant == 'sleeping' %}
-                        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                            <svg class="w-3 h-3 mr-1 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path></svg>
-                            {{ instance.status_badge_label }}
-                        </span>
-                        {% elif instance.status_badge_variant == 'stopped' %}
-                        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-slate-50 text-slate-600 border border-slate-200">{{ instance.status_badge_label }}</span>
-                        {% elif instance.status_badge_variant == 'failed' %}
-                        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">{{ instance.status_badge_label }}</span>
-                        {% endif %}
-                        {% if instance.last_health_check_at %}
-                        <span class="text-xxs text-slate-400">Checked {{ instance.last_health_check_at|date:"H:i:s" }}</span>
-                        {% endif %}
-                    </div>
-                </div>
-
-                <div class="flex flex-wrap items-center justify-between pt-3 border-t border-slate-100 gap-3">
-                    <a href="{% url 'view_logs' instance.model_name instance.port %}"
-                        class="px-3 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold text-xs rounded-lg border border-slate-200 transition-all flex items-center space-x-1">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
-                        <span>Logs</span>
-                    </a>
-                    {% if instance.status == 'RUNNING' and instance.launch_mode != 'EMBEDDING' and instance.launch_mode != 'RERANKER' and instance.launch_mode != 'IMAGE' and instance.launch_mode != 'TTS' and instance.launch_mode != 'STT' %}
-                    <a href="{% url 'benchmark' %}?instance_id={{ instance.id }}"
-                        class="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold text-xs rounded-lg border border-indigo-200 transition-all flex items-center space-x-1">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
-                        <span>Benchmark</span>
-                    </a>
-                    {% endif %}
-                    <div class="flex items-center gap-2 ml-auto">
-                        {% if instance.status == 'RUNNING' or instance.status == 'LOADING' or instance.status == 'STOPPED' or instance.status == 'FAILED' %}
-                        <form action="{% url 'restart_instance' instance.id %}" method="POST">
-                            {% csrf_token %}
-                            <button type="submit" class="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 font-semibold text-xs rounded-lg transition-all">Restart</button>
-                        </form>
-                        {% endif %}
-                        {% if instance.status == 'STOPPED' or instance.status == 'FAILED' %}
-                        <button type="button"
-                            class="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-semibold text-xs rounded-lg transition-all"
-                            data-edit-url="{% url 'edit_instance' instance.id %}"
-                            data-instance-id="{{ instance.id }}"
-                            data-model-name="{{ instance.model_name }}"
-                            data-port="{{ instance.port }}"
-                            data-launch-mode="{{ instance.launch_mode }}"
-                            onclick="openEditInstanceModal(this)">
-                            Edit
-                        </button>
-                        {% endif %}
-                        {% if instance.status == 'RUNNING' or instance.status == 'LOADING' %}
-                        <button type="button"
-                            class="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-semibold text-xs rounded-lg transition-all"
-                            data-stop-url="{% url 'stop_instance' instance.id %}"
-                            data-model-name="{{ instance.model_name }}"
-                            data-port="{{ instance.port }}"
-                            onclick="openStopInstanceModal(this)">
-                            Stop
-                        </button>
-                        {% endif %}
-                        <button type="button"
-                            class="px-3 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 hover:text-rose-600 font-semibold text-xs rounded-lg transition-all"
-                            data-delete-url="{% url 'delete_instance' instance.id %}"
-                            data-model-name="{{ instance.model_name }}"
-                            data-port="{{ instance.port }}"
-                            onclick="openDeleteInstanceModal(this)">
-                            Delete
-                        </button>
-                    </div>
-                </div>
-            </div>
-            {% endfor %}
-        </div>
-        {% else %}
-        <div class="p-12 text-center bg-slate-50 border border-slate-200 rounded-xl relative z-10 text-slate-500">
-            <p class="text-sm">No servers configured.</p>
-            <p class="text-xs mt-2">Use the form above to start your first server.</p>
-        </div>
-        {% endif %}
-    </div>
-
-    <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-xl">
-        <h2 class="text-lg font-bold text-slate-900 mb-2">Recent gateway latency</h2>
-        <p class="text-sm text-slate-600 mb-4">
-            Last requests through the OpenAI chat path (queue, wake, TTFT, cache).
-            {% if prompt_cache_hit_rate_pct != None %}
-            <span class="ml-1 font-medium text-slate-800">
-                Prompt-cache hit rate: {{ prompt_cache_hit_rate_pct }}%
-            </span>
-            {% endif %}
-        </p>
-        {% if recent_gateway_timings %}
-        <div class="overflow-x-auto">
-            <table class="min-w-full text-left text-xs text-slate-700">
-                <thead class="border-b border-slate-200 text-slate-500 uppercase tracking-wider">
-                    <tr>
-                        <th class="py-2 pr-3 font-semibold">Time</th>
-                        <th class="py-2 pr-3 font-semibold">Alias</th>
-                        <th class="py-2 pr-3 font-semibold">TTFT</th>
-                        <th class="py-2 pr-3 font-semibold">Visible</th>
-                        <th class="py-2 pr-3 font-semibold">Prefill</th>
-                        <th class="py-2 pr-3 font-semibold">Queue</th>
-                        <th class="py-2 pr-3 font-semibold">Wake</th>
-                        <th class="py-2 pr-3 font-semibold">Gen tok/s</th>
-                        <th class="py-2 pr-3 font-semibold">Cache</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for row in recent_gateway_timings %}
-                    <tr class="border-b border-slate-100">
-                        <td class="py-2 pr-3 whitespace-nowrap">{{ row.started_at|date:"H:i:s" }}</td>
-                        <td class="py-2 pr-3 font-mono">{{ row.alias|default:"—" }}</td>
-                        <td class="py-2 pr-3">{% if row.ttft_ms != None %}{{ row.ttft_ms|floatformat:0 }} ms{% else %}—{% endif %}</td>
-                        <td class="py-2 pr-3">{% if row.visible_ttft_ms != None %}{{ row.visible_ttft_ms|floatformat:0 }} ms{% else %}—{% endif %}</td>
-                        <td class="py-2 pr-3">{% if row.prefill_ms != None %}{{ row.prefill_ms|floatformat:0 }} ms{% else %}—{% endif %}</td>
-                        <td class="py-2 pr-3">{% if row.queue_wait_ms != None %}{{ row.queue_wait_ms|floatformat:0 }} ms{% else %}—{% endif %}</td>
-                        <td class="py-2 pr-3">
-                            {% if row.wake_ms != None %}
-                            <span class="{% if row.cold_start %}text-amber-700 font-medium{% endif %}">
-                                {{ row.wake_ms|floatformat:0 }} ms{% if row.cold_start %} cold{% endif %}
-                            </span>
-                            {% else %}—{% endif %}
-                        </td>
-                        <td class="py-2 pr-3">{% if row.generation_tokens_per_s != None %}{{ row.generation_tokens_per_s|floatformat:1 }}{% else %}—{% endif %}</td>
-                        <td class="py-2 pr-3">{% if row.cached_prompt_tokens != None %}{{ row.cached_prompt_tokens }}{% if row.prompt_tokens != None %}/{{ row.prompt_tokens }}{% endif %}{% else %}—{% endif %}</td>
-                    </tr>
+            {% if not is_empty %}
+            <form method="GET" action="{% url 'servers' %}" id="models-filter" class="flex flex-wrap items-center gap-2">
+                <select name="cap" aria-label="Kind of model" class="field">
+                    <option value="">All kinds</option>
+                    {% for value, label in kind_choices %}
+                    <option value="{{ value }}"{% if filter_cap == value %} selected{% endif %}>{{ label }}</option>
                     {% endfor %}
-                </tbody>
-            </table>
-        </div>
-        <p class="mt-2 text-xs text-slate-500">Wake marked <span class="text-amber-700 font-medium">cold</span> includes load + optional post-load warmup. Cache = cached_prompt_tokens / prompt_tokens from mlx-lm.</p>
-        {% else %}
-        <p class="text-sm text-slate-500">No gateway requests recorded yet.</p>
-        {% endif %}
-    </div>
-</div>
+                </select>
+                <select name="sort" aria-label="Sort" class="field">
+                    {% for value, label in sort_options %}
+                    <option value="{{ value }}"{% if filter_sort == value %} selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+                <input type="search" name="q" value="{{ filter_query }}" aria-label="Search" placeholder="Search" class="field w-32">
+            </form>
+            {% endif %}
+            <a href="{% url 'models' %}?tab=hub" class="btn btn--main">{% include 'orchestrator/partials/icon.html' with name='plus' size=14 %}<span>Add Model</span></a>
+        </header>
 
-<div id="edit-instance-modal" class="fixed inset-0 z-50 hidden" aria-hidden="true">
-    <button type="button"
-        class="absolute inset-0 w-full h-full border-0 bg-overlay/30 backdrop-blur-sm cursor-default p-0"
-        aria-label="Close edit dialog"
-        onclick="closeEditInstanceModal()"></button>
-    <div class="relative z-10 flex min-h-full items-center justify-center p-4">
-        <div class="w-full max-w-2xl rounded-2xl border border-slate-200 bg-slate-50 p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
-            <h3 class="text-lg font-bold text-slate-900">Edit server configuration</h3>
-            <p class="mt-2 text-sm text-slate-600">
-                Update <strong id="edit-instance-label" class="text-slate-800"></strong>.
-                The server must be stopped before saving changes.
-            </p>
-            <form id="edit-instance-form" method="POST" class="mt-5 space-y-4">
-                {% csrf_token %}
-                <input type="hidden" name="launch_mode" id="edit_launch_mode">
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                        <label for="edit_port" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Port</label>
-                        <input type="number" name="port" id="edit_port" min="1024" max="65535" required
-                            class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        <div class="px-6 py-5 space-y-6">
+            {% include 'orchestrator/partials/messages.html' %}
+
+            {% if memory.total_gb and not is_empty %}
+            <section class="card p-4" aria-label="Memory">
+                <div class="flex justify-between gap-3 text-xs">
+                    <span class="font-semibold">Memory</span>
+                    {% if memory.free_gb %}<span class="text-slate-500">{{ memory.free_gb }} GB free now</span>{% endif %}
+                </div>
+                <div class="flex gap-0.5 h-3 my-3 rounded-full overflow-hidden bg-slate-200">
+                    {% for part in memory.parts %}<span class="{{ part.tile_class }}" style="width: {{ part.percent|stringformat:'.1f' }}%"></span>{% endfor %}
+                </div>
+                <p class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
+                    {% for part in memory.parts %}<span class="inline-flex items-center gap-1.5"><span class="dot {{ part.tile_class }}"></span>{{ part.name }} {{ part.gb }} GB</span>{% empty %}No model in memory.{% endfor %}
+                </p>
+            </section>
+            {% endif %}
+
+            {% if downloading_models %}
+            <section aria-label="Downloads">
+                <h2 class="group-title">Downloading</h2>
+                <div class="card">
+                    {% for download in downloading_models %}
+                    <div class="setting"><span class="font-semibold break-all">{{ download.repo_id }}</span><span class="text-xs text-slate-500 whitespace-nowrap">Since {{ download.created_at|date:"H:i" }}</span></div>
+                    {% endfor %}
+                </div>
+            </section>
+            {% endif %}
+
+            {% if available %}
+            <section aria-label="Available to your apps">
+                <h2 class="group-title">Available to your apps</h2>
+                <div class="card">{% for row in available %}{% include 'orchestrator/partials/model_row.html' %}{% endfor %}</div>
+            </section>
+            {% endif %}
+            {% if off %}
+            <section aria-label="Off">
+                <h2 class="group-title">Off</h2>
+                <div class="card">{% for row in off %}{% include 'orchestrator/partials/model_row.html' %}{% endfor %}</div>
+            </section>
+            {% endif %}
+            {% if unsupported %}
+            <section aria-label="Cannot run">
+                <h2 class="group-title">Cannot run on this version</h2>
+                <div class="card">
+                    {% for row in unsupported %}
+                    <div class="setting">
+                        <span class="text-amber-700">{% include 'orchestrator/partials/icon.html' with name='warning' size=22 %}</span>
+                        <div class="flex-1 min-w-0">
+                            <span class="font-semibold break-all">{{ row.name }}</span>
+                            <span class="setting-help">Cannot be served: the installed MLX libraries do not support this model{% if row.model.model_type %} (type <code>{{ row.model.model_type }}</code>){% endif %}.</span>
+                        </div>
+                        <button type="button" class="btn" data-delete data-model="{{ row.name }}" data-size="{{ row.model.disk_size_label }}">Delete…</button>
                     </div>
+                    {% endfor %}
                 </div>
-                <div id="edit-config-fields" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
-                <details class="rounded-xl border border-slate-200 bg-white p-4">
-                    <summary class="text-sm font-semibold text-slate-700 cursor-pointer">Advanced (JSON)</summary>
-                    <textarea name="config_advanced" id="edit_config_advanced" rows="5"
-                        aria-label="Advanced launch JSON"
-                        class="mt-3 w-full font-mono text-xs border border-slate-200 rounded-lg p-3 bg-white"></textarea>
-                </details>
-                <label class="flex items-center gap-2 text-sm text-slate-700">
-                    <input type="checkbox" name="restart_after" value="1" class="h-4 w-4 rounded border-slate-300 text-indigo-600">
-                    Restart server after saving
-                </label>
-                <div class="flex justify-end gap-3 pt-2">
-                    <button type="button" onclick="closeEditInstanceModal()"
-                        class="px-4 py-2 text-sm font-semibold text-slate-600 rounded-lg border border-slate-300">Cancel</button>
-                    <button type="submit"
-                        class="px-4 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg">Save</button>
-                </div>
-            </form>
+            </section>
+            {% endif %}
+
+            {% if is_empty %}
+            <div class="py-16 text-center space-y-3">
+                <h2 class="text-xl font-bold">Welcome to Nadir-MLX</h2>
+                <p class="text-sm text-slate-500">Choose a first model. It stays on this Mac, in <code class="break-all">{% models_folder %}</code>.</p>
+                <p><a href="{% url 'models' %}?tab=hub&amp;sort=mac_recommended&amp;fits_mac=1" class="btn btn--main">See the models for this Mac</a></p>
+            </div>
+            {% elif not has_rows %}
+            <p class="py-12 text-center text-sm text-slate-500">No model matches. <a href="{% url 'servers' %}" class="text-indigo-600">Show all models</a></p>
+            {% endif %}
         </div>
     </div>
+
+    {% if rows %}
+    <aside class="models-details" aria-label="Details">
+        <button type="button" class="btn details-back" id="details-back">{% include 'orchestrator/partials/icon.html' with name='back' size=13 %}<span>All models</span></button>
+        {% for row in rows %}{% include 'orchestrator/partials/model_details.html' %}{% endfor %}
+    </aside>
+    {% endif %}
 </div>
 
-<div id="delete-instance-modal" class="fixed inset-0 z-50 hidden" aria-hidden="true">
-    <button type="button"
-        class="absolute inset-0 w-full h-full border-0 bg-overlay/30 backdrop-blur-sm cursor-default p-0"
-        aria-label="Close delete confirmation dialog"
-        onclick="closeDeleteInstanceModal()"></button>
-    <div class="relative z-10 flex min-h-full items-center justify-center p-4">
-        <div class="w-full max-w-md rounded-2xl border border-slate-200 bg-slate-50 p-6 shadow-2xl">
-            <h3 class="text-lg font-bold text-slate-900">Delete server</h3>
-            <p class="mt-3 text-sm text-slate-600">
-                Confirm deletion of
-                <strong id="delete-instance-label" class="text-slate-800"></strong>?
-                The process will be stopped if necessary.
-            </p>
-            <form id="delete-instance-form" method="POST" class="mt-6 flex justify-end gap-3">
-                {% csrf_token %}
-                <button type="button" onclick="closeDeleteInstanceModal()"
-                    class="px-4 py-2 text-sm font-semibold text-slate-600 rounded-lg border border-slate-300">Cancel</button>
-                <button type="submit"
-                    class="px-4 py-2 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg">Delete</button>
-            </form>
+{% include 'orchestrator/partials/model_options.html' %}
+
+<dialog class="sheet sheet--small" id="stop-sheet" aria-labelledby="stop-title">
+    <form method="POST">
+        {% csrf_token %}
+        <input type="hidden" name="lifecycle_mode" value="manual">
+        <div class="space-y-4">
+        <h2 id="stop-title" class="text-base font-bold break-all">Turn off <span data-name></span>?</h2>
+        <p class="text-sm text-slate-600" data-when="other">Your apps can no longer use it. It stays off until you turn it on.</p>
+        <p class="text-sm text-slate-600" data-when="asleep">It no longer wakes up for your apps: “When not in use” becomes Manual.</p>
+        <p class="text-sm text-slate-600" data-when="on_demand">It leaves memory now, and wakes up at the next request. To keep it off, choose Manual.</p>
+        <div class="flex justify-end gap-2">
+            <button type="button" class="btn" data-close>Cancel</button>
+            <button type="submit" class="btn btn--main">Turn Off</button>
         </div>
-    </div>
-</div>
-
-<div id="stop-instance-modal" class="fixed inset-0 z-50 hidden" aria-hidden="true">
-    <button type="button"
-        class="absolute inset-0 w-full h-full border-0 bg-overlay/30 backdrop-blur-sm cursor-default p-0"
-        aria-label="Close stop confirmation dialog"
-        onclick="closeStopInstanceModal()"></button>
-    <div class="relative z-10 flex min-h-full items-center justify-center p-4">
-        <div class="w-full max-w-md rounded-2xl border border-slate-200 bg-slate-50 p-6 shadow-2xl">
-            <h3 class="text-lg font-bold text-slate-900">Stop server</h3>
-            <p class="mt-3 text-sm text-slate-600">
-                Stop <strong id="stop-instance-label" class="text-slate-800"></strong>?
-                It stays stopped across restarts until you start it again.
-            </p>
-            <form id="stop-instance-form" method="POST" class="mt-6 flex justify-end gap-3">
-                {% csrf_token %}
-                <button type="button" onclick="closeStopInstanceModal()"
-                    class="px-4 py-2 text-sm font-semibold text-slate-600 rounded-lg border border-slate-300">Cancel</button>
-                <button type="submit"
-                    class="px-4 py-2 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg">Stop</button>
-            </form>
         </div>
-    </div>
-</div>
-
-<div id="gateway-alias-toast" class="fixed bottom-6 right-6 hidden px-4 py-2 rounded-lg bg-toast text-white text-sm shadow-lg z-50">
-    Gateway alias copied to clipboard.
-</div>
-
-{{ models_by_mode|json_script:"models-by-mode-data" }}
-{{ config_fields|json_script:"config-fields-data" }}
-{{ advanced_keys|json_script:"advanced-keys-data" }}
-{{ registry_defaults|json_script:"registry-defaults-data" }}
-{{ registry_metadata|json_script:"registry-metadata-data" }}
-{{ perf_profiles|json_script:"perf-profiles-data" }}
-{{ mtp_assistant_suggestions|json_script:"mtp-assistant-suggestions-data" }}
-{{ instance_configs|json_script:"instance-configs-data" }}
-<script>
-function parseJsonScript(elementId, fallback) {
-    const element = document.getElementById(elementId);
-    if (!element) {
-        console.warn(`Missing JSON script #${elementId}`);
-        return fallback;
-    }
-    const raw = (element.textContent || "").trim();
-    if (!raw) {
-        console.warn(`Empty JSON script #${elementId}`);
-        return fallback;
-    }
-    try {
-        return JSON.parse(raw);
-    } catch (error) {
-        console.warn(`Invalid JSON script #${elementId}`, error);
-        return fallback;
-    }
-}
-
-const modelsByMode = parseJsonScript("models-by-mode-data", {});
-const configFieldsByMode = parseJsonScript("config-fields-data", {});
-const advancedKeysByMode = parseJsonScript("advanced-keys-data", {});
-const registryDefaultsByMode = parseJsonScript("registry-defaults-data", {});
-const registryMetadata = parseJsonScript("registry-metadata-data", {});
-const perfProfilesByMode = parseJsonScript("perf-profiles-data", {});
-const mtpAssistantSuggestions = parseJsonScript("mtp-assistant-suggestions-data", {});
-const _QUANTIZED_DRAFT_RE = /(qat|[-_]4bit|[-_]8bit)/i;
-const instanceConfigsById = parseJsonScript("instance-configs-data", {});
-
-let lastPrefilledGatewayAlias = '';
-
-function showGatewayAliasToast() {
-    const toast = document.getElementById('gateway-alias-toast');
-    toast.classList.remove('hidden');
-    setTimeout(() => toast.classList.add('hidden'), 2000);
-}
-
-function copyGatewayAlias(alias) {
-    navigator.clipboard.writeText(alias).then(showGatewayAliasToast).catch(() => {
-        globalThis.prompt('Copy gateway alias:', alias);
-    });
-}
-
-document.querySelectorAll('.copy-gateway-alias-btn').forEach(button => {
-    button.addEventListener('click', () => copyGatewayAlias(button.dataset.alias || ''));
-});
-
-function applyGatewayAliasDefault(modelName, idPrefix = 'config') {
-    const input = document.getElementById(`${idPrefix}_model_id`);
-    if (!input || input.type === 'checkbox') return;
-    const current = input.value.trim();
-    if (!current || current === lastPrefilledGatewayAlias) {
-        input.value = modelName;
-        lastPrefilledGatewayAlias = modelName;
-    }
-}
-
-function openDeleteInstanceModal(button) {
-    const form = document.getElementById('delete-instance-form');
-    document.getElementById('delete-instance-label').textContent =
-        `${button.dataset.modelName} (port ${button.dataset.port})`;
-    form.action = button.dataset.deleteUrl;
-    document.getElementById('delete-instance-modal').classList.remove('hidden');
-}
-
-function closeDeleteInstanceModal() {
-    document.getElementById('delete-instance-modal').classList.add('hidden');
-}
-
-function openStopInstanceModal(button) {
-    const form = document.getElementById('stop-instance-form');
-    document.getElementById('stop-instance-label').textContent =
-        `${button.dataset.modelName} (port ${button.dataset.port})`;
-    form.action = button.dataset.stopUrl;
-    document.getElementById('stop-instance-modal').classList.remove('hidden');
-}
-
-function closeStopInstanceModal() {
-    document.getElementById('stop-instance-modal').classList.add('hidden');
-}
-
-const INSTANCE_TRANSITION_REFRESH_MS = 4000;
-
-let pageFormTouched = false;
-document.addEventListener('input', () => { pageFormTouched = true; });
-
-// Starts and restarts run in the background: poll the page until every slot settles.
-function scheduleTransitionRefresh() {
-    if (!document.querySelector('[data-instance-transition]')) {
-        return;
-    }
-    setTimeout(() => {
-        const modalOpen = Array.from(document.querySelectorAll('.fixed.inset-0.z-50'))
-            .some((modal) => !modal.classList.contains('hidden'));
-        if (pageFormTouched) {
-            return;
-        }
-        if (modalOpen) {
-            scheduleTransitionRefresh();
-            return;
-        }
-        globalThis.location.reload();
-    }, INSTANCE_TRANSITION_REFRESH_MS);
-}
-
-document.addEventListener('DOMContentLoaded', scheduleTransitionRefresh);
-
-function openEditInstanceModal(button) {
-    const instanceId = button.dataset.instanceId;
-    const mode = button.dataset.launchMode;
-    const config = instanceConfigsById[instanceId] || {};
-    document.getElementById('edit-instance-label').textContent =
-        `${button.dataset.modelName} (port ${button.dataset.port})`;
-    document.getElementById('edit-instance-form').action = button.dataset.editUrl;
-    document.getElementById('edit_launch_mode').value = mode;
-    document.getElementById('edit_port').value = button.dataset.port;
-    renderConfigFieldsInto('edit-config-fields', mode, button.dataset.modelName, config, 'edit');
-    document.getElementById('edit_config_advanced').value =
-        advancedJsonForTextarea(config.advanced || {});
-    document.getElementById('edit-instance-modal').classList.remove('hidden');
-}
-
-function closeEditInstanceModal() {
-    document.getElementById('edit-instance-modal').classList.add('hidden');
-}
-
-function mergeAdvancedJson(targetAdvanced, sourceAdvanced) {
-    const merged = { ...targetAdvanced };
-    Object.entries(sourceAdvanced || {}).forEach(([key, value]) => {
-        if (merged[key] == null || merged[key] === '') {
-            merged[key] = value;
-        }
-    });
-    return merged;
-}
-
-function applyAdvancedDefaults(defaults) {
-    const textarea = document.getElementById('config_advanced');
-    if (!textarea || !defaults.advanced) return;
-    let current = {};
-    if (textarea.value.trim()) {
-        try {
-            current = JSON.parse(textarea.value);
-        } catch (error) {
-            console.warn('Invalid Advanced JSON while applying defaults', error);
-            return;
-        }
-    }
-    textarea.value = JSON.stringify(mergeAdvancedJson(current, defaults.advanced), null, 2);
-}
-
-function applyMtpAssistantSuggest(mode, modelName) {
-    const hint = document.getElementById('mtp-assistant-hint');
-    if (!hint || mode !== 'MULTIMODAL' || !modelName) {
-        if (hint) hint.classList.add('hidden');
-        warnIncompatibleMtpDraft();
-        return;
-    }
-
-    const assistant = mtpAssistantSuggestions[modelName];
-    if (!assistant) {
-        hint.classList.add('hidden');
-        warnIncompatibleMtpDraft();
-        return;
-    }
-
-    const textarea = document.getElementById('config_advanced');
-    if (!textarea) return;
-
-    let current = {};
-    if (textarea.value.trim()) {
-        try {
-            current = JSON.parse(textarea.value);
-        } catch (error) {
-            console.warn('Invalid Advanced JSON while suggesting MTP assistant', error);
-            hint.classList.add('hidden');
-            return;
-        }
-    }
-
-    const registryAdvanced = ((registryDefaultsByMode[mode] || {})[modelName] || {}).advanced || {};
-    const draftKind = String(current.draft_kind || registryAdvanced.draft_kind || '').toLowerCase();
-    if (draftKind !== 'mtp') {
-        hint.classList.add('hidden');
-        warnIncompatibleMtpDraft();
-        return;
-    }
-
-    if (!current.draft_model) {
-        current.draft_model = assistant;
-        textarea.value = JSON.stringify(current, null, 2);
-    }
-
-    hint.textContent = `Suggested MTP assistant: ${assistant} (bf16). You can override it in Advanced JSON.`;
-    hint.classList.remove('hidden');
-    warnIncompatibleMtpDraft();
-}
-
-function warnIncompatibleMtpDraft() {
-    const warning = document.getElementById('mtp-assistant-warning');
-    const textarea = document.getElementById('config_advanced');
-    if (!warning || !textarea) return;
-
-    if (!textarea.value.trim()) {
-        warning.classList.add('hidden');
-        return;
-    }
-
-    let current = {};
-    try {
-        current = JSON.parse(textarea.value);
-    } catch (error) {
-        console.warn('Invalid Advanced JSON while checking MTP draft', error);
-        warning.classList.add('hidden');
-        return;
-    }
-
-    const draftKind = String(current.draft_kind || '').toLowerCase();
-    const draftModel = String(current.draft_model || '');
-    if (draftKind === 'mtp' && _QUANTIZED_DRAFT_RE.test(draftModel)) {
-        warning.textContent =
-            'Quantized MTP assistants (qat/4bit) crash mlx-vlm at generation. Use a bf16 assistant folder.';
-        warning.classList.remove('hidden');
-        return;
-    }
-
-    warning.classList.add('hidden');
-}
-
-function applyPerfProfile(mode, modelName, profileId) {
-    const profiles = ((perfProfilesByMode[mode] || {})[modelName] || []);
-    const profile = profiles.find(item => item.id === profileId);
-    if (!profile) return;
-
-    const defaults = profile.server_config || {};
-    Object.entries(defaults).forEach(([key, value]) => {
-        if (key === 'advanced') return;
-        const input = document.getElementById(`config_${key}`);
-        if (!input) return;
-        if (input.type === 'checkbox') {
-            input.checked = Boolean(value);
-            return;
-        }
-        if (key === 'gateway_aliases') {
-            input.value = formatGatewayAliasesFieldValue(value);
-            return;
-        }
-        input.value = value;
-    });
-    applyAdvancedDefaults(defaults);
-    applyMtpAssistantSuggest(mode, modelName);
-}
-
-function updatePerfProfileSelect(mode, modelName) {
-    const row = document.getElementById('perf-profile-row');
-    const select = document.getElementById('perf_profile');
-    if (!row || !select) return;
-
-    const profiles = ((perfProfilesByMode[mode] || {})[modelName] || []);
-    select.innerHTML = '<option value="">Default (registry only)</option>';
-    profiles.forEach(profile => {
-        const opt = document.createElement('option');
-        opt.value = profile.id;
-        opt.textContent = profile.label;
-        select.appendChild(opt);
-    });
-    row.classList.toggle('hidden', profiles.length === 0);
-    select.value = '';
-}
-
-function applyRegistryDefaults(mode, modelName) {
-    const hint = document.getElementById('registry-hint');
-    if (!modelName) {
-        hint.classList.add('hidden');
-        hint.textContent = '';
-        updatePerfProfileSelect(mode, '');
-        applyMtpAssistantSuggest(mode, '');
-        return;
-    }
-
-    const defaults = (registryDefaultsByMode[mode] || {})[modelName] || {};
-    Object.entries(defaults).forEach(([key, value]) => {
-        if (key === 'advanced') return;
-        const input = document.getElementById(`config_${key}`);
-        if (!input) return;
-        if (input.type === 'checkbox') {
-            input.checked = Boolean(value);
-            return;
-        }
-        if (key === 'gateway_aliases') {
-            input.value = formatGatewayAliasesFieldValue(value);
-            return;
-        }
-        input.value = value;
-    });
-    applyAdvancedDefaults(defaults);
-    updatePerfProfileSelect(mode, modelName);
-    applyMtpAssistantSuggest(mode, modelName);
-
-    const meta = registryMetadata[modelName];
-    if (meta && (meta.upstream || meta.family_id)) {
-        const parts = [];
-        if (meta.family_id) parts.push(`Profile ${meta.family_id}`);
-        if (meta.upstream) parts.push(`upstream ${meta.upstream}`);
-        hint.textContent = `Defaults registry: ${parts.join(' · ')}`;
-        hint.classList.remove('hidden');
-        return;
-    }
-
-    hint.classList.add('hidden');
-    hint.textContent = '';
-}
-
-function bindLifecycleFieldsVisibility(idPrefix) {
-    const modeInput = document.getElementById(`${idPrefix}_lifecycle_mode`);
-    const idleWrapper = document.getElementById(`${idPrefix}_idle_minutes_wrapper`);
-    if (!modeInput || !idleWrapper) return;
-    const sync = () => {
-        idleWrapper.classList.toggle('hidden', modeInput.value !== 'on_demand');
-    };
-    modeInput.addEventListener('change', sync);
-    sync();
-}
-
-function formatGatewayAliasesFieldValue(value) {
-    if (Array.isArray(value)) {
-        return value.join(', ');
-    }
-    if (value == null) {
-        return '';
-    }
-    return String(value);
-}
-
-function readEnableThinkingFromConfig(mode, config) {
-    const advanced = config.advanced || {};
-    if (mode === 'TEXT') {
-        const templateArgs = advanced.chat_template_args || {};
-        return Boolean(templateArgs.enable_thinking);
-    }
-    if (mode === 'MULTIMODAL') {
-        return Boolean(advanced.enable_thinking);
-    }
-    return false;
-}
-
-function deepCloneJson(value) {
-    return structuredClone(value);
-}
-
-function advancedJsonForTextarea(advanced) {
-    const copy = deepCloneJson(advanced || {});
-    delete copy.enable_thinking;
-    if (copy.chat_template_args && typeof copy.chat_template_args === 'object') {
-        const templateArgs = { ...copy.chat_template_args };
-        delete templateArgs.enable_thinking;
-        if (Object.keys(templateArgs).length === 0) {
-            delete copy.chat_template_args;
-        } else {
-            copy.chat_template_args = templateArgs;
-        }
-    }
-    return Object.keys(copy).length ? JSON.stringify(copy, null, 2) : '';
-}
-
-function readConfigFieldValue(field, mode, existingConfig) {
-    if (field.name === 'enable_thinking') {
-        return readEnableThinkingFromConfig(mode, existingConfig);
-    }
-    if (field.section === 'ops') {
-        return (existingConfig.ops || {})[field.name];
-    }
-    return existingConfig[field.name];
-}
-
-function appendOpsSectionHeader(container) {
-    const header = document.createElement('div');
-    header.className = 'md:col-span-2 pt-2 border-t border-slate-100';
-    const title = document.createElement('p');
-    title.className = 'text-xs font-semibold uppercase tracking-wider text-slate-500';
-    title.textContent = 'Lifecycle & operations';
-    header.appendChild(title);
-    container.appendChild(header);
-}
-
-function createSelectConfigInput(field, existingValue) {
-    const input = document.createElement('select');
-    field.choices.forEach(choice => {
-        const opt = document.createElement('option');
-        opt.value = choice.value;
-        opt.textContent = choice.label;
-        input.appendChild(opt);
-    });
-    input.value = existingValue ?? field.default ?? '';
-    return input;
-}
-
-function createCheckboxConfigInput(field, existingValue) {
-    const input = document.createElement('input');
-    input.type = 'checkbox';
-    input.checked = existingValue == null ? Boolean(field.default) : Boolean(existingValue);
-    input.className = 'h-4 w-4 rounded border-slate-300 text-indigo-600';
-    return input;
-}
-
-function resolveTextConfigValue(field, existingValue) {
-    if (field.name === 'gateway_aliases') {
-        return formatGatewayAliasesFieldValue(existingValue);
-    }
-    if (existingValue == null || existingValue === '') {
-        return field.default == null ? '' : field.default;
-    }
-    return existingValue;
-}
-
-function createTextConfigInput(field, existingValue) {
-    const input = document.createElement('input');
-    input.type = field.widget === 'number' ? 'number' : 'text';
-    if (field.placeholder) input.placeholder = field.placeholder;
-    if (field.min != null) input.min = field.min;
-    if (field.max != null) input.max = field.max;
-    if (field.step != null) input.step = field.step;
-    input.value = resolveTextConfigValue(field, existingValue);
-    return input;
-}
-
-function createConfigFieldInput(field, existingValue) {
-    if (field.widget === 'select') {
-        return createSelectConfigInput(field, existingValue);
-    }
-    if (field.widget === 'checkbox') {
-        return createCheckboxConfigInput(field, existingValue);
-    }
-    return createTextConfigInput(field, existingValue);
-}
-
-function renderConfigFieldsInto(containerId, mode, modelName = '', existingConfig = {}, idPrefix = 'config') {
-    const container = document.getElementById(containerId);
-    const fields = configFieldsByMode[mode] || [];
-    container.innerHTML = '';
-    let opsHeaderAdded = false;
-
-    fields.forEach(field => {
-        if (field.section === 'ops' && !opsHeaderAdded) {
-            opsHeaderAdded = true;
-            appendOpsSectionHeader(container);
-        }
-
-        const wrapper = document.createElement('div');
-        if (field.name === 'idle_minutes') {
-            wrapper.id = `${idPrefix}_idle_minutes_wrapper`;
-        }
-        const label = document.createElement('label');
-        label.className = 'block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5';
-        label.textContent = field.label;
-        label.htmlFor = `${idPrefix}_${field.name}`;
-        wrapper.appendChild(label);
-
-        const existingValue = readConfigFieldValue(field, mode, existingConfig);
-        const input = createConfigFieldInput(field, existingValue);
-        input.id = `${idPrefix}_${field.name}`;
-        input.name = `config_${field.name}`;
-        if (input.type === 'text' || input.type === 'number' || input.tagName === 'SELECT') {
-            input.className = 'w-full px-3 py-2 border border-slate-200 rounded-lg bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500';
-        }
-        wrapper.appendChild(input);
-
-        if (field.help_text) {
-            const help = document.createElement('p');
-            help.className = 'field-hint mt-1';
-            help.textContent = field.help_text;
-            wrapper.appendChild(help);
-        }
-        container.appendChild(wrapper);
-    });
-
-    if (idPrefix === 'config') {
-        applyRegistryDefaults(mode, modelName);
-        applyGatewayAliasDefault(modelName, idPrefix);
-    }
-    bindLifecycleFieldsVisibility(idPrefix);
-}
-
-function renderConfigFields(mode, modelName = '') {
-    const hint = document.getElementById('advanced-keys-hint');
-    renderConfigFieldsInto('config-fields', mode, modelName, {}, 'config');
-    const allowed = advancedKeysByMode[mode] || [];
-    hint.textContent = allowed.length
-        ? `Allowed keys: ${allowed.join(', ')}`
-        : 'No advanced options for this server type.';
-    document.getElementById('config_advanced').value = '';
-    document.getElementById('perf_profile').value = '';
-}
-
-function updateModelSelect() {
-    const modeSelect = document.getElementById('launch_mode');
-    const modelSelect = document.getElementById('model_name');
-    const emptyHint = document.getElementById('model-empty-hint');
-    const submitBtn = document.getElementById('create-server-btn');
-    const hint = document.getElementById('server-type-hint');
-    const mode = modeSelect.value;
-    const compatible = modelsByMode[mode] || [];
-    const previousModel = modelSelect.value;
-
-    hint.textContent = modeSelect.selectedOptions[0]?.dataset.api || '';
-    renderConfigFields(mode, previousModel);
-
-    modelSelect.innerHTML = '<option value="">Select a model</option>';
-    compatible.forEach(name => {
-        const opt = document.createElement('option');
-        opt.value = name;
-        opt.textContent = name;
-        modelSelect.appendChild(opt);
-    });
-
-    const hasModels = compatible.length > 0;
-    emptyHint.classList.toggle('hidden', hasModels);
-    submitBtn.disabled = !hasModels;
-
-    if (previousModel && compatible.includes(previousModel)) {
-        modelSelect.value = previousModel;
-        applyRegistryDefaults(mode, previousModel);
-    } else {
-        applyRegistryDefaults(mode, '');
-    }
-}
-
-document.getElementById('launch_mode').addEventListener('change', updateModelSelect);
-document.getElementById('model_name').addEventListener('change', () => {
-    const mode = document.getElementById('launch_mode').value;
-    const modelName = document.getElementById('model_name').value;
-    applyRegistryDefaults(mode, modelName);
-    applyGatewayAliasDefault(modelName);
-});
-
-document.getElementById('perf_profile').addEventListener('change', () => {
-    const mode = document.getElementById('launch_mode').value;
-    const modelName = document.getElementById('model_name').value;
-    const profileId = document.getElementById('perf_profile').value;
-    if (!profileId) {
-        applyRegistryDefaults(mode, modelName);
-        return;
-    }
-    applyRegistryDefaults(mode, modelName);
-    applyPerfProfile(mode, modelName, profileId);
-    applyMtpAssistantSuggest(mode, modelName);
-});
-
-document.getElementById('config_advanced').addEventListener('input', warnIncompatibleMtpDraft);
-
-document.getElementById('toggle-config-panel').addEventListener('click', () => {
-    const panel = document.getElementById('config-panel');
-    const chevron = document.getElementById('config-chevron');
-    panel.classList.toggle('hidden');
-    chevron.classList.toggle('rotate-90');
-});
-
-document.getElementById('create-server-form').addEventListener('submit', (e) => {
-    if (!document.getElementById('model_name').value) {
-        e.preventDefault();
-    }
-});
-
-updateModelSelect();
-</script>
+    </form>
+</dialog>
+
+<dialog class="sheet sheet--small" id="delete-sheet" aria-labelledby="delete-title">
+    <form method="POST" data-model-url="{% url 'delete_model' %}">
+        {% csrf_token %}
+        <input type="hidden" name="model_name">
+        <div class="space-y-4">
+        <h2 id="delete-title" class="text-base font-bold break-all">Delete <span data-name></span>?</h2>
+        <label class="flex gap-2 text-sm" data-settings-choice>
+            <input type="radio" name="what" value="settings">
+            <span>Only its settings<span class="setting-help">The files stay. You can use the model again.</span></span>
+        </label>
+        <label class="flex gap-2 text-sm" data-files-choice>
+            <input type="radio" name="what" value="files">
+            <span>The model and its files<span class="setting-help"><span data-size></span> Everything about it goes too: settings, logs and test results. This cannot be undone.</span></span>
+        </label>
+        <div class="flex justify-end gap-2">
+            <button type="button" class="btn" data-close>Cancel</button>
+            <button type="submit" class="btn btn--danger">Delete</button>
+        </div>
+        </div>
+    </form>
+</dialog>
+
+{{ page_data|json_script:"models-page-data" }}
+<script src="{% static 'orchestrator/js/models.js' %}"></script>
 {% endblock %}

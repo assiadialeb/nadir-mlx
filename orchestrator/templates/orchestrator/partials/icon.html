@@ -1,0 +1,19 @@
+<svg aria-hidden="true" width="{{ size|default:16 }}" height="{{ size|default:16 }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="shrink-0{% if name == 'chevron' %} chevron{% endif %}">
+    {% if name == 'models' %}<path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5zM4 7.5l8 4.5 8-4.5M12 12v9"/>
+    {% elif name == 'discover' %}<path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM15.5 8.5l-2 5-5 2 2-5z"/>
+    {% elif name == 'activity' %}<path d="M3 12h4l3-8 4 16 3-8h4"/>
+    {% elif name == 'benchmarks' %}<path d="M4 17a8 8 0 1 1 16 0M12 17l4-6"/>
+    {% elif name == 'settings' %}<path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5"/>
+    {% elif name == 'plus' %}<path d="M12 5v14M5 12h14"/>
+    {% elif name == 'copy' %}<path d="M9 9h11v11H9zM5 15H4V4h11v1"/>
+    {% elif name == 'warning' %}<path d="M12 4 2.8 19.5h18.4zM12 10v4M12 17h.01"/>
+    {% elif name == 'back' %}<path d="M15 6l-6 6 6 6"/>
+    {% elif name == 'chevron' %}<path d="M9 6l6 6-6 6"/>
+    {% elif name == 'MULTIMODAL' %}<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/>
+    {% elif name == 'EMBEDDING' %}<path d="M5 6h14l-7 12z"/>
+    {% elif name == 'RERANKER' %}<path d="M4 6h16M4 12h10M4 18h5"/>
+    {% elif name == 'IMAGE' %}<path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9h.01"/>
+    {% elif name == 'TTS' %}<path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10v4"/>
+    {% elif name == 'STT' %}<path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>
+    {% else %}<path d="M4 5h16v11h-9l-4 4v-4H4z"/>{% endif %}
+</svg>

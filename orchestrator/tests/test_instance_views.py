@@ -93,8 +93,10 @@ class InstanceViewsTests(TestCase):
         self.instance.status = "LOADING"
         self.instance.server_config = {"host": "0.0.0.0"}
         self.instance.save(update_fields=["status", "server_config"])
-        response = self.client.get(reverse("servers"))
+        # The check would mark the row as failed: no process of this test has its pid.
+        with patch("orchestrator.views.refresh_instance_health"):
+            response = self.client.get(reverse("servers"))
         body = response.content.decode("utf-8")
-        self.assertIn("data-instance-transition", body)
+        self.assertIn('data-instance-transition="1"', body)
         self.assertIn("LAN-exposed", body)
         self.assertNotIn("confirm(", body)

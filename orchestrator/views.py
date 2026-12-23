@@ -19,11 +19,11 @@ from .server_manager import (
     parse_launch_mode,
     request_instance_stop,
     delete_instance,
-    update_stopped_instance,
     get_instance_logs,
 )
 from .instance_background import restart_instance_in_background, start_instance_in_background
 from .instance_locks import USER_ACTION_SLOT_WAIT_SECONDS, InstanceSlotBusy
+from .instance_changes import change_lifecycle, change_options
 from .instance_health import refresh_instance_health
 from .server_types import SERVER_TYPES
 from .model_registry import (
@@ -36,7 +36,9 @@ from .server_config_schema import (
     config_fields_for_ui_json,
     resolve_server_config_from_request,
 )
-from .lifecycle_selectors import enrich_instance_lifecycle_ui
+from .gateway_telemetry_services import list_recent_gateway_timings, prompt_cache_hit_rate
+from .lifecycle_selectors import LIFECYCLE_UI_CHOICES
+from .model_rows import build_rows, kind_choices, memory_summary, model_modes
 from .ui_selectors import (
     apply_installed_models_filters,
     fetch_hf_models,
@@ -46,7 +48,6 @@ from .ui_selectors import (
     hub_mac_context,
     list_installed_models,
     parse_installed_models_query,
-    models_by_server_type_json,
     SORT_OPTIONS_HUB,
     SORT_OPTIONS_INSTALLED,
 )
@@ -159,100 +160,39 @@ def search_view(request):
 
 @login_required
 def models_view(request):
+    """The models of this Mac, or the Hugging Face catalog with ``tab=hub``."""
+    if request.GET.get('tab') != 'hub':
+        return _render_models_page(request)
+
     ensure_downloads_reconciled()
     sync_model_download_status()
-    active_tab = request.GET.get('tab', 'installed')
-    if active_tab not in ('installed', 'hub'):
-        active_tab = 'installed'
-
-    installed_models_all = list_installed_models()
-    filter_query = ""
-    filter_cap = ""
-    filter_sort = "name_asc"
-    filter_fits_mac = False
-    filter_mlx_community = False
-    filter_total = 0
-    filter_count = 0
-    filter_has_filters = False
-    filter_fetch_limit = 0
-    hub_mac: dict = {}
-    downloading_models = ModelDownload.objects.filter(status='DOWNLOADING').order_by('-created_at')
-    hf_models: list[dict] = []
-    installed_models = installed_models_all
-
-    sort_options = SORT_OPTIONS_INSTALLED
-    if active_tab == 'installed':
-        filter_query, filter_cap, filter_sort, filter_fits_mac = (
-            parse_installed_models_query(request.GET)
-        )
-        # Mac-fit sort applies to the Hub catalog only.
-        if filter_sort == 'mac_recommended':
-            filter_sort = 'name_asc'
-        filter_fits_mac = False
-        installed_models = apply_installed_models_filters(
-            installed_models_all,
-            query=filter_query,
-            capability=filter_cap,
-            sort=filter_sort,
-        )
-        filter_total = len(installed_models_all)
-        filter_count = len(installed_models)
-        filter_has_filters = bool(
-            filter_query or filter_cap or filter_sort != 'name_asc'
-        )
-    elif active_tab == 'hub':
-        sort_options = SORT_OPTIONS_HUB
-        filter_query, filter_cap, filter_sort, filter_fits_mac = (
-            parse_installed_models_query(request.GET)
-        )
-        filter_mlx_community = parse_mlx_community_param(request.GET)
-        filter_fetch_limit = hf_fetch_limit_for_filters(
-            filter_query,
-            filter_cap,
-            filter_sort,
-            fits_mac=filter_fits_mac,
-        )
-        filter_has_filters = bool(
-            filter_query or filter_cap or filter_sort != 'name_asc' or filter_fits_mac
-        )
-        hub_mac = hub_mac_context()
-        try:
-            hf_models_all = fetch_hf_models(
-                filter_query,
-                limit=filter_fetch_limit,
-                mlx_community=filter_mlx_community,
-            )
-            hf_models = apply_installed_models_filters(
-                hf_models_all,
-                query=filter_query,
-                capability=filter_cap,
-                sort=filter_sort,
-                fits_mac=filter_fits_mac,
-            )
-            hf_models = mlx_models_first(hf_models)
-            filter_total = len(hf_models_all)
-            filter_count = len(hf_models)
-        except Exception as exc:
-            messages.error(request, f"Unable to reach the Hugging Face API: {exc}")
+    query, capability, sort, fits_mac = parse_installed_models_query(request.GET)
+    mlx_community = parse_mlx_community_param(request.GET)
+    fetch_limit = hf_fetch_limit_for_filters(query, capability, sort, fits_mac=fits_mac)
+    found: list[dict] = []
+    shown: list[dict] = []
+    try:
+        found = fetch_hf_models(query, limit=fetch_limit, mlx_community=mlx_community)
+        shown = mlx_models_first(apply_installed_models_filters(
+            found, query=query, capability=capability, sort=sort, fits_mac=fits_mac,
+        ))
+    except Exception as exc:
+        messages.error(request, f"Unable to reach the Hugging Face API: {exc}")
 
     return render(request, 'orchestrator/models.html', {
-        'active_tab': active_tab,
-        'installed_models': installed_models,
-        'installed_models_total': len(installed_models_all),
-        'filter_query': filter_query,
-        'filter_cap': filter_cap,
-        'filter_sort': filter_sort,
-        'filter_fits_mac': filter_fits_mac,
-        'filter_mlx_community': filter_mlx_community,
-        'filter_total': filter_total,
-        'filter_count': filter_count,
-        'filter_has_filters': filter_has_filters,
-        'filter_fetch_limit': filter_fetch_limit,
-        'sort_options': sort_options,
+        'filter_query': query,
+        'filter_cap': capability,
+        'filter_sort': sort,
+        'filter_fits_mac': fits_mac,
+        'filter_mlx_community': mlx_community,
+        'filter_total': len(found),
+        'filter_count': len(shown),
+        'filter_has_filters': bool(query or capability or sort != 'name_asc' or fits_mac),
+        'filter_fetch_limit': fetch_limit,
+        'sort_options': SORT_OPTIONS_HUB,
         'capability_filters': SERVER_TYPES,
-        'downloading_models': downloading_models,
-        'models': hf_models,
-        **hub_mac,
+        'models': shown,
+        **hub_mac_context(),
     })
 
 
@@ -315,42 +255,60 @@ def dashboard_view(request):
 
 @login_required
 def servers_view(request):
+    return _render_models_page(request)
+
+
+def _render_models_page(request):
     ensure_downloads_reconciled()
-    installed_models = list_installed_models()
-    installed_names = [model["name"] for model in installed_models]
-    instances = InferenceInstance.objects.all().order_by('-created_at')
-    instance_configs: dict[str, dict] = {}
+    sync_model_download_status()
+    models = list_installed_models()
+    names = [model["name"] for model in models]
+    instances = list(InferenceInstance.objects.order_by('-created_at'))
     for instance in instances:
         refresh_instance_health(instance)
-        enrich_instance_lifecycle_ui(instance)
-        instance_configs[str(instance.id)] = instance.server_config or {}
 
-    from orchestrator.gateway_telemetry_services import (
-        list_recent_gateway_timings,
-        prompt_cache_hit_rate,
-    )
-
-    recent_timings = list_recent_gateway_timings(limit=25)
-    cache_hit_rate = prompt_cache_hit_rate(recent_timings)
+    query, capability, sort, _fits_mac = parse_installed_models_query(request.GET)
+    # Sorting by Mac fit is for the catalog only.
+    sort = 'name_asc' if sort == 'mac_recommended' else sort
+    rows = build_rows(models, instances, query=query, capability=capability, sort=sort)
     return render(request, 'orchestrator/servers.html', {
-        'instances': instances,
-        'server_types': SERVER_TYPES,
-        'models_by_mode': json.loads(models_by_server_type_json(installed_models)),
-        'config_fields': json.loads(config_fields_for_ui_json()),
-        'advanced_keys': json.loads(advanced_keys_for_ui_json()),
-        'registry_defaults': json.loads(build_registry_defaults_json(installed_names)),
-        'registry_metadata': json.loads(build_registry_metadata_json(installed_names)),
-        'perf_profiles': json.loads(perf_profiles_for_ui_json(installed_names)),
-        'mtp_assistant_suggestions': json.loads(
-            mtp_assistant_suggestions_for_ui_json(installed_names)
-        ),
-        'instance_configs': instance_configs,
-        'recent_gateway_timings': recent_timings,
-        'prompt_cache_hit_rate_pct': (
-            round(cache_hit_rate * 100) if cache_hit_rate is not None else None
-        ),
+        **rows,
+        'rows': [*rows['available'], *rows['off']],
+        'has_rows': any(rows.values()),
+        'is_empty': not models and not instances,
+        'running_count': sum(instance.status == 'RUNNING' for instance in instances),
+        'memory': memory_summary(models, instances),
+        'filter_query': query,
+        'filter_cap': capability,
+        'filter_sort': sort,
+        'sort_options': SORT_OPTIONS_INSTALLED,
+        'kind_choices': kind_choices(),
+        'lifecycle_choices': LIFECYCLE_UI_CHOICES,
+        'downloading_models': ModelDownload.objects.filter(status='DOWNLOADING').order_by('-created_at'),
+        'page_data': {
+            'modes': {model["name"]: model_modes(model) for model in models},
+            'kinds': dict(kind_choices()),
+            'fields': json.loads(config_fields_for_ui_json()),
+            'advancedKeys': json.loads(advanced_keys_for_ui_json()),
+            'defaults': json.loads(build_registry_defaults_json(names)),
+            'registry': json.loads(build_registry_metadata_json(names)),
+            'profiles': json.loads(perf_profiles_for_ui_json(names)),
+            'mtpAssistants': json.loads(mtp_assistant_suggestions_for_ui_json(names)),
+            'configs': {str(instance.pk): instance.server_config or {} for instance in instances},
+        },
     })
 
+
+@login_required
+def activity_view(request):
+    """What applications asked, how fast the answers came, and the logs of each server."""
+    timings = list_recent_gateway_timings(limit=25)
+    hit_rate = prompt_cache_hit_rate(timings)
+    return render(request, 'orchestrator/activity.html', {
+        'recent_gateway_timings': timings,
+        'prompt_cache_hit_rate_pct': round(hit_rate * 100) if hit_rate is not None else None,
+        'instances': InferenceInstance.objects.order_by('model_name', 'port'),
+    })
 
 
 def _launch_mode_ui_label(launch_mode: str) -> str:
@@ -457,16 +415,15 @@ def edit_instance_view(request, instance_id):
             launch_mode or instance.launch_mode,
             instance.model_name,
         )
-        update_stopped_instance(
+        change_options(
             instance,
             port=port,
             launch_mode=launch_mode,
             server_config=server_config,
+            restart=restart_after,
         )
-        instance.refresh_from_db()
 
         if restart_after:
-            restart_instance_in_background(instance)
             messages.info(
                 request,
                 f"Instance {instance.model_name} updated; restarting on port {instance.port}.",
@@ -481,6 +438,21 @@ def edit_instance_view(request, instance_id):
     except Exception as exc:
         messages.error(request, f"Failed to update instance: {exc}")
 
+    return redirect('servers')
+
+
+@login_required
+@require_POST
+def lifecycle_view(request, instance_id):
+    instance = get_object_or_404(InferenceInstance, id=instance_id)
+    try:
+        change_lifecycle(
+            instance,
+            request.POST.get('lifecycle_mode', ''),
+            (request.POST.get('idle_minutes') or '').strip(),
+        )
+    except (ValueError, InstanceSlotBusy) as exc:
+        messages.error(request, str(exc))
     return redirect('servers')
 
 

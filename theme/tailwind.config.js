@@ -2,50 +2,65 @@
 const tailwindColors = require('tailwindcss/colors');
 const plugin = require('tailwindcss/plugin');
 
-// The light theme uses Tailwind's own colours. The dark theme is defined here and only here:
-// a shade missing from this table does not exist, in either theme.
-const DARK = {
-    white: '#0f172a', // Cards and fields. White text stays white, see textColor.
-    slate: {
-        50: '#020617', 100: '#1e293b', 200: '#334155', 300: '#475569', 400: '#94a3b8',
-        500: '#94a3b8', 600: '#cbd5e1', 700: '#e2e8f0', 800: '#f1f5f9', 900: '#f8fafc',
-    },
-    gray: { 200: '#334155', 400: '#94a3b8' },
-    indigo: {
-        50: '#1e1b4b', 100: '#312e81', 200: '#3730a3', 500: '#6366f1',
-        600: '#a5b4fc', 700: '#a5b4fc', 800: '#c7d2fe', 900: '#e0e7ff',
-    },
-    emerald: {
-        50: '#022c22', 100: '#064e3b', 200: '#065f46', 500: '#10b981',
-        600: '#34d399', 700: '#6ee7b7', 800: '#a7f3d0', 900: '#d1fae5',
-    },
+// Two themes in the greys and the blue of macOS: [light, dark].
+// A shade missing from this table does not exist.
+const GREY = {
+    50: ['#f5f5f7', '#1e1e20'], 100: ['#ececef', '#343437'], 200: ['#dcdce0', '#3d3d41'],
+    300: ['#c4c4c9', '#545459'], 400: ['#707076', '#aeaeb4'], 500: ['#65656b', '#b4b4ba'],
+    600: ['#55555b', '#cfcfd4'], 700: ['#3a3a3f', '#e0e0e4'], 800: ['#2a2a2e', '#ededf0'],
+    900: ['#1d1d1f', '#f5f5f7'],
+};
+const BLUE = {
+    50: ['#e7f1fc', '#1c2f49'], 100: ['#d3e6fb', '#213d61'], 200: ['#a9cef6', '#2b5287'],
+    500: ['#0071e3', '#0a84ff'], 600: ['#0062c4', '#7abcff'], 700: ['#0058b0', '#8cc5ff'],
+    800: ['#004a94', '#a8d3ff'], 900: ['#003b76', '#d3e9ff'],
+};
+const tailwindLight = (family, dark) => Object.fromEntries(
+    Object.entries(dark).map(([shade, value]) => [shade, [tailwindColors[family][shade], value]]),
+);
+const PALETTE = {
+    white: ['#ffffff', '#2a2a2d'], // Cards and fields. White text stays white, see textColor.
+    slate: GREY,
+    gray: { 200: GREY[200], 400: GREY[400] },
+    indigo: BLUE,
+    emerald: tailwindLight('emerald', {
+        50: '#16301f', 100: '#1b4229', 200: '#245c38', 500: '#30d158',
+        600: '#4cd973', 700: '#7ce598', 800: '#a9efbc', 900: '#d3f8dd',
+    }),
     amber: {
-        50: '#2e1a05', 100: '#451a03', 200: '#78350f',
-        600: '#fbbf24', 700: '#fcd34d', 800: '#fde68a', 900: '#fef3c7',
+        ...tailwindLight('amber', {
+            50: '#362810', 100: '#4a3512', 200: '#6b4c17',
+            600: '#ffb340', 700: '#ffc566', 800: '#ffd894', 900: '#ffebc7',
+        }),
+        700: ['#8a5200', '#ffc566'], // Readable on the sidebar
     },
     rose: {
-        50: '#3b0716', 100: '#5c0a22', 200: '#881337', 500: '#f43f5e',
-        600: '#fb7185', 700: '#fda4af', 800: '#fecdd3', 900: '#ffe4e6',
+        ...tailwindLight('rose', {
+            50: '#3d1f1e', 100: '#552826', 200: '#7a3633', 500: '#ff453a',
+            600: '#ff8a82', 700: '#ffa59f', 800: '#ffc4c0', 900: '#ffe2e0',
+        }),
+        600: ['#c4271b', '#ff8a82'], // Readable on the sidebar
     },
-    sky: { 50: '#082f49', 200: '#075985', 700: '#7dd3fc', 800: '#bae6fd' },
-    violet: { 50: '#2e1065', 200: '#5b21b6', 700: '#c4b5fd' },
-    purple: { 50: '#3b0764', 200: '#6b21a8', 600: '#c084fc', 700: '#d8b4fe' },
-    fuchsia: { 50: '#4a044e', 200: '#86198f', 700: '#f0abfc' },
+    sky: tailwindLight('sky', { 50: '#15303a', 200: '#23566a', 700: '#7fd4ef', 800: '#b1e5f6' }),
+    violet: tailwindLight('violet', { 50: '#2c2549', 200: '#4d4285', 700: '#bfb0ff' }),
+    purple: tailwindLight('purple', { 50: '#352445', 200: '#5f3f7d', 600: '#cf9bff', 700: '#dab5ff' }),
+    fuchsia: tailwindLight('fuchsia', { 50: '#40213f', 200: '#733a71', 700: '#f2adf0' }),
 };
 
 // Colours with one role: [light, dark]. The chart ones are read by theme.js.
 const ROLES = {
-    muted: ['#cbd5e1', '#94a3b8'], // text-slate-300
-    toast: ['#0f172a', '#334155'],
-    terminal: ['#0f172a', '#020617'],
-    'button-start': ['#6366f1', '#4f46e5'], // from-indigo-500, under white text
-    'chart-text': ['#666666', '#cbd5e1'],
+    muted: ['#c4c4c9', '#aeaeb4'], // text-slate-300
+    toast: ['#1d1d1f', '#48484c'],
+    terminal: ['#1d1d1f', '#141416'],
+    side: ['#ececef', '#262629'], // The sidebar and the details panel
+    'button-start': ['#0071e3', '#0071e3'], // from-indigo-500, under white text
+    'chart-text': ['#65656b', '#cfcfd4'],
     'chart-axis': ['#000000', '#ffffff'],
-    'chart-grid': ['#f1f5f9', '#1e293b'],
-    'chart-indigo': ['#4f46e5', '#818cf8'],
-    'chart-violet': ['#6366f1', '#a5b4fc'],
+    'chart-grid': ['#ececef', '#3d3d41'],
+    'chart-indigo': ['#0071e3', '#4da3ff'],
+    'chart-violet': ['#7a5af0', '#b3a1ff'],
     'chart-emerald': ['#059669', '#34d399'],
-    'chart-slate': ['#64748b', '#94a3b8'],
+    'chart-slate': ['#65656b', '#aeaeb4'],
     'chart-amber': ['#b45309', '#fbbf24'],
     'chart-orange': ['#d97706', '#fbbf24'],
 };
@@ -64,11 +79,11 @@ const define = (name, light, dark) => {
 };
 
 const colors = { transparent: 'transparent', current: 'currentColor', inherit: 'inherit' };
-for (const [family, dark] of Object.entries(DARK)) {
-    colors[family] = typeof dark === 'string'
-        ? define(family, tailwindColors[family], dark)
-        : Object.fromEntries(Object.entries(dark).map(
-            ([shade, value]) => [shade, define(`${family}-${shade}`, tailwindColors[family][shade], value)],
+for (const [family, shades] of Object.entries(PALETTE)) {
+    colors[family] = Array.isArray(shades)
+        ? define(family, ...shades)
+        : Object.fromEntries(Object.entries(shades).map(
+            ([shade, pair]) => [shade, define(`${family}-${shade}`, ...pair)],
         ));
 }
 for (const [name, [light, dark]] of Object.entries(ROLES)) define(name, light, dark);
@@ -81,28 +96,34 @@ const fixed = (family, ...shades) => Object.fromEntries(
 /** @type {import('tailwindcss').Config} */
 module.exports = {
     // Every file that names a class. orchestrator/tests/test_theme.py checks that none is missing.
-    content: ['orchestrator/templates/**/*.html', 'orchestrator/mac_model_fit.py'],
+    content: [
+        'orchestrator/templates/**/*.html',
+        'orchestrator/static/orchestrator/js/*.js',
+        'orchestrator/mac_model_fit.py',
+    ],
     theme: {
         colors,
         extend: {
             backgroundColor: {
-                indigo: fixed('indigo', 600, 700),
+                indigo: { 600: '#0071e3', 700: '#0062c4' },
+                side: themed('side'),
                 rose: fixed('rose', 500, 600, 700),
                 emerald: fixed('emerald', 400, 500),
                 amber: fixed('amber', 400, 500),
                 purple: fixed('purple', 600),
                 toast: themed('toast'),
                 terminal: themed('terminal'),
-                'terminal-selection': '#1e293b',
-                overlay: '#0f172a',
+                'terminal-selection': '#3a3a3f',
+                overlay: '#000000',
             },
-            textColor: { white: '#fff', slate: { 300: themed('muted') }, terminal: '#cbd5e1' },
+            textColor: { white: '#fff', slate: { 300: themed('muted') }, terminal: '#d6d6da' },
             gradientColorStops: {
-                indigo: { 500: themed('button-start'), ...fixed('indigo', 600) },
-                purple: fixed('purple', 600, 700),
+                indigo: { 500: themed('button-start'), 600: '#0062c4' },
+                purple: { 600: '#0071e3', 700: '#0062c4' },
             },
-            ringColor: { DEFAULT: '#3b82f6' },
-            fontFamily: { sans: ['Outfit', 'sans-serif'] },
+            ringColor: { DEFAULT: '#0a84ff' },
+            fontFamily: { // Outfit is for a browser on another system than macOS.
+                sans: ['-apple-system', 'BlinkMacSystemFont', 'Outfit', 'sans-serif'] },
             fontSize: { xxs: ['0.625rem', { lineHeight: '1.45' }] },
         },
     },

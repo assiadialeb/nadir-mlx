@@ -11,7 +11,7 @@ Operator guide for Ollama-like **sleep / wake** behaviour on Nadir MLX.
 |------|---------|
 | **always_on** | Instance stays running until manually stopped; restored after host/app reboot (default) |
 | **on_demand** | Instance may be **stopped** when idle; gateway **wakes** it on first request |
-| **manual** | Never auto-started on boot and never gateway-woken — start/stop only from the Servers UI (large models) |
+| **manual** | Never auto-started on boot and never gateway-woken — start/stop only from the Models page (large models) |
 | **Idle offload** | Background watcher stops `on_demand` instances after **per-instance** `idle_minutes` without traffic |
 | **Pinned** | Never selected as an LRU victim under memory pressure (idle offload still applies when `on_demand`) |
 | **Warmup** | After load/wake, a 1-token generation pays Metal shader compile before the first user request |
@@ -20,7 +20,7 @@ Operator guide for Ollama-like **sleep / wake** behaviour on Nadir MLX.
 | **Eviction grace** | Instances touched within the grace window are not evictable (default 60s, at least `2 ×` activity heartbeat) |
 | **Activity heartbeat** | Gateway refreshes `last_used_at` ~every 15s during long JSON calls and SSE streams (including prefill waits) |
 | **Startup reconcile** | On app boot, `always_on` instances left `STOPPED`/`FAILED` (e.g. after host reboot) are restarted |
-| **Cold start** | Time to load weights (+ optional warmup) after wake; surfaced as wake latency marked **cold** on the Servers page |
+| **Cold start** | Time to load weights (+ optional warmup) after wake; surfaced as wake latency marked **cold** on the Activity page |
 | **Desired state** | Persisted intent (`running` / `stopped`) separate from the observed `status`; automatic actors never override `stopped` |
 | **Slot lock** | Cross-process exclusive lock per port serializing every start / stop / restart |
 
@@ -96,12 +96,12 @@ An unexpected exit of an `always_on` instance whose intent is `running` becomes 
 3. Warmup generation (`warmup_on_load`), recorded as activity so idle offload does not fire right after load.
 4. Row marked **Running**.
 
-The Servers page refreshes itself every few seconds while a row is **Loading** or **Working…** (slot locked by another process), unless a modal is open or a form was edited.
+The Models page refreshes itself every few seconds while a row is **Starting…** or **Working…** (slot locked by another process), unless a modal is open or a form was edited.
 
 **Stop during start.** Clicking Stop while a start is in flight records `desired_state=stopped` and shows *"Stop queued"*; the starter checks the intent between health polls and after warmup, then stops the process instead of marking it Running. If the stop could not be applied immediately for any other reason, the watchdog stops every `LOADING`/`RUNNING` row whose intent is `stopped` on its next cycle (`INSTANCE_HEALTH_CHECK_INTERVAL_SECONDS`).
 
 !!! note "Upgrade from versions without `desired_state`"
-    Migration `0015` seeds `desired_state` from the status at upgrade time: `RUNNING`/`LOADING` rows become `running`, every other row (including `FAILED` `always_on` instances) becomes `stopped`. Those instances are no longer restored at boot nor auto-restarted until they are started once from the Servers UI.
+    Migration `0015` seeds `desired_state` from the status at upgrade time: `RUNNING`/`LOADING` rows become `running`, every other row (including `FAILED` `always_on` instances) becomes `stopped`. Those instances are no longer restored at boot nor auto-restarted until they are started once from the Models page.
 
 **PID identity.** Stored PIDs are trusted only when `ps` shows an `orchestrator.*` launcher bound to `--port <port>`. A recycled PID or a foreign program listening on the port is never signalled; the start fails with *"Port N is already in use by another program"* instead.
 
@@ -115,7 +115,7 @@ After a host reboot or Nadir process restart:
 1. Health reconcile marks orphan `RUNNING` rows (dead or recycled PIDs) as `STOPPED`/`FAILED`. Benchmarks left `RUNNING` by the dead process are marked `FAILED` (*Interrupted*).
 2. **Startup reconcile** restarts every **`always_on`** instance in `STOPPED`/`FAILED` whose `desired_state` is `running` — a model stopped by the operator stays stopped across reboots.
 3. **`on_demand`** instances stay stopped until the next gateway request (wake-on-request).
-4. **`manual`** instances stay stopped until started from the Servers UI (no boot restore, no gateway wake).
+4. **`manual`** instances stay stopped until started from the Models page (no boot restore, no gateway wake).
 
 This is independent of `ops.auto_restart` (runtime crash recovery while the app stays up). Disable with `MLX_INSTANCE_STARTUP_RECONCILE_ENABLED=false` if needed.
 
