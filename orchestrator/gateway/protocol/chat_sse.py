@@ -134,6 +134,8 @@ def _fill_choice_fields(event: ChatSseEvent, choices: Any) -> None:
         event.stop_sequence = stop_sequence
     delta = first.get("delta")
     if not isinstance(delta, dict):
+        # /v1/completions writes its text here.
+        event.text = first.get("text") if isinstance(first.get("text"), str) else None
         return
     text = delta.get("content")
     if isinstance(text, str) and text:

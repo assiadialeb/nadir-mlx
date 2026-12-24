@@ -9,7 +9,7 @@ from typing import Any
 
 import httpx
 
-from orchestrator.gateway_client_auth import gateway_auth_headers
+from orchestrator.gateway_client_auth import UNCOUNTED, gateway_auth_headers
 from orchestrator.security_utils import (
     validated_gateway_chat_completions_url,
     validated_subprocess_model_reference,
@@ -128,7 +128,7 @@ def run_suite_case(
 ) -> dict[str, Any]:
     """Execute one suite case against the chat-completions API."""
     safe_model = validated_subprocess_model_reference(model)
-    chat_url = validated_gateway_chat_completions_url(host, port)
+    chat_url = f"{validated_gateway_chat_completions_url(host, port)}?{UNCOUNTED}"
     payload = {
         "model": safe_model,
         "messages": [{"role": "user", "content": case["prompt"]}],

@@ -16,17 +16,14 @@ from fastapi.testclient import TestClient
 from orchestrator import image_assets, people
 from orchestrator.batch_services import create_batch_file, create_batch_job, process_pending_batch_jobs
 from orchestrator.gateway import auth
-from orchestrator.gateway.app import create_app
 from orchestrator.gateway.caller import Caller, current_caller
-from orchestrator.gateway.route_cache import clear_gateway_route_cache
 from orchestrator.gateway.router import GatewayTarget
 from orchestrator.gateway_telemetry_services import flush_gateway_timing_writes
-from orchestrator.models import GatewayBatchFile, GatewayBatchJob, InferenceInstance, PeopleGroup, Person
+from orchestrator.models import GatewayBatchFile, GatewayBatchJob, PeopleGroup, Person
+from orchestrator.tests.company import ALL, CHAT, model, person
 
 pytestmark = [pytest.mark.ticket("MLX-205"), pytest.mark.django_db(transaction=True)]
 
-ADMIN = "only-the-administrator"
-CHAT = [{"role": "user", "content": "Hi"}]
 LINE = b'{"custom_id":"a","url":"/v1/chat/completions","body":{"model":"%s","messages":[]}}\n'
 SOUND = {"file": ("a.wav", b"RIFF", "audio/wav")}
 IMAGE = {"image": ("a.png", b"PNG", "image/png")}
@@ -73,73 +70,6 @@ OWNED_ROUTES = {
     ("DELETE", "/v1/files/{file_id}"), ("POST", "/v1/batches"), ("GET", "/v1/batches"), ("GET", "/v1/batches/{batch_id}"),
     ("POST", "/v1/batches/{batch_id}/cancel"), ("GET", "/v1/images/files/{file_id}"),
 }
-
-
-class Upstream:
-    """Every engine at once. It notes what it received."""
-
-    def __init__(self) -> None:
-        self.requests: list[httpx.Request] = []
-        self.answer: dict[str, Any] = {
-            "choices": [{"index": 0, "message": {"role": "assistant", "content": "Hello"}, "finish_reason": "stop"}],
-            "data": [{"embedding": [0.1], "index": 0}], "usage": {"prompt_tokens": 1, "completion_tokens": 1},
-        }
-
-    def client(self) -> httpx.AsyncClient:
-        return httpx.AsyncClient(transport=httpx.MockTransport(self._reply))
-
-    def _reply(self, request: httpx.Request) -> httpx.Response:
-        self.requests.append(request)
-        return httpx.Response(200, json=self.answer)
-
-
-@pytest.fixture()
-def upstream(monkeypatch) -> Upstream:
-    engine = Upstream()
-    for module in ("http_proxy", "anthropic_proxy", "mode_proxy"):
-        monkeypatch.setattr(f"orchestrator.gateway.services.{module}.get_http_client", engine.client)
-    monkeypatch.setattr("orchestrator.lifecycle_services.probe_http_health", lambda _instance: True)
-    return engine
-
-
-@pytest.fixture()
-def started(monkeypatch) -> list[str]:
-    """The models that the gateway tried to start."""
-    names: list[str] = []
-
-    def start(name: str, *_args: Any, **_options: Any) -> None:
-        names.append(name)
-        raise RuntimeError("no engine in the tests")
-
-    monkeypatch.setattr("orchestrator.lifecycle_services.start_instance", start)
-    return names
-
-
-@pytest.fixture()
-def app(monkeypatch, upstream, started):
-    monkeypatch.setenv("NADIR_GATEWAY_API_KEY", ADMIN)
-    clear_gateway_route_cache()
-    yield TestClient(create_app(), raise_server_exceptions=False)
-    flush_gateway_timing_writes()
-    clear_gateway_route_cache()
-
-
-def model(name: str, mode: str = "TEXT", *, status: str = "RUNNING", **config: Any) -> InferenceInstance:
-    port = 11400 + InferenceInstance.objects.count()
-    row = InferenceInstance.objects.create(
-        model_name=name, port=port, launch_mode=mode, status=status, server_config={"model_id": name, **config})
-    clear_gateway_route_cache()
-    return row
-
-
-def person(name: str, *models: str) -> dict[str, str]:
-    """A person of a group with these models. Gives the headers of their key."""
-    group = people.add_group("boss", f"group of {name}", models)
-    somebody = people.add_person("boss", name, is_app=False, groups=[group.pk], main_group=None)
-    return {"Authorization": f"Bearer {people.add_key('boss', somebody, 'laptop')}"}
-
-
-ALL = {"Authorization": f"Bearer {ADMIN}"}
 
 
 def _all_routes(routes: list[Any]) -> list[Any]:

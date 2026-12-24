@@ -9,8 +9,10 @@ from typing import AsyncIterator
 import httpx
 from django.conf import settings
 from fastapi import FastAPI
+from starlette.concurrency import run_in_threadpool
 
 from orchestrator.env_utils import env_float
+from orchestrator.usage import close_register
 
 
 @dataclass
@@ -59,3 +61,4 @@ async def gateway_lifespan(_app: FastAPI) -> AsyncIterator[None]:
         yield
     finally:
         await shutdown_http_client()
+        await run_in_threadpool(close_register)

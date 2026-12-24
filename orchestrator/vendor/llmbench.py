@@ -202,7 +202,7 @@ async def _stream_chat_completion(
     ttft_ms = 0.0
     saw_output = False
     async with client.stream(
-        "POST", f"{base_url}/v1/chat/completions",
+        "POST", f"{base_url}/v1/chat/completions?uncounted",
         json=payload, timeout=120,
     ) as resp:
         resp.raise_for_status()
@@ -229,7 +229,7 @@ async def _blocking_chat_completion(
     payload: dict[str, object],
 ) -> tuple[int, int]:
     resp = await client.post(
-        f"{base_url}/v1/chat/completions",
+        f"{base_url}/v1/chat/completions?uncounted",
         json=payload, timeout=120,
     )
     resp.raise_for_status()

@@ -86,6 +86,11 @@ FIELDS = (
         "number", "3600", section="advanced", minimum="1", maximum="43200", unit="minutes", factor=60,
     ),
     Field(
+        "NADIR_USAGE_DETAIL_MONTHS", "Keep the detail of the usage",
+        "After this time, only the totals of each day stay in the Usage page.",
+        "number", "13", section="advanced", minimum="1", maximum="120", unit="months",
+    ),
+    Field(
         "HF_XET_HIGH_PERFORMANCE", "Fastest downloads",
         "Uses all the network and more of the Mac while a model downloads.",
         "switch", "false", section="advanced",

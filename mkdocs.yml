@@ -83,6 +83,7 @@ nav:
       - Voice and transcription models: usage/voice-models.md
       - Monitoring tool: usage/monitoring-tools.md
       - People, groups and keys: usage/people-and-keys.md
+      - Usage: usage/usage.md
       - Integration recipes: usage/integration-recipes.md
       - MCP server: usage/mcp.md
       - Instance lifecycle: usage/instance-lifecycle.md

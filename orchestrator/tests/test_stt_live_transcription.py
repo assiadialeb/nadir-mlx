@@ -137,3 +137,13 @@ def test_failure_is_logged_but_not_sent_to_the_client(transcribe, caplog) -> Non
     assert [name for name, _ in events] == ["error"]
     assert "private" not in json.dumps(events)
     assert "cannot read /private/path" in caplog.text
+
+
+@pytest.mark.ticket("MLX-206")
+@pytest.mark.ac("MLX-206:AC5")
+@pytest.mark.parametrize("path", ["/v1/audio/transcriptions", "/v1/audio/transcriptions/stream"])
+def test_the_length_of_the_recording_is_given_whatever_the_format(transcribe, monkeypatch, path) -> None:
+    transcribe(FakeWhisper(["Bonjour"]))
+    monkeypatch.setattr(stt_server, "_run_transcription", lambda *_values: {"text": "Bonjour", "duration": 0.1})
+    answer = TestClient(stt_server.app).post(path, files={"file": ("a.wav", b"audio")}, data={"response_format": "text"})
+    assert answer.headers["X-Nadir-Audio-Seconds"] == "0.100"

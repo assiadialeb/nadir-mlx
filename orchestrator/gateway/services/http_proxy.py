@@ -18,6 +18,8 @@ from orchestrator.env_utils import env_float
 
 from orchestrator.gateway.caller import check_may_use
 from orchestrator.gateway.http_client import get_http_client
+from orchestrator.gateway.metering import Meter
+from orchestrator.gateway.protocol.chat_sse import parse_chat_sse_line
 from orchestrator.gateway.response_normalize import normalize_client_chat_payload
 from orchestrator.gateway.router import GatewayRouteError, GatewayTarget
 from orchestrator.gateway.upstream_concurrency import (
@@ -146,11 +148,15 @@ def _observe_and_maybe_forward_sse_line(
     collector: Any,
     *,
     strip_usage_only: bool,
+    meter: Meter | None = None,
 ) -> bytes | None:
     """Restore alias, feed telemetry, optionally drop usage-only chunks."""
     restored = rewrite_sse_line_model(line, client_model_alias)
-    if collector is not None:
-        collector.observe_sse_line(restored)
+    event = parse_chat_sse_line(restored)
+    if event is not None:
+        for reader in (collector and collector.observe_event, meter and meter.read_event):
+            if reader:
+                reader(event)
     if strip_usage_only and is_usage_only_sse_line(restored):
         return None
     return restored
@@ -159,6 +165,7 @@ def _observe_and_maybe_forward_sse_line(
 async def iter_sse_with_restored_model(
     chunks: AsyncIterator[bytes],
     client_model_alias: str,
+    meter: Meter | None = None,
 ) -> AsyncIterator[bytes]:
     """Transform an upstream SSE byte stream so ``model`` matches the gateway alias."""
     from orchestrator.gateway.request_timing import get_active_collector
@@ -177,6 +184,7 @@ async def iter_sse_with_restored_model(
                 client_model_alias,
                 collector,
                 strip_usage_only=strip_usage_only,
+                meter=meter,
             )
             if restored is not None:
                 yield restored + b"\n"
@@ -186,6 +194,7 @@ async def iter_sse_with_restored_model(
             client_model_alias,
             collector,
             strip_usage_only=strip_usage_only,
+            meter=meter,
         )
         if restored is not None:
             yield restored
@@ -335,7 +344,7 @@ async def proxy_binary_post(
     """Forward a JSON POST and stream the upstream binary body without buffering."""
     try:
         async with upstream_concurrency_slot(target):
-            return await _proxy_binary_post_impl(url, body, headers)
+            return await _proxy_binary_post_impl(url, body, headers, Meter(target, body))
     except UpstreamQueueTimeoutError as exc:
         return gateway_error(503, "upstream_queue_timeout", exc.message)
 
@@ -344,6 +353,7 @@ async def _proxy_binary_post_impl(
     url: str,
     body: dict[str, Any],
     headers: dict[str, str],
+    meter: Meter,
 ) -> Response:
     client = get_http_client()
     try:
@@ -370,6 +380,8 @@ async def _proxy_binary_post_impl(
             content={"error": {"message": error_body.decode(), "type": "upstream_error"}},
         )
 
+    # The engine has read the whole text, even if the app leaves before the end of the sound.
+    meter.close()
     media_type = response.headers.get("content-type", "application/octet-stream")
     passthrough = passthrough_response_headers(response.headers)
 
@@ -402,7 +414,7 @@ async def proxy_json_post(
             async with upstream_concurrency_slot(target):
                 if collector is not None:
                     collector.mark_upstream_open()
-                response = await _proxy_json_post_impl(url, body, headers, target.alias)
+                response = await _proxy_json_post_impl(url, body, headers, target.alias, Meter(target, body))
         except UpstreamQueueTimeoutError as exc:
             if collector is not None:
                 collector.set_error("upstream_queue_timeout")
@@ -419,6 +431,7 @@ async def _proxy_json_post_impl(
     body: dict[str, Any],
     headers: dict[str, str],
     client_model_alias: str,
+    meter: Meter,
 ) -> Response:
     from orchestrator.gateway.request_timing import get_active_collector
 
@@ -427,7 +440,9 @@ async def _proxy_json_post_impl(
     try:
         async with asyncio.timeout(proxy_timeout_seconds()):
             response = await client.post(url, json=body, headers=headers)
-    except (TimeoutError, httpx.TimeoutException):
+    except (TimeoutError, httpx.TimeoutException) as error:
+        if not isinstance(error, (httpx.ConnectTimeout, httpx.PoolTimeout)):
+            meter.close()  # The engine has read the question.
         if collector is not None:
             collector.set_error("gateway_timeout")
         return gateway_error(504, "gateway_timeout", MSG_UPSTREAM_TIMEOUT)
@@ -442,6 +457,8 @@ async def _proxy_json_post_impl(
     content_type = response.headers.get("content-type", "")
     if CONTENT_TYPE_JSON in content_type:
         payload = normalize_client_chat_payload(response.json(), client_model_alias)
+        meter.read_answer(payload)
+        meter.close()
         if collector is not None:
             collector.mark_json_complete(payload)
         return JSONResponse(
@@ -449,6 +466,7 @@ async def _proxy_json_post_impl(
             content=payload,
             headers=passthrough_response_headers(response.headers),
         )
+    meter.close()
     if collector is not None:
         collector.mark_json_complete(None)
     return Response(
@@ -502,6 +520,7 @@ async def proxy_sse_post(
     early_error = await _open_upstream_sse_session(target, url, body, headers, state)
     if early_error is not None:
         return early_error
+    meter = Meter(target, body)
     if collector is not None:
         collector.mark_upstream_open()
 
@@ -514,6 +533,7 @@ async def proxy_sse_post(
                 async for chunk in iter_sse_with_restored_model(
                     response.aiter_bytes(),
                     target.alias,
+                    meter,
                 ):
                     yield chunk
             except (httpx.HTTPError, TimeoutError):
@@ -521,6 +541,8 @@ async def proxy_sse_post(
                     collector.set_error("bad_gateway")
                 yield _encode_sse_error(MSG_BAD_GATEWAY)
             finally:
+                # First: when the app has left, nothing after an ``await`` is sure to run.
+                meter.close()
                 await _close_upstream_sse_session(state)
                 await touch_target_last_used_at(target)
                 reset_request_timing(collector)

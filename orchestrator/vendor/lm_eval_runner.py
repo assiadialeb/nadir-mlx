@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from orchestrator.gateway_client_auth import gateway_api_key
+from orchestrator.gateway_client_auth import UNCOUNTED, gateway_api_key
 from orchestrator.security_utils import (
     build_validated_http_url,
     validated_launch_port,
@@ -65,7 +65,7 @@ def build_lm_eval_command(
     safe_model = validated_subprocess_model_reference(model)
     base_url = build_validated_http_url(safe_host, safe_port, "/v1/chat/completions")
     model_args = (
-        f"model={safe_model},base_url={base_url},"
+        f"model={safe_model},base_url={base_url}?{UNCOUNTED},"
         f"num_concurrent={config['num_concurrent']},temperature={config['temperature']}"
     )
     output_dir.mkdir(parents=True, exist_ok=True)

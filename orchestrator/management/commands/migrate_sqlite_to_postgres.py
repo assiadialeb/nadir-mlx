@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from itertools import batched
 from pathlib import Path
 from typing import Any
 
@@ -27,8 +28,11 @@ _MIGRATION_MODELS = (
     "orchestrator.PersonKey",
     "orchestrator.PeopleChange",
 )
+# Can have a million lines: copied many at a time.
+_USAGE = "orchestrator.UsageLine"
 # Deleted before an import with --clear-target. The rows that name them go too.
-_PEOPLE_MODELS = ("Person", "PeopleGroup", "PeopleChange")
+_PEOPLE_MODELS = ("Person", "PeopleGroup", "PeopleChange", "UsageLine")
+_LINES_AT_ONCE = 2000
 
 
 class Command(BaseCommand):
@@ -114,7 +118,7 @@ class Command(BaseCommand):
     def _count_legacy_rows(self) -> dict[str, int]:
         user_model = get_user_model()
         counts = {user_model._meta.label: user_model.objects.using(_LEGACY_ALIAS).count()}
-        for label in _MIGRATION_MODELS:
+        for label in (*_MIGRATION_MODELS, _USAGE):
             model = apps.get_model(label)
             counts[label] = model.objects.using(_LEGACY_ALIAS).count()
         return counts
@@ -157,6 +161,20 @@ class Command(BaseCommand):
                 model.objects.filter(pk=legacy_row.pk).update(**payload)
                 copied += 1
             self.stdout.write(f"{label}: {copied} row(s)")
+
+        self._copy_usage()
+
+    def _copy_usage(self) -> None:
+        model = apps.get_model(_USAGE)
+        lines = model.objects.using(_LEGACY_ALIAS).order_by("pk").iterator(chunk_size=_LINES_AT_ONCE)
+        copied = 0
+        for some in batched(lines, _LINES_AT_ONCE):
+            for line in some:
+                line.pk = None
+            # A line that is already there, from an earlier copy, is left as it is.
+            model.objects.using("default").bulk_create(some, ignore_conflicts=True)
+            copied += len(some)
+        self.stdout.write(f"{_USAGE}: {copied} row(s)")
 
     def _model_payload(self, model, legacy_row) -> dict[str, Any]:
         payload: dict[str, Any] = {}
