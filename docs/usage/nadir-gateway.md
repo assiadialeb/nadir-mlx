@@ -88,20 +88,7 @@ Only **RUNNING** instances appear. Internal ports are never returned.
 
 One loaded model can answer under several names, each with its own instructions: `qwen-code`, `qwen-support`. Your apps see each name as a model of its own, and the model is loaded only once.
 
-On the **Models** page, select a chat model, then **Specialized models…**. For each name, write the instructions and, if you want, choose a temperature, a longest answer and the reasoning. Changes apply to the next request: the model does not restart.
-
-| | What happens |
-|---|---|
-| Instructions of the app | Kept. They come after yours, in the same system message |
-| Temperature, longest answer, reasoning | Used when the app does not say. The app wins. The Anthropic API always gives a longest answer |
-| Name in the answers and in Activity | The one that the app asked for |
-| APIs | Chat completions, Responses, Anthropic Messages and Ollama. The old `/v1/completions` route refuses these names: it has no place for instructions |
-| Original name | Stays available, with the other names |
-
-The gateway does not give your instructions to the apps, and does not write them in its log.
-
-!!! warning "Not a protection"
-    Instructions guide a model. A user can get around them, or make the model repeat them. Do not write a secret in them, and do not count on them to forbid something.
+How to create them, with examples to copy: **[Specialized models](specialized-models.md)**.
 
 ## Gateway routes by launch mode
 

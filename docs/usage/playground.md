@@ -48,7 +48,7 @@ When a Voice model is on, a small speaker appears under each answer of a chat. C
 
 ## Try a specialized model
 
-The menu also has the [specialized models](nadir-gateway.md#4-specialized-models), under the model that they use. The instructions of the Playground come after theirs.
+The menu also has the [specialized models](specialized-models.md), under the model that they use. The instructions of the Playground come after theirs.
 
 ## Options of the chat
 

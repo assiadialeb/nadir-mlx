@@ -11,6 +11,7 @@ Nadir MLX is a Django control plane that downloads Hugging Face models, launches
 - **Monitor** live logs and instance status from the browser
 - **Benchmark** throughput, latency, and optional quality suites
 - **Integrate** via the **Nadir Gateway** (`:11380/v1`) with any OpenAI-compatible client
+- **Specialize** one loaded model under several names, each with its own instructions: `qwen-code`, `qwen-support`
 - **Run overnight chat evals** with local OpenAI **`/v1/files`** + **`/v1/batches`** (JSONL stays on disk; auto worker in `serve` / `run_gateway`)
 
 Everything runs on your machine. Model weights, logs, and local database state stay on the Mac.
@@ -72,6 +73,7 @@ flowchart TB
 | Gateway security | [Nadir Gateway — Security](usage/nadir-gateway.md#security) |
 | Wake / idle / eviction | [Instance lifecycle](usage/instance-lifecycle.md) |
 | Try the models | [Playground](usage/playground.md) |
+| One model under several names, each with its own instructions | [Specialized models](usage/specialized-models.md) |
 | Quality benchmarks | [Quality benchmarks](usage/quality-benchmarks.md) |
 | Common issues | [Troubleshooting](troubleshooting.md) |
 | Contribute | [Contributing](contributing.md) |
