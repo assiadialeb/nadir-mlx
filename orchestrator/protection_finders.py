@@ -13,6 +13,7 @@ from dataclasses import dataclass
 EMAIL, PHONE, IBAN, CARD, SOCIAL_SECURITY = "EMAIL", "PHONE", "IBAN", "CARD", "SOCIAL_SECURITY"
 SECRET, WORD = "SECRET", "WORD"
 PERSONAL_KINDS = (EMAIL, PHONE, IBAN, CARD, SOCIAL_SECURITY)
+LABELS = (*PERSONAL_KINDS, SECRET, WORD)
 
 # Between two groups of digits: a space, those of French typography, a dot, a hyphen.
 _SPACES = " \u00a0\u202f"
@@ -183,7 +184,24 @@ def _looks_secret(match: re.Match[str]) -> bool:
     return any(map(str.isdigit, value)) and (is_password or any(map(str.isalpha, value)))
 
 
-_OWN_FORMAT = re.compile(r"[A-Za-z0-9_./:+=*#-]{4,100}")
+_IN_A_FORMAT = re.compile(r"[A-Za-z0-9_./:+=*#-]+")
+
+
+def check_format(shape: str, longest: int, *, digits_are_enough: bool = False) -> None:
+    """
+    Raises:
+        ValueError: with a message for the user.
+    """
+    if not _IN_A_FORMAT.fullmatch(shape):
+        raise ValueError(f"The format '{shape[:40]}' can only have letters, digits and the signs _ . / : + = - # *, without spaces.")
+    if len(shape) > longest:
+        raise ValueError(f"The format '{shape[:40]}' can have {longest} characters at most.")
+    if shape.count("*") > 1:
+        raise ValueError(f"The format '{shape[:40]}' can have one * only.")
+    has_digits = digits_are_enough and shape.count("#") >= 3
+    if len(re.sub(r"[*#]", "", shape)) < 2 and not has_digits:
+        or_digits = ", or 3 #" if digits_are_enough else ""
+        raise ValueError(f"The format '{shape[:40]}' would find too many things: write at least 2 fixed characters{or_digits}.")
 
 
 def own_format(shape: str) -> re.Pattern[str]:
@@ -192,12 +210,9 @@ def own_format(shape: str) -> re.Pattern[str]:
     Raises:
         ValueError: with a message for the user.
     """
-    if not _OWN_FORMAT.fullmatch(shape):
-        raise ValueError(f"The format '{shape[:40]}' must have 4 to 100 letters, digits or signs, without spaces.")
-    if shape.count("*") > 1:
-        raise ValueError(f"The format '{shape[:40]}' can have one * only.")
-    if len(re.sub(r"[*#]", "", shape)) < 2:
-        raise ValueError(f"The format '{shape[:40]}' would find too many things: write at least 2 fixed characters.")
+    if len(shape) < 4:
+        raise ValueError(f"The format '{shape}' must have at least 4 characters.")
+    check_format(shape, 100)
     parts = (
         "[0-9]" if character == "#" else "[A-Za-z0-9_-]{1,200}" if character == "*" else re.escape(character)
         for character in shape
@@ -228,9 +243,9 @@ _SHORT_CAPITALS = re.compile(r"[A-Z]{1,4}")
 _NAME_REACH = 500
 
 
-def held_from(text: str, phrases: Iterable[str]) -> int:
-    """Where the text must wait: a value, or one of ``phrases``, may have started there."""
-    held = len(text) - max(_size_of_start(text, phrase) for phrase in ("mot de passe", *phrases))
+def held_from(text: str, phrases: Iterable[str], own_from: int) -> int:
+    """Where the text must wait: a value, or one of ``phrases``, may have started there, or at ``own_from``."""
+    held = min(own_from, len(text) - max(_size_of_start(text, phrase) for phrase in ("mot de passe", *phrases)))
     block = text.rfind(_KEY_BLOCK)
     if block >= 0 and not _END_OF_BLOCK.search(text, block):
         held = min(held, block)
