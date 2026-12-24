@@ -22,7 +22,7 @@ def _instance(*, warmup: bool = True, status: str = "LOADING") -> MagicMock:
 
 @patch("orchestrator.instance_warmup._record_warmup_activity")
 class InstanceWarmupTests(SimpleTestCase):
-    @patch("orchestrator.instance_warmup.probe_generation_health", return_value=True)
+    @patch("orchestrator.instance_warmup.why_no_answer", return_value="")
     def test_maybe_run_load_warmup_records_activity_on_success(
         self,
         mock_gen: MagicMock,
@@ -33,7 +33,7 @@ class InstanceWarmupTests(SimpleTestCase):
         mock_gen.assert_called_once_with(instance)
         mock_record.assert_called_once_with(instance)
 
-    @patch("orchestrator.instance_warmup.probe_generation_health", return_value=False)
+    @patch("orchestrator.instance_warmup.why_no_answer", return_value="It did not answer.")
     def test_maybe_run_load_warmup_failure_does_not_count_as_activity(
         self,
         _mock_gen: MagicMock,
@@ -43,7 +43,7 @@ class InstanceWarmupTests(SimpleTestCase):
         mock_record.assert_not_called()
 
     @patch(
-        "orchestrator.instance_warmup.probe_generation_health",
+        "orchestrator.instance_warmup.why_no_answer",
         side_effect=RuntimeError("boom"),
     )
     def test_maybe_run_load_warmup_never_raises(
@@ -54,7 +54,7 @@ class InstanceWarmupTests(SimpleTestCase):
         self.assertIsNotNone(maybe_run_load_warmup(_instance()))
         mock_record.assert_not_called()
 
-    @patch("orchestrator.instance_warmup.probe_generation_health")
+    @patch("orchestrator.instance_warmup.why_no_answer")
     def test_maybe_run_load_warmup_skipped_when_disabled(
         self,
         mock_gen: MagicMock,

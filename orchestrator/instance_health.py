@@ -109,51 +109,55 @@ def _should_probe_generation(instance: InferenceInstance) -> bool:
     return (now - last_probe) >= _generation_probe_interval_seconds()
 
 
-def probe_generation_health(instance: InferenceInstance) -> bool:
-    """Return True when a minimal inference request succeeds."""
+def _ask_a_question(instance: InferenceInstance, timeout_seconds: float) -> httpx.Response | None:
+    """Send the smallest request the gateway could send. None when this kind cannot be asked (voice, images)."""
+    from orchestrator.gateway.selectors import _downstream_model
+
     probe = _generation_probe_payload(instance.launch_mode)
     if probe is None:
-        return True
-
+        return None
     path, payload = probe
-    url = build_validated_http_url(_connect_host(instance), instance.port, path)
+    return httpx.post(
+        build_validated_http_url(_connect_host(instance), instance.port, path),
+        json={"model": _downstream_model(instance, instance.model_name), **payload},
+        timeout=timeout_seconds,
+        headers=_inference_auth_headers(),
+        verify=_NO_CERTIFICATES,
+    )
+
+
+def probe_generation_health(instance: InferenceInstance) -> bool:
+    """Return True when the model answers a minimal request, or is only busy.
+
+    - 429: healthy. The engine works, it has too many requests at this moment.
+    - 401: not healthy. The engine refuses the key of Nadir, so the gateway gets no answer either.
+    - 503: not healthy. The engines of Nadir say so when their model is not loaded.
+    - 400, 422 and the others: not healthy. mlx-vlm answers 400 when it cannot load the model.
+    """
     try:
-        response = httpx.post(
-            url,
-            json=payload,
-            timeout=GENERATION_PROBE_TIMEOUT_SECONDS,
-            headers=_inference_auth_headers(),
-            verify=_NO_CERTIFICATES,
-        )
-        _last_generation_probe_at[instance.id] = time.monotonic()
-        return response.status_code < 500
+        response = _ask_a_question(instance, GENERATION_PROBE_TIMEOUT_SECONDS)
     except httpx.HTTPError:
-        _last_generation_probe_at[instance.id] = time.monotonic()
         return False
+    finally:
+        _last_generation_probe_at[instance.id] = time.monotonic()
+    return response is None or response.is_success or response.status_code == httpx.codes.TOO_MANY_REQUESTS
 
 
 def why_no_answer(instance: InferenceInstance) -> str:
     """Ask a real question. Empty when the model answers, or when its kind cannot be asked (voice, images).
 
-    Stricter than ``probe_generation_health``: some engines load the model at the first question, and say only then
-    that they cannot.
+    Stricter than ``probe_generation_health``: a busy model did not answer. It also waits longer, because some engines
+    load the model at the first question, and say only then that they cannot.
     """
-    from orchestrator.gateway.selectors import _downstream_model
     from orchestrator.server_manager import instance_ready_timeout_seconds
 
-    probe = _generation_probe_payload(instance.launch_mode)
-    if probe is None:
-        return ""
-    path, payload = probe
     try:
-        response = httpx.post(
-            build_validated_http_url(_connect_host(instance), instance.port, path),
-            json={"model": _downstream_model(instance, instance.model_name), **payload},
-            timeout=instance_ready_timeout_seconds(), headers=_inference_auth_headers(), verify=_NO_CERTIFICATES,
-        )
+        response = _ask_a_question(instance, instance_ready_timeout_seconds())
     except httpx.HTTPError as error:
         return f"The model started, but it did not answer ({type(error).__name__})."
-    return "" if response.is_success else f"The model started, but it did not answer: {response.text[:300]}"
+    if response is None or response.is_success:
+        return ""
+    return f"The model started, but it did not answer: {response.text[:300]}"
 
 
 def evaluate_instance_health(instance: InferenceInstance) -> HealthStatus:

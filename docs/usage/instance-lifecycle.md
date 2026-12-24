@@ -110,7 +110,7 @@ An unexpected exit of an `always_on` instance whose intent is `running` becomes 
 
 1. Row reserved as **Loading** (validation errors surface synchronously).
 2. Process spawned; the row stays **Loading** until `/health` answers (timeout `MLX_INSTANCE_READY_TIMEOUT_SECONDS`).
-3. Warmup generation (`warmup_on_load`), recorded as activity so idle offload does not fire right after load.
+3. Warmup generation (`warmup_on_load`), recorded as activity so idle offload does not fire right after load. Only a real answer counts. Otherwise the reason is written in the log of Nadir, and the start goes on.
 4. Row marked **Running**.
 
 The Models page refreshes itself every few seconds while a row is **Starting…** or **Working…** (slot locked by another process), unless a modal is open or a form was edited.
