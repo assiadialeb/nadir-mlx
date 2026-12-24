@@ -38,6 +38,14 @@ Choose a Transcription model, then **Choose Sound File** and **Transcribe**. **C
 - A file can weigh 25 MB. WAV and MP3 always work; other kinds, such as M4A or a video, need `ffmpeg` (`brew install ffmpeg`).
 - **Options** gives the language spoken in the file. By itself, a model can be wrong on a short sound.
 
+## Hear an answer
+
+When a Voice model is on, a small speaker appears under each answer of a chat. Click it to hear the answer, and click again to stop.
+
+- The voice and the speed are those of the Voice model: change them in its options, in **Models**. A voice reads well only the language it speaks.
+- Only the text is read: not the blocks of code, the web addresses or the reasoning.
+- A long answer is read part by part, so the sound starts soon.
+
 ## Options of the chat
 
 | Option | Meaning |

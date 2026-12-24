@@ -18,6 +18,7 @@
     let images = [];
     let sound = null; // The file to transcribe.
     let stopping = null; // Set while an answer is being written.
+    let reading = null; // Set while an answer is read aloud.
 
     function add(parent, name, className, content) {
         const node = document.createElement(name);
@@ -50,6 +51,7 @@
         byId('chat-send').disabled = !model.value;
         byId('chat-hint').hidden = list.children.length > 0 || !model.value;
         byId('chat-images').hidden = !sees;
+        for (const button of list.querySelectorAll('.chat-read')) showReader(button);
         if (!tools) return;
         tools.disabled = !knowsTools();
         byId('chat-tools-problem').hidden = knowsTools() || !model.value;
@@ -239,6 +241,70 @@
         audio.src = url;
     }
 
+    // --- Reading aloud ---
+
+    // The voice that speaks: one that is running first, or one that wakes up.
+    function voice() {
+        const voices = [...model.options].filter((option) => option.dataset.mode === 'TTS');
+        return voices.find((option) => !('asleep' in option.dataset)) ?? voices[0];
+    }
+
+    function showReader(button) {
+        const isReading = reading?.button === button;
+        button.hidden = !voice() && !isReading;
+        button.dataset.state = isReading ? reading.state : 'ready';
+        button.title = isReading ? 'Stop Reading' : 'Read Aloud';
+        button.setAttribute('aria-label', button.title);
+    }
+
+    function stopReading() {
+        const last = reading;
+        reading = null;
+        last?.control.abort();
+        if (last) showReader(last.button);
+    }
+
+    async function makeSound(speaker, words, signal) {
+        const response = await post({ model: Number(speaker), text: words, voice: '', speed: null }, signal);
+        await check(response);
+        for await (const event of events(response)) {
+            if (event.error) throw new Error(event.error);
+            if (event.sound) return event.sound;
+        }
+        throw new Error('The sound stopped before its end.');
+    }
+
+    async function read(button, parts) {
+        const mine = { button, control: new AbortController(), state: 'waiting' };
+        const { signal } = mine.control;
+        const speaker = voice().value;
+        stopReading();
+        reading = mine;
+        note.textContent = '';
+        showReader(button);
+        try {
+            await globalThis.readAloud(parts, (words) => makeSound(speaker, words, signal), signal, () => {
+                mine.state = 'reading';
+                showReader(button);
+            });
+        } catch (error) {
+            if (!signal.aborted) note.textContent = `This answer cannot be read aloud. ${failure(error)}`;
+        }
+        if (reading === mine) stopReading();
+    }
+
+    function addReader(parent, shown) {
+        const parts = globalThis.speechParts(shown);
+        if (!parts.length) return;
+        const button = byId('chat-read').content.firstElementChild.cloneNode(true);
+        button.addEventListener('click', () => {
+            if (reading?.button === button) stopReading();
+            else read(button, parts);
+        });
+        parent.append(button);
+        showReader(button);
+    }
+
     // --- Messages ---
 
     function showQuestion(message) {
@@ -339,7 +405,9 @@
                 draw();
                 summary.textContent = 'Reasoning';
                 foot.textContent = message;
-                if (isAtBottom()) goToBottom();
+                const follow = isAtBottom();
+                if (answer.text) addReader(node, body.childNodes);
+                if (follow) goToBottom();
             },
             fail(reason, turn) {
                 this.end('');
@@ -351,6 +419,7 @@
                 again.type = 'button';
                 again.addEventListener('click', () => {
                     if (stopping) return;
+                    if (node.contains(reading?.button ?? null)) stopReading();
                     node.remove();
                     // Another chat model can take over, but not a model of another kind.
                     if (kind() !== turn.kind) model.value = turn.model;
@@ -469,7 +538,7 @@
         transcription: (turn) => ({ sound: turn.sound, language: byId('chat-language').value }),
     };
 
-    function send(turn, signal) {
+    function post(content, signal) {
         return fetch(page.dataset.url, {
             method: 'POST',
             signal,
@@ -477,9 +546,10 @@
                 'Content-Type': 'application/json',
                 'X-CSRFToken': page.querySelector('[name=csrfmiddlewaretoken]').value,
             },
-            body: JSON.stringify({ model: Number(turn.model), ...REQUESTS[turn.kind](turn) }),
+            body: JSON.stringify(content),
         });
     }
+    const send = (turn, signal) => post({ model: Number(turn.model), ...REQUESTS[turn.kind](turn) }, signal);
 
     // One JSON event per line.
     async function* events(response) {
@@ -634,6 +704,7 @@
     byId('chat-new').addEventListener('click', () => {
         stopping?.abort();
         stopping = null;
+        stopReading();
         messages = [];
         images = [];
         sound = null;
@@ -643,7 +714,10 @@
         refresh();
         text.focus();
     });
-    globalThis.addEventListener('pagehide', () => stopping?.abort());
+    globalThis.addEventListener('pagehide', () => {
+        stopping?.abort();
+        stopReading();
+    });
 
     restoreOptions();
     refresh();
