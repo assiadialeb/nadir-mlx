@@ -76,7 +76,7 @@ flowchart TB
 | One model under several names, each with its own instructions | [Specialized models](usage/specialized-models.md) |
 | Conversations longer than the limit of a model | [Long conversations](usage/nadir-gateway.md#long-conversations) |
 | Hide personal data and secrets before a model reads them | [Protection rules](usage/protection-rules.md) |
-| Follow your models in Langfuse, Phoenix or another tool | [Monitoring tool](usage/monitoring-tools.md) |
+| Follow your models in Langfuse, Phoenix or another tool | [Monitoring tools](usage/monitoring-tools.md) |
 | A key for each person, and the models of each team | [People, groups and keys](usage/people-and-keys.md) |
 | Who uses what, and how much | [Usage](usage/usage.md) |
 | A price for each model, and a budget for each team | [Prices and budgets](usage/prices-and-budgets.md) |

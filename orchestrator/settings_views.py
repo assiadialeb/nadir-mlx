@@ -102,7 +102,7 @@ def _render(request, *, submitted=None, errors=None, status=200, models=None):
         "gateway_key": keys[0],
         "mcp_key": keys[1],
         "hugging_face": _hugging_face_context(),
-        "monitoring": monitoring.saved_connection(),
+        "monitoring": monitoring.saved_connections(),
         "claude_configuration": claude_configuration(),
         "models": models or _models_folder_context(),
         "access_fields": app_settings.form_fields("access", submitted, errors),

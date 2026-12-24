@@ -90,15 +90,15 @@ class Exchange:
         return _CANCELLED if self.is_cancelled else ""
 
     @property
-    def agreement(self) -> Agreement | None:
-        """For the texts of this request, when there are some."""
+    def agreements(self) -> tuple[Agreement, ...]:
+        """For the texts of this request: one for each tool that receives them."""
         copy = self.measures.texts
-        return copy.agreement if copy is not None else None
+        return copy.agreements if copy is not None else ()
 
     def _texts(self) -> dict[str, Value]:
         """The texts that can leave. Whatever goes wrong, only the measures do."""
         copy = self.measures.texts
-        if copy is None or self.measures.error_code in _STOPPED or not copy.agreement.is_given():
+        if copy is None or self.measures.error_code in _STOPPED or not any(agreement.is_given() for agreement in copy.agreements):
             return {}
         try:
             return dict(copy.attributes())
@@ -149,8 +149,8 @@ class MonitoringMiddleware:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         kind = KINDS.get(scope["path"]) if scope["type"] == "http" and scope["method"] == "POST" else None
-        connection = monitoring.active_connection() if kind else None
-        if kind is None or connection is None:
+        connections = monitoring.active_connections() if kind else ()
+        if kind is None or not connections:
             await self.app(scope, receive, send)
             return
         exchange = Exchange(kind, follow_request())
@@ -174,4 +174,4 @@ class MonitoringMiddleware:
             exchange.close()
             stop_following()
             if exchange.status not in _NOT_ALLOWED:
-                monitoring_sender.add(connection, exchange.span, exchange.agreement)
+                monitoring_sender.add(connections, exchange.span, exchange.agreements)

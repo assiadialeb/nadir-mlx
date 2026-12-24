@@ -112,7 +112,7 @@ def install_tool(monkeypatch: Any, settings: Any, tmp_path: Any) -> FakeTool:
     tool = FakeTool()
     tool.keychain = items
     monkeypatch.setattr(monitoring_sender.httpx, "post", tool.post)
-    monkeypatch.setattr(monitoring_sender, "_sender", tool.sender)
+    monkeypatch.setattr(monitoring_sender, "_senders", {monitoring.FIRST: tool.sender})
     return tool
 
 

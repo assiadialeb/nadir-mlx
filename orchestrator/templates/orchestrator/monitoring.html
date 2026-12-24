@@ -1,27 +1,40 @@
 {% extends 'orchestrator/base.html' %}
 {% load static %}
 
-{% block title %}Monitoring tool — Nadir MLX{% endblock %}
+{% block title %}Monitoring tools — Nadir MLX{% endblock %}
 
 {% block page %}
 <header class="px-6 py-3 border-b border-slate-200">
     <p class="text-xs"><a href="{% url 'settings' %}" class="text-slate-500">Settings</a></p>
-    <h1 class="text-lg font-bold">Monitoring tool</h1>
-    <p class="text-xs text-slate-500">Follow your models in the tool that you already use. Nadir sends it measures, and the texts only for the models that you choose.</p>
+    <h1 class="text-lg font-bold">Monitoring tools</h1>
+    <p class="text-xs text-slate-500">Follow your models in the tools that you already use. Nadir sends them measures, and the texts only for the models that you choose.</p>
 </header>
 
 <div class="max-w-3xl mx-auto px-6 py-6 space-y-6">
     {% include 'orchestrator/partials/messages.html' %}
 
+    {% if all_saved %}
+    <nav aria-labelledby="tools-title">
+        <h2 class="group-title" id="tools-title">Your tools</h2>
+        <div class="card">
+            {% for row in all_saved %}
+            <a href="?id={{ row.tool.id }}" class="details-link"{% if row.tool.id == tool_id %} aria-current="true"{% endif %}><span class="min-w-0 break-words py-2">{% if row.tool.id == tool_id %}<strong>{{ row.tool.label }}</strong>{% else %}{{ row.tool.label }}{% endif %}<span class="setting-help break-all">{{ row.state }} · {{ row.tool.address }}</span></span>{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</a>
+            {% endfor %}
+            {% if all_saved|length < most_tools %}<a href="?id=new" class="details-link"{% if tool_id == 'new' %} aria-current="true"{% endif %}>Add a tool…{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</a>{% endif %}
+        </div>
+        <p class="mt-2 text-xs text-slate-500">Each tool has its own address, its own keys and its own choice of texts. {{ most_tools }} at most.</p>
+    </nav>
+    {% endif %}
+
     {% if saved %}
     <section aria-labelledby="state-title">
-        <h2 class="group-title" id="state-title">{{ saved.kind.label }}</h2>
+        <h2 class="group-title" id="state-title">{{ saved.label }}</h2>
         <div class="card">
             <div class="setting">
                 <span>Send to this tool<span class="setting-help break-all">To {{ saved.url }}</span></span>
                 <form method="post" action="{% url 'settings_monitoring_turn' %}" data-auto-submit>
-                    {% csrf_token %}
-                    <input type="checkbox" role="switch" class="switch" name="is_on" value="true" aria-label="Send to {{ saved.kind.label }}"{% if saved.is_on %} checked{% endif %}>
+                    {% csrf_token %}<input type="hidden" name="id" value="{{ tool_id }}">
+                    <input type="checkbox" role="switch" class="switch" name="is_on" value="true" aria-label="Send to {{ saved.label }}"{% if saved.is_on %} checked{% endif %}>
                 </form>
             </div>
             {% if saved.is_exposed %}
@@ -38,10 +51,11 @@
     {% endif %}
 
     <section aria-labelledby="tool-title">
-        <h2 class="group-title" id="tool-title">Connection</h2>
+        <h2 class="group-title" id="tool-title">{% if all_saved and is_new %}New tool{% else %}Connection{% endif %}</h2>
         <div class="card">
             <form method="get" action="{% url 'settings_monitoring' %}" data-auto-submit>
-                <label class="setting"><span>Your tool<span class="setting-help">One at a time. Nadir does not install it.</span></span>
+                <input type="hidden" name="id" value="{{ tool_id }}">
+                <label class="setting"><span>Your tool<span class="setting-help">Nadir does not install it.</span></span>
                     <span class="shrink-0"><select name="tool" class="field w-56">{% for item in tools %}<option value="{{ item.slug }}"{% if item.slug == tool.slug %} selected{% endif %}>{{ item.label }}{% if not item.is_tried %} — not tried{% endif %}</option>{% endfor %}</select></span></label>
             </form>
             {% if not tool.is_tried %}
@@ -49,7 +63,10 @@
             {% endif %}
             <form method="post" action="{% url 'settings_monitoring_save' %}" id="connection-form" data-test="{% url 'settings_monitoring_test' %}">
                 {% csrf_token %}
+                <input type="hidden" name="id" value="{{ tool_id }}">
                 <input type="hidden" name="tool" value="{{ tool.slug }}">
+                <label class="block px-4 py-3 space-y-2 border-t border-slate-200 text-sm"><span>Name<span class="setting-help">Optional. Useful when you connect two tools of the same kind.</span></span>
+                    <input type="text" name="name" value="{{ name }}" maxlength="60" placeholder="{{ tool.label }}" class="field w-full"></label>
                 <label class="block px-4 py-3 space-y-2 border-t border-slate-200 text-sm"><span>Address<span class="setting-help">{{ tool.help }}</span></span>
                     <input type="url" name="address" value="{{ address }}" required maxlength="500" spellcheck="false" class="field w-full"></label>
                 <p id="exposed" class="px-4 pb-3 text-sm text-amber-700" role="status" hidden>This address is not on this Mac, and it is not encrypted (http). Anyone on the way can read the key and all that Nadir sends. Use https if you can.</p>
@@ -84,7 +101,7 @@
         {% if models %}
         <div class="card">
             <div class="px-4 py-3 text-sm space-y-2">
-                <p><strong>Measures only</strong> is the choice of every new name. With <strong>Measures and texts</strong>, these leave this Mac for <span class="break-words">{{ saved.url }}</span>:</p>
+                <p>For {{ saved.label }}, <strong>Measures only</strong> is the choice of every new name. With <strong>Measures and texts</strong>, these leave this Mac for <span class="break-words">{{ saved.url }}</span>:</p>
                 <ul class="list-disc pl-5 space-y-1">
                     <li>the questions, the instructions of the app, the earlier messages, what tools received and answered;</li>
                     <li>the answers of the model.</li>
@@ -96,6 +113,7 @@
                 <span class="break-all">{% if model.special %}<span class="text-slate-500" aria-hidden="true">↳ </span>{% endif %}{{ model.name }}<span class="setting-help{% if model.has_texts %} text-amber-700{% endif %}">{% if model.has_texts %}Measures and texts{% else %}Measures only{% endif %}</span></span>
                 <form method="post" action="{% url 'settings_monitoring_texts' model.id %}" class="shrink-0"{% if not model.has_texts %} data-title="Send the texts of {{ model.name }}?" data-button="Send the Texts" data-confirm="The questions and the answers of {{ model.name }} will leave this Mac for {{ saved.url }}. Personal data and secrets are hidden first, but no rule finds everything."{% endif %}>
                     {% csrf_token %}
+                    <input type="hidden" name="id" value="{{ tool_id }}">
                     <input type="hidden" name="special" value="{{ model.special }}">
                     <input type="hidden" name="url" value="{{ saved.url }}">
                     <input type="hidden" name="is_on" value="{% if model.has_texts %}false{% else %}true{% endif %}">
@@ -121,8 +139,8 @@
 
     {% if saved %}
     <form method="post" action="{% url 'settings_monitoring_forget' %}" data-confirm="Nadir stops sending, and forgets the address and the keys. What the tool already has stays there." data-title="Remove this tool?" data-button="Remove" class="flex justify-end">
-        {% csrf_token %}
-        <button type="submit" class="btn btn--remove">Remove {{ saved.kind.label }}…</button>
+        {% csrf_token %}<input type="hidden" name="id" value="{{ tool_id }}">
+        <button type="submit" class="btn btn--remove">Remove {{ saved.label }}…</button>
     </form>
     {% endif %}
 </div>
