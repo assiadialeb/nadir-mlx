@@ -121,17 +121,20 @@ jobs:
         env:
           RP_LAUNCH: ${{ steps.rp_launch.outputs.name }}
           RP_LAUNCH_ATTRIBUTES: ${{ steps.rp_launch.outputs.attributes }}
+        # 12 at a time (MLX-233): the tests mostly wait for the answers of
+        # ReportPortal. Still one launch and one coverage.xml.
         run: |
           export DJANGO_SETTINGS_MODULE=mlx_orchestrator.settings
           export MLX_DISABLE_INSTANCE_WATCHDOG=1
           export NADIR_CI_STUB_MLX=1
           if [ -n "$RP_API_KEY" ] && [ -n "$RP_ENDPOINT" ]; then
-            pytest orchestrator/tests --cov=. --cov-report=xml:coverage.xml \
-              --reportportal
+            pytest orchestrator/tests -n 12 --cov=. \
+              --cov-report=xml:coverage.xml --reportportal
           else
             echo "ReportPortal URL or API key is unset;" \
               "test results stay on the runner."
-            pytest orchestrator/tests --cov=. --cov-report=xml:coverage.xml
+            pytest orchestrator/tests -n 12 --cov=. \
+              --cov-report=xml:coverage.xml
           fi
 
       - name: Verify coverage report for Spectra
