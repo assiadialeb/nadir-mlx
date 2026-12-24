@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any, AsyncIterator
 
+import httpx
+from asgiref.sync import sync_to_async
 from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.responses import Response
 
 from orchestrator.gateway.chat_extensions import prepare_chat_upstream_body
+from orchestrator.gateway.http_client import get_http_client
 from orchestrator.gateway.request_timing import reset_request_timing, start_request_timing
 from orchestrator.gateway.protocol.anthropic_translate import (
     anthropic_error_envelope,
@@ -25,21 +29,28 @@ from orchestrator.gateway.protocol.anthropic_translate import (
     anthropic_stream_tool_use_block_start,
     anthropic_stream_content_block_start,
     chat_completion_to_anthropic,
+    estimate_anthropic_token_count,
     new_anthropic_message_id,
     openai_finish_to_anthropic_stop,
+    readable_request,
 )
 from orchestrator.gateway.protocol.chat_sse import ToolCallAccumulator, parse_chat_sse_line
-from orchestrator.gateway.router import CHAT_COMPLETIONS_PATH
+from orchestrator.gateway.route_cache import get_route_snapshot
+from orchestrator.gateway.router import CHAT_COMPLETIONS_PATH, GatewayTarget
 from orchestrator.gateway.services.chat_proxy import validate_chat_target
+from orchestrator.gateway.services.chat_stop import send_chat
 from orchestrator.gateway.services.http_proxy import (
     forward_request_headers,
-    proxy_json_post,
-    proxy_sse_post,
     resolve_target_from_body,
     upstream_url_for_path,
 )
 from orchestrator.gateway.thinking_control import kwargs_from_anthropic
 from orchestrator.reasoning_levels import level_for
+
+COUNT_TOKENS_PATH = "/v1/messages/count_tokens"
+_COUNT_TIMEOUT_SECONDS = 10.0
+
+logger = logging.getLogger(__name__)
 
 
 async def proxy_anthropic_messages(body: dict[str, Any], headers: Any) -> Response:
@@ -62,7 +73,7 @@ async def proxy_anthropic_messages(body: dict[str, Any], headers: Any) -> Respon
         )
 
         if stream:
-            upstream = await proxy_sse_post(target, url, upstream_body, request_headers)
+            upstream = await send_chat(target, url, upstream_body, request_headers, name_the_stop=True)
             if upstream.status_code >= 400:
                 reset_request_timing(collector)
                 return _as_anthropic_error(upstream)
@@ -76,7 +87,7 @@ async def proxy_anthropic_messages(body: dict[str, Any], headers: Any) -> Respon
                 status_code=200,
             )
 
-        upstream = await proxy_json_post(target, url, upstream_body, request_headers)
+        upstream = await send_chat(target, url, upstream_body, request_headers, name_the_stop=True)
         if upstream.status_code >= 400:
             return _as_anthropic_error(upstream)
         chat_payload = json.loads(upstream.body)
@@ -93,9 +104,44 @@ async def proxy_anthropic_messages(body: dict[str, Any], headers: Any) -> Respon
             reset_request_timing(collector)
 
 
+async def count_anthropic_tokens(body: dict[str, Any], headers: Any) -> Response:
+    """``/v1/messages/count_tokens``: the model counts when it can, otherwise Nadir guesses.
+
+    Only mlx-vlm counts, and only when it runs: a question about a size does not start a model.
+    """
+    guess = estimate_anthropic_token_count(body)
+    snapshot = await sync_to_async(get_route_snapshot, thread_sensitive=False)()
+    target = snapshot.running_targets.get(guess["model"].casefold())
+    if target is not None and target.launch_mode == "MULTIMODAL":
+        counted = await _count_with_the_model(target, body, headers)
+        guess["input_tokens"] = counted or guess["input_tokens"]
+    return JSONResponse(content=guess)
+
+
+async def _count_with_the_model(target: GatewayTarget, body: dict[str, Any], headers: Any) -> int | None:
+    request = {**readable_request(body), "model": target.upstream_model}
+    # Said as in a real request: without it, the engine would take its own setting.
+    request["thinking"] = body.get("thinking") or {"type": "disabled"}
+    try:
+        response = await get_http_client().post(
+            upstream_url_for_path(target, COUNT_TOKENS_PATH),
+            json=request,
+            headers=forward_request_headers(headers),
+            timeout=_COUNT_TIMEOUT_SECONDS,
+        )
+        counted = response.json().get("input_tokens")
+    except (httpx.HTTPError, ValueError, AttributeError):
+        counted = None
+    if isinstance(counted, int):
+        return counted
+    logger.warning("The model of %r did not count the tokens: Nadir guesses them.", target.alias)
+    return None
+
+
 def _anthropic_thinking_enabled(body: dict[str, Any]) -> bool:
+    """``display: omitted`` asks for an answer without the reasoning, that the model still does."""
     thinking = body.get("thinking")
-    return isinstance(thinking, dict) and thinking.get("type") == "enabled"
+    return kwargs_from_anthropic(body)["enable_thinking"] and thinking.get("display") != "omitted"
 
 
 def _as_anthropic_error(upstream: Response) -> JSONResponse:
@@ -126,6 +172,8 @@ def _openai_error_fields(payload: Any, fallback_message: str) -> tuple[str, str]
     if not isinstance(payload, dict):
         return message, error_type
     error = payload.get("error")
+    if isinstance(error, str) and error:
+        return error, error_type  # mlx-lm gives a text alone
     if not isinstance(error, dict):
         return message, error_type
     message = str(error.get("message") or message)
@@ -180,6 +228,7 @@ async def _translate_chat_sse_to_anthropic(
 class _AnthropicStreamState:
     def __init__(self, *, thinking_enabled: bool = False) -> None:
         self.stop_reason = "end_turn"
+        self.stop_sequence: str | None = None
         self.block_index = 0
         self.open_block_index: int | None = None
         self.tools = ToolCallAccumulator()
@@ -203,6 +252,8 @@ def _events_for_chat_line(line: bytes, state: _AnthropicStreamState) -> list[byt
         state.usage = parsed.usage
     if parsed.finish_reason:
         state.stop_reason = openai_finish_to_anthropic_stop(parsed.finish_reason)
+    if parsed.stop_sequence is not None:
+        state.stop_reason, state.stop_sequence = "stop_sequence", parsed.stop_sequence
 
     events: list[bytes] = []
     if parsed.reasoning and state.thinking_enabled:
@@ -312,6 +363,7 @@ def _close_anthropic_stream(state: _AnthropicStreamState) -> list[bytes]:
         anthropic_stream_message_delta(
             state.stop_reason,
             chat_usage=state.usage,
+            stop_sequence=state.stop_sequence,
         )
     )
     events.append(anthropic_stream_message_stop())

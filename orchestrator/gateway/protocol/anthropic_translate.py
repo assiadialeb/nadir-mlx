@@ -6,6 +6,15 @@ import json
 import uuid
 from typing import Any
 
+from orchestrator.gateway.protocol.anthropic_content import (
+    check_body_fields,
+    read_blocks,
+    read_format,
+    read_messages,
+    read_stop_sequences,
+    read_tools,
+    warn_ignored,
+)
 from orchestrator.gateway.protocol.chat_sse import (  # noqa: F401 — re-export
     chat_sse_delta_text,
     chat_sse_finish_reason,
@@ -14,6 +23,7 @@ from orchestrator.gateway.protocol.stable_json import (
     stable_json_dumps,
     stabilize_chat_tools,
 )
+from orchestrator.gateway.protocol.token_estimate import estimate_chat_tokens
 from orchestrator.gateway.router import GatewayRouteError
 
 
@@ -21,27 +31,39 @@ def anthropic_request_to_chat(body: dict[str, Any]) -> dict[str, Any]:
     """Translate Anthropic ``/v1/messages`` body to chat.completions."""
     model = _require_model(body)
     max_tokens = _require_max_tokens(body)
-    messages_in = _require_messages(body)
-
-    messages: list[dict[str, Any]] = []
-    _append_system_message(messages, body.get("system"))
-    for item in messages_in:
-        converted = _anthropic_message_to_chat(item)
-        if converted is None:
-            continue
-        if isinstance(converted, list):
-            messages.extend(converted)
-        else:
-            messages.append(converted)
-
+    check_body_fields(body)
     chat: dict[str, Any] = {
         "model": model,
-        "messages": messages,
+        "messages": _chat_messages(body),
         "max_tokens": max_tokens,
     }
     _copy_optional_sampling_fields(chat, body)
     _copy_tools(chat, body)
     return chat
+
+
+def readable_request(body: dict[str, Any]) -> dict[str, Any]:
+    """The same Anthropic request with only parts that an engine reads: documents are now text."""
+    readable = {**body, "messages": read_messages(_require_messages(body))}
+    if body.get("system") is not None:
+        readable["system"] = read_blocks(body["system"], "system", images=False)
+    if body.get("tools") is not None:
+        readable["tools"] = read_tools(body["tools"])
+    return readable
+
+
+def _chat_messages(body: dict[str, Any]) -> list[dict[str, Any]]:
+    messages_in = read_messages(_require_messages(body))
+    messages: list[dict[str, Any]] = []
+    if body.get("system") is not None:
+        _append_system_message(messages, read_blocks(body["system"], "system", images=False))
+    for item in messages_in:
+        converted = _anthropic_message_to_chat(item)
+        if isinstance(converted, list):
+            messages.extend(converted)
+        else:
+            messages.append(converted)
+    return messages
 
 
 def chat_usage_to_anthropic_usage(usage: dict[str, Any]) -> dict[str, Any]:
@@ -75,7 +97,7 @@ def chat_completion_to_anthropic(
     include_thinking: bool = False,
 ) -> dict[str, Any]:
     """Translate chat.completion JSON into Anthropic Messages response."""
-    message, stop_reason = _first_choice_message_and_stop(chat_payload)
+    message, stop_reason, stop_sequence = _first_choice_message_and_stop(chat_payload)
     content = _assistant_content_blocks(message, include_thinking=include_thinking)
     usage = chat_payload.get("usage") if isinstance(chat_payload.get("usage"), dict) else {}
     return {
@@ -85,34 +107,33 @@ def chat_completion_to_anthropic(
         "model": client_model_alias,
         "content": content,
         "stop_reason": stop_reason,
-        "stop_sequence": None,
+        "stop_sequence": stop_sequence,
         "usage": chat_usage_to_anthropic_usage(usage),
     }
 
 
 def estimate_anthropic_token_count(body: dict[str, Any]) -> dict[str, Any]:
-    """Best-effort token estimate for ``/v1/messages/count_tokens`` (MVP)."""
-    model = _require_model(body)
-    blob_parts = _token_count_blob_parts(body)
-    text = "\n".join(blob_parts)
-    # Rough heuristic without loading a tokenizer (~4 chars / token).
-    input_tokens = max(1, (len(text) + 3) // 4) if text else 0
-    return {"input_tokens": input_tokens, "model": model}
+    """A guess, for the models that do not count the tokens of a request themselves."""
+    chat = {"messages": _chat_messages(body)}
+    _copy_tools(chat, {"tools": body.get("tools")})
+    return {"input_tokens": estimate_chat_tokens(chat), "model": _require_model(body)}
 
 
 def _first_choice_message_and_stop(
     chat_payload: dict[str, Any],
-) -> tuple[dict[str, Any], str]:
+) -> tuple[dict[str, Any], str, str | None]:
     message: dict[str, Any] = {}
     stop_reason = "end_turn"
     choices = chat_payload.get("choices")
     if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
-        return message, stop_reason
+        return message, stop_reason, None
     raw_message = choices[0].get("message")
     if isinstance(raw_message, dict):
         message = raw_message
-    stop_reason = _finish_to_stop_reason(choices[0].get("finish_reason"), message)
-    return message, stop_reason
+    stop_sequence = choices[0].get("stop_reason")
+    if isinstance(stop_sequence, str):
+        return message, "stop_sequence", stop_sequence
+    return message, _finish_to_stop_reason(choices[0].get("finish_reason"), message), None
 
 
 def _assistant_content_blocks(
@@ -137,37 +158,6 @@ def _assistant_content_blocks(
     if not content:
         content.append({"type": "text", "text": ""})
     return content
-
-
-def _token_count_blob_parts(body: dict[str, Any]) -> list[str]:
-    blob_parts: list[str] = []
-    system = body.get("system")
-    if isinstance(system, str):
-        blob_parts.append(system)
-    elif isinstance(system, list):
-        blob_parts.append(_blocks_to_text(system))
-    messages = body.get("messages") if isinstance(body.get("messages"), list) else []
-    for item in messages:
-        if not isinstance(item, dict):
-            continue
-        blob_parts.extend(_token_parts_from_message_content(item.get("content")))
-    return blob_parts
-
-
-def _token_parts_from_message_content(content: Any) -> list[str]:
-    if isinstance(content, str):
-        return [content]
-    if not isinstance(content, list):
-        return []
-    parts = [_blocks_to_text(content)]
-    for block in content:
-        if not isinstance(block, dict):
-            continue
-        if block.get("type") == "tool_use":
-            parts.append(stable_json_dumps(block.get("input") or {}))
-        elif block.get("type") == "tool_result":
-            parts.append(str(block.get("content") or ""))
-    return parts
 
 
 def anthropic_error_envelope(message: str, error_type: str = "invalid_request_error") -> dict[str, Any]:
@@ -233,14 +223,10 @@ def _require_messages(body: dict[str, Any]) -> list[Any]:
     return messages_in
 
 
-def _append_system_message(messages: list[dict[str, Any]], system: Any) -> None:
-    if isinstance(system, str) and system.strip():
-        messages.append({"role": "system", "content": system})
-        return
-    if isinstance(system, list):
-        text = _blocks_to_text(system)
-        if text:
-            messages.append({"role": "system", "content": text})
+def _append_system_message(messages: list[dict[str, Any]], system: list[Any]) -> None:
+    text = _blocks_to_text(system)
+    if text.strip():
+        messages.append({"role": "system", "content": text})
 
 
 def _copy_optional_sampling_fields(chat: dict[str, Any], body: dict[str, Any]) -> None:
@@ -248,18 +234,19 @@ def _copy_optional_sampling_fields(chat: dict[str, Any], body: dict[str, Any]) -
         chat["temperature"] = body["temperature"]
     if "top_p" in body:
         chat["top_p"] = body["top_p"]
-    if "stop_sequences" in body:
-        chat["stop"] = body["stop_sequences"]
+    if body.get("top_k") is not None:
+        chat["top_k"] = body["top_k"]
+    if stops := read_stop_sequences(body.get("stop_sequences")):
+        chat["stop"] = stops
+    if response_format := read_format(body):
+        chat["response_format"] = response_format
     if body.get("stream"):
         chat["stream"] = True
 
 
 def _copy_tools(chat: dict[str, Any], body: dict[str, Any]) -> None:
-    tools = body.get("tools")
-    if isinstance(tools, list) and tools:
-        chat["tools"] = stabilize_chat_tools(
-            [_anthropic_tool_to_openai(tool) for tool in tools if isinstance(tool, dict)]
-        )
+    if tools := read_tools(body.get("tools")):
+        chat["tools"] = stabilize_chat_tools([_anthropic_tool_to_openai(tool) for tool in tools])
     if body.get("tool_choice") is not None:
         chat["tool_choice"] = _anthropic_tool_choice_to_openai(body["tool_choice"])
 
@@ -283,6 +270,8 @@ def _anthropic_tool_to_openai(tool: dict[str, Any]) -> dict[str, Any]:
 def _anthropic_tool_choice_to_openai(tool_choice: Any) -> Any:
     """``disable_parallel_tool_use`` is left out: the engines have no such setting."""
     choice = tool_choice if isinstance(tool_choice, dict) else {"type": tool_choice}
+    if choice.get("disable_parallel_tool_use"):
+        warn_ignored("tool_choice.disable_parallel_tool_use")
     kind, name = choice.get("type"), choice.get("name")
     if kind == "tool" and isinstance(name, str) and name:
         return {"type": "function", "function": {"name": name}}
@@ -297,15 +286,11 @@ def _anthropic_tool_choice_to_openai(tool_choice: Any) -> Any:
     )
 
 
-def _anthropic_message_to_chat(item: Any) -> dict[str, Any] | list[dict[str, Any]] | None:
-    if not isinstance(item, dict):
-        return None
+def _anthropic_message_to_chat(item: dict[str, Any]) -> dict[str, Any] | list[dict[str, Any]]:
     role = str(item.get("role") or "user")
     content = item.get("content")
     if isinstance(content, str):
         return {"role": role, "content": content}
-    if not isinstance(content, list):
-        return {"role": role, "content": ""}
 
     tool_results = [b for b in content if isinstance(b, dict) and b.get("type") == "tool_result"]
     if tool_results:
@@ -323,20 +308,26 @@ def _tool_results_and_followup(
     content: list[Any],
     tool_results: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    """Map tool_result blocks, then keep any trailing text/image as a user message."""
-    messages: list[dict[str, Any]] = [
-        {
-            "role": "tool",
-            "tool_call_id": str(block.get("tool_use_id") or ""),
-            "content": _tool_result_content(block.get("content")),
-        }
-        for block in tool_results
-    ]
-    followup = [
+    """Map tool_result blocks, then keep any trailing text/image as a user message.
+
+    The engines only read the images of the user: those of a tool go in that message too, after
+    the results, because nothing can come between them.
+    """
+    messages: list[dict[str, Any]] = []
+    followup: list[Any] = []
+    for block in tool_results:
+        call_id, parts = str(block.get("tool_use_id") or ""), block["content"]
+        images = _of_type(parts, "image")
+        text = _blocks_to_text(parts)
+        if images:
+            text = text or "The result is in the images of the next message."
+            followup.extend([{"type": "text", "text": f"Images of the tool result {call_id}:"}, *images])
+        messages.append({"role": "tool", "tool_call_id": call_id, "content": text})
+    followup.extend(
         block
         for block in content
         if not (isinstance(block, dict) and block.get("type") == "tool_result")
-    ]
+    )
     if not followup:
         return messages
     followup_message = _role_content_with_optional_thinking(role, followup)
@@ -376,50 +367,34 @@ def _assistant_tool_use_message(
 
 def _role_content_with_optional_thinking(role: str, content: list[Any]) -> dict[str, Any]:
     thinking = _blocks_to_thinking(content)
-    images = [b for b in content if isinstance(b, dict) and b.get("type") == "image"]
-    if images:
-        result: dict[str, Any] = {"role": role, "content": _normalize_content_blocks(content)}
-    else:
-        result = {"role": role, "content": _blocks_to_text(content)}
+    result: dict[str, Any] = {
+        "role": role,
+        "content": _text_and_images(content) if _of_type(content, "image") else _blocks_to_text(content),
+    }
     if thinking:
         result["reasoning_content"] = thinking
     return result
 
 
-def _tool_result_content(content: Any) -> str:
-    if isinstance(content, str):
-        return content
-    if isinstance(content, list):
-        return _blocks_to_text(content)
-    if content is None:
-        return ""
-    return stable_json_dumps(content)
+def _of_type(blocks: list[Any], kind: str) -> list[dict[str, Any]]:
+    return [block for block in blocks if isinstance(block, dict) and block.get("type") == kind]
 
 
-def _normalize_content_blocks(content: list[Any]) -> Any:
-    text = _blocks_to_text(content)
-    images = [part for part in content if isinstance(part, dict) and part.get("type") == "image"]
-    if not images:
-        return text
-    parts: list[dict[str, Any]] = [{"type": "text", "text": text}] if text else []
-    for image in images:
-        converted = _image_block_to_openai(image)
-        if converted is not None:
-            parts.append(converted)
-    return parts or text
+def _text_and_images(content: list[Any]) -> list[dict[str, Any]]:
+    """In the order of the app: a text can speak of the image just before it."""
+    parts: list[dict[str, Any]] = []
+    for block in content:
+        if block["type"] == "image":
+            parts.append(_image_block_to_openai(block["source"]))
+        elif text := _blocks_to_text([block]):
+            parts.append({"type": "text", "text": text})
+    return parts
 
 
-def _image_block_to_openai(image: dict[str, Any]) -> dict[str, Any] | None:
-    source = image.get("source") if isinstance(image.get("source"), dict) else {}
-    if source.get("type") != "base64" or "data" not in source:
-        return None
-    media = source.get("media_type") or "image/png"
-    return {
-        "type": "image_url",
-        "image_url": {
-            "url": f"data:{media};base64,{source['data']}",
-        },
-    }
+def _image_block_to_openai(source: dict[str, Any]) -> dict[str, Any]:
+    """The source is already checked: base64 data, or a web address."""
+    url = source.get("url") or f"data:{source.get('media_type') or 'image/png'};base64,{source.get('data')}"
+    return {"type": "image_url", "image_url": {"url": url}}
 
 
 def _blocks_to_text(blocks: list[Any]) -> str:
@@ -594,13 +569,14 @@ def anthropic_stream_message_delta(
     stop_reason: str,
     *,
     chat_usage: dict[str, Any] | None = None,
+    stop_sequence: str | None = None,
 ) -> bytes:
     usage = chat_usage_to_anthropic_usage(chat_usage or {})
     return anthropic_sse_event(
         "message_delta",
         {
             "type": "message_delta",
-            "delta": {"stop_reason": stop_reason, "stop_sequence": None},
+            "delta": {"stop_reason": stop_reason, "stop_sequence": stop_sequence},
             "usage": usage,
         },
     )

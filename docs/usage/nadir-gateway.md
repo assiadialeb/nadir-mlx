@@ -313,6 +313,7 @@ mlx-lm accepts per-request `chat_template_kwargs` (notably `enable_thinking`). N
 | Responses `/v1/responses` | `reasoning.effort` or `reasoning_effort` | same mapping |
 | Anthropic `/v1/messages` | `thinking` absent or `type: disabled` | `enable_thinking: false` |
 | Anthropic | `thinking.type: enabled` (+ optional `budget_tokens`) | `enable_thinking: true` (+ budget) |
+| Anthropic | `thinking.type: adaptive` (+ optional `output_config.effort`) | `enable_thinking: true` (+ budget of the effort) |
 | Ollama `/api/chat` | `think` absent or `false` | `enable_thinking: false` |
 | Ollama `/api/chat` | `think: true` | `enable_thinking: true` (façade also emits `thinking`) |
 

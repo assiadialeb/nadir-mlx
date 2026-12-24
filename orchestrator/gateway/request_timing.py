@@ -260,6 +260,8 @@ def reset_request_timing(collector: RequestTimingCollector | None) -> None:
         except ValueError:
             # SSE finalizes in a different Context than start_request_timing.
             _active_collector.set(None)
+        # An answer gathered from a stream ends here twice, and a token is used once.
+        collector._token = None  # type: ignore[attr-defined]
     collector.finalize()
 
 

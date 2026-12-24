@@ -15,6 +15,7 @@ class ChatSseEvent:
     reasoning: str | None = None
     tool_call_deltas: list[dict[str, Any]] = field(default_factory=list)
     finish_reason: str | None = None
+    stop_sequence: str | None = None
     usage: dict[str, Any] | None = None
     error: dict[str, Any] | None = None
     done: bool = False
@@ -120,6 +121,9 @@ def _fill_choice_fields(event: ChatSseEvent, choices: Any) -> None:
     finish = first.get("finish_reason")
     if isinstance(finish, str) and finish:
         event.finish_reason = finish
+    stop_sequence = first.get("stop_reason")
+    if isinstance(stop_sequence, str):
+        event.stop_sequence = stop_sequence
     delta = first.get("delta")
     if not isinstance(delta, dict):
         return

@@ -14,6 +14,7 @@ from orchestrator.gateway.router import (
     GatewayRouteError,
     GatewayTarget,
 )
+from orchestrator.gateway.services.chat_stop import send_chat
 from orchestrator.gateway.services.http_proxy import (
     forward_request_headers,
     proxy_json_post,
@@ -93,10 +94,10 @@ async def proxy_chat_completions(body: dict[str, Any], headers: Any) -> Response
         )
         request_headers = forward_request_headers(headers)
         url = upstream_url_for_path(target, CHAT_COMPLETIONS_PATH)
-
-        if stream:
-            return await proxy_sse_post(target, url, upstream_body, request_headers)
-        return await proxy_json_post(target, url, upstream_body, request_headers)
+        response = await send_chat(target, url, upstream_body, request_headers)
+        if stream and response.status_code >= 400:
+            reset_request_timing(collector)
+        return response
     finally:
         # Non-stream: finalize now. Stream: finalize in proxy_sse_post iter_chunks.
         if not stream:

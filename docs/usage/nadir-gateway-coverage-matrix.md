@@ -5,7 +5,7 @@ Status of capabilities exposed via the gateway (`:11380/v1`) and gaps vs OpenAI 
 !!! note "Living document"
     Use this page when planning new gateway or upstream features. Update it when acceptance criteria change.
 
-Last updated: November 2026 — batch v2 (MLX-133), Anthropic cache usage (MLX-134), TTFT telemetry + global scheduler (MLX-122 / MLX-123).
+Last updated: December 2026 — no part of an Anthropic request is dropped silently, stop sequences on every chat server (MLX-190).
 
 ## Cross-cutting (all modes)
 
@@ -28,8 +28,8 @@ Last updated: November 2026 — batch v2 (MLX-133), Anthropic cache usage (MLX-1
 | CORS | ⚠️ opt-in via `NADIR_GATEWAY_CORS_ORIGINS` (no credentials; `*` collapsed safely) |
 | Shared upstream httpx client | ✅ |
 | `POST /v1/responses` (stateless façade) | ✅ tools/`tool_choice`, stream lifecycle events; no `previous_response_id` / store. A field that asks for nothing (`background: false`, `truncation: "disabled"`, `null`) is accepted |
-| `POST /v1/messages` (Anthropic) | ✅ JSON + SSE stream; tools / `tool_use`; `tool_choice` `auto`, `any`, `none` and `tool` (`disable_parallel_tool_use` is ignored); thinking from `reasoning`; Anthropic error envelope |
-| `POST /v1/messages/count_tokens` | ✅ best-effort estimate (no tokenizer load) |
+| `POST /v1/messages` (Anthropic) | ✅ JSON + SSE stream; what is read, refused or ignored: [see below](#anthropic-messages-part-by-part) |
+| `POST /v1/messages/count_tokens` | ✅ exact when a Multimodal server runs: the model counts, with its tools and images. ⚠️ Otherwise a guess: 4 characters per token, tools included, 1000 per image. It never starts a model |
 | Ollama façade | ✅ `/`, `/api/version`, `/api/tags`, `/api/ps`, `/api/show`, `/api/chat`, `/api/generate`, `/api/embed` + legacy `/api/embeddings` |
 | Multi-worker uvicorn | ❌ single process by default |
 | `/v1/files` (`purpose=batch`) | ✅ streaming upload / list / delete / content; `NADIR_BATCH_FILE_MAX_MB` (default 200) |
@@ -37,6 +37,34 @@ Last updated: November 2026 — batch v2 (MLX-133), Anthropic cache usage (MLX-1
 | Batch retention purge | ✅ terminal jobs + unreferenced blobs after `NADIR_BATCH_RETENTION_DAYS`; shared `input_file_id` safe across jobs |
 | Stale `in_progress` after restart | ✅ first worker cycle reconciles to `failed` (fail-closed); CLI `--reconcile-stale` |
 | OpenAI Batch parity | ✅ line `id`, `errors` list shape, separate `error_file`; ⏸️ resume/checkpoint, embeddings batch, webhooks, orphan uploads — [ADR 008](https://github.com/assiadialeb/nadir-mlx/blob/main/adr/008-files-batches-spike.md) |
+
+## Anthropic Messages, part by part
+
+A part that Nadir cannot follow gets a **400** whose message starts with the field, for example `messages.0.content.1.source: …`. An option that changes nothing in the answer is accepted, and written once in the gateway log.
+
+| Part of the request | What happens |
+|---------------------|--------------|
+| Text, tools of the app, `tool_use`, `tool_result` | ✅ `is_error` is told to the model as "The tool failed: …" |
+| Images: base64 or web address (http, https) | ✅ on a Multimodal server, in the order of the message. 400 for a `file_id`, and for a Text model that does not read images |
+| Images in the result of a tool | ✅ sent in the user message that follows the results: the engines only read images there |
+| Documents: plain text, or blocks of text and images | ✅ given as text, between a start mark and an end mark |
+| Documents: PDF, `file_id` | ❌ 400. Send the text, or the pages as images |
+| `search_result` | ✅ given as text |
+| `citations`, `service_tier`, `strict`, `disable_parallel_tool_use` and other unknown options | ⚠️ ignored, written in the log |
+| Tools of Anthropic (`web_search_…`, `code_execution_…`, `bash_…`, `computer_…`), `mcp_servers`, `container` | ❌ 400: they do not exist outside Anthropic |
+| `temperature`, `top_p`, `top_k` | ✅ |
+| `tool_choice` | ✅ sent to the engine: `auto`, `any`, `none`, `tool` |
+| `output_config.format` (or `output_format`) | ✅ on a Multimodal server, sent as `response_format`. 400 with fast generation (MTP) |
+| `output_config.effort` | ✅ with `thinking.type: adaptive`, and for the models that have levels |
+| `thinking` | ✅ `enabled`, `adaptive` and `disabled`. `display: omitted` hides the reasoning |
+| `stop_sequences` | ✅ the answer has `stop_reason: stop_sequence` and the sequence met |
+| `max_tokens` reached | ✅ `stop_reason: max_tokens` |
+
+## Stop sequences
+
+mlx-vlm does not read `stop` on its chat endpoint. The gateway then follows the answer itself, cuts it at the first stop sequence and tells the model to stop. This works for the four APIs on a **Multimodal** server, and for `/v1/messages` on a Text server too, to say which sequence was met.
+
+The engine gives its token counts at the end of an answer. For an answer cut this way, `usage` is a guess. `logprobs` with `stop` on a Multimodal server gets a 400.
 
 ## TEXT
 
