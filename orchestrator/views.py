@@ -22,6 +22,7 @@ from .server_manager import (
     get_instance_logs,
 )
 from .answer_defaults import CHAT_MODES, SAMPLING_OPTIONS, values_when_empty
+from .app_connections import APPS, PLACES
 from .instance_background import restart_instance_in_background, start_instance_in_background
 from .instance_locks import USER_ACTION_SLOT_WAIT_SECONDS, InstanceSlotBusy
 from .instance_changes import change_lifecycle, change_options
@@ -37,6 +38,7 @@ from .perf_profiles import mtp_assistant_suggestions_for_ui_json, perf_profiles_
 from .server_config_schema import (
     advanced_keys_for_ui_json,
     config_fields_for_ui_json,
+    own_fields_for_ui,
     resolve_server_config_from_request,
 )
 from .gateway_telemetry_services import list_recent_gateway_timings, prompt_cache_hit_rate
@@ -278,11 +280,14 @@ def _render_models_page(request):
         'sort_options': SORT_OPTIONS_INSTALLED,
         'kind_choices': kind_choices(),
         'lifecycle_choices': LIFECYCLE_UI_CHOICES,
+        'connect_apps': APPS,
+        'connect_places': PLACES,
         'downloading_models': ModelDownload.objects.filter(status='DOWNLOADING').order_by('-created_at'),
         'page_data': {
             'modes': {model["name"]: model_modes(model) for model in models},
             'kinds': dict(kind_choices()),
             'fields': json.loads(config_fields_for_ui_json()),
+            'ownFields': own_fields_for_ui(names),
             'advancedKeys': json.loads(advanced_keys_for_ui_json()),
             'defaults': json.loads(build_registry_defaults_json(names)),
             'registry': json.loads(build_registry_metadata_json(names)),
@@ -329,8 +334,8 @@ def _launch_mode_ui_label(launch_mode: str, model_name: str) -> str:
         "EMBEDDING": "Embeddings (mlx-embeddings)",
         "RERANKER": "Rerank (local-reranker)",
         "IMAGE": "Image (mflux)",
-        "TTS": "TTS (mlx-audio / Kokoro)",
-        "STT": "STT (mlx-audio / Whisper / Parakeet)",
+        "TTS": "TTS (mlx-audio)",
+        "STT": "STT (mlx-audio)",
     }
     return labels.get(launch_mode, "Text (mlx_lm)")
 

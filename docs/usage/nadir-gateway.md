@@ -130,7 +130,7 @@ If you call a route with an alias whose launch mode does not match (e.g. chat on
 | **API Key** | Optional on loopback; required when `NADIR_GATEWAY_API_KEY` is set (`Authorization: Bearer` or `X-API-Key`). Placeholders like `sk-local` work only if no key is configured. To give each person their own key: [People, groups and keys](people-and-keys.md). |
 | **Model** | Gateway alias exactly as shown in the UI or `GET /v1/models` |
 
-Copy-paste setups for Open WebUI, Continue, Cursor, Claude Code, n8n, and LiteLLM (team keys / metrics): **[Integration recipes](integration-recipes.md)**.
+Copy-paste setups for OpenCode, Cline, Continue, Claude Code, Open WebUI, n8n, and LiteLLM (team keys / metrics): **[Integration recipes](integration-recipes.md)**.
 
 Example with the OpenAI Python SDK:
 
@@ -263,11 +263,11 @@ curl http://127.0.0.1:11380/v1/audio/speech \
   --output speech.wav
 ```
 
-OpenAI voice names (`alloy`, `nova`, …) are mapped to Kokoro voices server-side.
+OpenAI voice names (`alloy`, `nova`, …) are mapped to a voice of the model server-side. Qwen3-TTS has its own voices and ignores `speed`: see [Voice and transcription models](voice-models.md).
 
 ### Speech-to-text (STT)
 
-Backends via mlx-audio: **Whisper** and **Parakeet** (e.g. `mlx-community/parakeet-tdt-0.6b-v3`). Same OpenAI-compatible `POST /v1/audio/transcriptions` for both.
+Backends via mlx-audio: **Whisper**, **Parakeet** (e.g. `mlx-community/parakeet-tdt-0.6b-v3`), **Qwen3-ASR** and **Voxtral Mini Realtime**. Same OpenAI-compatible `POST /v1/audio/transcriptions` for all.
 
 ```bash
 curl http://127.0.0.1:11380/v1/audio/transcriptions \
@@ -285,7 +285,7 @@ curl http://127.0.0.1:11380/v1/audio/transcriptions \
   -F "response_format=srt"
 ```
 
-Translation (audio → English) is **Whisper-only**. A Parakeet alias returns **400**:
+Translation (audio → English) is **Whisper-only**. Any other alias returns **400**:
 
 ```bash
 curl http://127.0.0.1:11380/v1/audio/translations \
@@ -294,11 +294,14 @@ curl http://127.0.0.1:11380/v1/audio/translations \
   -F "response_format=json"
 ```
 
-| Field | Whisper | Parakeet |
-|-------|---------|----------|
-| `language`, `prompt`, `temperature`, `word_timestamps` | forwarded | ignored |
-| `chunk_duration` | yes | yes |
-| `/v1/audio/translations` | yes | 400 |
+| Field | Whisper | Parakeet | Qwen3-ASR | Voxtral Mini Realtime |
+|-------|---------|----------|-----------|-----------------------|
+| `language`, `prompt` | forwarded | ignored | forwarded | ignored |
+| `temperature` | forwarded | ignored | forwarded | forwarded |
+| `word_timestamps` | forwarded | ignored | ignored | ignored |
+| `chunk_duration` | yes | yes | yes | ignored |
+| `response_format`: `srt`, `vtt` | yes | yes | yes, one line for each part of the sound | 400 |
+| `/v1/audio/translations` | yes | 400 | 400 | 400 |
 
 !!! note "Input formats"
     WAV and MP3 decode in memory. M4A, FLAC, OGG, Opus, and WebM require **ffmpeg** on the MLX host. Realtime WebSocket STT is not supported in v1. See the [STT runbook](gateway-runbooks/stt.md) for Parakeet curl examples.
@@ -359,7 +362,7 @@ The gateway is designed for **local-first** use. Browser CSRF and DNS-rebinding 
 
 | Control | Behaviour |
 |---------|-----------|
-| **Trusted Host** | `Host` must be `localhost`, `127.0.0.1`, `[::1]`, or a value from `NADIR_GATEWAY_ALLOWED_HOSTS` / `NADIR_GATEWAY_PUBLIC_BASE_URL`. Unknown hosts → **400**. |
+| **Trusted Host** | `Host` must be `localhost`, `127.0.0.1`, `[::1]`, `host.docker.internal` (Docker on this Mac), or a value from `NADIR_GATEWAY_ALLOWED_HOSTS` / `NADIR_GATEWAY_PUBLIC_BASE_URL`. Unknown hosts → **400**. |
 | **Origin guard** | If the request has an `Origin` header, it must appear in `NADIR_GATEWAY_CORS_ORIGINS`. Unknown origin → **403**. CLI/SDK clients that omit `Origin` are unaffected. |
 | **JSON Content-Type** | JSON POSTs must use `application/json` (or omit Content-Type). `text/plain` and other types → **415** (blocks browser “simple” cross-site POSTs). |
 | **API key** | Optional on loopback. **Required** when `NADIR_GATEWAY_HOST` is not loopback — startup refuses to bind otherwise. |

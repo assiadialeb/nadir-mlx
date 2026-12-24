@@ -30,6 +30,7 @@ from orchestrator.model_registry import apply_registry_server_defaults
 from orchestrator.mtp_draft_validation import validate_mtp_draft_advanced
 from orchestrator.protection import checked_names
 from orchestrator.specialized_models import checked_specialized
+from orchestrator.voice_options import fields_of_family
 
 LaunchModeId = Literal["TEXT", "MULTIMODAL", "EMBEDDING", "RERANKER", "IMAGE", "TTS", "STT"]
 ALL_LAUNCH_MODES: tuple[str, ...] = (
@@ -667,21 +668,20 @@ def read_enable_thinking_from_server_config(
     return False
 
 
-def get_fields_for_mode(launch_mode: str) -> list[ConfigFieldSpec]:
-    return [
-        field
-        for field in ALL_FIELD_SPECS + OPS_FIELDS
-        if launch_mode in field.modes and not field.advanced_only
-    ]
+def get_fields_for_mode(launch_mode: str, model_name: str | None = None) -> list[ConfigFieldSpec]:
+    return get_config_fields_for_mode(launch_mode, model_name) + get_ops_fields_for_mode(launch_mode)
 
 
-def get_config_fields_for_mode(launch_mode: str) -> list[ConfigFieldSpec]:
-    """Return user-facing config fields (excluding ops)."""
-    return [
+def get_config_fields_for_mode(
+    launch_mode: str, model_name: str | None = None
+) -> list[ConfigFieldSpec]:
+    """Return user-facing config fields (excluding ops), those of the model when it is given."""
+    fields = [
         field
         for field in ALL_FIELD_SPECS
         if launch_mode in field.modes and not field.advanced_only
     ]
+    return fields_of_family(fields, launch_mode, model_name)
 
 
 def get_ops_fields_for_mode(launch_mode: str) -> list[ConfigFieldSpec]:
@@ -712,7 +712,7 @@ def build_default_server_config(
 ) -> dict[str, Any]:
     config: dict[str, Any] = {"advanced": {}, "ops": {}}
     config["host"] = _default_bind_host()
-    for field in get_config_fields_for_mode(launch_mode):
+    for field in get_config_fields_for_mode(launch_mode, model_name):
         if field.name == "host":
             continue
         if field.default is not None:
@@ -804,10 +804,12 @@ def _validate_advanced(launch_mode: str, advanced: Any) -> dict[str, Any]:
     return normalized
 
 
-def _given_field_values(launch_mode: str, raw: dict[str, Any]) -> dict[str, Any]:
+def _given_field_values(
+    launch_mode: str, raw: dict[str, Any], model_name: str
+) -> dict[str, Any]:
     """The checked values of the fields that are not empty."""
     given: dict[str, Any] = {}
-    for field in get_config_fields_for_mode(launch_mode):
+    for field in get_config_fields_for_mode(launch_mode, model_name):
         value = raw.get(field.name)
         empty = value is None or (isinstance(value, str) and not value.strip())
         if not empty and field.name not in ("gateway_aliases", "enable_thinking"):
@@ -828,7 +830,7 @@ def validate_and_normalize_server_config(
     normalized = build_default_server_config(launch_mode, model_name)
     # Kept in the advanced part only: here, its default would win at the next check.
     normalized.pop("enable_thinking", None)
-    given = _given_field_values(launch_mode, raw)
+    given = _given_field_values(launch_mode, raw, model_name)
     # The advanced part keeps these settings: a form and the JSON give the same result.
     sampling = {name: given.pop(name) for name in SAMPLING_FIELDS & given.keys()}
     normalized.update(given)
@@ -874,7 +876,7 @@ def parse_server_config_from_post(
 ) -> dict[str, Any]:
     """Build server_config from HTML form fields (config_<name> + config_advanced)."""
     raw: dict[str, Any] = {}
-    for field in get_fields_for_mode(launch_mode):
+    for field in get_fields_for_mode(launch_mode, model_name):
         form_key = f"config_{field.name}"
         if field.widget == "checkbox":
             raw[field.name] = form_key in post_data
@@ -912,32 +914,40 @@ def resolve_server_config_from_request(
     return parse_server_config_from_post(post_data, launch_mode, model_name)
 
 
+def _field_for_ui(field: ConfigFieldSpec) -> dict[str, Any]:
+    is_host = field.name == "host" and field.default is None
+    return {
+        "name": field.name,
+        "label": field.label,
+        "widget": field.widget,
+        "default": _default_bind_host() if is_host else field.default,
+        "placeholder": field.placeholder,
+        "help_text": field.help_text,
+        "choices": [{"value": v, "label": lbl} for v, lbl in field.choices],
+        "min": field.min_value,
+        "max": field.max_value,
+        "step": field.step,
+        "section": "ops" if field.name in OPS_FIELD_NAMES else "config",
+    }
+
+
 def config_fields_for_ui_json() -> str:
     """Serialize field metadata for client-side form rendering."""
-    default_host = _default_bind_host()
-    payload: dict[str, list[dict[str, Any]]] = {}
-    for mode in ALL_LAUNCH_MODES:
-        payload[mode] = []
-        for field in get_fields_for_mode(mode):
-            field_default = field.default
-            if field.name == "host" and field_default is None:
-                field_default = default_host
-            payload[mode].append(
-                {
-                    "name": field.name,
-                    "label": field.label,
-                    "widget": field.widget,
-                    "default": field_default,
-                    "placeholder": field.placeholder,
-                    "help_text": field.help_text,
-                    "choices": [{"value": v, "label": lbl} for v, lbl in field.choices],
-                    "min": field.min_value,
-                    "max": field.max_value,
-                    "step": field.step,
-                    "section": "ops" if field.name in OPS_FIELD_NAMES else "config",
-                }
-            )
-    return json.dumps(payload)
+    return json.dumps(
+        {mode: [_field_for_ui(field) for field in get_fields_for_mode(mode)] for mode in ALL_LAUNCH_MODES}
+    )
+
+
+def own_fields_for_ui(model_names: list[str]) -> dict[str, dict[str, list[dict[str, Any]]]]:
+    """Fields of the audio models whose options are not those of their kind, by kind and by name."""
+    own: dict[str, dict[str, list[dict[str, Any]]]] = {}
+    for mode in ("TTS", "STT"):
+        usual = get_fields_for_mode(mode)
+        fields = {name: get_fields_for_mode(mode, name) for name in model_names}
+        own[mode] = {
+            name: [_field_for_ui(field) for field in rows] for name, rows in fields.items() if rows != usual
+        }
+    return own
 
 
 def advanced_keys_for_ui_json() -> str:

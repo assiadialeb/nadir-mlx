@@ -15,7 +15,7 @@ import stat
 import tempfile
 import zipfile
 import zlib
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path, PurePosixPath
@@ -289,14 +289,22 @@ def skills_size(names: list[str], instance: InferenceInstance) -> dict[str, Any]
         SkillError: with a message for the user.
     """
     text = skills_text(names)
-    counter = _tokenizer(str(resolve_model_dir(instance.model_name) / "tokenizer.json"))
-    # About four characters for a token, when the model does not say.
-    tokens = len(counter.encode(text, add_special_tokens=False).ids) if counter else len(text) // 4
-    size: dict[str, Any] = {"tokens": tokens, "is_exact": counter is not None}
+    count, is_exact = token_counter(instance)
+    tokens = count(text)
+    size: dict[str, Any] = {"tokens": tokens, "is_exact": is_exact}
     context = context_tokens(instance)
     if context:
         size |= {"context": context, "fits": tokens + _ROOM_TOKENS <= context}
     return size
+
+
+def token_counter(instance: InferenceInstance) -> tuple[Callable[[str], int], bool]:
+    """What counts the tokens of a text for this model, and whether it is exact."""
+    counter = _tokenizer(str(resolve_model_dir(instance.model_name) / "tokenizer.json"))
+    if counter is None:
+        # About four characters for a token, when the model does not say.
+        return lambda text: len(text) // 4, False
+    return lambda text: len(counter.encode(text, add_special_tokens=False).ids), True
 
 
 @lru_cache(maxsize=1)
