@@ -245,7 +245,10 @@ def test_the_launchers_install_the_format(monkeypatch) -> None:
     assert installed == [(server,), ("mlx_vlm.server.app", "mlx_vlm.server.generation", "mlx_vlm.tools", "thinking")]
 
 
-def test_the_engine_keeps_the_allowed_tokens() -> None:
-    mx = pytest.importorskip("mlx.core")
-    kept = json_format._keep_allowed(mx.array([[1.0, 2.0]]), np.array([False, True]))
+def test_the_engine_keeps_the_allowed_tokens(monkeypatch) -> None:
+    """With numpy in place of MLX, which only exists on a Mac: both have the same functions."""
+    core = SimpleNamespace(where=np.where, array=np.array)
+    monkeypatch.setitem(sys.modules, "mlx", SimpleNamespace(core=core))
+    monkeypatch.setitem(sys.modules, "mlx.core", core)
+    kept = json_format._keep_allowed(np.array([[1.0, 2.0]], dtype=np.float32), np.array([False, True]))
     assert kept.tolist() == [[-float("inf"), 2.0]]
