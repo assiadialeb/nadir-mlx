@@ -48,6 +48,7 @@ from orchestrator.model_check import (
 )
 from orchestrator.models import BenchmarkRun, InferenceInstance
 from orchestrator.process_state import OncePerProcess
+from orchestrator.reasoning_levels import level_for, reasoning_levels
 from orchestrator.security_utils import build_validated_http_url
 
 logger = logging.getLogger(__name__)
@@ -143,13 +144,16 @@ def _red_picture() -> str:
     return "data:image/png;base64," + base64.b64encode(png).decode()
 
 
-def _thinking(is_on: bool) -> dict[str, Any]:
-    return {"chat_template_kwargs": {"enable_thinking": is_on}, "reasoning_effort": "high" if is_on else "none"}
+def _thinking(instance: InferenceInstance, is_on: bool) -> dict[str, Any]:
+    """Said as the gateway does: only a model that has levels understands a level."""
+    levels = reasoning_levels(instance.model_name) if instance.launch_mode == "MULTIMODAL" else ()
+    level = level_for(levels, "", {"reasoning_effort": "high" if is_on else "none"})
+    return {"chat_template_kwargs": {"enable_thinking": is_on}, **({"reasoning_effort": level} if level else {})}
 
 
 def _questions(instance: InferenceInstance) -> Iterator[tuple[str, Question]]:
     """The quickest and the most useful first."""
-    quick = _thinking(False)
+    quick = _thinking(instance, False)
     yield TEXT, Question(
         {"messages": _user("What is the capital of France? Answer in one word."), **quick}, _found("paris"), _says("paris"),
     )
@@ -169,7 +173,7 @@ def _questions(instance: InferenceInstance) -> Iterator[tuple[str, Question]]:
         ]
         yield IMAGES, Question({"messages": _user(picture), **quick}, _found("red"), _says("red"))
     yield THINKS, Question(
-        {"messages": _user("Which is larger, 9.11 or 9.9?"), **_thinking(True)},
+        {"messages": _user("Which is larger, 9.11 or 9.9?"), **_thinking(instance, True)},
         lambda answer: bool(answer.thoughts.strip()),
         lambda answer: bool(answer.thoughts.strip() or answer.text.strip()),
     )

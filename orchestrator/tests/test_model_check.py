@@ -123,6 +123,19 @@ def test_a_model_that_reads_images_gets_every_question(engine: Engine) -> None:
 
 
 @pytest.mark.ac("MLX-195:AC1")
+@pytest.mark.parametrize(("levels", "sent"), [((), [None, None]), (("low", "high", "max"), ["low", "high"])])
+def test_the_reasoning_is_asked_as_the_gateway_does(engine: Engine, levels: tuple, sent: list) -> None:
+    """Some models refuse a level that they do not know, and would fail every question."""
+    with patch.object(model_check_runner, "reasoning_levels", return_value=levels):
+        _checked(_server())
+    asked = [json.loads(request.content) for request in engine.requests]
+    assert [asked[0].get("reasoning_effort"), asked[-1].get("reasoning_effort")] == sent
+    assert [asked[0]["chat_template_kwargs"], asked[-1]["chat_template_kwargs"]] == [
+        {"enable_thinking": False}, {"enable_thinking": True},
+    ]
+
+
+@pytest.mark.ac("MLX-195:AC1")
 def test_a_text_model_is_not_asked_about_an_image(engine: Engine) -> None:
     assert "images" not in _checked(_server("TEXT"))
     assert "images" not in engine.asked
