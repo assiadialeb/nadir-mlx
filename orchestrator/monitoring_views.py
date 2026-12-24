@@ -45,6 +45,22 @@ def _model_rows(connection: Connection | None) -> list[dict[str, Any]]:
 
 NEW = "new"
 
+# The choices of what a tool receives on who uses the models: the name, then the button.
+_WHO = {
+    monitoring.NOBODY: ("Nothing", "Send Nothing on Them"),
+    monitoring.NUMBERS: ("Groups by name, people by number", "Send Groups and Numbers…"),
+    monitoring.NAMES: ("Groups and people by name", "Send Groups and Names…"),
+}
+
+
+def _who(connection: Connection | None) -> dict[str, Any]:
+    """The choice of this tool, and the other ones."""
+    current = connection.who if connection else monitoring.NOBODY
+    return {
+        "is_on": bool(current), "label": _WHO[current][0],
+        "others": [{"value": value, "label": label, "button": button} for value, (label, button) in _WHO.items() if value != current],
+    }
+
 
 def _tool_id(sent: Mapping[str, Any]) -> str:
     """The tool that the page shows or changes: the first one when the request names none."""
@@ -101,7 +117,7 @@ def _page(request: HttpRequest, *, submitted: Mapping[str, Any] | None = None, e
         "locked_by": locked_by(keys_name), "keychain": secret_store.keychain_available(),
         "keys_name": keys_name, "status": status, "problem": monitoring_sender.PROBLEMS.get(status.problem, ""),
         "last": datetime.fromtimestamp(status.last, timezone.utc) if status.last else None,
-        "models": _model_rows(saved), "longest_text": LONGEST_TEXT,
+        "who": _who(saved), "models": _model_rows(saved), "longest_text": LONGEST_TEXT,
         "most_waiting": monitoring_sender.MOST_WAITING,
     }, status=400 if error else 200)
 
@@ -170,6 +186,21 @@ def texts_view(request: HttpRequest, instance_id: int) -> HttpResponse:
     else:
         what = "measures and texts, from the next request" if is_on else "measures only. The texts that wait are not sent"
         messages.success(request, f"{special or instance_gateway_alias(instance)}: {what}.")
+    return _show(tool_id)
+
+
+@staff_only
+@require_POST
+def who_view(request: HttpRequest) -> HttpResponse:
+    """Choose what a tool receives on who uses the models. It applies to the next request."""
+    tool_id, who = _tool_id(request.POST), request.POST.get("who", "")
+    try:
+        connection = monitoring.choose_who(who, request.POST.get("url", ""), tool_id)
+    except ValueError as error:
+        messages.error(request, str(error))
+    else:
+        then = "from the next request" if who else "what waits leaves without them"
+        messages.success(request, f"{connection.label}, who uses the models: {_WHO[who][0].lower()}, {then}.")
     return _show(tool_id)
 
 

@@ -18,6 +18,7 @@ import httpx
 from orchestrator import monitoring, otlp, secret_store
 from orchestrator.monitoring import FIRST, Connection, Status
 from orchestrator.monitoring_names import Agreement
+from orchestrator.monitoring_usage import allowed
 from orchestrator.otlp import Span
 
 logger = logging.getLogger(__name__)
@@ -43,6 +44,8 @@ PROBLEMS = {
 
 def send(connection: Connection, keys: str, spans: Sequence[Span]) -> str:
     """Send to the tool. Gives the problem, one of ``PROBLEMS``, or nothing when it took them."""
+    # The choice of now: it can have changed while they waited.
+    spans = [replace(span, usage=allowed(span.usage, connection.who)) for span in spans]
     try:
         answer = httpx.post(
             connection.url, content=otlp.export_request(spans, connection.resource), timeout=_TIMEOUT_SECONDS,

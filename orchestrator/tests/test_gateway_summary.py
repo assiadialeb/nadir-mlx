@@ -25,7 +25,7 @@ from orchestrator.gateway.services import chat_summary
 from orchestrator.gateway.services.chat_summary import _Memory, ruler
 from orchestrator.instance_changes import change_specialized
 from orchestrator.models import GatewayRequestMetric, InferenceInstance
-from orchestrator.monitoring import saved_connection
+from orchestrator.monitoring import NAMES, choose_who, saved_connection
 from orchestrator.monitoring_names import choose_texts
 from orchestrator.protection import save_rule
 from orchestrator.server_config_schema import validate_and_normalize_server_config
@@ -687,3 +687,20 @@ def test_the_monitoring_tool_gets_the_conversation_of_the_app(
     assert "question0" in known["gen_ai.input.messages"]
     assert SUMMARY not in known["gen_ai.input.messages"]
     assert "Hello" in known["gen_ai.output.messages"]
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.ticket("MLX-234")
+@pytest.mark.ac("MLX-234:AC4")
+@streamed_or_not
+def test_a_monitoring_tool_receives_the_words_of_the_summary_too(monkeypatch, settings, tmp_path, usage_lines, stream) -> None:
+    tool = install_tool(monkeypatch, settings, tmp_path)
+    connect()
+    choose_who(NAMES, saved_connection().url)
+    ask(stream=stream)
+    [span] = tool.spans
+    sent = attributes(span)
+    assert sent["nadir.usage.requests"] == len(usage_lines) == 2
+    for name in ("tokens_read", "tokens_written"):
+        assert sent[f"nadir.usage.{name}"] == sum(getattr(line, name) for line in usage_lines)
+    assert sent["nadir.usage.tokens_read"] > 900

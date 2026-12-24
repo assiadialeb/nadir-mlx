@@ -1,5 +1,6 @@
 # Grafana and Tempo for the measures of Nadir. Only this Mac can reach them.
-# Put nadir-grafana-dashboard.json in the same folder, then:
+# Put nadir-grafana-dashboard.json and nadir-grafana-customers.json
+# in the same folder, then:
 # docker compose -f nadir-grafana.yml up -d
 name: nadir-grafana
 services:
@@ -25,6 +26,7 @@ services:
         target: /etc/grafana/provisioning/dashboards/nadir.yaml
     volumes:
       - ./nadir-grafana-dashboard.json:/etc/nadir/dashboard.json:ro
+      - ./nadir-grafana-customers.json:/etc/nadir/customers.json:ro
       - grafana:/var/lib/grafana
     ports: ["127.0.0.1:3030:3000"]
 volumes:
@@ -36,8 +38,9 @@ configs:
       stream_over_http_enabled: true
       server: {http_listen_port: 3200}
       distributor: {receivers: {otlp: {protocols: {http: {endpoint: "0.0.0.0:4318"}}}}}
-      # The longest period that a graph can show.
-      query_frontend: {metrics: {max_duration: 336h}}
+      # 62 days: this month and the one before, kept and shown.
+      overrides: {defaults: {compaction: {block_retention: 1488h}}}
+      query_frontend: {metrics: {max_duration: 1488h}}
       storage:
         trace:
           backend: local
