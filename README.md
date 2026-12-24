@@ -51,6 +51,7 @@ To contribute, or to run Nadir without the app: [installation from source](docs/
 | **Playground** | Try a running model without another app: chat, with pictures, create images, hear a text, and transcribe a sound. Skills teach a model a task, and a model can act with the tools of Nadir or of other MCP servers when you agree |
 | **Benchmarks** | Performance (llmbench), quality (platform + optional industry), complete runs |
 | **Nadir Gateway** | Single `:11380/v1` entry; alias routing; `on_demand` wake + idle offload; global concurrency queue with **interactive-before-batch** priority |
+| **Specialized models** | One loaded model under several names, each with its own instructions and settings: `qwen-code`, `qwen-support` ([examples](docs/usage/specialized-models.md)) |
 | **Batch API** | OpenAI-compatible `/v1/files` + `/v1/batches` for chat JSONL; streaming upload; incremental output; auto worker |
 | **Gateway façades** | Anthropic Messages, OpenAI Responses, Ollama `/api/*` on the same port as chat |
 | **MCP server** | Claude, Cursor and others can start, stop, tune and measure the models (`serve --with-mcp`) |

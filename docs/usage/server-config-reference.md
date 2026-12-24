@@ -74,7 +74,7 @@ These are **not** part of `advanced`; use the main form.
 
 ### Specialized models
 
-`specialized` is a list, for chat models only: `name`, `system_prompt`, `temperature`, `max_tokens`, `reasoning` (`off`, `on`, or `low`, `high`, `max` for the models that always think). It has its own window, not the form. Only the gateway reads it. See [Specialized models](nadir-gateway.md#4-specialized-models).
+`specialized` is a list, for chat models only: `name`, `system_prompt`, `temperature`, `max_tokens`, `reasoning` (`off`, `on`, or `low`, `high`, `max` for the models that always think). It has its own window, not the form. Only the gateway reads it. See [Specialized models](specialized-models.md).
 
 ### TEXT & MULTIMODAL
 
