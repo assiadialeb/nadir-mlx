@@ -149,7 +149,7 @@ def test_the_page_has_what_the_button_needs(client) -> None:
     options = {line.split('data-name="')[1].split('"')[0]: line for line in html.splitlines() if 'data-mode="TTS"' in line}
     assert "data-asleep" not in options["awake"]
     assert "data-asleep" in options["sleeps"]
-    assert '<template id="chat-read"><button type="button" class="chat-read">' in html
+    assert '<template id="chat-read"><button type="button" class="chat-read" aria-label="Read Aloud">' in html
     assert html.index("js/read_aloud.js") < html.index("js/playground.js")
     script = (SCRIPTS / "playground.js").read_text()
     assert "button.setAttribute('aria-label', button.title)" in script

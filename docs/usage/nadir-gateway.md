@@ -336,7 +336,7 @@ curl http://127.0.0.1:11380/v1/audio/translations \
 !!! note "Input formats"
     WAV and MP3 decode in memory. M4A, FLAC, OGG, Opus, and WebM require **ffmpeg** on the MLX host. Realtime WebSocket STT is not supported in v1. See the [STT runbook](gateway-runbooks/stt.md) for Parakeet curl examples.
 
-## Prompt cache (prefix KV / TTFT)
+## Prompt cache, prefix KV, TTFT
 
 mlx-lm keeps an LRU of **prefix KV caches** (`--prompt-cache-size` / `--prompt-cache-bytes`). Agent loops that send the same system prompt + tool definitions every turn reuse that prefix and cut **TTFT**.
 

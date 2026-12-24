@@ -61,7 +61,7 @@
         try {
             const { items, reasoning } = await ask();
             levels = reasoning;
-            items.forEach((item) => add(item));
+            for (const item of items) add(item);
             save.disabled = false;
         } catch (error) {
             showError(error.message);

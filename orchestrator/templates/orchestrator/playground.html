@@ -101,7 +101,7 @@
         <div class="chat-column space-y-5" id="chat-messages" role="log" aria-label="Conversation"></div>
     </div>
 
-    <template id="chat-read"><button type="button" class="chat-read">{% include 'orchestrator/partials/icon.html' with name='speaker' size=17 %}{% include 'orchestrator/partials/icon.html' with name='stop' size=17 %}</button></template>
+    <template id="chat-read"><button type="button" class="chat-read" aria-label="Read Aloud">{% include 'orchestrator/partials/icon.html' with name='speaker' size=17 %}{% include 'orchestrator/partials/icon.html' with name='stop' size=17 %}</button></template>
 
     <form id="chat-form" class="px-6 pb-5 pt-2">
         <div class="chat-column chat-composer">
@@ -125,5 +125,8 @@
 <script src="{% static 'orchestrator/js/markdown.js' %}" defer></script>
 <script src="{% static 'orchestrator/js/read_aloud.js' %}" defer></script>
 <script src="{% static 'orchestrator/js/conversation_summary.js' %}" defer></script>
+<script src="{% static 'orchestrator/js/playground_io.js' %}" defer></script>
+<script src="{% static 'orchestrator/js/playground_options.js' %}" defer></script>
+<script src="{% static 'orchestrator/js/answer_measures.js' %}" defer></script>
 <script src="{% static 'orchestrator/js/playground.js' %}" defer></script>
 {% endblock %}
