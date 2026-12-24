@@ -36,7 +36,7 @@ def test_parent_death_watch_starts_only_one_thread(monkeypatch) -> None:
     thread.return_value.start.assert_called_once_with()
 
 
-@pytest.mark.parametrize("parent", ["", "not-a-pid", "0", str(os.getpid())])
+@pytest.mark.parametrize("parent", ["", "not-a-pid", "0", pytest.param(str(os.getpid()), id="itself")])
 def test_parent_death_watch_needs_another_process(monkeypatch, parent: str) -> None:
     monkeypatch.setattr(serve_supervisor, "_parent_watch", OncePerProcess())
     monkeypatch.setenv(serve_supervisor.SERVE_PARENT_PID_ENV, parent)
