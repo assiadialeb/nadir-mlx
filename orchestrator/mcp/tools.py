@@ -10,7 +10,7 @@ from asgiref.sync import sync_to_async
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
-from orchestrator.mcp import measures, options, services
+from orchestrator.mcp import measures, options, services, specialized
 from orchestrator.models import InferenceInstance
 
 
@@ -115,6 +115,46 @@ async def nadir_options_undo(instance_id: int, steps: int = 1, restart: bool = F
     )
 
 
+async def nadir_specialized_list(instance_id: int) -> str:
+    """Specialized models of a server: other names for the same loaded model, each with its own instructions.
+
+    It gives their settings and whether they have instructions. Only the user can read the instructions, in the app.
+    """
+    return await _answer(_with_instance(specialized.list_specialized), instance_id)
+
+
+async def nadir_specialized_set(
+    instance_id: int,
+    name: str,
+    instructions: str | None = None,
+    temperature: float | None = None,
+    max_tokens: int | None = None,
+    reasoning: str | None = None,
+    empty: list[str] | None = None,
+) -> str:
+    """Create a specialized model of a Text or Multimodal server, or change it if the name exists. Ask the user first.
+
+    ``instance_id`` comes from nadir_instances_list. ``name`` has no space: the apps use it as a model name.
+    ``instructions`` is the system prompt; it replaces the former one, which cannot be read or brought back.
+    What is not given stays as it is. ``empty`` lists what to remove: instructions, temperature, max_tokens or
+    reasoning. The model does not restart.
+    """
+    given = {
+        "instructions": instructions, "temperature": temperature, "max_tokens": max_tokens, "reasoning": reasoning,
+    }
+    return await _answer(
+        _with_instance(specialized.set_specialized), instance_id, name, given, empty=empty
+    )
+
+
+async def nadir_specialized_remove(instance_id: int, name: str) -> str:
+    """Remove a specialized model and its instructions. Ask the user first: they cannot be brought back.
+
+    The model itself stays, with its other names.
+    """
+    return await _answer(_with_instance(specialized.remove_specialized), instance_id, name)
+
+
 async def nadir_benchmark_start(instance_id: int, kind: str = "PERF", preset: str = "quick") -> str:
     """Start a benchmark of a running Text or Multimodal model, and return at once.
 
@@ -150,18 +190,22 @@ async def nadir_memory_get() -> str:
 # The assistant reads these to know when to ask the user first.
 _READS = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
 _ADDS = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False)
-_INTERRUPTS = ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False)
+# Interrupts requests, or replaces something that cannot be brought back.
+_CAN_DESTROY = ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False)
 
 _TOOLS = (
     (nadir_instances_list, _READS),
     (nadir_instance_get, _READS),
     (nadir_instance_start, _ADDS),
-    (nadir_instance_stop, _INTERRUPTS),
+    (nadir_instance_stop, _CAN_DESTROY),
     (nadir_models_list, _READS),
     (nadir_gateway_health, _READS),
     (nadir_options_get, _READS),
-    (nadir_options_set, _INTERRUPTS),
-    (nadir_options_undo, _INTERRUPTS),
+    (nadir_options_set, _CAN_DESTROY),
+    (nadir_options_undo, _CAN_DESTROY),
+    (nadir_specialized_list, _READS),
+    (nadir_specialized_set, _CAN_DESTROY),
+    (nadir_specialized_remove, _CAN_DESTROY),
     (nadir_benchmark_start, _ADDS),
     (nadir_benchmark_get, _READS),
     (nadir_benchmarks_list, _READS),
