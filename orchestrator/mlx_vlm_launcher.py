@@ -113,6 +113,19 @@ def _install_model_alias_patch(local_model_path: Path, api_model_id: str | None 
         anthropic_module.get_cached_model = get_cached_model_with_aliases
 
 
+def _install_json_format() -> None:
+    from mlx_lm.tokenizer_utils import _infer_thinking
+
+    from orchestrator.json_format import install_in_mlx_vlm
+
+    install_in_mlx_vlm(
+        importlib.import_module("mlx_vlm.server.app"),
+        importlib.import_module("mlx_vlm.server.generation"),
+        importlib.import_module("mlx_vlm.tools"),
+        _infer_thinking,
+    )
+
+
 def _configure_prompt_cache(max_bytes: str | None) -> None:
     """Set the prefix cache of mlx-vlm, in memory only. Without a size it stays off."""
     os.environ["APC_ENABLED"] = "1" if max_bytes else "0"
@@ -153,6 +166,7 @@ def main() -> None:
     os.environ["MLX_VLM_PRELOAD_MODEL"] = str(model_path)
     _install_relaxed_weight_loading_patch(model_path)
     _install_model_alias_patch(model_path, api_model_id)
+    _install_json_format()
 
     from mlx_vlm.server.cli import main as server_main
 

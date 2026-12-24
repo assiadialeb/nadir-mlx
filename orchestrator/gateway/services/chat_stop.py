@@ -16,6 +16,7 @@ from orchestrator.gateway.protocol.chat_sse import ToolCallAccumulator, parse_ch
 from orchestrator.gateway.protocol.token_estimate import estimate_chat_tokens
 from orchestrator.gateway.request_timing import get_active_collector
 from orchestrator.gateway.router import GatewayRouteError, GatewayTarget
+from orchestrator.gateway.services.engine_gaps import apply_tool_choice
 from orchestrator.gateway.services.http_proxy import (
     MSG_BAD_GATEWAY,
     gateway_error,
@@ -67,6 +68,7 @@ async def send_chat(
     name_the_stop: bool = False,
 ) -> Response:
     """Send a chat request to the engine, and apply what the engine does not do itself."""
+    body = apply_tool_choice(target, body)
     stops = stop_list(body.get("stop"))
     stream = bool(body.get("stream"))
     if stops and (name_the_stop or target.launch_mode == "MULTIMODAL"):
@@ -75,12 +77,19 @@ async def send_chat(
         response = await proxy_sse_post(target, url, body, headers)
     else:
         response = await proxy_json_post(target, url, body, headers)
-    return _explain_images(response, target)
+    return _explain(response, target)
 
 
-def _explain_images(response: Response, target: GatewayTarget) -> Response:
-    """mlx-lm answers 404 to an image for a model that only reads text."""
-    if response.status_code != 404 or b"Only 'text' content type" not in (getattr(response, "body", None) or b""):
+def _explain(response: Response, target: GatewayTarget) -> Response:
+    """mlx-lm answers 404 to an image for a model that only reads text, and to a format that it cannot impose."""
+    if response.status_code not in (400, 404):
+        return response
+    body = getattr(response, "body", None) or b""
+    if b'"response_format: ' in body:
+        error = json.loads(body)
+        reason = error.get("detail") or error.get("error")
+        return gateway_error(400, "invalid_request", str(reason))
+    if b"Only 'text' content type" not in body:
         return response
     return gateway_error(
         400, "invalid_request",

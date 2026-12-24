@@ -62,9 +62,9 @@ def _instance_decode_concurrency(instance: InferenceInstance) -> int | None:
 
 
 def _has_accelerator(instance: InferenceInstance) -> bool:
-    """Only mlx-vlm refuses a JSON format with a draft model: mlx-lm ignores the format."""
+    """A model that guesses several tokens at once: a JSON format cannot be imposed on it."""
     advanced = (instance.server_config or {}).get("advanced") or {}
-    return instance.launch_mode == "MULTIMODAL" and bool(advanced.get("draft_model"))
+    return instance.launch_mode in ("MULTIMODAL", "TEXT") and bool(advanced.get("draft_model"))
 
 
 def _gateway_target_from_instance(instance: InferenceInstance) -> GatewayTarget:

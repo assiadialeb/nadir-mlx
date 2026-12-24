@@ -116,9 +116,12 @@ def main() -> None:
         if api_model_id:
             _install_gateway_alias_patch(api_model_id, model_path)
 
-    from mlx_lm.server import main as server_main
+    from mlx_lm import server
 
-    server_main()
+    from orchestrator.json_format import install_in_mlx_lm
+
+    install_in_mlx_lm(server)
+    server.main()
 
 
 if __name__ == "__main__":

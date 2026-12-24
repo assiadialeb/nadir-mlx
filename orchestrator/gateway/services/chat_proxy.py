@@ -15,6 +15,7 @@ from orchestrator.gateway.router import (
     GatewayTarget,
 )
 from orchestrator.gateway.services.chat_stop import send_chat
+from orchestrator.gateway.services.engine_gaps import check_chat_options, check_one_answer
 from orchestrator.gateway.services.http_proxy import (
     forward_request_headers,
     proxy_json_post,
@@ -33,6 +34,7 @@ TEXT_ONLY_LAUNCH_MODES = frozenset({"TEXT"})
 def validate_chat_target(target: GatewayTarget, body: dict[str, Any], endpoint_label: str) -> None:
     """Refuse what the model of this chat request cannot do, before the engine fails on it."""
     validate_target_launch_mode(target, CHAT_LAUNCH_MODES, endpoint_label)
+    check_chat_options(body)
     response_format = body.get("response_format")
     if not target.has_accelerator or not isinstance(response_format, dict):
         return
@@ -111,6 +113,7 @@ async def proxy_text_completions(body: dict[str, Any], headers: Any) -> Response
     try:
         target = await resolve_target_from_body(body)
         validate_target_launch_mode(target, TEXT_ONLY_LAUNCH_MODES, "text completions")
+        check_one_answer(body)
         force_usage = _configure_openai_stream_telemetry(collector, body)
         upstream_body = prepare_chat_upstream_body(
             body,
