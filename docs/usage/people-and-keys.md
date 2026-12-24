@@ -33,7 +33,7 @@ The lists of models show only what the key can use. A model that is not allowed 
 
 ## The main group
 
-A person can be in several groups. One of them is their main group. It does not change their models.
+A person can be in several groups. One of them is their main group: what they use is counted for it, in [Usage](usage.md). It does not change their models.
 
 ## Stop the access of a person
 

@@ -28,9 +28,12 @@
             {% include 'orchestrator/partials/icon.html' with name='protection' %}<span class="app-label">Protection</span>
         </a>
         {% people_exist as has_people %}
-        {% if has_people or page == 'people' %}
+        {% if has_people or page == 'people' or page == 'usage' %}
         <a href="{% url 'people' %}" class="app-link" title="People"{% if page == 'people' or page == 'person_key_add' %} aria-current="page"{% endif %}>
             {% include 'orchestrator/partials/icon.html' with name='people' %}<span class="app-label">People</span>
+        </a>
+        <a href="{% url 'usage' %}" class="app-link" title="Usage"{% if page == 'usage' %} aria-current="page"{% endif %}>
+            {% include 'orchestrator/partials/icon.html' with name='usage' %}<span class="app-label">Usage</span>
         </a>
         {% endif %}
         <a href="{% url 'settings' %}" class="app-link" title="Settings"{% if page == 'settings' %} aria-current="page"{% endif %}>

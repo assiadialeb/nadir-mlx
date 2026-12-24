@@ -5,15 +5,17 @@ from __future__ import annotations
 import importlib.machinery
 import os
 import sys
+from collections import deque
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
 
 from orchestrator.batch_file_store import batch_files_dir
 
-pytest_plugins = ("orchestrator.tests.plugins.vela_rp_marks",)
+pytest_plugins = ("orchestrator.tests.plugins.vela_rp_marks", "orchestrator.tests.company")
 
 # reportportal-client posts usage data to Google Analytics unless this is set.
 os.environ["AGENT_NO_ANALYTICS"] = "1"
@@ -143,6 +145,15 @@ def no_mlx_lm_option_probe(monkeypatch):
 def _unknown_gpu_limit(monkeypatch) -> None:
     """The tests give the same result on every Mac, whatever its memory (MLX-171)."""
     monkeypatch.setattr("orchestrator.gpu_memory.limit_setting_mb", lambda: None)
+
+
+@pytest.fixture(autouse=True)
+def usage_lines(monkeypatch) -> deque[Any]:
+    """The lines of usage stay here: no thread writes them while a test runs (MLX-206)."""
+    waiting: deque[Any] = deque()
+    monkeypatch.setattr("orchestrator.usage._start_writer", lambda: None)
+    monkeypatch.setattr("orchestrator.usage._register.waiting", waiting)
+    return waiting
 
 
 @pytest.fixture(autouse=True)

@@ -12,6 +12,9 @@ SUPPORTED_STT_RESPONSE_FORMATS: Final[frozenset[str]] = frozenset({
     "vtt",
 })
 
+# For the gateway, whatever the format of the answer: the length of the recording.
+AUDIO_SECONDS_HEADER = "X-Nadir-Audio-Seconds"
+
 
 class SttFormatError(ValueError):
     """Raised when the client requests an unsupported STT response format."""

@@ -11,6 +11,10 @@ _CHARACTERS_PER_TOKEN = 4
 _TOKENS_PER_IMAGE = 1000
 
 
+def estimate_text_tokens(characters: int) -> int:
+    return -(-characters // _CHARACTERS_PER_TOKEN)
+
+
 def estimate_chat_tokens(chat: dict[str, Any]) -> int:
     """The text of the messages, the calls and the descriptions of the tools, and the images."""
     texts: list[str] = []
@@ -26,4 +30,4 @@ def estimate_chat_tokens(chat: dict[str, Any]) -> int:
         texts.extend(stable_json_dumps(call.get("function")) for call in message.get("tool_calls") or [])
     texts.extend(stable_json_dumps(tool) for tool in chat.get("tools") or [])
     characters = len("\n".join(filter(None, texts)))
-    return -(-characters // _CHARACTERS_PER_TOKEN) + images * _TOKENS_PER_IMAGE
+    return estimate_text_tokens(characters) + images * _TOKENS_PER_IMAGE

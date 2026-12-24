@@ -29,6 +29,7 @@ from orchestrator.stt_streaming import (
     iter_transcription_sse,
 )
 from orchestrator.stt_response_formats import (
+    AUDIO_SECONDS_HEADER,
     SttFormatError,
     normalize_stt_response_format,
     render_stt_response_body,
@@ -252,7 +253,9 @@ async def _create_stt_response(
             public_error_message(exc, fallback="Transcription failed."),
         ) from exc
 
-    return _build_stt_response(payload, normalized_format)
+    answer = _build_stt_response(payload, normalized_format)
+    answer.headers[AUDIO_SECONDS_HEADER] = f"{payload['duration']:.3f}"
+    return answer
 
 
 async def _create_stt_stream_response(
@@ -295,7 +298,8 @@ async def _create_stt_stream_response(
                 },
             )
 
-    return StreamingResponse(event_stream(), media_type=SSE_MEDIA_TYPE)
+    seconds = f"{len(waveform) / WAVEFORM_RATE:.3f}"
+    return StreamingResponse(event_stream(), media_type=SSE_MEDIA_TYPE, headers={AUDIO_SECONDS_HEADER: seconds})
 
 
 @app.post(

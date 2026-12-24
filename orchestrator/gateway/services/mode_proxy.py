@@ -17,6 +17,7 @@ from starlette.responses import Response, StreamingResponse
 
 from orchestrator.gateway.caller import current_caller
 from orchestrator.gateway.http_client import get_http_client
+from orchestrator.gateway.metering import Meter
 from orchestrator.gateway.router import (
     AUDIO_SPEECH_PATH,
     AUDIO_TRANSCRIPTIONS_PATH,
@@ -168,7 +169,7 @@ async def _proxy_multipart_request(
     multipart_data, multipart_files = await _parse_multipart_payload(form, target)
     timeout = proxy_timeout_seconds()
     url = upstream_url_for_path(target, upstream_path)
-    client = get_http_client()
+    client, meter = get_http_client(), Meter(target)
     try:
         async with upstream_concurrency_slot(target):
             async with asyncio.timeout(timeout):
@@ -188,6 +189,8 @@ async def _proxy_multipart_request(
         return read_upstream_error(response)
 
     content_type = response.headers.get("content-type", CONTENT_TYPE_JSON)
+    meter.read_answer(response.json() if target.launch_mode == "IMAGE" else None, response.headers)
+    meter.close()
     return Response(
         content=response.content,
         status_code=response.status_code,
@@ -212,7 +215,7 @@ async def _proxy_multipart_stream_request(
 
     timeout = proxy_timeout_seconds()
     url = upstream_url_for_path(target, upstream_path)
-    client = get_http_client()
+    client, meter = get_http_client(), Meter(target)
     try:
         async with upstream_concurrency_slot(target):
             async with asyncio.timeout(timeout):
@@ -229,6 +232,8 @@ async def _proxy_multipart_stream_request(
     if response.status_code >= 400:
         return await _upstream_stream_error_response(response)
 
+    meter.read_answer(None, response.headers)
+    meter.close()
     media_type = response.headers.get("content-type", "text/event-stream")
     passthrough = passthrough_response_headers(response.headers)
 

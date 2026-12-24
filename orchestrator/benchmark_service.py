@@ -19,7 +19,7 @@ from .benchmark_results import no_answer_reason
 from .benchmark_selectors import draft_profile_from_server_config
 from .conversation_benchmark import LENGTHS, ask_server, measure_conversation
 from .gateway_aliases import instance_gateway_alias
-from .gateway_client_auth import gateway_api_key, gateway_auth_headers
+from .gateway_client_auth import UNCOUNTED, gateway_api_key, gateway_auth_headers
 from .models import BenchmarkRun, InferenceInstance
 from .quality_benchmark_service import execute_quality_benchmark
 from .secret_store import GATEWAY_KEY_NAME
@@ -231,6 +231,7 @@ def execute_conversation_benchmark(run: BenchmarkRun) -> None:
         run.save(update_fields=["status"])
         host = str(params["host"]) if is_ours else validate_benchmark_endpoint_host(str(params["host"]))
         url = validated_gateway_chat_completions_url(host, int(params["port"]))
+        url += f"?{UNCOUNTED}" if is_ours else ""
         # The key of the gateway is never given to another program.
         with httpx.Client(headers=gateway_auth_headers() if is_ours else {}) as client:
             measured = measure_conversation(

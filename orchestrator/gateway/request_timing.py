@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
-from orchestrator.gateway.protocol.chat_sse import parse_chat_sse_line
+from orchestrator.gateway.protocol.chat_sse import ChatSseEvent, parse_chat_sse_line
 
 logger = logging.getLogger(__name__)
 
@@ -149,8 +149,10 @@ class RequestTimingCollector:
     def observe_sse_line(self, line: bytes) -> None:
         """Update TTFT / usage milestones from one restored SSE line."""
         event = parse_chat_sse_line(line)
-        if event is None:
-            return
+        if event is not None:
+            self.observe_event(event)
+
+    def observe_event(self, event: ChatSseEvent) -> None:
         if event.usage:
             self.apply_usage(event.usage)
         now = time.perf_counter()

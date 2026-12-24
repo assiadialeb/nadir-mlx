@@ -28,12 +28,17 @@ class Caller:
     # In lower case: the names of the models are found whatever their case.
     models: frozenset[str] = frozenset()
     is_administrator: bool = False
+    # The main group: what the person uses is counted for it.
+    group_id: int | None = None
+    # Benchmarks are not counted.
+    is_counted: bool = True
 
     def may_use(self, model: str) -> bool:
         return self.is_administrator or model.strip().casefold() in self.models
 
 
 ADMINISTRATOR = Caller(is_administrator=True)
+UNCOUNTED = Caller(is_administrator=True, is_counted=False)
 NOBODY = Caller()
 
 # Outside of a request, Nadir works for the administrator.
@@ -85,10 +90,13 @@ def callers_with_keys(keys: Iterable[str]) -> dict[str, Caller]:
     _drop_dead_connection()
     found = list(
         PersonKey.objects.filter(fingerprint__in=prints, person__is_active=True)
-        .order_by().values_list("fingerprint", "person_id", "pk")
+        .order_by().values_list("fingerprint", "person_id", "pk", "person__main_group_id")
     )
-    models = _models_of({person_id for _mark, person_id, _key_id in found})
-    return {prints[mark]: Caller(person_id, key_id, models[person_id]) for mark, person_id, key_id in found}
+    models = _models_of({person_id for _mark, person_id, *_rest in found})
+    return {
+        prints[mark]: Caller(person_id, key_id, models[person_id], group_id=group_id)
+        for mark, person_id, key_id, group_id in found
+    }
 
 
 def _models_of(people: set[int]) -> dict[int, frozenset[str]]:
@@ -108,7 +116,9 @@ def caller_for_person(person_id: str) -> Caller | None:
     """The person of an overnight job, who left no key."""
     _drop_dead_connection()
     person = Person.objects.filter(pk=person_id, is_active=True).first() if person_id.isdecimal() else None
-    return Caller(person_id=person.pk, models=_models_of({person.pk})[person.pk]) if person else None
+    if person is None:
+        return None
+    return Caller(person.pk, models=_models_of({person.pk})[person.pk], group_id=person.main_group_id)
 
 
 def _drop_dead_connection() -> None:

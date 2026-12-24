@@ -1,0 +1,71 @@
+{% extends 'orchestrator/base.html' %}
+
+{% block title %}Usage — Nadir MLX{% endblock %}
+
+{% block page %}
+<header class="flex flex-wrap items-center gap-2 px-6 py-3 border-b border-slate-200">
+    <div class="flex-1 min-w-[180px]">
+        <h1 class="text-lg font-bold">Usage</h1>
+        <p class="text-xs text-slate-500">How much each person and each app uses the models. Numbers only: Nadir does not keep what they write.</p>
+    </div>
+    <a href="{% url 'usage_file' %}?{{ file_query }}" class="btn">Export as CSV</a>
+</header>
+
+<div class="max-w-5xl mx-auto px-6 py-6 space-y-6">
+    {% include 'orchestrator/partials/messages.html' %}
+
+    {% if waiting %}
+    <div class="card px-4 py-3 text-sm" role="alert">
+        <p class="font-semibold">{{ waiting.count|floatformat:"0g" }} request{{ waiting.count|pluralize }} could not be written yet.</p>
+        <p class="text-xs text-slate-500">The first one is of {{ waiting.since|date:"j F Y, H:i" }}. Nadir keeps them in memory and tries again every second: do not stop it now. The gateway log says why.</p>
+    </div>
+    {% endif %}
+
+    <form method="get" class="flex flex-wrap items-end gap-3"{% if period.name != 'dates' %} data-auto-submit{% endif %}>
+        <label class="space-y-1 text-sm"><span class="block font-semibold">Period</span>
+            <select name="period" class="field">{% for value, label in periods.items %}<option value="{{ value }}"{% if value == period.name %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+        {% if period.name == 'dates' %}
+        <label class="space-y-1 text-sm"><span class="block font-semibold">From</span>
+            <input type="date" name="from" value="{{ period.first|date:'Y-m-d' }}" class="field"></label>
+        <label class="space-y-1 text-sm"><span class="block font-semibold">To</span>
+            <input type="date" name="to" value="{{ period.last|date:'Y-m-d' }}" class="field"></label>
+        {% endif %}
+        {% for menu in menus %}
+        <label class="space-y-1 text-sm"><span class="block font-semibold">{{ menu.label }}</span>
+            <select name="{{ menu.name }}" class="field">{% for value, label in menu.choices %}<option value="{{ value }}"{% if value == menu.value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+        {% endfor %}
+        <button type="submit" class="btn">Show</button>
+    </form>
+
+    <p class="text-sm">From {{ period.first|date:"j F Y" }} to {{ period.last|date:"j F Y" }}.</p>
+
+    {% if report.total.amounts.requests %}
+    {% for title, rows in report.tables %}
+    <section aria-label="{{ title }}">
+        <h2 class="group-title">{{ title }}</h2>
+        <div class="card overflow-x-auto">
+            <table class="data-table">
+                <thead><tr>
+                    <th scope="col">Name</th>
+                    <th scope="col" class="text-right">Requests</th>
+                    <th scope="col" class="text-right">Tokens read</th>
+                    <th scope="col" class="text-right">From the cache</th>
+                    <th scope="col" class="text-right">Tokens written</th>
+                    {% if report.total.amounts.images %}<th scope="col" class="text-right">Images</th>{% endif %}
+                    {% if report.total.amounts.characters %}<th scope="col" class="text-right">Characters spoken</th>{% endif %}
+                    {% if report.total.amounts.milliseconds %}<th scope="col" class="text-right">Recordings</th>{% endif %}
+                </tr></thead>
+                <tbody>{% for row in rows %}
+                    <tr><td class="break-words">{{ row.name }}</td>{% include 'orchestrator/partials/usage_cells.html' with total=report.total.amounts %}</tr>
+                {% endfor %}</tbody>
+                {% if rows|length > 1 %}<tfoot><tr class="font-semibold"><td>Total</td>{% include 'orchestrator/partials/usage_cells.html' with row=report.total total=report.total.amounts %}</tr></tfoot>{% endif %}
+            </table>
+        </div>
+    </section>
+    {% endfor %}
+    <p class="text-xs text-slate-500">Tokens from the cache are among those read. {% if report.total.amounts.estimates %}{{ report.total.amounts.estimates|floatformat:"0g" }} request{{ report.total.amounts.estimates|pluralize }} {{ report.total.amounts.estimates|pluralize:"has,have" }} an estimated count: the model did not give its own. {% endif %}After {{ months }} months, only the totals of each day are kept.</p>
+    {% else %}
+    <p class="card p-4 text-sm text-slate-500">No request in this period.</p>
+    {% endif %}
+</div>
+{% endblock %}

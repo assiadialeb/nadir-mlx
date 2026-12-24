@@ -1,0 +1,7 @@
+<td class="text-right">{{ row.amounts.requests|floatformat:"0g" }}</td>
+<td class="text-right">{{ row.amounts.tokens_read|floatformat:"0g" }}</td>
+<td class="text-right">{{ row.amounts.tokens_cached|floatformat:"0g" }}</td>
+<td class="text-right">{{ row.amounts.tokens_written|floatformat:"0g" }}</td>
+{% if total.images %}<td class="text-right">{{ row.amounts.images|floatformat:"0g" }}</td>{% endif %}
+{% if total.characters %}<td class="text-right">{{ row.amounts.characters|floatformat:"0g" }}</td>{% endif %}
+{% if total.milliseconds %}<td class="text-right">{{ row.seconds|floatformat:"0g" }} s</td>{% endif %}

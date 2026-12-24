@@ -1,3 +1,5 @@
+import uuid
+
 from django.db import models
 from django.db.models.functions import Lower
 
@@ -229,6 +231,41 @@ class PeopleChange(models.Model):
 
     def __str__(self) -> str:
         return self.what
+
+
+class UsageLine(models.Model):
+    """What a request used, or the totals of a day. Numbers only: no text (MLX-206).
+
+    The person, the key and the group are kept by number, without a link to their row: removing a person changes no
+    line, and no name stays. The numbers of removed rows are never given again.
+    """
+
+    # Its own number: a line that is sent twice to the database is written once.
+    mark = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    at = models.DateTimeField()
+    # Empty: the administrator.
+    person = models.BigIntegerField(null=True)
+    key = models.BigIntegerField(null=True)
+    # The main group of the person at that time.
+    group = models.BigIntegerField(null=True)
+    model = models.CharField(max_length=255)
+    requests = models.PositiveIntegerField(default=1)
+    tokens_read = models.PositiveBigIntegerField(default=0)
+    # Among those read.
+    tokens_cached = models.PositiveBigIntegerField(default=0)
+    tokens_written = models.PositiveBigIntegerField(default=0)
+    images = models.PositiveIntegerField(default=0)
+    characters = models.PositiveBigIntegerField(default=0)
+    milliseconds = models.PositiveBigIntegerField(default=0)
+    # The engine did not give its count.
+    is_estimate = models.BooleanField(default=False)
+    is_total = models.BooleanField(default=False)
+
+    class Meta:
+        indexes = [models.Index(fields=["at"], name="usage_at")]
+
+    def __str__(self) -> str:
+        return f"{self.model} at {self.at:%Y-%m-%d %H:%M}"
 
 
 class GatewayBatchFile(models.Model):
