@@ -10,9 +10,10 @@ from orchestrator.kokoro_tts_utils import LANG_ALIASES, OPENAI_MALE_VOICES, OPEN
 
 Choices = tuple[tuple[str, str], ...]
 
-DEFAULT_VOICE = "vivian"
+# No voice of this model is French. Of those tried by ear in French, Aiden and Sohee are correct, Vivian is not.
+DEFAULT_VOICE = "aiden"
 DEFAULT_LANGUAGE = "french"
-_DEFAULT_MAN = "uncle_fu"
+_DEFAULT_MAN = "aiden"
 # Voices of the official models. All of them speak every language of the model.
 _WOMEN = frozenset({"serena", "vivian", "ono_anna", "sohee"})
 _MEN = frozenset({"uncle_fu", "ryan", "aiden", "eric", "dylan"})

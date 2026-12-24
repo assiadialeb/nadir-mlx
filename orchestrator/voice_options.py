@@ -50,7 +50,11 @@ def fields_of_family(
     folder = resolve_model_dir(model_name or "")
     voices, languages = qwen3.voices_of(folder), qwen3.languages_of(folder)
     own = {
-        "voice_id": {"choices": voices, "default": qwen3.choose_voice(None, None, voices)},
+        "voice_id": {
+            "choices": voices,
+            "default": qwen3.choose_voice(None, None, voices),
+            "help_text": "When the app does not say. No voice of this model is French: Kokoro has one.",
+        },
         "lang_code": {
             "choices": languages,
             "default": qwen3.choose_language(None, None, languages),
