@@ -227,6 +227,30 @@ def save_rule(name: str, given: dict[str, Any]) -> None:
     write_settings_file({key: asdict(rule) for key, rule in rules.items()}, _file())
 
 
+def try_rules(rules: Rules, text: str) -> list[tuple[str, Found]]:
+    """What the rules find in a text, whatever their action, in order and without overlap.
+
+    Raises:
+        ProtectionError: a rule failed.
+    """
+    items = []
+    for name, rule in rules.items():
+        if isinstance(rule, SizeRule):
+            continue
+        try:
+            items += [(name, found) for found in rule.find(text)]
+        except Exception as error:
+            raise ProtectionError(f"The rule '{name}' failed ({type(error).__name__}).") from None
+    shown: list[tuple[str, Found]] = []
+    for name, found in sorted(items, key=lambda item: (item[1].start, -item[1].end)):
+        if shown and found.start < shown[-1][1].end:
+            last_name, last = shown[-1]
+            shown[-1] = (last_name, Found(last.start, max(last.end, found.end), last.label))
+        else:
+            shown.append((name, found))
+    return shown
+
+
 # --- The names of the models ---
 
 

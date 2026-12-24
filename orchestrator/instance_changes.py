@@ -11,7 +11,7 @@ from orchestrator.gateway_aliases import validate_instance_gateway_aliases
 from orchestrator.instance_background import restart_instance_in_background
 from orchestrator.instance_locks import USER_ACTION_SLOT_WAIT_SECONDS, instance_slot_lock
 from orchestrator.models import InferenceInstance
-from orchestrator.protection import keep_names, keep_protection
+from orchestrator.protection import checked_names, keep_names, keep_protection
 from orchestrator.server_config_schema import validate_and_normalize_server_config
 from orchestrator.server_manager import LaunchMode, stop_instance, update_stopped_instance
 
@@ -88,6 +88,29 @@ def edit_specialized(
         return {**config, "specialized": keep_protection(change(before), before, config.get("protection") or [])}
 
     _change_while_running(instance, changed)
+
+
+def change_protection(instance: InferenceInstance, special: str, rule: str, *, is_on: bool) -> None:
+    """Turn a protection rule on or off for a model, or for one of its specialized names.
+
+    Raises:
+        ValueError: unknown rule or name.
+        InstanceSlotBusy: a start or stop is in progress.
+    """
+    def changed(owner: dict[str, Any]) -> dict[str, Any]:
+        others = [name for name in owner.get("protection") or [] if name != rule]
+        return {**owner, "protection": checked_names([*others, rule] if is_on else others)}
+
+    def change(config: dict[str, Any]) -> dict[str, Any]:
+        checked_names([rule])
+        if not special:
+            return changed(config)
+        items = config.get("specialized") or []
+        if special not in [item["name"] for item in items]:
+            raise ValueError("This specialized model is no longer there. Reload the page.")
+        return {**config, "specialized": [changed(item) if item["name"] == special else item for item in items]}
+
+    _change_while_running(instance, change)
 
 
 def _change_while_running(

@@ -132,6 +132,6 @@ They still take a place in what the model can read at once: the longer they are,
 ## What it does not do
 
 !!! warning "Instructions are not a protection"
-    They guide a model. A user can get around them, or make the model repeat them. Do not write a password or a secret in them, and do not count on them to forbid something.
+    They guide a model. A user can get around them, or make the model repeat them. Do not write a password or a secret in them, and do not count on them to forbid something. For this, see the [protection rules](protection-rules.md).
 
 Nadir does not send your instructions to the apps, and does not write them in the log of the gateway. Only the model reads them.
