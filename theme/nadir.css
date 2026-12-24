@@ -764,6 +764,37 @@ label > .field {
     font-variant-numeric: tabular-nums;
 }
 
+.chat-read {
+    display: inline-flex;
+    margin-top: 4px;
+    margin-left: -6px;
+    padding: 6px;
+    border-radius: 8px;
+    color: rgb(var(--slate-500));
+}
+
+.chat-read[hidden] {
+    display: none;
+}
+
+.chat-read:hover {
+    color: rgb(var(--slate-900));
+    background: rgb(var(--slate-100));
+}
+
+.chat-read[data-state="ready"] svg:last-child,
+.chat-read:not([data-state="ready"]) svg:first-child {
+    display: none;
+}
+
+.chat-read[data-state="waiting"] {
+    animation: chat-wait 1s ease-in-out infinite alternate;
+}
+
+@keyframes chat-wait {
+    to { opacity: 0.35; }
+}
+
 .chat-thoughts {
     margin-bottom: 8px;
 }

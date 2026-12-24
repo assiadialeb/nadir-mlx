@@ -11,7 +11,7 @@
         <select id="chat-model" aria-label="Model" class="field max-w-[280px]" data-live="models">
             {% regroup models by kind as kinds %}
             {% for kind in kinds %}<optgroup label="{{ kind.grouper }}">
-                {% for model in kind.list %}<option value="{{ model.id }}" data-mode="{{ model.mode }}" data-name="{{ model.name }}"{% if model.can_use_tools %} data-tools{% endif %}{% if model.id|stringformat:'d' == chosen %} selected{% endif %}>{{ model.name }}{% if model.is_asleep %} (asleep){% endif %}</option>
+                {% for model in kind.list %}<option value="{{ model.id }}" data-mode="{{ model.mode }}" data-name="{{ model.name }}"{% if model.can_use_tools %} data-tools{% endif %}{% if model.is_asleep %} data-asleep{% endif %}{% if model.id|stringformat:'d' == chosen %} selected{% endif %}>{{ model.name }}{% if model.is_asleep %} (asleep){% endif %}</option>
                 {% endfor %}</optgroup>
             {% empty %}<option value="">No model</option>
             {% endfor %}
@@ -95,6 +95,8 @@
         <div class="chat-column space-y-5" id="chat-messages" role="log" aria-label="Conversation"></div>
     </div>
 
+    <template id="chat-read"><button type="button" class="chat-read">{% include 'orchestrator/partials/icon.html' with name='speaker' size=17 %}{% include 'orchestrator/partials/icon.html' with name='stop' size=17 %}</button></template>
+
     <form id="chat-form" class="px-6 pb-5 pt-2">
         <div class="chat-column chat-composer">
             <div data-for="chat"><p class="text-xs text-slate-500" id="chat-skills-used" role="status" hidden></p>{% if user.is_staff %}<p class="text-xs text-slate-500" id="chat-tools-used" role="status" hidden></p>{% endif %}</div>
@@ -114,5 +116,6 @@
 </div>
 <script src="{% static 'orchestrator/js/live.js' %}" defer></script>
 <script src="{% static 'orchestrator/js/markdown.js' %}" defer></script>
+<script src="{% static 'orchestrator/js/read_aloud.js' %}" defer></script>
 <script src="{% static 'orchestrator/js/playground.js' %}" defer></script>
 {% endblock %}
