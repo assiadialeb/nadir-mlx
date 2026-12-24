@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import ssl
 import time
 from typing import Any, Literal
 
@@ -25,6 +26,9 @@ HealthStatus = Literal["HEALTHY", "DEGRADED", "DOWN", "UNKNOWN"]
 HEALTH_PATH = "/health"
 HEALTH_TIMEOUT_SECONDS = 2.0
 GENERATION_PROBE_TIMEOUT_SECONDS = 30.0
+# Models answer on plain http. Without this, httpx loads all the certificates at each check:
+# this one has none, so it would refuse any https address.
+_NO_CERTIFICATES = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
 _last_generation_probe_at: dict[int, float] = {}
 
 
@@ -61,6 +65,7 @@ def probe_http_health(instance: InferenceInstance) -> bool:
             url,
             timeout=HEALTH_TIMEOUT_SECONDS,
             headers=_inference_auth_headers(),
+            verify=_NO_CERTIFICATES,
         )
         return response.status_code < 500 and not _still_loads_its_model(response)
     except httpx.HTTPError:
@@ -118,6 +123,7 @@ def probe_generation_health(instance: InferenceInstance) -> bool:
             json=payload,
             timeout=GENERATION_PROBE_TIMEOUT_SECONDS,
             headers=_inference_auth_headers(),
+            verify=_NO_CERTIFICATES,
         )
         _last_generation_probe_at[instance.id] = time.monotonic()
         return response.status_code < 500
