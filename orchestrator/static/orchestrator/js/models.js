@@ -130,7 +130,8 @@
     /** A model that always thinks has levels, the others have a switch. */
     function fieldsOf(mode) {
         const unused = data.alwaysThink.includes(current.name) ? 'enable_thinking' : 'reasoning_effort';
-        return (data.fields[mode] ?? []).filter((field) => field.name !== unused);
+        const fields = data.ownFields[mode]?.[current.name] ?? data.fields[mode] ?? [];
+        return fields.filter((field) => field.name !== unused);
     }
 
     function renderFields(mode, config) {
