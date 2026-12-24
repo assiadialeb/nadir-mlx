@@ -1,5 +1,6 @@
 // The Playground: a conversation with a model, its images, its voice. It only lives in this page.
 (() => {
+    const { readImage, readFile, now, events, check } = globalThis.playgroundIO;
     const byId = (id) => document.getElementById(id);
     const page = byId('playground');
     const log = byId('chat-log');
@@ -8,7 +9,6 @@
     const text = byId('chat-text');
     const note = byId('chat-note');
     const MOST_IMAGES = Number(page.dataset.mostImages);
-    const IMAGE_SIDE = 1280; // Models make pictures smaller anyway.
     const DRAW_MS = 80;
     const KINDS = { IMAGE: 'image', TTS: 'speech', STT: 'transcription' }; // The others chat.
     const HINTS = { chat: 'Message', image: 'Describe an image', speech: 'Text to say' };
@@ -90,30 +90,8 @@
         byId('chat-tools-used').hidden = servers().length === 0;
         byId('chat-tools-used').textContent = `Tools in use: ${[...tools.querySelectorAll(':checked')].map((box) => box.labels[0].textContent).join(', ')}`;
     }
-    model.addEventListener('change', refresh);
-    // The list of models follows what happens elsewhere: see live.js.
-    new MutationObserver(refresh).observe(model, { childList: true });
-
-    byId('chat-options-button').addEventListener('click', ({ currentTarget }) => {
-        const options = byId('chat-options');
-        options.hidden = !options.hidden;
-        currentTarget.setAttribute('aria-expanded', String(!options.hidden));
-    });
 
     // --- Pictures ---
-
-    async function readImage(file) {
-        const bitmap = await createImageBitmap(file);
-        const scale = Math.min(1, IMAGE_SIDE / Math.max(bitmap.width, bitmap.height));
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-        const context = canvas.getContext('2d');
-        context.fillStyle = '#fff'; // JPEG has no transparency.
-        context.fillRect(0, 0, canvas.width, canvas.height);
-        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-        return canvas.toDataURL('image/jpeg', 0.9);
-    }
 
     function showImages() {
         const holder = byId('chat-images');
@@ -145,19 +123,6 @@
         }
         showImages();
     }
-
-    byId('chat-add-image').addEventListener('click', () => byId('chat-file').click());
-    byId('chat-file').addEventListener('change', async ({ target }) => {
-        await addImages(target.files);
-        target.value = ''; // The same file can be chosen again.
-        text.focus();
-    });
-    text.addEventListener('paste', (event) => {
-        const files = [...event.clipboardData.files].filter((file) => file.type.startsWith('image/'));
-        if (!files.length || byId('chat-add-image').hidden) return;
-        event.preventDefault();
-        addImages(files);
-    });
 
     // --- Skills ---
 
@@ -193,61 +158,12 @@
         warn(used, Boolean(size.error) || size.fits === false);
         if (size.fits === false) used.textContent += ' Too long for this model: use fewer skills, or another model.';
     }
-    byId('chat-skills')?.addEventListener('change', showSkills);
-    model.addEventListener('change', showSkills);
 
     // --- The options, kept from one visit to the next ---
 
-    const OPTIONS = `nadir-playground-${page.dataset.user}`;
-    const options = [...byId('chat-options').querySelectorAll('input, select, textarea')];
-    // A box goes with its group: a skill and a server can have the same name.
-    const optionName = (field) => (field.type === 'checkbox' ? `${field.closest('[id]').id}:${field.value}` : field.id);
-
-    function keepOptions() {
-        const values = options.map((field) => [optionName(field), field.type === 'checkbox' ? field.checked : field.value]);
-        try {
-            localStorage.setItem(OPTIONS, JSON.stringify(Object.fromEntries(values)));
-        } catch {
-            // The choices last as long as the page.
-        }
-    }
-
-    function restoreOptions() {
-        let kept;
-        try {
-            kept = JSON.parse(localStorage.getItem(OPTIONS)) ?? {};
-        } catch {
-            return;
-        }
-        for (const field of options) {
-            const value = kept[optionName(field)];
-            if (value === undefined) continue; // An option that is new.
-            // The former default was kept as a choice. Empty means the same, or the choice of a specialized model.
-            if (field.id === 'chat-length' && value === '2048') continue;
-            if (field.type === 'checkbox') field.checked = value === true;
-            else if (typeof value === 'string') restoreValue(field, value);
-        }
-    }
-
-    function restoreValue(field, value) {
-        const before = field.value;
-        field.value = value;
-        // A choice that is no longer in the list, or a number that is not valid.
-        if (field.value !== value || !field.checkValidity()) field.value = before;
-    }
-    byId('chat-options').addEventListener('input', () => {
-        keepOptions();
-        refresh();
-    });
+    const restoreOptions = globalThis.playgroundOptions(page.dataset.user, byId('chat-options'), refresh);
 
     // --- Sounds ---
-
-    const readFile = (file) => new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.addEventListener('load', () => resolve(reader.result));
-        reader.addEventListener('error', () => reject(reader.error));
-        reader.readAsDataURL(file);
-    });
 
     async function chooseSound(file) {
         const most = Number(page.dataset.mostSound);
@@ -263,12 +179,6 @@
             note.textContent = `${file.name} cannot be read.`;
         }
     }
-
-    byId('chat-add-sound').addEventListener('click', () => byId('chat-sound').click());
-    byId('chat-sound').addEventListener('change', async ({ target }) => {
-        if (target.files.length) await chooseSound(target.files[0]);
-        target.value = '';
-    });
 
     function player(parent, url) {
         const audio = add(parent, 'audio', 'chat-sound');
@@ -348,23 +258,6 @@
         if (message.text) add(bubble, 'p', '', message.text);
         if (message.sound) player(bubble, message.sound);
         places.set(message, bubble);
-    }
-
-    // Each measure is only shown when it is known.
-    const MEASURES = {
-        seconds: (done) => `Took ${done.seconds} s`,
-        width: (done) => `${done.width} × ${done.height}`,
-        sound_seconds: (done) => `${done.sound_seconds} s of sound`,
-        first_token_ms: (done) => `First token ${(done.first_token_ms / 1000).toFixed(2)} s`,
-        tokens_per_second: (done) => `${done.tokens_per_second} tokens/s`,
-        tokens: (done) => `${done.tokens} tokens`,
-        reused_tokens: (done) => `${done.reused_tokens} of ${done.prompt_tokens} prompt tokens reused`,
-    };
-
-    function measures(done) {
-        const parts = Object.keys(MEASURES).filter((name) => done[name] !== undefined).map((name) => MEASURES[name](done));
-        if (done.is_cut) parts.push('cut at the maximum length');
-        return parts.join(' · ');
     }
 
     function showImage(body, url) {
@@ -477,8 +370,7 @@
 
     // --- Tools ---
 
-    // Do what the model asks, once the user agrees. Gives what the model must know of it, and if it failed.
-    async function act(parent, call, turn, signal) {
+    function showCall(parent, call) {
         const box = add(parent, 'details', 'chat-call');
         const summary = add(box, 'summary');
         add(summary, 'span', 'font-semibold', call.name);
@@ -486,6 +378,12 @@
         const state = add(summary, 'span', 'text-slate-500');
         if (call.what) add(box, 'p', '', call.what);
         add(box, 'pre', '', shown(call.arguments));
+        return { box, state };
+    }
+
+    // Do what the model asks, once the user agrees. Gives what the model must know of it, and if it failed.
+    async function act(parent, call, turn, signal) {
+        const { box, state } = showCall(parent, call);
 
         function end(words, text, isWrong = false) {
             state.textContent = words;
@@ -501,10 +399,10 @@
         if (call.asks) {
             box.open = true;
             state.textContent = 'Waiting for you';
-            const choice = await agreement(box, call, signal);
-            if (choice === 'stop') return stopped();
-            if (choice === 'refuse') return end('Refused', 'The user refused this action. Do not try it again.');
         }
+        const choice = call.asks ? await agreement(box, call, signal) : 'allow';
+        if (choice === 'stop') return stopped();
+        if (choice === 'refuse') return end('Refused', 'The user refused this action. Do not try it again.');
         state.textContent = 'In progress…';
         return carryOut(call, turn, signal, end);
     }
@@ -566,24 +464,19 @@
 
     // --- The exchange with Nadir-MLX ---
 
-    // The date and the time where the user is: a model has no clock.
-    function now() {
-        const date = new Date();
-        const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
-        return { at: local.toISOString().slice(0, 16), zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
-    }
-
     const number = (id) => (byId(id).value === '' ? null : byId(id).valueAsNumber);
 
-    const chatRequest = (turn) => ({
-        messages: messages.map(({ sound: _sound, ...message }) => message),
-        system: byId('chat-system').value,
-        skills: skills(),
-        servers: turn.servers,
-        can_summarize: turn.canSummarize,
-        temperature: number('chat-temperature'),
-        max_tokens: number('chat-length'),
-    });
+    function chatRequest(turn) {
+        return {
+            messages: messages.map(({ sound: _sound, ...message }) => message),
+            system: byId('chat-system').value,
+            skills: skills(),
+            servers: turn.servers,
+            can_summarize: turn.canSummarize,
+            temperature: number('chat-temperature'),
+            max_tokens: number('chat-length'),
+        };
+    }
     // Read when the request leaves: "Try Again" takes the options of that moment.
     const REQUESTS = {
         chat: chatRequest,
@@ -604,26 +497,6 @@
         });
     }
     const send = (turn, signal) => post({ ...asked(turn.model), ...REQUESTS[turn.kind](turn) }, signal);
-
-    // One JSON event per line.
-    async function* events(response) {
-        const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-        let rest = '';
-        for (;;) {
-            const { value, done } = await reader.read();
-            if (done) return;
-            const lines = (rest + value).split('\n');
-            rest = lines.pop();
-            for (const line of lines) yield JSON.parse(line);
-        }
-    }
-
-    async function check(response) {
-        if (response.redirected) throw new Error('You are signed out. Reload the page.');
-        if (response.ok) return;
-        const refusal = await response.json().catch(() => ({}));
-        throw new Error(refusal.error || 'Nadir-MLX did not answer as expected. Reload the page.');
-    }
 
     async function receive(turn, view, signal) {
         const response = await send(turn, signal);
@@ -735,7 +608,7 @@
         return true;
     }
 
-    byId('chat-summarize').addEventListener('click', async () => {
+    async function summarizeNow() {
         const control = new AbortController();
         note.textContent = '';
         stopping = control;
@@ -744,7 +617,23 @@
         if (await summarize(turn, messages, 'You asked for it.', control.signal)) gaveUp = false;
         if (stopping === control) stopping = null;
         refresh();
-    });
+    }
+
+    /** Shows why there is no answer. Always false: there is nothing to go on with. */
+    function giveUp(error, turn, view, conversation) {
+        // Each question goes with the whole conversation: left there, this one would block all the next ones.
+        if (error.isBlocked) turn.refused = conversation.splice(conversation.indexOf(turn.question));
+        view.fail(failure(error), turn);
+        return false;
+    }
+
+    /** Keeps the answer in the conversation, with what its tools gave. */
+    async function useTools(calls, turn, view, conversation, signal) {
+        if (view.answer.text || calls.length) conversation.push({ role: 'assistant', text: view.answer.text, calls });
+        for (const call of calls) {
+            conversation.push({ role: 'tool', id: call.id, name: call.name, ...await act(view.node, call, turn, signal) });
+        }
+    }
 
     async function answer(turn, conversation, signal) {
         const view = answerView(turn.name);
@@ -754,22 +643,14 @@
         try {
             const end = await receive(turn, view, signal);
             if (end.is_full) return await makeRoom(turn, view, conversation, signal);
-            view.end(measures(end.done));
+            view.end(globalThis.answerMeasures(end.done));
             calls = end.calls ?? [];
             isLast = Boolean(end.is_last);
         } catch (error) {
-            if (!signal.aborted) {
-                // Each question goes with the whole conversation: left there, this one would block all the next ones.
-                if (error.isBlocked) turn.refused = conversation.splice(conversation.indexOf(turn.question));
-                view.fail(failure(error), turn);
-                return false;
-            }
+            if (!signal.aborted) return giveUp(error, turn, view, conversation);
             view.end(stopWords(turn));
         }
-        if (view.answer.text || calls.length) conversation.push({ role: 'assistant', text: view.answer.text, calls });
-        for (const call of calls) {
-            conversation.push({ role: 'tool', id: call.id, name: call.name, ...await act(view.node, call, turn, signal) });
-        }
+        await useTools(calls, turn, view, conversation, signal);
         if (isLast && !signal.aborted) {
             pause(view.node, turn);
             return false;
@@ -783,13 +664,6 @@
         text.style.height = 'auto';
         text.style.height = `${Math.min(text.scrollHeight, 200)}px`;
     }
-    text.addEventListener('input', fit);
-    text.addEventListener('keydown', (event) => {
-        // Enter also ends a word being composed, in Japanese for example.
-        if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
-        event.preventDefault();
-        byId('chat-form').requestSubmit();
-    });
 
     function optionsAreValid() {
         const wrong = [...byId('chat-options').querySelectorAll('input')].find((field) => !field.closest('[hidden][data-for]') && !field.checkValidity());
@@ -807,7 +681,7 @@
         showQuestion(message);
     }
 
-    byId('chat-form').addEventListener('submit', (event) => {
+    function submit(event) {
         event.preventDefault();
         const pictures = byId('chat-add-image').hidden ? [] : images;
         const file = kind() === 'transcription' ? sound : null;
@@ -827,10 +701,9 @@
         note.textContent = '';
         fit();
         ask(turn);
-    });
+    }
 
-    byId('chat-stop').addEventListener('click', () => stopping?.abort());
-    byId('chat-new').addEventListener('click', () => {
+    function startAgain() {
         stopping?.abort();
         stopping = null;
         stopReading();
@@ -844,12 +717,54 @@
         note.textContent = '';
         refresh();
         text.focus();
-    });
-    globalThis.addEventListener('pagehide', () => {
-        stopping?.abort();
-        stopReading();
-    });
+    }
 
+    function listen() {
+        model.addEventListener('change', refresh);
+        // The list of models follows what happens elsewhere: see live.js.
+        new MutationObserver(refresh).observe(model, { childList: true });
+        byId('chat-options-button').addEventListener('click', ({ currentTarget }) => {
+            const options = byId('chat-options');
+            options.hidden = !options.hidden;
+            currentTarget.setAttribute('aria-expanded', String(!options.hidden));
+        });
+        byId('chat-add-image').addEventListener('click', () => byId('chat-file').click());
+        byId('chat-file').addEventListener('change', async ({ target }) => {
+            await addImages(target.files);
+            target.value = ''; // The same file can be chosen again.
+            text.focus();
+        });
+        text.addEventListener('paste', (event) => {
+            const files = [...event.clipboardData.files].filter((file) => file.type.startsWith('image/'));
+            if (!files.length || byId('chat-add-image').hidden) return;
+            event.preventDefault();
+            addImages(files);
+        });
+        byId('chat-skills')?.addEventListener('change', showSkills);
+        model.addEventListener('change', showSkills);
+        byId('chat-add-sound').addEventListener('click', () => byId('chat-sound').click());
+        byId('chat-sound').addEventListener('change', async ({ target }) => {
+            if (target.files.length) await chooseSound(target.files[0]);
+            target.value = '';
+        });
+        byId('chat-summarize').addEventListener('click', summarizeNow);
+        text.addEventListener('input', fit);
+        text.addEventListener('keydown', (event) => {
+            // Enter also ends a word being composed, in Japanese for example.
+            if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+            event.preventDefault();
+            byId('chat-form').requestSubmit();
+        });
+        byId('chat-form').addEventListener('submit', submit);
+        byId('chat-stop').addEventListener('click', () => stopping?.abort());
+        byId('chat-new').addEventListener('click', startAgain);
+        globalThis.addEventListener('pagehide', () => {
+            stopping?.abort();
+            stopReading();
+        });
+    }
+
+    listen();
     restoreOptions();
     refresh();
     showSkills();

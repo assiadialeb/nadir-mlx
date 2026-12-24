@@ -107,7 +107,7 @@ GUEST
 echo "The virtual Mac reaches the Internet, not your network."
 
 # The machine itself refuses a job that is not a release or a run started by hand.
-tart exec -i "$vm" /bin/bash -c 'cat > "$HOME/check-job.sh"; chmod 755 "$HOME/check-job.sh"' <<GUEST
+tart exec -i "$vm" /bin/bash -c "cat > \"\$HOME/check-job.sh\"; chmod 755 \"\$HOME/check-job.sh\"" <<GUEST
 #!/bin/bash
 if [ "\$GITHUB_REPOSITORY" = "$repo" ]; then
   case "\$GITHUB_EVENT_NAME" in release | workflow_dispatch) exit 0 ;; esac
@@ -133,11 +133,11 @@ else
 fi
 
 # Through the input: never in a file of this Mac, nor in the list of its programs.
-printf '%s\n' "${answer#*$'\n'}" | tart exec -i "$vm" /bin/bash -lc '
+printf '%s\n' "${answer#*$'\n'}" | tart exec -i "$vm" /bin/bash -lc "
   read -r ACTIONS_RUNNER_INPUT_JITCONFIG
   export ACTIONS_RUNNER_INPUT_JITCONFIG
-  export ACTIONS_RUNNER_HOOK_JOB_STARTED="$HOME/check-job.sh"
-  cd "$HOME/actions-runner" && exec ./run.sh'
+  export ACTIONS_RUNNER_HOOK_JOB_STARTED=\"\$HOME/check-job.sh\"
+  cd \"\$HOME/actions-runner\" && exec ./run.sh"
 cleanup
 trap - EXIT INT TERM HUP
 if [ -z "$tag" ]; then

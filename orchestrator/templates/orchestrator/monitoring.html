@@ -51,7 +51,7 @@
                 {% csrf_token %}
                 <input type="hidden" name="tool" value="{{ tool.slug }}">
                 <label class="block px-4 py-3 space-y-2 border-t border-slate-200 text-sm"><span>Address<span class="setting-help">{{ tool.help }}</span></span>
-                    <input type="url" name="address" value="{{ address }}" required maxlength="500" spellcheck="false" autocapitalize="off" class="field w-full"></label>
+                    <input type="url" name="address" value="{{ address }}" required maxlength="500" spellcheck="false" class="field w-full"></label>
                 <p id="exposed" class="px-4 pb-3 text-sm text-amber-700" role="status" hidden>This address is not on this Mac, and it is not encrypted (http). Anyone on the way can read the key and all that Nadir sends. Use https if you can.</p>
                 {% if locked_by %}
                 <p class="px-4 py-3 border-t border-slate-200 text-sm text-amber-700">The keys are set by {{ locked_by }}. Change them there.</p>

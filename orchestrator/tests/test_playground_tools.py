@@ -400,7 +400,8 @@ def test_the_choices_are_kept_for_each_user_and_shown(page, talker) -> None:
     script = SCRIPT.read_text()
     # Before the page is first drawn, or the choices would not be seen.
     assert "    restoreOptions();\n    refresh();\n    showSkills();\n" in script
-    assert "`nadir-playground-${page.dataset.user}`" in script
+    assert "playgroundOptions(page.dataset.user, " in script
+    assert "`nadir-playground-${user}`" in SCRIPT.with_name("playground_options.js").read_text()
 
 
 # --- A tool that keeps failing (MLX-212) ---

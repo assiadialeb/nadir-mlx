@@ -262,4 +262,5 @@ def test_the_page_can_stop_a_summary_and_keeps_the_conversation() -> None:
     # Nothing changes before the summary is there, and the user did not stop.
     assert summarize.index("signal.throwIfAborted()") < summarize.index("conversation.splice(")
     assert "The conversation did not change." in summarize
-    assert "control.signal)" in script.split("byId('chat-summarize').addEventListener")[1].split("});")[0]
+    assert "control.signal)" in script.split("async function summarizeNow()")[1].split("\n    }\n")[0]
+    assert "byId('chat-summarize').addEventListener('click', summarizeNow)" in script
