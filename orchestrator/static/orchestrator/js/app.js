@@ -19,8 +19,9 @@
         if (button) copy(button);
     });
 
-    // Lists of choices that apply at once.
+    // Lists of choices that apply at once, but for the fields inside [data-waits]: they have their own button.
     document.addEventListener('change', (event) => {
+        if (event.target.closest('[data-waits]')) return;
         event.target.closest('[data-auto-submit]')?.requestSubmit();
     });
 })();

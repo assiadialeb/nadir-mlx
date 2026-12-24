@@ -518,6 +518,35 @@ label > .field {
     }
 }
 
+/* The colour of a series, beside its name. */
+.chart-key {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    background: rgb(var(--chart-other));
+}
+
+.chart-key[data-series='1'] {
+    background: rgb(var(--chart-1));
+}
+
+.chart-key[data-series='2'] {
+    background: rgb(var(--chart-2));
+}
+
+.chart-key[data-series='3'] {
+    background: rgb(var(--chart-3));
+}
+
+.chart-key[data-series='limit'] {
+    width: 18px;
+    height: 0;
+    border-top: 2px dashed rgb(var(--slate-500));
+    border-radius: 0;
+    background: none;
+}
+
 /* Stays in view while there is something to save. */
 .save-bar {
     position: sticky;

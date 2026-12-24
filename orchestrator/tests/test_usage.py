@@ -12,7 +12,7 @@ import pytest
 from django.db import OperationalError, connection
 from django.utils import timezone
 
-from orchestrator import people, usage, usage_report
+from orchestrator import people, usage, usage_periods, usage_report
 from orchestrator.models import UsageLine
 
 pytestmark = [pytest.mark.ticket("MLX-206"), pytest.mark.django_db]
@@ -169,7 +169,7 @@ def company() -> dict[str, int]:
 
 def _report(**asked: str) -> usage_report.Report:
     names = usage_report.Names()
-    return usage_report.make_report(usage_report.filtered(usage_report.read_period(asked), asked, names), names)
+    return usage_report.make_report(usage_report.filtered(usage_periods.read_period(asked), asked, names), names)
 
 
 def _read(rows: list[usage_report.Row]) -> dict[str, int]:

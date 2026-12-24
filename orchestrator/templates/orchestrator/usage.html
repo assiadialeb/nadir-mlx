@@ -1,4 +1,5 @@
 {% extends 'orchestrator/base.html' %}
+{% load static %}
 
 {% block title %}Usage — Nadir MLX{% endblock %}
 
@@ -42,52 +43,105 @@
     </section>
     {% endif %}
 
-    <form method="get" class="flex flex-wrap items-end gap-3"{% if period.name != 'dates' %} data-auto-submit{% endif %}>
-        <label class="space-y-1 text-sm"><span class="block font-semibold">Period</span>
-            <select name="period" class="field">{% for value, label in periods.items %}<option value="{{ value }}"{% if value == period.name %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-        {% if period.name == 'dates' %}
-        <label class="space-y-1 text-sm"><span class="block font-semibold">From</span>
-            <input type="date" name="from" value="{{ period.first|date:'Y-m-d' }}" class="field"></label>
-        <label class="space-y-1 text-sm"><span class="block font-semibold">To</span>
-            <input type="date" name="to" value="{{ period.last|date:'Y-m-d' }}" class="field"></label>
-        {% endif %}
-        {% for menu in menus %}
-        <label class="space-y-1 text-sm"><span class="block font-semibold">{{ menu.label }}</span>
-            <select name="{{ menu.name }}" class="field">{% for value, label in menu.choices %}<option value="{{ value }}"{% if value == menu.value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-        {% endfor %}
-        <button type="submit" class="btn">Show</button>
-    </form>
-
-    <p class="text-sm">From {{ period.first|date:"j F Y" }} to {{ period.last|date:"j F Y" }}.</p>
-
-    {% if report.total.amounts.requests %}
-    {% for title, rows in report.tables %}
-    <section aria-label="{{ title }}">
-        <h2 class="group-title">{{ title }}</h2>
-        <div class="card overflow-x-auto">
-            <table class="data-table">
-                <thead><tr>
-                    <th scope="col">Name</th>
-                    {% if report.total.cost %}<th scope="col" class="text-right">Cost</th>{% endif %}
-                    <th scope="col" class="text-right">Requests</th>
-                    <th scope="col" class="text-right">Tokens read</th>
-                    <th scope="col" class="text-right">From the cache</th>
-                    <th scope="col" class="text-right">Tokens written</th>
-                    {% if report.total.amounts.images %}<th scope="col" class="text-right">Images</th>{% endif %}
-                    {% if report.total.amounts.characters %}<th scope="col" class="text-right">Characters spoken</th>{% endif %}
-                    {% if report.total.amounts.milliseconds %}<th scope="col" class="text-right">Recordings</th>{% endif %}
-                </tr></thead>
-                <tbody>{% for row in rows %}
-                    <tr><td class="break-words">{{ row.name }}</td>{% include 'orchestrator/partials/usage_cells.html' with total=report.total.amounts cost=report.total.cost %}</tr>
-                {% endfor %}</tbody>
-                {% if rows|length > 1 %}<tfoot><tr class="font-semibold"><td>Total</td>{% include 'orchestrator/partials/usage_cells.html' with row=report.total total=report.total.amounts cost=report.total.cost %}</tr></tfoot>{% endif %}
-            </table>
+    <form method="get" class="space-y-5" data-auto-submit aria-label="Choose what to show">
+        <input type="hidden" name="on" value="{{ period.last|date:'Y-m-d' }}">
+        <div class="flex flex-wrap items-center gap-3">
+            <div class="seg" role="radiogroup" aria-label="Period">{% for value, label in periods.items %}<label><input type="radio" name="period" value="{{ value }}" class="sr-only"{% if value == period.name %} checked{% endif %}>{{ label }}</label>{% endfor %}</div>
+            {% if period.name == 'dates' %}
+            <div class="flex flex-wrap items-center gap-2 text-sm" data-waits>
+                <label class="flex items-center gap-2">From <input type="date" name="from" value="{{ period.first|date:'Y-m-d' }}" class="field"></label>
+                <label class="flex items-center gap-2">to <input type="date" name="to" value="{{ period.last|date:'Y-m-d' }}" class="field"></label>
+                <button type="submit" class="btn">Show</button>
+            </div>
+            {% else %}
+            <input type="hidden" name="from" value="{{ period.first|date:'Y-m-d' }}">
+            <input type="hidden" name="to" value="{{ period.last|date:'Y-m-d' }}">
+            <div class="flex items-center gap-2">
+                {% if before %}<a href="?{{ before }}" class="btn" aria-label="Before">{% include 'orchestrator/partials/icon.html' with name='back' size=13 %}</a>{% endif %}
+                <h2 class="text-sm font-semibold">{{ period.title }}</h2>
+                {% if after %}<a href="?{{ after }}" class="btn" aria-label="After">{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</a>{% endif %}
+            </div>
+            {% endif %}
         </div>
-    </section>
-    {% endfor %}
-    <p class="text-xs text-slate-500">Tokens from the cache are among those read. {% if report.total.amounts.estimates %}{{ report.total.amounts.estimates|floatformat:"0g" }} request{{ report.total.amounts.estimates|pluralize }} {{ report.total.amounts.estimates|pluralize:"has,have" }} an estimated count: the model did not give its own. {% endif %}After {{ months }} months, only the totals of each day are kept.</p>
-    {% else %}
-    <p class="card p-4 text-sm text-slate-500">No request in this period.</p>
-    {% endif %}
+        <div class="flex flex-wrap items-center gap-2">
+            {% for menu in menus %}<select name="{{ menu.name }}" class="field max-w-full" aria-label="{{ menu.label }}">{% for value, label in menu.choices %}<option value="{{ value }}"{% if value == menu.value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+            {% endfor %}
+            <noscript><button type="submit" class="btn">Show</button></noscript>
+            {% if everything %}<a href="?{{ everything }}" class="btn">Show all</a>{% endif %}
+        </div>
+
+        {% if report.total.amounts.requests %}
+        <section class="card space-y-3 p-4" aria-labelledby="chart-title">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <p class="text-2xl font-semibold">{{ headline }}</p>
+                    <h2 class="text-xs text-slate-500" id="chart-title">{% for value, label in measures.items %}{% if value == choices.measure %}{{ label }}{% endif %}{% endfor %}, {{ period.title }}</h2>
+                </div>
+                <div class="flex min-w-0 max-w-full flex-wrap gap-2">
+                    <div class="max-w-full seg-scroll"><div class="seg" role="radiogroup" aria-label="What to count">{% for value, label in measures.items %}<label><input type="radio" name="measure" value="{{ value }}" class="sr-only"{% if value == choices.measure %} checked{% endif %}>{{ label }}</label>{% endfor %}</div></div>
+                    <div class="seg" role="radiogroup" aria-label="How to count">
+                        <label><input type="radio" name="view" value="steps" class="sr-only"{% if choices.view == 'steps' %} checked{% endif %}>Each {{ unit }}</label>
+                        <label><input type="radio" name="view" value="sum" class="sr-only"{% if choices.view == 'sum' %} checked{% endif %}>{% if period.name == 'month' %}Since the 1st{% else %}Since the start{% endif %}</label>
+                    </div>
+                </div>
+            </div>
+            {% if chart %}
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+                {% if not chart.adds_up %}{% for series in chart.series %}<span class="flex items-center gap-1.5"><span class="chart-key" data-series="{{ series.colour }}"></span>{{ series.name }}</span>{% endfor %}{% endif %}
+                {% if chart.limit %}<span class="flex items-center gap-1.5"><span class="chart-key" data-series="limit"></span>Budget of the month: {{ chart.limit.shown }}</span>{% endif %}
+                {% if choices.measure == 'tokens' and choices.view == 'steps' %}<label class="ml-auto flex items-center gap-1.5"><input type="checkbox" name="kinds" value="yes"{% if choices.kinds %} checked{% endif %}>Read and written apart</label>{% elif choices.kinds %}<input type="hidden" name="kinds" value="yes">{% endif %}
+            </div>
+            <div class="h-72"><canvas id="usage-chart" role="img" aria-label="Chart of the period. The same numbers are in the table below it."></canvas></div>
+            <details>
+                <summary class="text-xs text-slate-500">Numbers of the chart</summary>
+                <div class="mt-2 max-h-72 overflow-auto">
+                    <table class="data-table">
+                        <thead><tr><th scope="col">{{ unit|capfirst }}</th>{% if chart.series|length > 1 %}{% for series in chart.series %}<th scope="col" class="text-right">{{ series.name }}</th>{% endfor %}{% endif %}<th scope="col" class="text-right">Total</th></tr></thead>
+                        <tbody>{% for name, values, total in chart_table %}<tr><th scope="row">{{ name }}</th>{% if chart.series|length > 1 %}{% for value in values %}<td class="text-right">{{ value }}</td>{% endfor %}{% endif %}<td class="text-right">{{ total }}</td></tr>{% endfor %}</tbody>
+                    </table>
+                </div>
+            </details>
+            {% else %}
+            <p class="text-sm text-slate-500">The hours are not known any more: after {{ months }} months, only the totals of each day are kept. Choose a month to see its days.</p>
+            {% endif %}
+        </section>
+
+        <section class="space-y-2" aria-label="{% for value, label in splits.items %}{% if value == choices.split %}{{ label }}{% endif %}{% endfor %}">
+            <div class="flex flex-wrap items-center gap-3">
+                <div class="seg" role="radiogroup" aria-label="Table">{% for value, label in splits.items %}<label><input type="radio" name="split" value="{{ value }}" class="sr-only"{% if value == choices.split %} checked{% endif %}>{{ label }}</label>{% endfor %}</div>
+                <span class="text-xs text-slate-500">Click a name to see it alone.</span>
+            </div>
+            <div class="card overflow-x-auto">
+                <table class="data-table">
+                    <thead><tr>
+                        <th scope="col">Name</th>
+                        <th scope="col" class="text-right">Share</th>
+                        {% if report.total.cost %}<th scope="col" class="text-right">Cost</th>{% endif %}
+                        <th scope="col" class="text-right">Requests</th>
+                        <th scope="col" class="text-right">Tokens read</th>
+                        <th scope="col" class="text-right">From the cache</th>
+                        <th scope="col" class="text-right">Tokens written</th>
+                        {% if report.total.amounts.images %}<th scope="col" class="text-right">Images</th>{% endif %}
+                        {% if report.total.amounts.characters %}<th scope="col" class="text-right">Characters spoken</th>{% endif %}
+                        {% if report.total.amounts.milliseconds %}<th scope="col" class="text-right">Recordings</th>{% endif %}
+                    </tr></thead>
+                    <tbody>{% for row in rows %}
+                        <tr><td class="break-words"><a href="?{{ row_query }}&amp;{{ row_filter }}={{ row.value|urlencode:'' }}" class="hover:underline">{{ row.name }}</a></td><td class="text-right">{{ row.share }}</td>{% include 'orchestrator/partials/usage_cells.html' with total=report.total.amounts cost=report.total.cost %}</tr>
+                    {% endfor %}</tbody>
+                    {% if rows|length > 1 %}<tfoot><tr class="font-semibold"><td>Total</td><td></td>{% include 'orchestrator/partials/usage_cells.html' with row=report.total total=report.total.amounts cost=report.total.cost %}</tr></tfoot>{% endif %}
+                </table>
+            </div>
+            <p class="text-xs text-slate-500">Tokens from the cache are among those read. {% if report.total.amounts.estimates %}{{ report.total.amounts.estimates|floatformat:"0g" }} request{{ report.total.amounts.estimates|pluralize }} {{ report.total.amounts.estimates|pluralize:"has,have" }} an estimated count: the model did not give its own. {% endif %}After {{ months }} months, only the totals of each day are kept.</p>
+        </section>
+        {% else %}
+        <p class="card p-4 text-sm text-slate-500">No request in this period.</p>
+        {% for name, value in choices.items %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+        {% endif %}
+    </form>
 </div>
+{% if chart and report.total.amounts.requests %}
+{{ chart|json_script:"usage-data" }}
+<script src="{% static 'orchestrator/vendor/chart.umd.min.js' %}" defer></script>
+<script src="{% static 'orchestrator/js/usage_chart.js' %}" defer></script>
+{% endif %}
 {% endblock %}
