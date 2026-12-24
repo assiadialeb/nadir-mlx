@@ -56,6 +56,7 @@ To contribute, or to run Nadir without the app: [installation from source](docs/
 | **Monitoring tool** | Send the measures of your models to Langfuse, Phoenix or another tool, and the texts, with private data hidden, for those that you choose ([how it works](docs/usage/monitoring-tools.md)) |
 | **People, groups and keys** | A key for each person and each app, and the models that each team can use ([how it works](docs/usage/people-and-keys.md)) |
 | **Usage** | Tokens, images and sound by person, group and model, without keeping what is written ([what is counted](docs/usage/usage.md)) |
+| **Prices and budgets** | A price for each model, a monthly budget for each person or team ([full example](docs/usage/prices-and-budgets.md)) |
 | **Batch API** | OpenAI-compatible `/v1/files` + `/v1/batches` for chat JSONL; streaming upload; incremental output; auto worker |
 | **Gateway façades** | Anthropic Messages, OpenAI Responses, Ollama `/api/*` on the same port as chat |
 | **MCP server** | Claude, Cursor and others can start, stop, tune and measure the models (`serve --with-mcp`) |

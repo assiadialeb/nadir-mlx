@@ -13,6 +13,8 @@ OPENAI_TYPE_BY_CODE: dict[str, str] = {
     "protection_blocked": "invalid_request_error",
     "protection_failed": "server_error",
     "invalid_api_key": "authentication_error",
+    "insufficient_quota": "insufficient_quota",
+    "rate_limit_exceeded": "rate_limit_error",
     "model_unavailable": "server_error",
     "upstream_queue_timeout": "server_error",
     "gateway_timeout": "server_error",

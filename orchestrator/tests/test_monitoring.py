@@ -327,6 +327,7 @@ def test_an_error_of_the_engine_gives_its_type_only(engine, tool, stream: bool) 
 @pytest.mark.ac("MLX-201:AC5")
 @pytest.mark.parametrize(("path", "code", "name"), [
     ("/v1/chat/completions", "model_not_found", ""), ("/v1/messages", "model_unavailable", "translator"),
+    ("/api/chat", "model_not_found", ""),
 ])
 def test_a_name_is_sent_only_when_nadir_knows_it(engine, tool, monkeypatch, path, code, name) -> None:
     def refuse(_model: str) -> None:

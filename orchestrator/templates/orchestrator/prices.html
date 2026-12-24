@@ -1,0 +1,56 @@
+{% extends 'orchestrator/base.html' %}
+{% load static %}
+
+{% block title %}Prices — Nadir MLX{% endblock %}
+
+{% block page %}
+<header class="flex flex-wrap items-center gap-2 px-6 py-3 border-b border-slate-200">
+    <div class="flex-1 min-w-[180px]">
+        <h1 class="text-lg font-bold">Prices</h1>
+        <p class="text-xs text-slate-500">What the use of each model costs your teams. An empty price is free.</p>
+    </div>
+    <a href="{% url 'usage' %}" class="btn">Back to Usage</a>
+</header>
+
+<div class="max-w-3xl mx-auto px-6 py-6 space-y-6">
+    {% include 'orchestrator/partials/messages.html' %}
+
+    <form method="post" action="{% url 'currency_choose' %}" class="card" data-title="Change the currency?" data-confirm="No amount is converted: the prices, the budgets and the past costs keep their numbers, with the new currency." data-button="Change">
+        <div class="setting flex-wrap">
+            {% csrf_token %}
+            <div class="setting-name"><label for="currency">Currency</label>
+                <span class="setting-help">Changing it does not convert the amounts, past or future.</span></div>
+            <select name="currency" id="currency" class="field">{% for code, name in currencies %}<option value="{{ code }}"{% if code == currency %} selected{% endif %}>{{ name }} ({{ code }})</option>{% endfor %}</select>
+            <button type="submit" class="btn">Change…</button>
+        </div>
+    </form>
+
+    {% if rows %}
+    <form method="post" action="{% url 'prices_save' %}" class="space-y-3">
+        {% csrf_token %}
+        <div class="card">
+            {% for row in rows %}
+            <fieldset class="setting flex-wrap">
+                <legend class="sr-only">{{ row.name }}</legend>
+                <input type="hidden" name="name" value="{{ row.name }}">
+                <div class="setting-name break-words"><span>{{ row.name }}</span>
+                    {% if row.model %}<span class="setting-help">All empty: the prices of {{ row.model }}.</span>{% endif %}</div>
+                <div class="flex flex-wrap gap-2">{% with number=forloop.counter0 %}{% for unit in row.units %}
+                    <label class="space-y-1 text-xs"><span class="block">{{ unit.label }}</span>
+                        <input type="number" name="{{ unit.name }}-{{ number }}" value="{{ unit.value }}" min="0" max="1000000" step="0.0001" class="field w-24">
+                        <span class="block text-slate-500">{{ currency }} for {{ unit.per }}</span></label>
+                {% endfor %}{% endwith %}</div>
+            </fieldset>
+            {% endfor %}
+        </div>
+        <p class="text-xs text-slate-500">A new price is for the next requests. The past costs do not change. If you rename a model, write its price again.</p>
+        {% if gone %}<p class="text-xs text-slate-500">No model has these names now, their prices are kept: {{ gone|join:", " }}.</p>{% endif %}
+        <button type="submit" class="btn btn--main">Save</button>
+    </form>
+    {% else %}
+    <p class="card p-4 text-sm text-slate-500">No model yet. Start one in Models.</p>
+    {% endif %}
+</div>
+{% include 'orchestrator/partials/confirm_sheet.html' %}
+<script src="{% static 'orchestrator/js/sheets.js' %}" defer></script>
+{% endblock %}

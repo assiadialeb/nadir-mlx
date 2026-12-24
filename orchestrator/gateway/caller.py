@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from django.db import close_old_connections, connection
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from orchestrator.budgets import read_accounts
 from orchestrator.gateway.router import GatewayRouteError
 from orchestrator.models import GroupMember, GroupModel, Person, PersonKey
 from orchestrator.people import KEY_START, fingerprint
@@ -30,6 +31,12 @@ class Caller:
     is_administrator: bool = False
     # The main group: what the person uses is counted for it.
     group_id: int | None = None
+    # Why a request to a model is refused now: a budget is used up.
+    refusal: str = ""
+    # Empty: no limit.
+    requests_at_once: int | None = None
+    # An overnight job has a pace of its own.
+    is_job: bool = False
     # Benchmarks are not counted.
     is_counted: bool = True
 
@@ -90,12 +97,15 @@ def callers_with_keys(keys: Iterable[str]) -> dict[str, Caller]:
     _drop_dead_connection()
     found = list(
         PersonKey.objects.filter(fingerprint__in=prints, person__is_active=True)
-        .order_by().values_list("fingerprint", "person_id", "pk", "person__main_group_id")
+        .order_by().values_list("fingerprint", "person_id", "pk", "person__main_group_id", "person__requests_at_once")
     )
-    models = _models_of({person_id for _mark, person_id, *_rest in found})
+    models, accounts = _models_of({person_id for _mark, person_id, *_rest in found}), read_accounts()
     return {
-        prints[mark]: Caller(person_id, key_id, models[person_id], group_id=group_id)
-        for mark, person_id, key_id, group_id in found
+        prints[mark]: Caller(
+            person_id, key_id, models[person_id], group_id=group_id,
+            refusal=accounts.refusal(person_id, group_id), requests_at_once=at_once,
+        )
+        for mark, person_id, key_id, group_id, at_once in found
     }
 
 
@@ -118,7 +128,10 @@ def caller_for_person(person_id: str) -> Caller | None:
     person = Person.objects.filter(pk=person_id, is_active=True).first() if person_id.isdecimal() else None
     if person is None:
         return None
-    return Caller(person.pk, models=_models_of({person.pk})[person.pk], group_id=person.main_group_id)
+    return Caller(
+        person.pk, models=_models_of({person.pk})[person.pk], group_id=person.main_group_id, is_job=True,
+        refusal=read_accounts().refusal(person.pk, person.main_group_id),
+    )
 
 
 def _drop_dead_connection() -> None:

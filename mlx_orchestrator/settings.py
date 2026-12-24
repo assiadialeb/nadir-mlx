@@ -19,6 +19,7 @@ from django.core.exceptions import ImproperlyConfigured
 from mlx_orchestrator.database import build_database_config
 from mlx_orchestrator.local_secret import resolve_django_secret_key
 from mlx_orchestrator.paths import CODE_DIR, nadir_home
+from mlx_orchestrator.time_zone import time_zone_of_this_mac
 from mlx_orchestrator.user_settings import apply_settings_file, forget_applied_settings
 
 # The code. Everything Nadir writes goes under NADIR_HOME, the same folder by default.
@@ -188,7 +189,7 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = 'en-us'
 
-TIME_ZONE = 'Europe/Paris'
+TIME_ZONE = time_zone_of_this_mac()
 
 USE_I18N = True
 

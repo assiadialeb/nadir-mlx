@@ -9,6 +9,7 @@ from weakref import WeakKeyDictionary
 from fastapi import Header, Query
 from starlette.concurrency import run_in_threadpool
 
+from orchestrator.budgets import read_accounts
 from orchestrator.env_utils import env_str
 from orchestrator.gateway.caller import ADMINISTRATOR, UNCOUNTED, Caller, caller_for_person, callers_with_keys, set_caller
 from orchestrator.gateway.router import GatewayRouteError
@@ -70,6 +71,7 @@ def find_callers(requests: list[SentKeys]) -> list[Caller | None]:
 def _for_administrator(sent: SentKeys) -> Caller | None:
     if sent.person:
         return caller_for_person(sent.person)
+    read_accounts()  # What the administrator uses has a price too.
     return ADMINISTRATOR if sent.is_counted else UNCOUNTED
 
 

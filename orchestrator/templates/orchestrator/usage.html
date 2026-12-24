@@ -8,6 +8,7 @@
         <h1 class="text-lg font-bold">Usage</h1>
         <p class="text-xs text-slate-500">How much each person and each app uses the models. Numbers only: Nadir does not keep what they write.</p>
     </div>
+    <a href="{% url 'prices' %}" class="btn">Prices</a>
     <a href="{% url 'usage_file' %}?{{ file_query }}" class="btn">Export as CSV</a>
 </header>
 
@@ -19,6 +20,26 @@
         <p class="font-semibold">{{ waiting.count|floatformat:"0g" }} request{{ waiting.count|pluralize }} could not be written yet.</p>
         <p class="text-xs text-slate-500">The first one is of {{ waiting.since|date:"j F Y, H:i" }}. Nadir keeps them in memory and tries again every second: do not stop it now. The gateway log says why.</p>
     </div>
+    {% endif %}
+
+    {% if budgets %}
+    <section aria-labelledby="budgets-title">
+        <h2 class="group-title" id="budgets-title">Budgets of this month</h2>
+        <div class="card overflow-x-auto">
+            <table class="data-table">
+                <thead><tr><th scope="col">Name</th><th scope="col" class="text-right">Used</th><th scope="col" class="text-right">Budget</th><th scope="col">State</th></tr></thead>
+                <tbody>{% for budget in budgets %}
+                    <tr>
+                        <td class="break-words">{{ budget.owner.name }}</td>
+                        <td class="text-right">{{ budget.shown_use }}</td>
+                        <td class="text-right">{{ budget.shown_limit }}</td>
+                        <td>{% if budget.is_reached %}<span class="text-rose-600">{{ budget.percent }} %: {% if budget.owner.budget_refuses %}requests refused{% else %}budget used up{% endif %}</span>{% elif budget.is_near %}<span class="text-amber-700">{{ budget.percent }} %: almost used up</span>{% else %}{{ budget.percent }} %{% endif %}</td>
+                    </tr>
+                {% endfor %}</tbody>
+            </table>
+        </div>
+        <p class="mt-2 text-xs text-slate-500">The budgets start again on {{ next_month|date:"j F Y" }}. Change them in <a href="{% url 'people' %}" class="underline">People</a>.</p>
+    </section>
     {% endif %}
 
     <form method="get" class="flex flex-wrap items-end gap-3"{% if period.name != 'dates' %} data-auto-submit{% endif %}>
@@ -47,6 +68,7 @@
             <table class="data-table">
                 <thead><tr>
                     <th scope="col">Name</th>
+                    {% if report.total.cost %}<th scope="col" class="text-right">Cost</th>{% endif %}
                     <th scope="col" class="text-right">Requests</th>
                     <th scope="col" class="text-right">Tokens read</th>
                     <th scope="col" class="text-right">From the cache</th>
@@ -56,9 +78,9 @@
                     {% if report.total.amounts.milliseconds %}<th scope="col" class="text-right">Recordings</th>{% endif %}
                 </tr></thead>
                 <tbody>{% for row in rows %}
-                    <tr><td class="break-words">{{ row.name }}</td>{% include 'orchestrator/partials/usage_cells.html' with total=report.total.amounts %}</tr>
+                    <tr><td class="break-words">{{ row.name }}</td>{% include 'orchestrator/partials/usage_cells.html' with total=report.total.amounts cost=report.total.cost %}</tr>
                 {% endfor %}</tbody>
-                {% if rows|length > 1 %}<tfoot><tr class="font-semibold"><td>Total</td>{% include 'orchestrator/partials/usage_cells.html' with row=report.total total=report.total.amounts %}</tr></tfoot>{% endif %}
+                {% if rows|length > 1 %}<tfoot><tr class="font-semibold"><td>Total</td>{% include 'orchestrator/partials/usage_cells.html' with row=report.total total=report.total.amounts cost=report.total.cost %}</tr></tfoot>{% endif %}
             </table>
         </div>
     </section>

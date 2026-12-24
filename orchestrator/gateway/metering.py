@@ -12,7 +12,7 @@ from typing import Any
 
 from django.utils import timezone
 
-from orchestrator import usage
+from orchestrator import budgets, usage
 from orchestrator.gateway.caller import current_caller
 from orchestrator.gateway.protocol.chat_sse import ChatSseEvent
 from orchestrator.gateway.protocol.token_estimate import estimate_chat_tokens, estimate_text_tokens
@@ -35,6 +35,7 @@ class Meter:
         self._caller = current_caller()
         self._at = timezone.now()
         self._mode, self._model = target.launch_mode, target.alias
+        self._price = budgets.accounts().prices.get(target.alias.casefold())
         self._body = body or {}
         self._usage: dict[str, Any] = {}
         self._pieces = self._characters = 0
@@ -80,7 +81,7 @@ class Meter:
     def _line(self) -> UsageLine:
         return UsageLine(
             at=self._at, person=self._caller.person_id, key=self._caller.key_id, group=self._caller.group_id,
-            model=self._model, **self._amounts(),
+            model=self._model, price=self._price, **self._amounts(),
         )
 
     def _amounts(self) -> dict[str, Any]:

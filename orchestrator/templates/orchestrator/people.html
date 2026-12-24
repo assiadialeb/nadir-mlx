@@ -47,10 +47,10 @@
             <div class="setting flex-wrap" id="{{ row.place }}">
                 <div class="setting-name">
                     <span>{{ person.name }}</span>{% if not person.is_active %} <span class="text-rose-600">Suspended</span>{% endif %}
-                    <span class="setting-help">{% if person.is_app %}App{% else %}Person{% endif %} · {{ person.main_group.name|default:"no group: no model" }} · {{ row.keys|length }} key{{ row.keys|length|pluralize }}</span>
+                    <span class="setting-help">{% if person.is_app %}App{% else %}Person{% endif %} · {{ person.main_group.name|default:"no group: no model" }} · {{ row.keys|length }} key{{ row.keys|length|pluralize }}{% if row.limits %} · {{ row.limits }}{% endif %}</span>
                 </div>
                 <details class="-mx-3.5 basis-[calc(100%+28px)]"{% if open == row.place %} open{% endif %}>
-                    <summary class="details-link">Groups and keys<span class="sr-only"> of {{ person.name }}</span>{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</summary>
+                    <summary class="details-link">Groups, keys and limits<span class="sr-only"> of {{ person.name }}</span>{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</summary>
                     <div class="space-y-4 px-3.5 pt-2">
                         <div class="space-y-2 text-sm">
                             <h3 class="font-semibold">Keys</h3>
@@ -101,10 +101,10 @@
             <div class="setting flex-wrap" id="{{ row.place }}">
                 <div class="setting-name">
                     <span>{{ group.name }}</span>
-                    <span class="setting-help">{{ row.count }} model{{ row.count|pluralize }} · {% for person in row.people %}{{ person.name }}{% if not forloop.last %}, {% endif %}{% empty %}nobody{% endfor %}</span>
+                    <span class="setting-help">{{ row.count }} model{{ row.count|pluralize }} · {% for person in row.people %}{{ person.name }}{% if not forloop.last %}, {% endif %}{% empty %}nobody{% endfor %}{% if row.limits %} · {{ row.limits }}{% endif %}</span>
                 </div>
                 <details class="-mx-3.5 basis-[calc(100%+28px)]"{% if open == row.place %} open{% endif %}>
-                    <summary class="details-link">Models<span class="sr-only"> of {{ group.name }}</span>{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</summary>
+                    <summary class="details-link">Models and budget<span class="sr-only"> of {{ group.name }}</span>{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</summary>
                     <div class="space-y-4 px-3.5 pt-2">
                         <form method="post" action="{% url 'group_change' group.pk %}" class="space-y-3">
                             {% csrf_token %}

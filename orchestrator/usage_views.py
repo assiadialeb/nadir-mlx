@@ -1,15 +1,18 @@
-"""The Usage page and its file (MLX-206)."""
+"""The Usage page, its file (MLX-206), and the prices (MLX-207)."""
 
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import Any
 from urllib.parse import urlencode
 
+from django.contrib import messages
 from django.http import HttpRequest, HttpResponse
-from django.shortcuts import render
-from django.views.decorators.http import require_GET
+from django.shortcuts import redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_GET, require_POST
 
-from . import people, usage, usage_report
+from . import budgets, costs, people, usage, usage_report
 from .settings_views import staff_only
 
 _FILTERS = ("person", "group", "model")
@@ -33,9 +36,13 @@ def _by_name(rows: dict[int, str]) -> list[tuple[str, str]]:
 def usage_view(request: HttpRequest) -> HttpResponse:
     period, names = usage_report.read_period(request.GET), usage_report.Names()
     asked = {name: request.GET.get(name, "") for name in _FILTERS}
-    report = usage_report.make_report(usage_report.filtered(period, asked, names), names)
+    report, now = usage_report.make_report(usage_report.filtered(period, asked, names), names), timezone.now()
+    code = costs.currency()
+    for row in (report.total, *report.people, *report.groups, *report.models):
+        row.shown_cost = costs.as_money(row.cost, code)
     return render(request, "orchestrator/usage.html", {
         "period": period, "periods": usage_report.PERIODS, "menus": _choices(names, asked, [row.name for row in report.models]), "report": report,
+        "budgets": budgets.budgets_of_the_month(now), "next_month": budgets.next_month(now),
         "waiting": usage.lines_that_cannot_be_written(), "months": usage.months_of_detail(),
         "file_query": urlencode({"period": "dates", "from": period.first, "to": period.last, **asked}),
     })
@@ -50,3 +57,54 @@ def usage_file_view(request: HttpRequest) -> HttpResponse:
     file = HttpResponse("\ufeff" + usage_report.as_csv(lines, names), content_type="text/csv; charset=utf-8")
     file["Content-Disposition"] = f'attachment; filename="nadir-usage-{period.first}-{period.last}.csv"'
     return file
+
+
+@staff_only
+@require_GET
+def prices_view(request: HttpRequest) -> HttpResponse:
+    own, names = costs.current_prices(), costs.names_to_price()
+    rows = []
+    for row in names:
+        price = own.get(row.name.casefold())
+        amounts = price.amounts() if price else {}
+        rows.append({"name": row.name, "model": "" if row.name == row.model else row.model, "units": [
+            {"name": unit, "label": costs.UNITS[unit].label, "per": costs.UNITS[unit].per, "value": _plain(amounts.get(unit))} for unit in row.units
+        ]})
+    gone = sorted(own.keys() - {row.name.casefold() for row in names})
+    return render(request, "orchestrator/prices.html", {
+        "rows": rows, "gone": gone, "currency": costs.currency(),
+        "currencies": [(code, name) for code, (name, _symbol) in costs.CURRENCIES.items()],
+    })
+
+
+def _plain(price: Decimal | None) -> str:
+    return "" if price is None else f"{price.normalize():f}"
+
+
+@staff_only
+@require_POST
+def save_prices_view(request: HttpRequest) -> HttpResponse:
+    """Each field is named after its unit. They come in the order of the names."""
+    written = {
+        name: {unit: request.POST.get(f"{unit}-{number}", "") for unit in costs.UNITS}
+        for number, name in enumerate(request.POST.getlist("name"))
+    }
+    try:
+        changed = costs.save_prices(request.user.get_username(), written)
+    except ValueError as error:
+        messages.error(request, f"Nothing was changed. {error}")
+    else:
+        messages.success(request, "Saved. The next requests use these prices." if changed else "No price changed.")
+    return redirect("prices")
+
+
+@staff_only
+@require_POST
+def choose_currency_view(request: HttpRequest) -> HttpResponse:
+    try:
+        costs.choose_currency(request.user.get_username(), request.POST.get("currency", ""))
+    except ValueError as error:
+        messages.error(request, f"Nothing was changed. {error}")
+    else:
+        messages.success(request, "Currency saved. No amount was converted.")
+    return redirect("prices")

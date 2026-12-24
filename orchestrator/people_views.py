@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from django.contrib import messages
@@ -11,7 +11,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_GET, require_POST
 
-from . import people, secret_store
+from . import budgets, costs, people, secret_store
 from .models import PeopleChange, PeopleGroup, Person, PersonKey
 from .settings_views import staff_only
 
@@ -25,6 +25,7 @@ def _person_rows(groups: list[PeopleGroup]) -> list[dict[str, Any]]:
         rows.append({
             "person": person, "keys": person.keys.all(), "place": f"person-{person.pk}",
             "groups": [{"group": group, "is_in": group.pk in mine} for group in groups],
+            "limits": people.limits_in_words(person),
         })
     return rows
 
@@ -36,6 +37,7 @@ def _group_rows(groups: list[PeopleGroup], names: list[str]) -> list[dict[str, A
         gone = sorted(given - {name.casefold() for name in names})
         rows.append({
             "group": group, "place": f"group-{group.pk}", "count": len(given), "people": group.people.all(),
+            "limits": people.limits_in_words(group),
             "models": [{"name": name, "is_given": name.casefold() in given} for name in names]
             + [{"name": name, "is_given": True, "is_gone": True} for name in gone],
         })
@@ -52,8 +54,15 @@ def _page(request: HttpRequest, **more: Any) -> HttpResponse:
         "new_groups": [{"group": group, "is_in": False} for group in groups],
         "new_models": [{"name": name, "is_given": False} for name in names],
         "changes": PeopleChange.objects.all()[:CHANGES_SHOWN], "changes_shown": CHANGES_SHOWN,
-        "longest_name": people.LONGEST_NAME, "open": request.GET.get("open", ""), **more,
+        "longest_name": people.LONGEST_NAME, "currency": costs.currency(), "open": request.GET.get("open", ""), **more,
     })
+
+
+Limits = Callable[[Mapping[str, str]], dict[str, Any]]
+
+
+def _person_limits(form: Mapping[str, str]) -> dict[str, Any]:
+    return {**budgets.read_budget(form), "requests_at_once": budgets.read_requests_at_once(form)}
 
 
 def _back(place: str = "") -> HttpResponse:
@@ -61,9 +70,11 @@ def _back(place: str = "") -> HttpResponse:
     return redirect(reverse("people") + (f"?open={place}#{place}" if place else ""))
 
 
-def _try(request: HttpRequest, change: Callable[..., Any], *values: Any, done: str, **named: Any) -> Any:
+def _try(request: HttpRequest, change: Callable[..., Any], *values: Any, done: str, limits: Limits | None = None, **named: Any) -> Any:
     """Make a change in the name of who is signed in, and say how it went. None when it was refused."""
     try:
+        if limits:
+            named["limits"] = limits(request.POST)
         result = change(request.user.get_username(), *values, **named)
     except ValueError as error:
         messages.error(request, f"Nothing was changed. {error}")
@@ -95,7 +106,7 @@ def add_person_view(request: HttpRequest) -> HttpResponse:
         messages.error(request, "Create the key for your apps in Settings first.")
         return _back()
     name = request.POST.get("name", "")
-    person = _try(request, people.add_person, name, done="Added. Now create a key below.", **_person_form(request))
+    person = _try(request, people.add_person, name, done="Added. Now create a key below.", limits=_person_limits, **_person_form(request))
     return _back(f"person-{person.pk}" if person else "")
 
 
@@ -104,7 +115,7 @@ def add_person_view(request: HttpRequest) -> HttpResponse:
 def change_person_view(request: HttpRequest, person_id: int) -> HttpResponse:
     person = get_object_or_404(Person, pk=person_id)
     name = request.POST.get("name", "")
-    _try(request, people.change_person, person, name, done="Saved. The next request uses it.", **_person_form(request))
+    _try(request, people.change_person, person, name, done="Saved. The next request uses it.", limits=_person_limits, **_person_form(request))
     return _back(f"person-{person_id}")
 
 
@@ -150,6 +161,7 @@ def remove_key_view(request: HttpRequest, key_id: int) -> HttpResponse:
 def add_group_view(request: HttpRequest) -> HttpResponse:
     group = _try(
         request, people.add_group, request.POST.get("name", ""), request.POST.getlist("models"), done="Group added.",
+        limits=budgets.read_budget,
     )
     return _back(f"group-{group.pk}" if group else "")
 
@@ -159,7 +171,7 @@ def add_group_view(request: HttpRequest) -> HttpResponse:
 def change_group_view(request: HttpRequest, group_id: int) -> HttpResponse:
     group = get_object_or_404(PeopleGroup, pk=group_id)
     name, models = request.POST.get("name", ""), request.POST.getlist("models")
-    _try(request, people.change_group, group, name, models, done="Saved. The next request uses it.")
+    _try(request, people.change_group, group, name, models, done="Saved. The next request uses it.", limits=budgets.read_budget)
     return _back(f"group-{group_id}")
 
 

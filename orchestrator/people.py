@@ -7,7 +7,8 @@ from __future__ import annotations
 
 import hashlib
 import secrets
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
+from typing import Any
 
 from django.db import transaction
 
@@ -35,50 +36,61 @@ def model_names() -> list[str]:
 
 
 @transaction.atomic
-def add_group(who: str, name: str, models: Iterable[str]) -> PeopleGroup:
-    """Raises:
+def add_group(who: str, name: str, models: Iterable[str], limits: Mapping[str, Any] | None = None) -> PeopleGroup:
+    """``limits``: the fields of the budget. Without it, they do not change.
+
+    Raises:
         ValueError: with a message for the user, as every function of this file.
     """
     group = PeopleGroup.objects.create(name=_free_name(PeopleGroup, name, "group"))
-    _note(who, f"Added the group {group.name}.")
+    note(who, f"Added the group {group.name}.")
     _give_models(who, group, models)
+    _limit(who, group, limits)
     return group
 
 
 @transaction.atomic
-def change_group(who: str, group: PeopleGroup, name: str, models: Iterable[str]) -> None:
+def change_group(
+    who: str, group: PeopleGroup, name: str, models: Iterable[str], limits: Mapping[str, Any] | None = None,
+) -> None:
     _rename(who, group, name, "group")
     _give_models(who, group, models)
+    _limit(who, group, limits)
 
 
 @transaction.atomic
 def remove_group(who: str, group: PeopleGroup) -> None:
     people = list(group.people.all())
     group.delete()
-    _note(who, f"Removed the group {group.name}.")
+    note(who, f"Removed the group {group.name}.")
     for person in people:
         person.refresh_from_db()
         _choose_main_group(who, person, person.main_group_id)
 
 
 @transaction.atomic
-def add_person(who: str, name: str, *, is_app: bool, groups: Iterable[int], main_group: int | None) -> Person:
+def add_person(
+    who: str, name: str, *, is_app: bool, groups: Iterable[int], main_group: int | None, limits: Mapping[str, Any] | None = None,
+) -> Person:
     person = Person.objects.create(name=_free_name(Person, name, "person or app"), is_app=is_app)
-    _note(who, f"Added {person.name} ({_kind(person)}).")
+    note(who, f"Added {person.name} ({_kind(person)}).")
     _join_groups(who, person, groups, main_group)
+    _limit(who, person, limits)
     return person
 
 
 @transaction.atomic
 def change_person(
     who: str, person: Person, name: str, *, is_app: bool, groups: Iterable[int], main_group: int | None,
+    limits: Mapping[str, Any] | None = None,
 ) -> None:
     _rename(who, person, name, "person or app")
     if person.is_app != is_app:
         person.is_app = is_app
         person.save(update_fields=["is_app"])
-        _note(who, f"{person.name} is now {'an app' if is_app else 'a person'}.")
+        note(who, f"{person.name} is now {'an app' if is_app else 'a person'}.")
     _join_groups(who, person, groups, main_group)
+    _limit(who, person, limits)
 
 
 @transaction.atomic
@@ -87,7 +99,7 @@ def suspend_person(who: str, person: Person, *, is_active: bool) -> None:
         return
     person.is_active = is_active
     person.save(update_fields=["is_active"])
-    _note(who, f"{person.name}: {'access given back' if is_active else 'suspended'}.")
+    note(who, f"{person.name}: {'access given back' if is_active else 'suspended'}.")
 
 
 def remove_person(who: str, person: Person) -> None:
@@ -97,7 +109,7 @@ def remove_person(who: str, person: Person) -> None:
     with transaction.atomic():
         delete_work_of(person)
         person.delete()
-        _note(who, f"Removed {person.name}, with the keys, the files and the jobs.")
+        note(who, f"Removed {person.name}, with the keys, the files and the jobs.")
 
 
 @transaction.atomic
@@ -108,17 +120,17 @@ def add_key(who: str, person: Person, name: str) -> str:
         raise ValueError(f"{person.name} already has a key named “{name}”.")
     key = KEY_START + secrets.token_urlsafe(32)
     PersonKey.objects.create(person=person, name=name, fingerprint=fingerprint(key))
-    _note(who, f"{person.name}: added the key “{name}”.")
+    note(who, f"{person.name}: added the key “{name}”.")
     return key
 
 
 @transaction.atomic
 def remove_key(who: str, key: PersonKey) -> None:
     key.delete()
-    _note(who, f"{key.person.name}: removed the key “{key.name}”.")
+    note(who, f"{key.person.name}: removed the key “{key.name}”.")
 
 
-def _note(who: str, what: str) -> None:
+def note(who: str, what: str) -> None:
     PeopleChange.objects.create(who=who[:150], what=what)
 
 
@@ -147,7 +159,28 @@ def _rename(who: str, row: Person | PeopleGroup, name: str, what: str) -> None:
     if name != before:
         row.name = name
         row.save(update_fields=["name"])
-        _note(who, f"Renamed {before} to {name}.")
+        note(who, f"Renamed {before} to {name}.")
+
+
+def _limit(who: str, row: Person | PeopleGroup, limits: Mapping[str, Any] | None) -> None:
+    changed = {name: value for name, value in (limits or {}).items() if getattr(row, name) != value}
+    if not changed:
+        return
+    for name, value in changed.items():
+        setattr(row, name, value)
+    row.save(update_fields=list(changed))
+    note(who, f"{row.name}: {limits_in_words(row) or 'no limit'}.")
+
+
+def limits_in_words(row: Person | PeopleGroup) -> str:
+    """The budget and the requests at once. Empty: no limit."""
+    words = []
+    if row.budget is not None:
+        amount = f"{row.budget.normalize():,f}{' tokens' if row.budget_in_tokens else ''}"
+        words.append(f"budget of {amount} a month, {'then refused' if row.budget_refuses else 'then a warning'}")
+    if getattr(row, "requests_at_once", None) is not None:
+        words.append(f"{row.requests_at_once} at once")
+    return ", ".join(words)
 
 
 def _give_models(who: str, group: PeopleGroup, models: Iterable[str]) -> None:
@@ -175,10 +208,10 @@ def _choose_main_group(who: str, person: Person, wanted: int | None) -> None:
     if person.main_group_id != (main.pk if main else None):
         person.main_group = main
         person.save(update_fields=["main_group"])
-        _note(who, f"{person.name}: the main group is {main.name if main else 'empty'}.")
+        note(who, f"{person.name}: the main group is {main.name if main else 'empty'}.")
 
 
 def _note_difference(who: str, what: str, before: set[str], after: set[str]) -> None:
     changes = [f"{sign} {name}" for sign, names in (("+", after - before), ("−", before - after)) for name in sorted(names)]
     if changes:
-        _note(who, f"{what}: {', '.join(changes)}.")
+        note(who, f"{what}: {', '.join(changes)}.")

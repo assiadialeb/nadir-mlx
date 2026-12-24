@@ -6,8 +6,9 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
 from orchestrator.gateway.auth import identify_caller
+from orchestrator.gateway.request_timing import note_error
 from orchestrator.gateway.router import GatewayRouteError
-from orchestrator.gateway.routes.common import parse_json_body, route_error_response
+from orchestrator.gateway.routes.common import parse_json_body
 from orchestrator.gateway.services.ollama_proxy import (
     proxy_ollama_chat,
     proxy_ollama_embed,
@@ -22,6 +23,12 @@ from orchestrator.gateway.services.ollama_proxy import (
 # Bootstrap probes used by Open WebUI / Continue — no API key expected.
 public_router = APIRouter()
 router = APIRouter(dependencies=[Depends(identify_caller)])
+
+
+def _ollama_error(exc: GatewayRouteError) -> JSONResponse:
+    """Ollama gives the reason of an error as a text."""
+    note_error(exc.code)
+    return JSONResponse(status_code=exc.status_code, content={"error": exc.message}, headers=exc.headers)
 
 
 @public_router.get("/")
@@ -52,7 +59,7 @@ async def ollama_show(request: Request):
     try:
         return await proxy_ollama_show(body)
     except GatewayRouteError as exc:
-        return route_error_response(exc)
+        return _ollama_error(exc)
 
 
 @router.post("/api/chat")
@@ -63,7 +70,7 @@ async def ollama_chat(request: Request):
     try:
         return await proxy_ollama_chat(body, request.headers)
     except GatewayRouteError as exc:
-        return route_error_response(exc)
+        return _ollama_error(exc)
 
 
 @router.post("/api/generate")
@@ -74,7 +81,7 @@ async def ollama_generate(request: Request):
     try:
         return await proxy_ollama_generate(body, request.headers)
     except GatewayRouteError as exc:
-        return route_error_response(exc)
+        return _ollama_error(exc)
 
 
 @router.post("/api/embed")
@@ -85,7 +92,7 @@ async def ollama_embed(request: Request):
     try:
         return await proxy_ollama_embed(body, request.headers, legacy=False)
     except GatewayRouteError as exc:
-        return route_error_response(exc)
+        return _ollama_error(exc)
 
 
 @router.post("/api/embeddings")
@@ -96,4 +103,4 @@ async def ollama_embeddings_legacy(request: Request):
     try:
         return await proxy_ollama_embed(body, request.headers, legacy=True)
     except GatewayRouteError as exc:
-        return route_error_response(exc)
+        return _ollama_error(exc)
