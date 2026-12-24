@@ -66,6 +66,14 @@ def flush_gateway_timing_writes(timeout: float = 5.0) -> None:
         logger.warning("Timed out flushing gateway telemetry write queue")
 
 
+def _protection_notes(notes: tuple[str, ...], room: int = 255) -> str:
+    """The notes that the column can hold, whole. "more" says that there were others."""
+    kept = ",".join(notes)
+    if len(kept) <= room:
+        return kept
+    return kept[:room - len("more")].rpartition(",")[0] + ",more"
+
+
 def record_gateway_request_timing(snapshot: RequestTimingSnapshot) -> None:
     """Insert one timing row; prune excess rows every ``_PRUNE_EVERY_N`` inserts."""
     from orchestrator.models import GatewayRequestMetric
@@ -90,7 +98,7 @@ def record_gateway_request_timing(snapshot: RequestTimingSnapshot) -> None:
         "prefill_tokens_per_s": snapshot.prefill_tokens_per_s,
         "generation_tokens_per_s": snapshot.generation_tokens_per_s,
         "error_code": (snapshot.error_code or "")[:64],
-        "protection": ",".join(snapshot.protection)[:255],
+        "protection": _protection_notes(snapshot.protection),
     }
     if snapshot.instance_id is not None:
         create_kwargs["instance_id"] = snapshot.instance_id

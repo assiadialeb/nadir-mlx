@@ -11,6 +11,7 @@ from asgiref.sync import sync_to_async
 from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.responses import Response
 
+from orchestrator.gateway.caller import current_caller
 from orchestrator.gateway.http_client import get_http_client
 from orchestrator.gateway.request_timing import reset_request_timing, start_request_timing
 from orchestrator.gateway.protocol.anthropic_translate import (
@@ -101,7 +102,7 @@ async def count_anthropic_tokens(body: dict[str, Any], headers: Any) -> Response
     """
     guess = estimate_anthropic_token_count(body)
     snapshot = await sync_to_async(get_route_snapshot, thread_sensitive=False)()
-    target = snapshot.running_targets.get(guess["model"].casefold())
+    target = snapshot.running_targets.get(guess["model"].casefold()) if current_caller().may_use(guess["model"]) else None
     if target is not None and target.special and target.special.system_prompt:
         body = _with_instructions(body, target.special.system_prompt)
     if target is not None and target.identity:
