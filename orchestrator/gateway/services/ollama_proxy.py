@@ -9,7 +9,6 @@ from asgiref.sync import sync_to_async
 from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from starlette.responses import Response
 
-from orchestrator.gateway.chat_extensions import prepare_chat_upstream_body
 from orchestrator.gateway.request_timing import reset_request_timing, start_request_timing
 from orchestrator.gateway.protocol.chat_sse import (
     ToolCallAccumulator,
@@ -35,6 +34,7 @@ from orchestrator.gateway.router import CHAT_COMPLETIONS_PATH, EMBEDDINGS_PATH, 
 from orchestrator.gateway.route_cache import get_route_snapshot
 from orchestrator.gateway.selectors import get_gateway_model, list_running_gateway_models
 from orchestrator.gateway.services.chat_proxy import validate_chat_target
+from orchestrator.gateway.services.chat_request import request_for_engine
 from orchestrator.gateway.services.chat_stop import send_chat
 from orchestrator.gateway.services.http_proxy import (
     forward_request_headers,
@@ -44,7 +44,6 @@ from orchestrator.gateway.services.http_proxy import (
     upstream_url_for_path,
     validate_target_launch_mode,
 )
-from orchestrator.reasoning_levels import level_for
 
 EMBEDDING_MODES = frozenset({"EMBEDDING"})
 StreamChunkFn = Callable[..., bytes]
@@ -172,13 +171,7 @@ async def _proxy_chat_like(
         url = upstream_url_for_path(target, CHAT_COMPLETIONS_PATH)
         from orchestrator.gateway.thinking_control import kwargs_from_ollama
 
-        upstream_body = prepare_chat_upstream_body(
-            chat_body,
-            target.upstream_model,
-            force_include_usage=True,
-            chat_template_kwargs=kwargs_from_ollama(body),
-            reasoning_effort=level_for(target.reasoning_levels, target.reasoning_level, body),
-        )
+        upstream_body = request_for_engine(target, chat_body, body, thinking=kwargs_from_ollama(body))
 
         if stream:
             upstream = await send_chat(target, url, upstream_body, request_headers)

@@ -11,7 +11,7 @@
         <select id="chat-model" aria-label="Model" class="field max-w-[280px]" data-live="models">
             {% regroup models by kind as kinds %}
             {% for kind in kinds %}<optgroup label="{{ kind.grouper }}">
-                {% for model in kind.list %}<option value="{{ model.id }}" data-mode="{{ model.mode }}" data-name="{{ model.name }}"{% if model.can_use_tools %} data-tools{% endif %}{% if model.is_asleep %} data-asleep{% endif %}{% if model.id|stringformat:'d' == chosen %} selected{% endif %}>{{ model.name }}{% if model.is_asleep %} (asleep){% endif %}</option>
+                {% for model in kind.list %}<option value="{{ model.key }}" data-mode="{{ model.mode }}" data-name="{{ model.name }}"{% if model.can_use_tools %} data-tools{% endif %}{% if model.is_asleep %} data-asleep{% endif %}{% if model.key == chosen %} selected{% endif %}>{{ model.name }}{% if model.is_asleep %} (asleep){% endif %}</option>
                 {% endfor %}</optgroup>
             {% empty %}<option value="">No model</option>
             {% endfor %}
@@ -49,8 +49,8 @@
                 <input type="number" id="chat-temperature" min="0" max="2" step="any" placeholder="Auto" class="field w-24">
             </div>
             <div class="setting">
-                <label for="chat-length" class="setting-name">Maximum length<span class="setting-help">Of one answer, in tokens. The reasoning counts too.</span></label>
-                <input type="number" id="chat-length" min="1" max="{{ max_tokens_limit }}" value="2048" required class="field w-24">
+                <label for="chat-length" class="setting-name">Maximum length<span class="setting-help">Of one answer, in tokens. The reasoning counts too. Empty: 2048, or the choice of the specialized model.</span></label>
+                <input type="number" id="chat-length" min="1" max="{{ max_tokens_limit }}" placeholder="Auto" class="field w-24">
             </div>
         </div>
         <div class="chat-column card" data-for="speech" hidden>

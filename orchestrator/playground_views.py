@@ -33,7 +33,7 @@ def playground_view(request: HttpRequest) -> HttpResponse:
             {
                 **model,
                 "kind": model_kind(model["mode"])["kind"],
-                "can_use_tools": model["mode"] in ("TEXT", "MULTIMODAL") and can_use_tools(model["name"]),
+                "can_use_tools": model["mode"] in ("TEXT", "MULTIMODAL") and can_use_tools(model["folder"]),
             }
             for model in playground_models()
         ],

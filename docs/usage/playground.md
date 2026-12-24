@@ -46,6 +46,10 @@ When a Voice model is on, a small speaker appears under each answer of a chat. C
 - Only the text is read: not the blocks of code, the web addresses or the reasoning.
 - A long answer is read part by part, so the sound starts soon.
 
+## Try a specialized model
+
+The menu also has the [specialized models](nadir-gateway.md#4-specialized-models), under the model that they use. The instructions of the Playground come after theirs.
+
 ## Options of the chat
 
 | Option | Meaning |
@@ -54,7 +58,7 @@ When a Voice model is on, a small speaker appears under each answer of a chat. C
 | Skills | Instructions kept in Nadir, see below |
 | Tools | What the model can use to act: Nadir, or your MCP servers, see below |
 | Temperature | From 0 (steady) to 2 (inventive). Empty: the options of the server, then the author of the model |
-| Maximum length | Of one answer, in tokens. The reasoning counts too |
+| Maximum length | Of one answer, in tokens. The reasoning counts too. Empty: 2048, or the choice of the specialized model |
 
 They apply to the next message, and are kept on this Mac for your next visits. They only concern the Playground: the options of the model for your apps do not change.
 

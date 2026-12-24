@@ -39,6 +39,12 @@
     const knowsTools = () => 'tools' in (model.selectedOptions[0]?.dataset ?? {});
     const servers = () => (tools && knowsTools() ? [...tools.querySelectorAll(':checked')].map((box) => box.value) : []);
 
+    /** The choice of the menu, as Nadir-MLX reads it: "12", or "12:qwen-code" for a specialized model. */
+    function asked(choice) {
+        const [id, ...name] = choice.split(':');
+        return { model: Number(id), special: name.join(':') };
+    }
+
     function refresh() {
         const isWriting = stopping !== null;
         const sees = mode() === 'MULTIMODAL';
@@ -153,7 +159,7 @@
         used.textContent = label;
         warn(used, false);
         if (!names.length || !model.value || kind() !== 'chat') return;
-        const query = new URLSearchParams([['model', model.value], ...names.map((name) => ['skill', name])]);
+        const query = new URLSearchParams([['model', asked(model.value).model], ...names.map((name) => ['skill', name])]);
         const size = await fetch(`${page.dataset.skillsUrl}?${query}`).then((answer) => answer.json()).catch(() => ({}));
         // Another choice was made in the meantime.
         if (measure !== lastMeasure || (!size.tokens && !size.error)) return;
@@ -189,6 +195,8 @@
         }
         for (const field of options) {
             const value = kept[optionName(field)];
+            // The former default was kept as a choice. Empty means the same, or the choice of a specialized model.
+            if (field.id === 'chat-length' && value === '2048') continue;
             if (field.type === 'checkbox') field.checked = value === true;
             else if (typeof value === 'string') restoreValue(field, value);
         }
@@ -508,7 +516,7 @@
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': page.querySelector('[name=csrfmiddlewaretoken]').value },
             body: JSON.stringify({
-                model: Number(turn.model), servers: turn.servers, name: call.name, arguments: call.arguments, agreed: call.asks,
+                ...asked(turn.model), servers: turn.servers, name: call.name, arguments: call.arguments, agreed: call.asks,
             }),
             signal,
         });
@@ -549,7 +557,7 @@
             body: JSON.stringify(content),
         });
     }
-    const send = (turn, signal) => post({ model: Number(turn.model), ...REQUESTS[turn.kind](turn) }, signal);
+    const send = (turn, signal) => post({ ...asked(turn.model), ...REQUESTS[turn.kind](turn) }, signal);
 
     // One JSON event per line.
     async function* events(response) {

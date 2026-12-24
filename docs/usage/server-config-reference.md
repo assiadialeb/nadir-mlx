@@ -72,6 +72,10 @@ These are **not** part of `advanced`; use the main form.
 | `host` | `127.0.0.1` \| `0.0.0.0` | `127.0.0.1` | Bind address. **Prefer `127.0.0.1`** and expose clients only through the Nadir gateway. `0.0.0.0` makes the inference port reachable on the LAN; mlx-lm / mlx-vlm have **no auth**. Migration `0015` rebinds existing `0.0.0.0` rows to `127.0.0.1`; the Models page flags any non-loopback host with a warning sign and a **LAN-exposed · no key** note. |
 | `model_id` | string | model folder name | **Gateway alias** — value clients send in the OpenAI `model` field (TEXT instances are rewritten to `default_model` upstream). |
 
+### Specialized models
+
+`specialized` is a list, for chat models only: `name`, `system_prompt`, `temperature`, `max_tokens`, `reasoning` (`off`, `on`, or `low`, `high`, `max` for the models that always think). It has its own window, not the form. Only the gateway reads it. See [Specialized models](nadir-gateway.md#4-specialized-models).
+
 ### TEXT & MULTIMODAL
 
 | Field | Type | Description |

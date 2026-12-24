@@ -21,6 +21,7 @@ from orchestrator.lifecycle_selectors import (
     warmup_on_load_enabled,
 )
 from orchestrator.models import InferenceInstance
+from orchestrator.specialized_models import find_specialized
 from orchestrator.security_utils import validate_server_bind_host
 
 _UNAVAILABLE_STATUSES = frozenset({"STOPPED", "FAILED", "LOADING"})
@@ -132,7 +133,9 @@ def _register_running_aliases(
         alias_key = alias.casefold()
         if alias_key in running_targets:
             continue
-        running_targets[alias_key] = replace(base_target, alias=alias)
+        running_targets[alias_key] = replace(
+            base_target, alias=alias, special=find_specialized(instance.server_config, alias)
+        )
 
 
 def _append_model_entry(

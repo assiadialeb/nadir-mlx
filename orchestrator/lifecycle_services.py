@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from django.conf import settings
@@ -22,6 +23,7 @@ from orchestrator.lifecycle_selectors import (
     speculative_wake_enabled,
 )
 from orchestrator.server_manager import is_instance_process, start_instance
+from orchestrator.specialized_models import find_specialized
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -244,11 +246,12 @@ def ensure_instance_ready(alias: str) -> GatewayTarget:
 
     instance.refresh_from_db()
     if _instance_is_ready(instance):
-        return _gateway_target_from_instance(instance)
-
-    wake_lock = _wake_lock_for_alias(cleaned)
-    with wake_lock:
-        return _ensure_under_wake_lock(instance, cleaned)
+        target = _gateway_target_from_instance(instance)
+    else:
+        with _wake_lock_for_alias(cleaned):
+            target = _ensure_under_wake_lock(instance, cleaned)
+    special = find_specialized(instance.server_config, cleaned)
+    return replace(target, alias=special.name, special=special) if special else target
 
 
 def _wants_speculative_wake(instance: InferenceInstance) -> bool:

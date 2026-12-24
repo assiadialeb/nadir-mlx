@@ -100,19 +100,24 @@ def instance_gateway_alias(instance: InferenceInstance, *, model_name: str | Non
     return instance_primary_gateway_alias(instance, model_name=model_name)
 
 
+def specialized_names(server_config: dict[str, Any] | None) -> list[str]:
+    """Names of the specialized models kept in this configuration (MLX-185)."""
+    return [str(item["name"]) for item in (server_config or {}).get("specialized") or []]
+
+
 def instance_gateway_aliases(
     instance: InferenceInstance,
     *,
     model_name: str | None = None,
 ) -> list[str]:
-    """Return primary plus extra aliases for gateway routing and /v1/models."""
+    """Return every name for gateway routing and /v1/models: primary, extra and specialized."""
     primary = instance_primary_gateway_alias(instance, model_name=model_name)
     config = instance.server_config or {}
     extras = normalize_gateway_aliases_list(
         config.get("gateway_aliases"),
         primary_alias=primary,
     )
-    return _dedupe_aliases([primary, *extras])
+    return _dedupe_aliases([primary, *extras, *specialized_names(config)])
 
 
 def validate_gateway_alias_unique(
@@ -143,14 +148,14 @@ def validate_instance_gateway_aliases(
     *,
     exclude_instance_id: int | None = None,
 ) -> None:
-    """Validate primary and extra aliases for uniqueness."""
+    """Validate the uniqueness of every name: primary, extra and specialized."""
     primary = normalize_gateway_alias(str(server_config.get("model_id") or model_name))
     validate_gateway_alias_format(primary)
     extras = normalize_gateway_aliases_list(
         server_config.get("gateway_aliases"),
         primary_alias=primary,
     )
-    for alias in _dedupe_aliases([primary, *extras]):
+    for alias in _dedupe_aliases([primary, *extras, *specialized_names(server_config)]):
         validate_gateway_alias_unique(alias, exclude_instance_id=exclude_instance_id)
 
 

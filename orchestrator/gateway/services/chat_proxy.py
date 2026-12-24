@@ -14,6 +14,7 @@ from orchestrator.gateway.router import (
     GatewayRouteError,
     GatewayTarget,
 )
+from orchestrator.gateway.services.chat_request import request_for_engine
 from orchestrator.gateway.services.chat_stop import send_chat
 from orchestrator.gateway.services.engine_gaps import check_chat_options, check_one_answer
 from orchestrator.gateway.services.http_proxy import (
@@ -25,7 +26,6 @@ from orchestrator.gateway.services.http_proxy import (
     validate_target_launch_mode,
 )
 from orchestrator.gateway.thinking_control import kwargs_from_openai_chat
-from orchestrator.reasoning_levels import level_for
 
 CHAT_LAUNCH_MODES = frozenset({"TEXT", "MULTIMODAL"})
 TEXT_ONLY_LAUNCH_MODES = frozenset({"TEXT"})
@@ -87,12 +87,8 @@ async def proxy_chat_completions(body: dict[str, Any], headers: Any) -> Response
         target = await resolve_target_from_body(body)
         validate_chat_target(target, body, "chat completions")
         force_usage = _configure_openai_stream_telemetry(collector, body)
-        upstream_body = prepare_chat_upstream_body(
-            body,
-            target.upstream_model,
-            force_include_usage=force_usage,
-            chat_template_kwargs=kwargs_from_openai_chat(body),
-            reasoning_effort=level_for(target.reasoning_levels, target.reasoning_level, body),
+        upstream_body = request_for_engine(
+            target, body, body, thinking=kwargs_from_openai_chat(body), include_usage=force_usage
         )
         request_headers = forward_request_headers(headers)
         url = upstream_url_for_path(target, CHAT_COMPLETIONS_PATH)
@@ -106,6 +102,16 @@ async def proxy_chat_completions(body: dict[str, Any], headers: Any) -> Response
             reset_request_timing(collector)
 
 
+def _refuse_specialized(target: GatewayTarget) -> None:
+    """This old route sends a raw text: there is no place for the instructions of the model."""
+    if target.special:
+        raise GatewayRouteError(
+            status_code=400,
+            code="unsupported_endpoint",
+            message=f"'{target.alias}' has its own instructions: use /v1/chat/completions.",
+        )
+
+
 async def proxy_text_completions(body: dict[str, Any], headers: Any) -> Response:
     """Proxy a legacy text completion request to a TEXT instance."""
     stream = bool(body.get("stream"))
@@ -113,6 +119,7 @@ async def proxy_text_completions(body: dict[str, Any], headers: Any) -> Response
     try:
         target = await resolve_target_from_body(body)
         validate_target_launch_mode(target, TEXT_ONLY_LAUNCH_MODES, "text completions")
+        _refuse_specialized(target)
         check_one_answer(body)
         force_usage = _configure_openai_stream_telemetry(collector, body)
         upstream_body = prepare_chat_upstream_body(
