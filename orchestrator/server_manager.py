@@ -245,7 +245,7 @@ def _process_command(pid: int) -> str:
     """Return the full command line of a PID, or an empty string."""
     try:
         result = subprocess.run(
-            ["ps", "-p", str(int(pid)), "-o", "command="],
+            ["ps", "-ww", "-p", str(int(pid)), "-o", "command="],
             capture_output=True,
             text=True,
             check=False,
