@@ -100,7 +100,7 @@ class Engine:
 def engine(monkeypatch) -> Engine:
     fake = Engine()
     client = partial(httpx.AsyncClient, transport=httpx.MockTransport(fake))
-    monkeypatch.setattr(model_check_runner, "httpx", SimpleNamespace(AsyncClient=client, HTTPError=httpx.HTTPError))
+    monkeypatch.setattr(model_check_runner, "httpx", SimpleNamespace(AsyncClient=client, HTTPError=httpx.HTTPError, ConnectError=httpx.ConnectError))
     return fake
 
 
@@ -275,9 +275,9 @@ def test_a_question_without_an_answer_in_time_is_not_checked(engine: Engine) -> 
 
 
 @pytest.mark.ac("MLX-195:AC4")
-def test_a_server_that_does_not_answer_is_left_alone(engine: Engine) -> None:
+def test_a_server_that_cuts_its_answers_is_left_alone(engine: Engine) -> None:
     def refuse(kind: str) -> None:
-        raise httpx.ConnectError("no")
+        raise httpx.ReadError("no")
 
     engine.before = refuse
     server = _server()
@@ -293,6 +293,23 @@ def test_a_check_that_fails_changes_nothing(engine: Engine) -> None:
     before = InferenceInstance.objects.values().get(pk=server.pk)
     assert not any(_checked(server).values())
     assert InferenceInstance.objects.values().get(pk=server.pk) == before
+
+
+def test_a_server_that_is_stopping_is_checked_at_its_next_start(engine: Engine) -> None:
+    """Its row still says that it runs, but nobody listens."""
+    def refuse(kind: str) -> None:
+        raise httpx.ConnectError("no")
+
+    engine.before = refuse
+    server = _server()
+    assert _checked(server) == {}
+    assert _entry(server)["waiting"] and not _entry(server).get("is_done")
+
+    InferenceInstance.objects.update(pid=78)
+    model_check_runner.run_waiting_checks()
+    server.refresh_from_db()
+    model_check.ask_after_start(server)
+    assert _entry(server)["waiting"]["pid"] == 78
 
 
 def test_a_server_that_stopped_is_forgotten(engine: Engine) -> None:

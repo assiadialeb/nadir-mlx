@@ -221,10 +221,11 @@ class _Interrupted(Exception):
 
 
 def _answer_unless(instance: InferenceInstance, question: Question, seconds: float) -> Answer | None:
-    """The answer; None when it takes too long, or when the server cannot be reached.
+    """The answer; None when it takes too long, or when the server cuts it.
 
     Raises:
-        _Interrupted: the question was dropped, and the engine stops its answer.
+        _Interrupted: the question was dropped, and the engine stops its answer. Or nobody listens:
+            the server is stopping, and its next start asks again.
     """
     end = time.monotonic() + seconds
     with asyncio.Runner() as runner:
@@ -238,6 +239,8 @@ def _answer_unless(instance: InferenceInstance, question: Question, seconds: flo
                 # The database is read between two turns: it cannot be from inside.
                 runner.run(_turn(task))
             return task.result()
+        except httpx.ConnectError:
+            raise _Interrupted from None
         except httpx.HTTPError:
             return None
         finally:
@@ -304,6 +307,8 @@ def run_check(key: str, check: dict[str, Any], instance: InferenceInstance) -> N
         finally:
             spent += time.monotonic() - started
         _note(results, name, question, answer)
+    if not is_done and results == check["results"] and spent - check["spent"] < _GIVE_WAY_SECONDS:
+        return  # Nothing new to keep.
     save_check(key, results, spent=spent, is_done=is_done)
     logger.info("Check of %s: %s", instance.model_name, _in_words(results) if is_done else "interrupted")
 
