@@ -54,6 +54,7 @@ urlpatterns = [
     path('models/<int:instance_id>/specialized/', specialized_views.specialized_view, name='specialized'),
     path('edit/<int:instance_id>/', views.edit_instance_view, name='edit_instance'),
     path('restart/<int:instance_id>/', views.restart_instance_view, name='restart_instance'),
+    path('models/<int:instance_id>/check/', views.check_model_view, name='check_model'),
     path('lifecycle/<int:instance_id>/', views.lifecycle_view, name='lifecycle'),
     path('activity/', views.activity_view, name='activity'),
     path('delete/<int:instance_id>/', views.delete_instance_view, name='delete_instance'),
