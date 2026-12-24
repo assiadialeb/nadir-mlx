@@ -263,11 +263,11 @@ curl http://127.0.0.1:11380/v1/audio/speech \
   --output speech.wav
 ```
 
-OpenAI voice names (`alloy`, `nova`, …) are mapped to Kokoro voices server-side.
+OpenAI voice names (`alloy`, `nova`, …) are mapped to a voice of the model server-side. Qwen3-TTS has its own voices and ignores `speed`: see [Voice and transcription models](voice-models.md).
 
 ### Speech-to-text (STT)
 
-Backends via mlx-audio: **Whisper** and **Parakeet** (e.g. `mlx-community/parakeet-tdt-0.6b-v3`). Same OpenAI-compatible `POST /v1/audio/transcriptions` for both.
+Backends via mlx-audio: **Whisper**, **Parakeet** (e.g. `mlx-community/parakeet-tdt-0.6b-v3`), **Qwen3-ASR** and **Voxtral Mini Realtime**. Same OpenAI-compatible `POST /v1/audio/transcriptions` for all.
 
 ```bash
 curl http://127.0.0.1:11380/v1/audio/transcriptions \
@@ -285,7 +285,7 @@ curl http://127.0.0.1:11380/v1/audio/transcriptions \
   -F "response_format=srt"
 ```
 
-Translation (audio → English) is **Whisper-only**. A Parakeet alias returns **400**:
+Translation (audio → English) is **Whisper-only**. Any other alias returns **400**:
 
 ```bash
 curl http://127.0.0.1:11380/v1/audio/translations \
@@ -294,11 +294,14 @@ curl http://127.0.0.1:11380/v1/audio/translations \
   -F "response_format=json"
 ```
 
-| Field | Whisper | Parakeet |
-|-------|---------|----------|
-| `language`, `prompt`, `temperature`, `word_timestamps` | forwarded | ignored |
-| `chunk_duration` | yes | yes |
-| `/v1/audio/translations` | yes | 400 |
+| Field | Whisper | Parakeet | Qwen3-ASR | Voxtral Mini Realtime |
+|-------|---------|----------|-----------|-----------------------|
+| `language`, `prompt` | forwarded | ignored | forwarded | ignored |
+| `temperature` | forwarded | ignored | forwarded | forwarded |
+| `word_timestamps` | forwarded | ignored | ignored | ignored |
+| `chunk_duration` | yes | yes | yes | ignored |
+| `response_format`: `srt`, `vtt` | yes | yes | yes, one line for each part of the sound | 400 |
+| `/v1/audio/translations` | yes | 400 | 400 | 400 |
 
 !!! note "Input formats"
     WAV and MP3 decode in memory. M4A, FLAC, OGG, Opus, and WebM require **ffmpeg** on the MLX host. Realtime WebSocket STT is not supported in v1. See the [STT runbook](gateway-runbooks/stt.md) for Parakeet curl examples.

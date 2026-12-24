@@ -15,9 +15,11 @@ from .mcp_servers import all_servers
 from .model_rows import model_kind
 from .playground import MAX_TOKENS_LIMIT, MOST_IMAGES, chat_request, chosen_model, playground_models, stream_answer
 from .playground_images import QUALITIES, SIZES, image_request, make_image
+from .playground_summary import needs_summary, summarize
 from .playground_tools import MOST_CALLS, can_use_tools, run_call
 from .playground_voice import LANGUAGES, MOST_SOUND_BYTES, VOICES, sound_request, speak, speech_request, transcribe
 from .skills import all_skills
+from .voice_options import own_voices
 
 # Eight pictures, already made smaller by the page, and a long conversation. Or a sound file.
 _MOST_BYTES = 40 * 1024 * 1024
@@ -36,6 +38,7 @@ def playground_view(request: HttpRequest) -> HttpResponse:
         }
         for model in playground_models()
     ]
+    own = {model["folder"]: own_voices(model["folder"]) for model in models if model["mode"] == "TTS"}
     chosen = request.GET.get("model", "")
     return render(request, "orchestrator/playground.html", {
         "models": models,
@@ -48,6 +51,7 @@ def playground_view(request: HttpRequest) -> HttpResponse:
         "sizes": SIZES,
         "qualities": QUALITIES,
         "voices": VOICES,
+        "own_voices": {folder: voices for folder, voices in own.items() if voices is not None},
         "languages": LANGUAGES,
         "most_sound_bytes": MOST_SOUND_BYTES,
         "servers": [server for server in all_servers() if server.is_on],
@@ -66,7 +70,13 @@ def _answer(data: Any, *, is_staff: bool) -> Iterator[dict[str, Any]]:
         return transcribe(sound_request(data, instance))
     if data.get("servers") and not is_staff:
         raise ValueError(_TOOLS_REFUSED)
-    return stream_answer(chat_request(data, instance), data.get("servers") or ())
+    if data.get("summarize") is True:
+        return summarize(data, instance)
+    question = chat_request(data, instance)
+    if data.get("can_summarize") is True and needs_summary(data, instance, question):
+        # The page makes the summary, then asks again.
+        return iter([{"is_full": True}])
+    return stream_answer(question, data.get("servers") or ())
 
 
 @login_required

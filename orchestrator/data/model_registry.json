@@ -176,6 +176,35 @@
       "sources": [
         "upstream:NemoChonk-Nano-95B-A7B-Preview"
       ]
+    },
+    "qwen3_tts": {
+      "launch_modes": [
+        "TTS"
+      ],
+      "server_config": {},
+      "sources": [
+        "registry:mlx-audio"
+      ]
+    },
+    "qwen3_asr": {
+      "launch_modes": [
+        "STT"
+      ],
+      "server_config": {
+        "chunk_duration": 30.0
+      },
+      "sources": [
+        "registry:mlx-audio"
+      ]
+    },
+    "voxtral_stt": {
+      "launch_modes": [
+        "STT"
+      ],
+      "server_config": {},
+      "sources": [
+        "registry:mlx-audio"
+      ]
     }
   },
   "models": {
@@ -671,6 +700,18 @@
     {
       "match": "nemochonk",
       "family": "mistral5_vlm"
+    },
+    {
+      "match": "qwen3-tts",
+      "family": "qwen3_tts"
+    },
+    {
+      "match": "qwen3-asr",
+      "family": "qwen3_asr"
+    },
+    {
+      "match": "voxtral-mini",
+      "family": "voxtral_stt"
     }
   ],
   "perf_profiles": [

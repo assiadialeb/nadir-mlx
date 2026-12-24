@@ -1,6 +1,6 @@
 # Runbook — Gateway STT
 
-Validate `POST /v1/audio/transcriptions` and `POST /v1/audio/translations` (multipart) through Nadir Gateway (`:11380`) for a **RUNNING** STT instance (**Whisper** or **Parakeet**). Translations require Whisper.
+Validate `POST /v1/audio/transcriptions` and `POST /v1/audio/translations` (multipart) through Nadir Gateway (`:11380`) for a **RUNNING** STT instance (**Whisper**, **Parakeet**, **Qwen3-ASR** or **Voxtral Mini Realtime**). Translations require Whisper.
 
 ## Prerequisites
 
@@ -13,7 +13,7 @@ Validate `POST /v1/audio/transcriptions` and `POST /v1/audio/translations` (mult
     Multipart relay requires gateway code that detects Starlette `UploadFile` correctly. After updating Nadir MLX, run `python manage.py run_gateway` again.
 
 !!! tip "Backends"
-    Whisper and Parakeet both use `POST /v1/audio/transcriptions`. Parakeet ignores `language`, `prompt`, `temperature`, and `word_timestamps`. `/v1/audio/translations` returns **400** on a Parakeet instance.
+    All use `POST /v1/audio/transcriptions`. Parakeet ignores `language`, `prompt`, `temperature`, and `word_timestamps`. Qwen3-ASR takes `language`, `prompt` and `temperature`; Voxtral only `temperature`, and has no subtitles. `/v1/audio/translations` returns **400** on all but Whisper.
 
 ## 1. Discovery
 
@@ -164,9 +164,9 @@ curl -N http://127.0.0.1:11380/v1/audio/transcriptions/stream \
 
 A `delta` event contains only the **new** text since the previous one, spaces included: join them to follow the transcript. The `completed` event contains the whole text.
 
-Whisper uses `generate_streaming` when available; Parakeet uses `generate(stream=True)`. Otherwise the server emits one completed transcript after batch `generate()`.
+Whisper uses `generate_streaming` when available; Parakeet, Qwen3-ASR and Voxtral use `generate(stream=True)`. Otherwise the server emits one completed transcript after batch `generate()`.
 
-Multipart fields shared on the stream route: `language`, `chunk_duration`, `word_timestamps`, `prompt`, `temperature`. Live transcription ignores some of them: Whisper applies `language` and `chunk_duration` (5 seconds at most, so that no word is lost between chunks); Parakeet only applies `chunk_duration`. `response_format` is ignored on the stream route (JSON-shaped events only).
+Multipart fields shared on the stream route: `language`, `chunk_duration`, `word_timestamps`, `prompt`, `temperature`. Live transcription ignores some of them: Whisper applies `language` and `chunk_duration` (5 seconds at most, so that no word is lost between chunks); Parakeet only applies `chunk_duration`; Qwen3-ASR applies `language`, `chunk_duration`, `prompt` and `temperature`; Voxtral only `temperature`. `response_format` is ignored on the stream route (JSON-shaped events only).
 
 Direct upstream:
 
@@ -188,5 +188,6 @@ For SRT/VTT/plain text, keep using `POST /v1/audio/transcriptions` (non-stream).
 | 400 | Empty file | Check `-F file=@path` |
 | 400 | Unsupported `response_format` | Use `json`, `text`, `verbose_json`, `srt`, or `vtt` |
 | 400 | ffmpeg missing | Install ffmpeg or upload WAV/MP3 |
-| 400 | translations on Parakeet | Use a Whisper STT alias |
+| 400 | translations on a model other than Whisper | Use a Whisper STT alias |
+| 400 | `srt` or `vtt` on Voxtral | Use another STT alias |
 | 503 | STT not running | Start instance in UI |
