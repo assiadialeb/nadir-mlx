@@ -120,8 +120,8 @@ def texts_view(request: HttpRequest, instance_id: int) -> HttpResponse:
     except ValueError as error:
         messages.error(request, str(error))
     else:
-        what = "measures and texts" if is_on else "measures only"
-        messages.success(request, f"{special or instance_gateway_alias(instance)}: {what}, from the next request.")
+        what = "measures and texts, from the next request" if is_on else "measures only. The texts that wait are not sent"
+        messages.success(request, f"{special or instance_gateway_alias(instance)}: {what}.")
     return redirect("settings_monitoring")
 
 

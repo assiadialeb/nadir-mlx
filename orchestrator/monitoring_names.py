@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -44,6 +45,18 @@ def _key(instance_id: int, special: str) -> str:
 def sends_texts(instance_id: int, special: str, url: str) -> bool:
     """Whether the texts of this name go to this address. ``special`` is empty for the model itself."""
     return (_kept.value() or {}).get(_key(instance_id, special)) == url
+
+
+@dataclass(frozen=True)
+class Agreement:
+    """What the user agreed to when a request started. It can be withdrawn while the request waits to be sent."""
+
+    instance_id: int
+    special: str
+    url: str
+
+    def is_given(self) -> bool:
+        return sends_texts(self.instance_id, self.special, self.url)
 
 
 def choose_texts(instance: InferenceInstance, special: str, url: str, *, is_on: bool) -> None:

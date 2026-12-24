@@ -17,15 +17,16 @@ from typing import Any
 from fastapi.responses import StreamingResponse
 from starlette.responses import Response
 
-from orchestrator import monitoring, monitoring_names
+from orchestrator import monitoring
 from orchestrator.gateway.identity import NameGuard
 from orchestrator.gateway.protocol.chat_sse import ToolCallAccumulator
 from orchestrator.gateway.request_timing import get_active_collector
 from orchestrator.gateway.router import GatewayTarget
 from orchestrator.gateway.services.chat_stop import first_choice
 from orchestrator.gateway.text_guard import ANSWER, HIDDEN, QUESTION, Side, checked_in_json
-from orchestrator.monitoring_names import LONGEST_TEXT
+from orchestrator.monitoring_names import LONGEST_TEXT, Agreement
 from orchestrator.protection import MASK, PERSONAL, SECRETS, PersonalRule, Rules, protection_rules
+from orchestrator.protection_finders import WORD
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +59,7 @@ class TextCopy:
 
     target: GatewayTarget
     question: list[_Said]
+    agreement: Agreement
     conversation: str = ""
     # The marks that the model read in place of the private values of the question.
     marks: dict[str, str] = field(default_factory=dict)
@@ -113,9 +115,9 @@ class TextCopy:
             Blocked, ProtectionError: nothing of this text can leave.
         """
         cleaner = _Cleaner(self.target, self.marks)
-        question, answer = cleaner.cleaned(self.question, self._said_back(), self.conversation)
-        sent_question, is_question_cut = _limited(question)
-        sent_answer, is_answer_cut = _limited(answer)
+        question, answer = cleaner.read(self.question, self._said_back(), self.conversation)
+        sent_question, is_question_cut = _limited(question, cleaner)
+        sent_answer, is_answer_cut = _limited(answer, cleaner)
         return {
             INPUT: _written(sent_question),
             **({OUTPUT: _written(sent_answer)} if sent_answer else {}),
@@ -128,10 +130,13 @@ def follow_texts(target: GatewayTarget, chat: dict[str, Any], headers: Any) -> T
     """Start the copy of a request. None when only its measures can leave, which is the usual case."""
     collector, connection = get_active_collector(), monitoring.active_connection()
     special = target.special.name if target.special else ""
-    if collector is None or connection is None or not monitoring_names.sends_texts(target.instance_id, special, connection.url):
+    if collector is None or connection is None:
+        return None
+    agreement = Agreement(target.instance_id, special, connection.url)
+    if not agreement.is_given():
         return None
     messages = [_message(message, "") for message in _dicts(chat.get("messages"))]
-    collector.texts = TextCopy(target, messages, _conversation(headers.get(CONVERSATION_HEADER)))
+    collector.texts = TextCopy(target, messages, agreement, _conversation(headers.get(CONVERSATION_HEADER)))
     return collector.texts
 
 
@@ -233,6 +238,22 @@ class _Instructions:
         self._pieces = [whole, *long] if len(whole) >= _SHORTEST_PROMPT else []
 
     def removed(self, text: str) -> str:
+        """The text without them. In JSON, they are looked for in each value."""
+        if not self._pieces:
+            return text
+        values = [text]
+
+        def note(value: str) -> str:
+            values.append(value)
+            return value
+
+        checked_in_json(text, note)
+        plain = " ".join(" ".join(values).split()).lower()
+        if not any(piece.lower() in plain for piece in self._pieces):
+            return text
+        return self._without(checked_in_json(text, self._without))
+
+    def _without(self, text: str) -> str:
         plain = " ".join(text.split()).lower()
         for piece in self._pieces:
             if piece.lower() in plain:
@@ -253,17 +274,18 @@ class _Cleaner:
         others = {name: known[name] for name in target.rules if name not in always}
         self._always = Side(QUESTION, always, set())
         self._question, self._answer = (Side(side, {**always, **others}, set()) for side in (QUESTION, ANSWER))
-        # The mark of each value, by the value as it is and in small letters.
+        # The mark of each value, by the value in small letters.
         self._marks: dict[str, str] = {}
         self._counts: dict[str, int] = {}
-        self._pattern = HIDDEN
         self._given_marks, self._identity = marks, target.identity
         prompt = target.special.system_prompt if target.special else ""
         self._instructions = _Instructions(prompt)
         self._find(self._always, prompt)
 
-    def cleaned(self, question: list[_Said], answer: list[_Said], other: str) -> tuple[list[_Said], list[_Said]]:
-        """
+    def read(self, question: list[_Said], answer: list[_Said], other: str) -> tuple[list[_Said], list[_Said]]:
+        """Find the private values in all the texts, even those that are too long to leave: a value of the end can be
+        said again at the start. ``hidden`` then hides them in what leaves.
+
         Raises:
             Blocked, ProtectionError: a rule refuses a text, or failed.
         """
@@ -277,18 +299,17 @@ class _Cleaner:
             for text in _all_texts(said):
                 self._find(self._answer, text)
         self._find(self._always, other)
-        values = sorted(self._marks, key=len, reverse=True)
-        # The marks first: a value can be a piece of their name.
-        self._pattern = re.compile("|".join(map(re.escape, [*set(self._marks.values()), *values])) or r"(?!)", re.IGNORECASE)
-        return [self._each(said, self._hidden) for said in question], [self._each(said, self._hidden) for said in answer]
+        self._marks.update({_small(mark): mark for mark in self._marks.values()})
+        self._longest = max(map(len, self._marks), default=0)
+        return question, answer
 
     def is_plain(self, text: str) -> bool:
-        return bool(text) and self._hidden(text) == text
+        return bool(text) and self.hidden(text, len(text)) == text
 
     def _each(self, said: _Said, change: Any) -> _Said:
         """The same message, with each text changed."""
-        calls = [(change(identifier), change(name), change(checked_in_json(arguments, change))) for identifier, name, arguments in said.calls]
-        return replace(said, text=change(checked_in_json(said.text, change)), calls=calls, result_of=change(said.result_of))
+        calls = [(change(identifier), change(name), change(_plain_json(arguments))) for identifier, name, arguments in said.calls]
+        return replace(said, text=change(_plain_json(said.text)), calls=calls, result_of=change(said.result_of))
 
     def _named(self, text: str) -> str:
         """Without the instructions, then without the name of the real model."""
@@ -298,7 +319,7 @@ class _Cleaner:
     def _with_own_marks(self, text: str) -> str:
         def own(mark: re.Match[str]) -> str:
             value = self._given_marks.get(mark[0])
-            return mark[0] if value is None else self._marks.get(value.lower(), "[HIDDEN]")
+            return mark[0] if value is None else self._marks.get(_small(value), "[HIDDEN]")
 
         return HIDDEN.sub(own, self._instructions.removed(text))
 
@@ -315,21 +336,71 @@ class _Cleaner:
         checked_in_json(text, each)
 
     def _hide(self, value: str, label: str) -> None:
-        mark = self._marks.get(value.lower())
+        mark = self._marks.get(_small(value))
         if mark is None:
             self._counts[label] = self._counts.get(label, 0) + 1
             mark = f"[{label}_{self._counts[label]}]"
         # The end of a sentence can be taken with a secret, which is then said again without it.
         bare = value.strip(_AROUND_A_VALUE)
         for shape in (value, bare) if len(bare) >= _SHORTEST_BARE_VALUE else (value,):
-            self._marks.setdefault(shape, mark)
-            self._marks.setdefault(shape.lower(), mark)
+            # As it is, and as JSON writes it.
+            for written in (shape, json.dumps(shape, ensure_ascii=False)[1:-1]):
+                self._marks.setdefault(_small(written), mark)
 
-    def _hidden(self, text: str) -> str:
-        known = set(self._marks.values())
-        return self._pattern.sub(
-            lambda found: found[0] if found[0] in known else self._marks.get(found[0].lower(), "[HIDDEN]"), text,
-        )
+    def hidden(self, text: str, room: int) -> str:
+        """The start of a text, up to ``room`` characters, without the private values. One on the cut is hidden whole."""
+        start = text[:room + self._longest]
+        pieces, place = [], 0
+        for first, end, mark in _joined(self._places(_small(start))):
+            if first >= room:
+                break
+            pieces += [start[place:first], mark]
+            place = end
+        return "".join([*pieces, start[place:room]])
+
+    def _places(self, small: str) -> Iterator[tuple[int, int, str]]:
+        """Where each value is. A mark of the copy is found too, so that nothing changes inside it."""
+        for value, mark in self._marks.items():
+            place = small.find(value)
+            while place >= 0:
+                end = place + len(value)
+                # A forbidden word is a whole word, for the rule too.
+                if not mark.startswith(f"[{WORD}_") or not _is_in_a_word(small, place, end):
+                    yield place, end, mark
+                place = small.find(value, place + 1)
+
+
+def _is_in_a_word(text: str, place: int, end: int) -> bool:
+    around = text[max(0, place - 1):place] + text[end:end + 1]
+    return any(letter.isalnum() or letter == "_" for letter in around)
+
+
+def _small(text: str) -> str:
+    """In small letters, with the same length: a place in one is a place in the other."""
+    small = text.lower()
+    return small if len(small) == len(text) else "".join(letter.lower()[:1] or letter for letter in text)
+
+
+def _joined(places: Iterable[tuple[int, int, str]]) -> list[tuple[int, int, str]]:
+    """In order. Two values that overlap are hidden together, under the mark of the first."""
+    joined: list[tuple[int, int, str]] = []
+    for first, end, mark in sorted(places, key=lambda place: (place[0], -place[1])):
+        if joined and first < joined[-1][1]:
+            before = joined[-1]
+            joined[-1] = (before[0], max(before[1], end), before[2])
+        else:
+            joined.append((first, end, mark))
+    return joined
+
+
+def _plain_json(text: str) -> str:
+    """The same JSON, where a letter is never written with its number: a value could not be found."""
+    if "\\" not in text or text.lstrip()[:1] not in ("{", "["):
+        return text
+    try:
+        return json.dumps(json.loads(text), ensure_ascii=False)
+    except (ValueError, RecursionError):
+        return text
 
 
 def _all_texts(said: _Said) -> Iterable[str]:
@@ -339,9 +410,9 @@ def _all_texts(said: _Said) -> Iterable[str]:
 # --- Writing: the format of OpenTelemetry for the messages ---
 
 
-def _limited(messages: list[_Said]) -> tuple[list[dict[str, Any]], bool]:
+def _limited(messages: list[_Said], cleaner: _Cleaner) -> tuple[list[dict[str, Any]], bool]:
     """The last messages, up to the limit. What is missing is said in its place."""
-    room, is_cut = _Room(), False
+    room, is_cut = _Room(cleaner), False
     kept: list[dict[str, Any]] = []
     for position in range(len(messages) - 1, -1, -1):
         if room.left <= 0:
@@ -357,15 +428,18 @@ def _limited(messages: list[_Said]) -> tuple[list[dict[str, Any]], bool]:
 class _Room:
     """The characters that can still be sent."""
 
-    def __init__(self) -> None:
-        self.left, self.is_cut = LONGEST_TEXT, False
+    def __init__(self, cleaner: _Cleaner) -> None:
+        self._cleaner, self.left, self.is_cut = cleaner, LONGEST_TEXT, False
 
     def take(self, text: str) -> str:
-        shown = text[:max(0, self.left)]
+        """What can leave of a text, private values hidden."""
+        room = max(0, self.left)
+        hidden = self._cleaner.hidden(text, room)
+        shown, size = hidden[:room], max(len(text), len(hidden))
         # An empty text takes some room too.
-        self.left -= len(text) + 1
-        if shown == text:
-            return text
+        self.left -= size + 1
+        if size <= room:
+            return shown
         self.is_cut = True
         return f"{shown}\n[Cut by Nadir: {len(text)} characters in all]"
 

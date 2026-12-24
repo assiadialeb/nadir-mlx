@@ -8,10 +8,11 @@ import logging
 import re
 from dataclasses import replace
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from orchestrator import monitoring, monitoring_names, protection
+from orchestrator import monitoring, monitoring_names, monitoring_sender, protection
 from orchestrator.gateway.app import create_app
 from orchestrator.gateway.identity import Identity
 from orchestrator.gateway.services.protected_chat import BLOCKED, FAILED
@@ -186,14 +187,14 @@ def test_the_exceptions_and_the_choices_of_the_user_do_not_let_private_data_leav
 def test_the_words_of_the_rules_of_the_model_are_hidden_too(engine, tool) -> None:
     save_rule("words", {"question": "mask", "answer": "mask", "words": ["Aurora"]})
     engine.pieces = ["Aurora is ready."]
-    asked = [{"role": "user", "content": "And aurora?"}]
+    asked = [{"role": "user", "content": "And aurora, not auroral?"}]
     ask(messages=asked)
     assert b"Aurora" in tool.raw  # Without the rule, this word is a text like another one.
     tool.calls.clear()
     with_rules(engine, "words")
     ask(messages=asked)
     question, said = texts(tool)
-    assert (question[0]["parts"][0]["content"], said[0]["parts"][0]["content"]) == ("And [WORD_1]?", "[WORD_1] is ready.")
+    assert (question[0]["parts"][0]["content"], said[0]["parts"][0]["content"]) == ("And [WORD_1], not auroral?", "[WORD_1] is ready.")
 
 
 @pytest.mark.ac("MLX-202:AC3")
@@ -355,6 +356,84 @@ def test_a_new_name_starts_with_measures_only(tool, model) -> None:
     assert [sends_texts(model.pk, name, url) for name in ("poet", "writer", "")] == [False, False, True]
 
 
+@pytest.fixture()
+def waiting(engine, tool, model):
+    """A request with texts that the tool, which is down, could not take."""
+    tool.answer = httpx.ConnectError("down")
+    ask(headers={"X-Nadir-Conversation-Id": "chat-42"}, messages=[{"role": "user", "content": "Is Aurora ready?" + " word" * 9000}])
+    assert tool.sender.send_waiting() is False
+    assert b"Aurora" in tool.calls[0][2]
+    tool.calls.clear()
+    return tool
+
+
+def assert_only_measures(tool) -> None:
+    tool.answer = httpx.Response(200)
+    (span,) = tool.spans
+    known = attributes(span)
+    assert (known["gen_ai.request.model"], known["gen_ai.usage.input_tokens"]) == ("poet", 7)
+    assert not {"gen_ai.input.messages", "gen_ai.output.messages", "gen_ai.conversation.id", "nadir.texts_cut"} & set(known)
+    assert not any(text in tool.raw for text in (b"Aurora", b"is weak", b"chat-42"))
+
+
+@pytest.mark.ac("MLX-202:AC1")
+@pytest.mark.parametrize("withdraw", ["name", "all", "file", "other address"])
+def test_texts_that_wait_do_not_leave_without_the_agreement(waiting, model, tmp_path, withdraw: str) -> None:
+    if withdraw == "name":
+        follow(model, is_on=False)
+    elif withdraw == "all":
+        monitoring_names.forget_all_names()
+    elif withdraw == "file":
+        (tmp_path / "data" / "monitoring-texts.json").write_text("{", encoding="utf-8")
+    else:
+        choose_texts(model, "poet", "http://elsewhere.example/v1/traces", is_on=True)
+    assert_only_measures(waiting)
+
+
+@pytest.mark.ac("MLX-202:AC1")
+def test_withdrawn_texts_are_forgotten_even_while_the_tool_is_down(waiting, model) -> None:
+    follow(model, is_on=False)
+    waiting.sender.prepare()
+    assert "Aurora" not in repr(vars(waiting.sender._waiting[0]))
+    # An agreement given again is for the next requests.
+    follow(model)
+    assert_only_measures(waiting)
+
+
+@pytest.mark.ac("MLX-202:AC1")
+def test_the_agreement_is_read_again_at_the_last_moment(waiting, model, monkeypatch) -> None:
+    """The user withdraws it after the texts were made ready, and before they are sent."""
+    waiting.answer = httpx.Response(200)
+    count = monitoring_sender._count_together
+
+    def withdraw_then_count(items) -> int:
+        together = count(items)
+        follow(model, is_on=False)
+        return together
+
+    monkeypatch.setattr(monitoring_sender, "_count_together", withdraw_then_count)
+    assert_only_measures(waiting)
+
+
+@pytest.mark.ac("MLX-202:AC1")
+def test_the_other_names_keep_their_agreement(waiting, engine, model) -> None:
+    follow(model, "")
+    engine.target = replace(engine.target, special=None)
+    ask(messages=[{"role": "user", "content": "Is Borealis ready?"}])
+    follow(model, is_on=False)
+    waiting.answer = httpx.Response(200)
+    assert len(waiting.spans) == 2
+    assert (b"Aurora" in waiting.raw, b"Borealis" in waiting.raw) == (False, True)
+
+
+@pytest.mark.ac("MLX-202:AC1")
+def test_an_agreement_withdrawn_before_the_texts_are_ready(engine, tool, model, monkeypatch) -> None:
+    ask()
+    follow(model, is_on=False)
+    monkeypatch.setattr("orchestrator.gateway.text_copy.TextCopy.attributes", lambda _copy: pytest.fail("The texts are read."))
+    assert not has_texts(tool)
+
+
 # AC5: what is not a text
 
 
@@ -460,6 +539,44 @@ def test_a_long_answer_is_cut_and_it_is_said(engine, tool, stream) -> None:
     assert len(text) < LONGEST_TEXT + 100
     assert attributes(tool.spans[0])["nadir.texts_cut"] is True
     assert b"hunt" not in tool.raw
+
+
+@pytest.mark.ac("MLX-202:AC7")
+def test_a_value_on_the_cut_is_hidden_whole(engine, tool) -> None:
+    """Only what leaves is cleaned: wherever the cut is in the value, no piece of it leaves."""
+    for shift in range(len(EMAIL) + 3):
+        tool.calls.clear()
+        ask(messages=[{"role": "user", "content": "a " * (LONGEST_TEXT // 2 - 10) + "b" * (18 - shift) + f" {EMAIL} " + "c " * 9000}])
+        text = texts(tool)[0][0]["parts"][0]["content"]
+        assert not re.search(r"p?aul|\bp\b|martin|@", text)
+        assert re.search(r"\n\[Cut by Nadir: \d+ characters in all\]$", text)
+
+
+@pytest.mark.ac("MLX-202:AC3")
+@pytest.mark.ac("MLX-202:AC7")
+def test_a_secret_told_after_the_cut_is_hidden_before_it(engine, tool) -> None:
+    ask(messages=[{"role": "user", "content": f"Is {PASSWORD} good? {'word ' * 9000} My password: {PASSWORD}"}])
+    assert texts(tool)[0][0]["parts"][0]["content"].startswith("Is [SECRET_1] good? word")
+    assert_nothing_planted(tool)
+
+
+@pytest.mark.ac("MLX-202:AC3")
+def test_a_value_written_with_the_signs_of_json(engine, tool) -> None:
+    written = json.dumps({"to": EMAIL, "é": PASSWORD}).replace("@", "\\u0040").replace("hunter", "\\u0068unter")
+    ask(messages=[*USER, {"role": "tool", "tool_call_id": "c1", "content": written}])
+    assert json.loads(texts(tool)[0][1]["parts"][0]["response"]) == {"to": "[EMAIL_1]", "é": "[SECRET_1]"}
+    assert_nothing_planted(tool)
+
+
+@pytest.mark.ac("MLX-202:AC3")
+def test_values_that_overlap_and_json_that_is_not_whole(engine, tool) -> None:
+    """Told in two places, "Zq12-ab34" and "ab34-cd56" are then written as one: no piece of the second is left."""
+    told = "password: Zq12-ab34 and password: ab34-cd56"
+    ask(messages=[{"role": "user", "content": f'{told} then Zq12-ab34-cd56'}, {"role": "tool", "content": '{"a": "\\n ' + EMAIL}])
+    question, _said = texts(tool)
+    assert question[0]["parts"][0]["content"] == "password: [SECRET_1] and password: [SECRET_2] then [SECRET_1]"
+    assert question[1]["parts"][0]["response"] == '{"a": "\\n [EMAIL_1]'
+    assert b"cd56" not in tool.raw
 
 
 @pytest.mark.ac("MLX-202:AC7")

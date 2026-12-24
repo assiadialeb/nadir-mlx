@@ -17,6 +17,7 @@ import httpx
 
 from orchestrator import monitoring, otlp, secret_store
 from orchestrator.monitoring import Connection, Status
+from orchestrator.monitoring_names import Agreement
 from orchestrator.otlp import Span
 
 logger = logging.getLogger(__name__)
@@ -71,7 +72,8 @@ def test_connection(connection: Connection, keys: str) -> str:
 class _Item:
     """The measures of one request. ``span`` is called once by the thread, never during the request."""
 
-    def __init__(self, make: Callable[[], Span], url: str) -> None:
+    def __init__(self, make: Callable[[], Span], url: str, agreement: Agreement | None) -> None:
+        self._agreement = agreement
         self._make: Callable[[], Span] | None = make
         self._span: Span | None = None
         self.url = url
@@ -84,11 +86,17 @@ class _Item:
             if make is None:
                 raise RuntimeError("These measures could not be made.")
             self._span = make()
+        if self._span.texts and not self._may_send_texts():
+            # The user changed their mind while this waited: the texts are forgotten, the measures still leave.
+            self._span = replace(self._span, texts={})
         return self._span
+
+    def _may_send_texts(self) -> bool:
+        return self._agreement is not None and self._agreement.url == self.url and self._agreement.is_given()
 
     @property
     def size(self) -> int:
-        return sum(len(value) for value in self.span.attributes.values() if isinstance(value, str))
+        return sum(len(value) for value in self.span.texts.values() if isinstance(value, str))
 
 
 class Sender:
@@ -100,10 +108,10 @@ class Sender:
         self._thread: threading.Thread | None = None
         self._status = Status()
 
-    def add(self, connection: Connection, span: Callable[[], Span]) -> None:
+    def add(self, connection: Connection, span: Callable[[], Span], agreement: Agreement | None = None) -> None:
         """Keep the measures of a request. It returns at once."""
         with self._changed:
-            self._keep([*self._waiting, _Item(span, connection.url)])
+            self._keep([*self._waiting, _Item(span, connection.url, agreement)])
             if self._thread is None or not self._thread.is_alive():
                 self._thread = threading.Thread(target=self._run, name="nadir-monitoring", daemon=True)
                 self._thread.start()
@@ -190,5 +198,5 @@ def _count_together(items: Sequence[_Item]) -> int:
 _sender = Sender()
 
 
-def add(connection: Connection, span: Callable[[], Span]) -> None:
-    _sender.add(connection, span)
+def add(connection: Connection, span: Callable[[], Span], agreement: Agreement | None) -> None:
+    _sender.add(connection, span, agreement)

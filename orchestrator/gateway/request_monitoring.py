@@ -17,6 +17,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from orchestrator import monitoring, monitoring_sender
 from orchestrator.gateway.request_timing import RequestTimingCollector, follow_request, stop_following
+from orchestrator.monitoring_names import Agreement
 from orchestrator.otlp import Span, Value
 
 logger = logging.getLogger(__name__)
@@ -88,10 +89,16 @@ class Exchange:
             return str(self.status)
         return _CANCELLED if self.is_cancelled else ""
 
+    @property
+    def agreement(self) -> Agreement | None:
+        """For the texts of this request, when there are some."""
+        copy = self.measures.texts
+        return copy.agreement if copy is not None else None
+
     def _texts(self) -> dict[str, Value]:
         """The texts that can leave. Whatever goes wrong, only the measures do."""
         copy = self.measures.texts
-        if copy is None or self.measures.error_code in _STOPPED:
+        if copy is None or self.measures.error_code in _STOPPED or not copy.agreement.is_given():
             return {}
         try:
             return dict(copy.attributes())
@@ -120,7 +127,8 @@ class Exchange:
             name=f"{self.kind} {measures.asked}".strip(),
             start=self.started_at,
             end=self.started_at + int(self.seconds * 1e9),
-            attributes={**{name: value for name, value in known.items() if value is not None}, **self._texts()},
+            attributes={name: value for name, value in known.items() if value is not None},
+            texts=self._texts(),
             error=self.error,
         )
 
@@ -166,4 +174,4 @@ class MonitoringMiddleware:
             exchange.close()
             stop_following()
             if exchange.status not in _NOT_ALLOWED:
-                monitoring_sender.add(connection, exchange.span)
+                monitoring_sender.add(connection, exchange.span, exchange.agreement)

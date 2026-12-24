@@ -27,6 +27,8 @@ class Span:
     start: int
     end: int
     attributes: Mapping[str, Value] = field(default_factory=dict)
+    # Apart from the measures: they can be forgotten while the measures still leave.
+    texts: Mapping[str, Value] = field(default_factory=dict)
     # Empty when the request went well.
     error: str = ""
 
@@ -47,7 +49,7 @@ def _span(span: Span) -> bytes:
         _number(6, _KIND_CLIENT),
         _tag(7, _FIXED64) + struct.pack("<Q", span.start),
         _tag(8, _FIXED64) + struct.pack("<Q", span.end),
-        _attributes(9, span.attributes),
+        _attributes(9, {**span.attributes, **span.texts}),
         _message(15, status),
     ))
 

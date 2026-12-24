@@ -44,7 +44,7 @@ The name is the one of the **Models** page. If you did not choose one, it is the
 To follow if the answers are good, your tool needs to read them. Each name of a chat model has its own choice, in **What each model sends**:
 
 - **Measures only**: the choice of every new name.
-- **Measures and texts**: the conversation and the answer leave your Mac too. The page shows to which address before you accept. If the address changes, all the names go back to **Measures only**.
+- **Measures and texts**: the conversation and the answer leave your Mac too. The page shows to which address before you accept. If the address changes, all the names go back to **Measures only**. If you go back to **Measures only**, the texts that still wait are forgotten: only their measures leave.
 
 A [specialized model](specialized-models.md) can send its texts while its model does not. The **Other names** of a model follow its choice. Embeddings, reranking, images, speech and the old `/v1/completions` route send measures only.
 
