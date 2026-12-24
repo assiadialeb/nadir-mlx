@@ -23,6 +23,12 @@ _LABELS = {
 }
 
 
+_REFUSAL = "Blocked by a protection rule of Nadir: "
+# Where a value of the question can be.
+_ASKED, _TOOL = "the question holds", "the result of a tool holds"
+_EARLIER, _INSTRUCTIONS = "an earlier message holds", "the instructions hold"
+
+
 class Blocked(Exception):
     """A rule refuses this text. The message says why, never the value."""
 
@@ -93,22 +99,30 @@ class Side:
         """
         masked = []
         for name, found in items:
-            rule, action = self.active[name]
-            self.used.add(f"{name}:{action}:{self.name}")
+            action = self._use(name)
             if action == BLOCK:
-                raise Blocked(self._refusal(rule, found.label))
+                raise Blocked(self.own_message(name) or f"{_REFUSAL}the {self.name} holds {_LABELS[found.label]}.")
             if action == MASK:
                 masked.append(found)
         return _joined(masked)
+
+    def refused(self, items: Iterable[tuple[str, Found]]) -> list[tuple[str, Found]]:
+        """Those that must not go further."""
+        return [(name, found) for name, found in items if self._use(name) == BLOCK]
+
+    def _use(self, name: str) -> str:
+        action = self.active[name][1]
+        self.used.add(f"{name}:{action}:{self.name}")
+        return action
 
     def hidden(self, text: str, mark: Callable[[Found], str]) -> str:
         """The whole text, with ``mark`` in place of what must be hidden."""
         return _replaced(text, 0, len(text), self.to_mask(self.find(text)), mark)
 
-    def _refusal(self, rule: Any, label: str) -> str:
-        if isinstance(rule, WordsRule) and rule.message:
-            return rule.message
-        return f"Blocked by a protection rule of Nadir: the {self.name} holds {_LABELS[label]}."
+    def own_message(self, name: str) -> str:
+        """The words that the user chose for this refusal, if any."""
+        rule = self.active[name][0]
+        return rule.message if isinstance(rule, WordsRule) else ""
 
 
 def _joined(found: Iterable[Found]) -> list[Found]:
@@ -146,17 +160,54 @@ class QuestionGuard:
     def __init__(self, side: Side, values: Values) -> None:
         self._side, self._values = side, values
         self.size = 0
+        self._place = _ASKED
+        self._own_messages: dict[str, None] = {}
+        # The kinds of values that are refused, in order, for each place.
+        self._refused: dict[str, dict[str, None]] = {}
+
+    def messages(self, messages: Any) -> Any:
+        """The messages of a conversation, once checked.
+
+        Raises:
+            Blocked, ProtectionError: the request must not reach the model.
+        """
+        if not isinstance(messages, list):
+            return self.checked(messages)
+        roles = [message.get("role") if isinstance(message, dict) else None for message in messages]
+        asked = max((position for position, role in enumerate(roles) if role == "user"), default=0)
+        checked = []
+        for position, message in enumerate(messages):
+            self._place = _place(roles[position], position - asked)
+            checked.append(self._read(message))
+        self._refuse()
+        return checked
 
     def checked(self, content: Any) -> Any:
         """
         Raises:
             Blocked, ProtectionError: the request must not reach the model.
         """
+        checked = self._read(content)
+        self._refuse()
+        return checked
+
+    def _refuse(self) -> None:
+        """Once everything is read: the user knows at once all that must be removed."""
+        reasons = list(self._own_messages)
+        if self._refused:
+            held = (f"{place} {_listed([_LABELS[label] for label in labels])}" for place, labels in self._refused.items())
+            reasons.append(f"{_REFUSAL}{'; '.join(held)}.")
+        if _EARLIER in self._refused:
+            reasons.append("To go on, remove that message or start a new conversation.")
+        if reasons:
+            raise Blocked(" ".join(reasons))
+
+    def _read(self, content: Any) -> Any:
         if isinstance(content, str):
             self.size += len(content)
             return _in_json(content, self._text) if self._side.active else content
         if isinstance(content, list):
-            return [self.checked(item) for item in content]
+            return [self._read(item) for item in content]
         if isinstance(content, dict):
             return {key: self._field(key, value) for key, value in content.items()}
         return content
@@ -166,11 +217,37 @@ class QuestionGuard:
             return value
         if key == "arguments" and isinstance(value, dict):
             # Of a tool: any name can be there, even those that are not text elsewhere.
-            return json.loads(self.checked(json.dumps(value)))
-        return self.checked(value)
+            return json.loads(self._read(json.dumps(value)))
+        return self._read(value)
 
     def _text(self, text: str) -> str:
-        return self._side.hidden(text, lambda item: self._values.hide(text[item.start:item.end], item.label))
+        items = self._side.find(text)
+        refused = self._side.refused(items)
+        for name, found in refused:
+            message = self._side.own_message(name)
+            if message:
+                self._own_messages[message] = None
+            else:
+                self._refused.setdefault(self._place, {})[found.label] = None
+        if refused:
+            return text
+        return _replaced(
+            text, 0, len(text), self._side.to_mask(items),
+            lambda item: self._values.hide(text[item.start:item.end], item.label),
+        )
+
+
+def _place(role: str | None, after_the_question: int) -> str:
+    """Where a message is, for the user who must find it."""
+    if role in ("system", "developer"):
+        return _INSTRUCTIONS
+    if after_the_question == 0:
+        return _ASKED
+    return _TOOL if role == "tool" and after_the_question > 0 else _EARLIER
+
+
+def _listed(words: list[str]) -> str:
+    return " and ".join([", ".join(words[:-1]), words[-1]]) if len(words) > 1 else words[0]
 
 
 def _in_json(text: str, check: Callable[[str], str]) -> str:

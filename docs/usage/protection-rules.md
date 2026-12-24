@@ -50,6 +50,10 @@ In the answer, a value that the model writes itself is replaced by `[EMAIL]`, an
 
 The app receives an error in the format of its API, with status 400 and the code `protection_blocked` where the format has a code. If the answer had already started, the error comes at the end of the stream.
 
+The message names every kind of value found, never the value, and where it is: the question, an earlier message, the instructions of the app or the result of a tool.
+
+Most apps send the whole conversation with each question. A blocked question that stays in it blocks the next ones too: remove it, or start a new conversation. The Playground does it for you: a blocked question stays on screen, but is not sent with the next ones. **Try Again** sends it once more, after you change a rule for example.
+
 If a rule fails, or if its settings cannot be read, the request is refused too, with status 500. Nothing passes without being checked.
 
 ## What is not read
