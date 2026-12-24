@@ -22,11 +22,12 @@ Its voices are read in the files of the model: Serena, Vivian, Uncle Fu, Ryan, A
 ```bash
 curl http://127.0.0.1:11380/v1/audio/speech \
   -H "Content-Type: application/json" \
-  -d '{"model": "<alias>", "input": "Bonjour et bienvenue.", "voice": "vivian", "language": "fr"}' \
+  -d '{"model": "<alias>", "input": "Bonjour et bienvenue.", "voice": "aiden", "language": "fr"}' \
   --output speech.wav
 ```
 
-- **Voice**: Vivian when nothing is chosen. In our trials, Vivian made the fewest mistakes in French and in English. Serena made many in French, and Ryan sometimes went on after the end of the text.
+- **Voice**: Aiden when nothing is chosen.
+- **French**: no voice of this model is French, and its authors advise to use each voice in its own language. Aiden (American) and Sohee (Korean) are correct in French. Avoid Vivian, whose accent is strong, Serena, which can go on for a long time after the end of the text, and Ryan, which can leave long silences. The voice `ff_siwis` of Kokoro is French.
 - **Language**: choose it in the options of the model, or send `language` (`fr`, `french`…). French when nothing is chosen. With **Found from the text**, some voices read another text than yours.
 - `speed` is ignored: this model has no speed.
 - An OpenAI voice name (`alloy`, `onyx`…) gives a voice of the model. Any other unknown voice returns **400** with the list of the voices.

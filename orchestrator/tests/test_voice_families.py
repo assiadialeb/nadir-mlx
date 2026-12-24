@@ -37,7 +37,7 @@ QWEN_VOICE = {
     "model_type": "qwen3_tts",
     "tts_model_type": "custom_voice",
     "talker_config": {
-        "spk_id": {"serena": 1, "vivian": 2, "uncle_fu": 3, "mine": 4},
+        "spk_id": {"serena": 1, "vivian": 2, "uncle_fu": 3, "mine": 4, "aiden": 5},
         "codec_language_id": {"french": 1, "english": 2, "german": 3, "beijing_dialect": 4},
     },
 }
@@ -232,11 +232,12 @@ def test_a_model_that_does_not_load_says_why(tmp_path, loaders, monkeypatch, err
 def test_qwen3_tts_has_its_own_voices_and_languages(folder) -> None:
     folder("qwen", QWEN_VOICE)
     config = build_default_server_config("TTS", "qwen")
-    assert (config["voice_id"], config["lang_code"]) == ("vivian", "french")
+    assert (config["voice_id"], config["lang_code"]) == ("aiden", "french")
     assert "speaking_rate" not in config
     rows = {field["name"]: field for field in own_fields_for_ui(["qwen"])["TTS"]["qwen"]}
     assert rows["voice_id"]["choices"][1] == {"value": "vivian", "label": "Vivian (woman)"}
-    assert rows["voice_id"]["choices"][2:] == [{"value": "uncle_fu", "label": "Uncle Fu (man)"}, {"value": "mine", "label": "Mine"}]
+    assert rows["voice_id"]["choices"][2:4] == [{"value": "uncle_fu", "label": "Uncle Fu (man)"}, {"value": "mine", "label": "Mine"}]
+    assert "Kokoro" in rows["voice_id"]["help_text"]
     assert [choice["value"] for choice in rows["lang_code"]["choices"]] == ["auto", "english", "french", "german"]
     given = {"voice_id": "mine", "lang_code": "german"}
     assert given.items() <= validate_and_normalize_server_config("TTS", given, "qwen").items()
@@ -325,20 +326,20 @@ def test_qwen3_tts_speaks_with_its_voices(folder, serve) -> None:
     assert [{key: options[key] for key in ("voice", "lang_code")} for _text, options in voice.asked] == [
         {"voice": "serena", "lang_code": "english"},
         {"voice": "mine", "lang_code": "french"},
-        {"voice": "uncle_fu", "lang_code": "english"},
+        {"voice": "aiden", "lang_code": "english"},
         {"voice": "serena", "lang_code": "english"},
     ]
     refused = say(voice="ff_siwis")
     assert refused.status_code == 400
-    assert "serena, vivian, uncle_fu, mine" in refused.text
+    assert "serena, vivian, uncle_fu, mine, aiden" in refused.text
 
 
 @pytest.mark.ac("MLX-196:AC2")
 def test_qwen3_tts_lists_its_voices(folder, serve) -> None:
     # The voice of the options may be the one of another model.
     listed = serve(tts_server, folder("qwen", QWEN_VOICE), Voice(), "--default-voice", "af_heart").get("/v1/audio/voices").json()
-    assert (listed["default_voice"], listed["default_lang_code"]) == ("vivian", "french")
-    assert [voice["id"] for voice in listed["data"]] == ["serena", "vivian", "uncle_fu", "mine"]
+    assert (listed["default_voice"], listed["default_lang_code"]) == ("aiden", "french")
+    assert [voice["id"] for voice in listed["data"]] == ["serena", "vivian", "uncle_fu", "mine", "aiden"]
 
 
 @pytest.mark.ac("MLX-196:AC2")
