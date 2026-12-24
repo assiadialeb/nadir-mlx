@@ -28,17 +28,21 @@ _TOOLS_REFUSED = "Only an administrator can let a model use tools."
 @login_required
 @require_GET
 def playground_view(request: HttpRequest) -> HttpResponse:
+    models = [
+        {
+            **model,
+            "kind": model_kind(model["mode"])["kind"],
+            "can_use_tools": model["mode"] in ("TEXT", "MULTIMODAL") and can_use_tools(model["folder"]),
+        }
+        for model in playground_models()
+    ]
+    chosen = request.GET.get("model", "")
     return render(request, "orchestrator/playground.html", {
-        "models": [
-            {
-                **model,
-                "kind": model_kind(model["mode"])["kind"],
-                "can_use_tools": model["mode"] in ("TEXT", "MULTIMODAL") and can_use_tools(model["folder"]),
-            }
-            for model in playground_models()
-        ],
+        "models": models,
         "most_calls": MOST_CALLS,
-        "chosen": request.GET.get("model", ""),
+        "chosen": chosen,
+        # Without this, the browser would choose the first model of the menu.
+        "is_chosen_gone": bool(chosen and models) and all(model["key"] != chosen for model in models),
         "max_tokens_limit": MAX_TOKENS_LIMIT,
         "most_images": MOST_IMAGES,
         "sizes": SIZES,

@@ -55,6 +55,7 @@
         byId('chat-stop').hidden = !isWriting;
         byId('chat-send').hidden = isWriting;
         byId('chat-send').disabled = !model.value;
+        byId('chat-model-gone').hidden = Boolean(model.value) || ![...model.options].some((option) => option.value);
         byId('chat-hint').hidden = list.children.length > 0 || !model.value;
         byId('chat-images').hidden = !sees;
         for (const button of list.querySelectorAll('.chat-read')) showReader(button);
@@ -254,7 +255,7 @@
     // The voice that speaks: one that is running first, or one that wakes up.
     function voice() {
         const voices = [...model.options].filter((option) => option.dataset.mode === 'TTS');
-        return voices.find((option) => !('asleep' in option.dataset)) ?? voices[0];
+        return voices.find((option) => !('asleep' in option.dataset || 'waking' in option.dataset)) ?? voices[0];
     }
 
     function showReader(button) {
@@ -370,6 +371,14 @@
         }
     }
 
+    /** Another chat model can take over, but not a model of another kind. Never without a choice of the user. */
+    function canGoOn(turn) {
+        if (model.value && kind() !== turn.kind) model.value = turn.model;
+        refresh();
+        if (!model.value) model.focus();
+        return Boolean(model.value);
+    }
+
     // The place of one answer: it is drawn again as the model writes.
     function answerView(name) {
         const node = add(list, 'article', 'chat-answer');
@@ -426,11 +435,9 @@
                 const again = add(alert, 'button', 'btn', 'Try Again');
                 again.type = 'button';
                 again.addEventListener('click', () => {
-                    if (stopping) return;
+                    if (stopping || !canGoOn(turn)) return;
                     if (node.contains(reading?.button ?? null)) stopReading();
                     node.remove();
-                    // Another chat model can take over, but not a model of another kind.
-                    if (kind() !== turn.kind) model.value = turn.model;
                     ask(turn);
                 });
                 goToBottom();
@@ -599,9 +606,8 @@
         const button = add(add(box, 'div', 'flex gap-2'), 'button', 'btn btn--main', 'Continue');
         button.type = 'button';
         button.addEventListener('click', () => {
-            if (stopping) return;
+            if (stopping || !canGoOn(turn)) return;
             box.remove();
-            if (kind() !== turn.kind) model.value = turn.model;
             const message = { role: 'user', text: 'Continue.', images: [] };
             messages.push(message);
             showQuestion(message);

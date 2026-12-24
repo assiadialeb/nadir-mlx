@@ -57,14 +57,19 @@ UNREACHABLE = "Nadir cannot reach its models. Restart it in Settings, then try a
 
 
 def can_try(instance: InferenceInstance) -> bool:
-    """A model that answers now, or that wakes up when it is asked."""
+    """A model that answers now, or that wakes up when it is asked. Not one that did not start."""
     if instance.launch_mode not in MODES:
         return False
-    return instance.status == "RUNNING" or is_asleep(instance)
+    return instance.status == "RUNNING" or is_asleep(instance) or is_waking(instance)
 
 
 def is_asleep(instance: InferenceInstance) -> bool:
     return instance.status == "STOPPED" and is_on_demand_lifecycle(instance.server_config)
+
+
+def is_waking(instance: InferenceInstance) -> bool:
+    """The gateway keeps a message until the model is ready."""
+    return instance.status == "LOADING" and is_on_demand_lifecycle(instance.server_config)
 
 
 def playground_models() -> list[dict[str, Any]]:
@@ -87,6 +92,7 @@ def _choices(instance: InferenceInstance) -> list[dict[str, Any]]:
         "folder": instance.model_name,
         "mode": instance.launch_mode,
         "is_asleep": is_asleep(instance),
+        "is_waking": is_waking(instance),
     }
     return [model, *(
         {**model, "key": f"{instance.pk}:{special.name}", "name": special.name}
