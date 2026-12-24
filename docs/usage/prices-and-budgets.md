@@ -4,11 +4,13 @@ Share the cost of your Mac between your teams, and limit what each person or tea
 
 ## Give a price to a model
 
-Open **Usage**, then **Prices**.
+Open **Usage**, then **Prices**. In **People**, the link **prices of the models** under each budget opens the same page.
+
+The models are in groups, one for each kind:
 
 | Kind of model | Price for |
 |---|---|
-| Text, or a model that reads images | 1 million tokens read, read from the cache, and written |
+| Chat, also with images to read | 1 million tokens read, read from the cache, and written |
 | Embeddings and reranking | 1 million tokens read |
 | Images | 1 image |
 | Voice | 1 million characters |
