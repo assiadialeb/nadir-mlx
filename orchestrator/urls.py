@@ -1,6 +1,6 @@
 from django.urls import path
 from django.shortcuts import redirect
-from . import app_access_views, app_menu_views, mcp_servers_views, monitoring_views, playground_views, protection_views, settings_views, skills_views, specialized_views, views
+from . import app_access_views, app_menu_views, mcp_servers_views, monitoring_views, people_views, playground_views, protection_views, settings_views, skills_views, specialized_views, views
 
 def root_redirect(request):
     if request.user.is_authenticated:
@@ -34,7 +34,19 @@ urlpatterns = [
     path('protection/', protection_views.protection_view, name='protection'),
     path('protection/try/', protection_views.try_view, name='protection_try'),
     path('protection/rules/<slug:name>/', protection_views.save_rule_view, name='protection_rule'),
+    path('protection/own/', protection_views.add_rule_view, name='protection_add'),
+    path('protection/own/<slug:name>/delete/', protection_views.delete_rule_view, name='protection_delete'),
     path('protection/models/<int:instance_id>/', protection_views.switch_rule_view, name='protection_switch'),
+    path('people/', people_views.people_view, name='people'),
+    path('people/add/', people_views.add_person_view, name='person_add'),
+    path('people/<int:person_id>/change/', people_views.change_person_view, name='person_change'),
+    path('people/<int:person_id>/suspend/', people_views.suspend_person_view, name='person_suspend'),
+    path('people/<int:person_id>/remove/', people_views.remove_person_view, name='person_remove'),
+    path('people/<int:person_id>/keys/add/', people_views.add_key_view, name='person_key_add'),
+    path('people/keys/<int:key_id>/remove/', people_views.remove_key_view, name='person_key_remove'),
+    path('people/groups/add/', people_views.add_group_view, name='group_add'),
+    path('people/groups/<int:group_id>/change/', people_views.change_group_view, name='group_change'),
+    path('people/groups/<int:group_id>/remove/', people_views.remove_group_view, name='group_remove'),
     path('models/', views.models_view, name='models'),
     path('settings/', settings_views.settings_view, name='settings'),
     path('settings/models-folder/', settings_views.change_models_folder_view, name='settings_models_folder'),
@@ -60,6 +72,7 @@ urlpatterns = [
     path('models/<int:instance_id>/specialized/', specialized_views.specialized_view, name='specialized'),
     path('edit/<int:instance_id>/', views.edit_instance_view, name='edit_instance'),
     path('restart/<int:instance_id>/', views.restart_instance_view, name='restart_instance'),
+    path('models/<int:instance_id>/check/', views.check_model_view, name='check_model'),
     path('lifecycle/<int:instance_id>/', views.lifecycle_view, name='lifecycle'),
     path('activity/', views.activity_view, name='activity'),
     path('delete/<int:instance_id>/', views.delete_instance_view, name='delete_instance'),

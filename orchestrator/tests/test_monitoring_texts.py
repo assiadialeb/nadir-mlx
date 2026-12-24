@@ -183,6 +183,20 @@ def test_the_exceptions_and_the_choices_of_the_user_do_not_let_private_data_leav
     assert b"ZX-1234" not in tool.raw
 
 
+@pytest.mark.parametrize("stream", [False, True], ids=["whole", "streamed"])
+def test_the_values_of_the_own_rules_of_the_user_are_hidden_too(engine, tool, stream) -> None:
+    name = protection.add_rule({"title": "Customer number 2", "formats": ["CUST-####"]})
+    with_rules(engine, name)
+    engine.pieces = ["CUST", "-4821 is ", "late."]
+    answer = ask(messages=[{"role": "user", "content": "Is CUST-4821 late?"}], stream=stream)
+    # The app still reads the value: only the copy is hidden, with the mark of the rule.
+    assert "4821" in answer.text
+    assert b"4821" not in tool.raw
+    question, said = texts(tool)
+    assert "Is [CUSTOMER_NUMBER2_1] late?" in json.dumps(question)
+    assert "[CUSTOMER_NUMBER2_1] is late." in json.dumps(said)
+
+
 @pytest.mark.ac("MLX-202:AC3")
 def test_the_words_of_the_rules_of_the_model_are_hidden_too(engine, tool) -> None:
     save_rule("words", {"question": "mask", "answer": "mask", "words": ["Aurora"]})
