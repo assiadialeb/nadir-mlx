@@ -88,6 +88,13 @@ def _opik(options: Mapping[str, str], keys: list[str]) -> Headers:
     })
 
 
+def _grafana(options: Mapping[str, str], keys: list[str]) -> Headers:
+    """Grafana Cloud wants the number of the instance with the key. A server of the company can want the key alone."""
+    if options.get("instance") and keys[0]:
+        return _basic([options["instance"], keys[0]])
+    return _filled({"Authorization": f"Bearer {keys[0]}" if keys[0] else ""})
+
+
 def _other(options: Mapping[str, str], keys: list[str]) -> Headers:
     return _filled({options.get("header") or "Authorization": keys[0]})
 
@@ -120,6 +127,14 @@ TOOLS = {tool.slug: tool for tool in (
         "opik", "Opik", "http://localhost:5173/api", "In the cloud: https://www.comet.com/opik/api",
         _opik, "/v1/private/otel/v1/traces", keys=(_OPTIONAL_KEY,),
         options=(Entry("workspace", "Workspace", "Only in the cloud."), _PROJECT),
+    ),
+    Tool(
+        "grafana", "Grafana", "http://localhost:4318",
+        "The address where Tempo or Alloy receives OTLP over HTTP, not the one of the Grafana pages. "
+        "In Grafana Cloud: https://otlp-gateway-, your zone, then .grafana.net/otlp.",
+        _grafana, keys=(_OPTIONAL_KEY,),
+        options=(Entry("instance", "Number of the instance", "Only for Grafana Cloud, not tried yet: it is with the address, under OpenTelemetry."),),
+        is_tried=True,
     ),
     Tool(
         "other", "Other (OpenTelemetry)", "http://localhost:4318",
