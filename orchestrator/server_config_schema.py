@@ -25,6 +25,7 @@ from orchestrator.gateway_aliases import (
     normalize_gateway_aliases_list,
     validate_gateway_alias_format,
 )
+from orchestrator.answer_defaults import SAMPLING_OPTIONS
 from orchestrator.model_registry import apply_registry_server_defaults
 from orchestrator.mtp_draft_validation import validate_mtp_draft_advanced
 
@@ -101,10 +102,48 @@ MODE_FIELDS: tuple[ConfigFieldSpec, ...] = (
         label="Longest answer (tokens)",
         widget="number",
         modes=("TEXT", "MULTIMODAL"),
-        placeholder="512",
         min_value=1,
         max_value=131_072,
         help_text="When the app does not say.",
+    ),
+    ConfigFieldSpec(
+        name="temp",
+        label="Temperature",
+        widget="number",
+        modes=("TEXT", "MULTIMODAL"),
+        min_value=0.0,
+        max_value=2.0,
+        step=0.01,
+        help_text="Low is steady, high is inventive.",
+    ),
+    ConfigFieldSpec(
+        name="top_p",
+        label="Likely words only (top_p)",
+        widget="number",
+        modes=("TEXT", "MULTIMODAL"),
+        min_value=0.0,
+        max_value=1.0,
+        step=0.01,
+        help_text="1 keeps every word.",
+    ),
+    ConfigFieldSpec(
+        name="top_k",
+        label="Number of words to choose from (top_k)",
+        widget="number",
+        modes=("TEXT", "MULTIMODAL"),
+        min_value=0,
+        max_value=200,
+        help_text="0: no limit.",
+    ),
+    ConfigFieldSpec(
+        name="repetition_penalty",
+        label="Avoid repetition (repetition_penalty)",
+        widget="number",
+        modes=("TEXT", "MULTIMODAL"),
+        min_value=0.5,
+        max_value=2.0,
+        step=0.01,
+        help_text="1 does nothing. A little more than 1 avoids repeated words.",
     ),
     ConfigFieldSpec(
         name="max_concurrent_upstream",
@@ -316,6 +355,7 @@ ADVANCED_WHITELIST: dict[str, frozenset[str]] = {
         "top_p",
         "top_k",
         "min_p",
+        "repetition_penalty",
         "prompt_cache_size",
         "prompt_cache_bytes",
         "decode_concurrency",
@@ -333,6 +373,10 @@ ADVANCED_WHITELIST: dict[str, frozenset[str]] = {
         "enable_thinking",
         "thinking_budget",
         "prompt_cache_bytes",
+        "temp",
+        "top_p",
+        "top_k",
+        "repetition_penalty",
     }),
     "EMBEDDING": frozenset(),
     "RERANKER": frozenset(),
@@ -409,21 +453,27 @@ ADVANCED_FIELD_SPECS: dict[str, AdvancedFieldSpec] = {
     ),
     "temp": AdvancedFieldSpec(
         value_type="float",
-        modes=frozenset({"TEXT"}),
+        modes=frozenset({"TEXT", "MULTIMODAL"}),
         min_value=0.0,
         max_value=2.0,
     ),
     "top_p": AdvancedFieldSpec(
         value_type="float",
-        modes=frozenset({"TEXT"}),
+        modes=frozenset({"TEXT", "MULTIMODAL"}),
         min_value=0.0,
         max_value=1.0,
     ),
     "top_k": AdvancedFieldSpec(
         value_type="int",
-        modes=frozenset({"TEXT"}),
+        modes=frozenset({"TEXT", "MULTIMODAL"}),
         min_value=0,
         max_value=200,
+    ),
+    "repetition_penalty": AdvancedFieldSpec(
+        value_type="float",
+        modes=frozenset({"TEXT", "MULTIMODAL"}),
+        min_value=0.5,
+        max_value=2.0,
     ),
     "min_p": AdvancedFieldSpec(
         value_type="float",
@@ -572,6 +622,8 @@ def _validate_advanced_value(key: str, value: Any, launch_mode: str) -> Any:
 
 
 ALL_FIELD_SPECS: tuple[ConfigFieldSpec, ...] = COMMON_FIELDS + MODE_FIELDS
+# Shown in the form, and stored in the advanced part.
+SAMPLING_FIELDS: frozenset[str] = frozenset(SAMPLING_OPTIONS)
 OPS_FIELD_NAMES: frozenset[str] = frozenset(field.name for field in OPS_FIELDS)
 
 
@@ -691,7 +743,7 @@ def _coerce_number(field: ConfigFieldSpec, raw_value: Any) -> int | float:
         raise ValueError(f"{field.label}: minimum {field.min_value}.")
     if field.max_value is not None and number > field.max_value:
         raise ValueError(f"{field.label}: maximum {field.max_value}.")
-    if field.name not in ("speaking_rate", "chunk_duration") and isinstance(number, float):
+    if field.step is None and isinstance(number, float):
         return int(number)
     return number
 
@@ -750,6 +802,17 @@ def _validate_advanced(launch_mode: str, advanced: Any) -> dict[str, Any]:
     return normalized
 
 
+def _given_field_values(launch_mode: str, raw: dict[str, Any]) -> dict[str, Any]:
+    """The checked values of the fields that are not empty."""
+    given: dict[str, Any] = {}
+    for field in get_config_fields_for_mode(launch_mode):
+        value = raw.get(field.name)
+        empty = value is None or (isinstance(value, str) and not value.strip())
+        if not empty and field.name not in ("gateway_aliases", "enable_thinking"):
+            given[field.name] = _coerce_field_value(field, value)
+    return given
+
+
 def validate_and_normalize_server_config(
     launch_mode: str,
     raw_config: dict[str, Any] | None,
@@ -763,16 +826,10 @@ def validate_and_normalize_server_config(
     normalized = build_default_server_config(launch_mode, model_name)
     # Kept in the advanced part only: here, its default would win at the next check.
     normalized.pop("enable_thinking", None)
-
-    for field in get_config_fields_for_mode(launch_mode):
-        if field.name in ("gateway_aliases", "enable_thinking"):
-            continue
-        if field.name not in raw:
-            continue
-        value = raw[field.name]
-        if value is None or (isinstance(value, str) and not value.strip()):
-            continue
-        normalized[field.name] = _coerce_field_value(field, value)
+    given = _given_field_values(launch_mode, raw)
+    # The advanced part keeps these settings: a form and the JSON give the same result.
+    sampling = {name: given.pop(name) for name in SAMPLING_FIELDS & given.keys()}
+    normalized.update(given)
 
     normalized["ops"] = _merge_ops_config(launch_mode, raw, existing_ops)
 
@@ -787,6 +844,7 @@ def validate_and_normalize_server_config(
     )
 
     advanced_payload: dict[str, Any] = dict(advanced_raw) if isinstance(advanced_raw, dict) else {}
+    advanced_payload.update(sampling)
     if enable_thinking is not None:
         advanced_payload = _merge_enable_thinking_into_advanced(
             launch_mode,

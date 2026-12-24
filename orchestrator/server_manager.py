@@ -18,6 +18,7 @@ from django.utils import timezone
 from mlx_orchestrator.paths import python_executable
 from orchestrator.gateway.route_cache import clear_gateway_route_cache
 
+from .answer_defaults import CHAT_MODES, launch_flags
 from .gateway_aliases import validate_instance_gateway_aliases
 from .instance_locks import (
     DEFAULT_SLOT_LOCK_TIMEOUT_SECONDS,
@@ -479,7 +480,6 @@ def _multimodal_cli_args(
 
     return {
         "prompt-cache-bytes": multimodal_prompt_cache_bytes(server_config) or None,
-        "max-tokens": server_config.get("max_tokens"),
         "max-kv-size": server_config.get("max_kv_size"),
         "trust-remote-code": server_config.get("trust_remote_code"),
         "adapter-path": advanced.get("adapter_path"),
@@ -522,15 +522,11 @@ def _stt_cli_args(server_config: dict[str, Any], _advanced: dict[str, Any]) -> d
 
 def _text_cli_args(server_config: dict[str, Any], advanced: dict[str, Any]) -> dict[str, Any]:
     return {
-        "max-tokens": server_config.get("max_tokens"),
         "trust-remote-code": server_config.get("trust_remote_code"),
         "adapter-path": advanced.get("adapter_path"),
         "draft-model": advanced.get("draft_model"),
         "num-draft-tokens": advanced.get("num_draft_tokens"),
         "chat-template-args": advanced.get("chat_template_args"),
-        "temp": advanced.get("temp"),
-        "top-p": advanced.get("top_p"),
-        "top-k": advanced.get("top_k"),
         "min-p": advanced.get("min_p"),
         "decode-concurrency": advanced.get("decode_concurrency"),
         "prompt-concurrency": advanced.get("prompt_concurrency"),
@@ -577,6 +573,8 @@ def _build_launch_command(
         "--model-id",
         model_id,
     ]
+    if launch_mode in CHAT_MODES:
+        _append_cli_args(command, launch_flags(model_name, server_config))
     if launch_mode in _LAUNCHER_BY_MODE:
         mode_args = _CLI_ARGS_BY_MODE.get(launch_mode)
         if mode_args is not None:

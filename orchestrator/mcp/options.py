@@ -9,6 +9,7 @@ from typing import Any
 from django.utils import timezone
 
 from mlx_orchestrator.user_settings import SETTINGS_LOCK, settings_file, write_settings_file
+from orchestrator.answer_defaults import CHAT_MODES, values_in_use
 from orchestrator.env_utils import env_bool
 from orchestrator.instance_changes import change_options
 from orchestrator.models import InferenceInstance
@@ -50,10 +51,7 @@ _ADVANCED_HELP = {
     "prompt_cache_bytes": "Most memory for the questions already read, in bytes.",
     "prompt_cache_size": "Number of conversations kept to answer faster.",
     "prompt_concurrency": "Questions read at the same time.",
-    "temp": "Temperature, when the app does not say.",
     "thinking_budget": "Most tokens for the reasoning.",
-    "top_k": "Sampling, when the app does not say.",
-    "top_p": "Sampling, when the app does not say.",
 }
 _WIDGET_TYPES = {"checkbox": "bool", "number": "number", "select": "enum"}
 _HISTORY_FILE = "mcp-previous-options.json"
@@ -125,10 +123,13 @@ def describe_options(instance: InferenceInstance) -> dict[str, Any]:
     mode = instance.launch_mode
     defaults = build_default_server_config(mode, instance.model_name)
     options = []
+    used = values_in_use(instance.model_name, instance.server_config) if mode in CHAT_MODES else {}
     for row in _option_rows(mode, instance.model_name):
         name = row["name"]
         row["value"] = _read_value(mode, instance.server_config or {}, name)
         row["default"] = _read_value(mode, defaults, name)
+        if name in used:
+            row["in_use"], row["chosen_by"] = used[name]["value"], used[name]["source"]
         if name in _READ_ONLY:
             row["changed_in_the_app_only"] = _READ_ONLY[name]
         options.append(row)

@@ -7,6 +7,7 @@ import os
 import sys
 from pathlib import Path
 
+from orchestrator import engine_sampling
 from orchestrator.tokenizer_compat import install_auto_fix_mistral_regex
 
 
@@ -109,6 +110,7 @@ def main() -> None:
         or None
     )
     _strip_cli_flag("--model-id")
+    chosen = engine_sampling.take_flags(sys.argv, ("repetition-penalty",))
 
     if model_path is not None:
         model_path = model_path.resolve()
@@ -121,6 +123,7 @@ def main() -> None:
     from orchestrator.json_format import install_in_mlx_lm
 
     install_in_mlx_lm(server)
+    engine_sampling.install_in_mlx_lm(server, chosen.get("repetition-penalty"))
     server.main()
 
 

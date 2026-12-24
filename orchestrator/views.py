@@ -21,6 +21,7 @@ from .server_manager import (
     delete_instance,
     get_instance_logs,
 )
+from .answer_defaults import CHAT_MODES, SAMPLING_OPTIONS, values_when_empty
 from .instance_background import restart_instance_in_background, start_instance_in_background
 from .instance_locks import USER_ACTION_SLOT_WAIT_SECONDS, InstanceSlotBusy
 from .instance_changes import change_lifecycle, change_options
@@ -235,6 +236,10 @@ def dashboard_view(request):
     return redirect('servers')
 
 
+def _is_chat(model):
+    return any(mode in CHAT_MODES for mode in model_modes(model))
+
+
 @login_required
 def servers_view(request):
     return _render_models_page(request)
@@ -283,6 +288,14 @@ def _render_models_page(request):
             'mtpAssistants': json.loads(mtp_assistant_suggestions_for_ui_json(names)),
             'alwaysThink': [name for name in names if reasoning_levels(name)],
             'needCode': [name for name in names if needs_model_code(name)],
+            'sampling': list(SAMPLING_OPTIONS),
+            'whenEmpty': {
+                'models': {model["name"]: values_when_empty(model["name"]) for model in models if _is_chat(model)},
+                'servers': {
+                    str(instance.pk): values_when_empty(instance.model_name, instance.server_config)
+                    for instance in instances if instance.launch_mode in CHAT_MODES
+                },
+            },
             'configs': {str(instance.pk): instance.server_config or {} for instance in instances},
         },
     })

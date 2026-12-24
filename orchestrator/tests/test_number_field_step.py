@@ -59,5 +59,6 @@ def test_ac3_defaults_are_valid_for_the_browser() -> None:
 
 def test_ac4_whole_number_fields_keep_the_browser_step() -> None:
     decimal_fields = {("TTS", "speaking_rate"), ("STT", "chunk_duration")}
+    decimal_fields |= {(mode, name) for mode in ("TEXT", "MULTIMODAL") for name in ("temp", "top_p", "repetition_penalty")}
     steps = {key: field["step"] for key, field in _number_fields().items()}
     assert {key for key, step in steps.items() if step is not None} == decimal_fields

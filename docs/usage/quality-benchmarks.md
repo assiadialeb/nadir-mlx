@@ -104,6 +104,8 @@ A large gap between the two GSM8K scores means that the model finds the result, 
 
 Parameters: `temperature=0`, `num_concurrent=1`, `limit=100`, gateway chat-completions URL with `--apply_chat_template`.
 
+The page of a result gives the settings that shape the answers: the temperature, the repetition penalty and the reasoning. **Compare** warns when they are different, or not known because a test is older than this information: a gap between the scores may then come from the settings, not from the model.
+
 In an old installation without `lm_eval`, industry tasks are **skipped** with a clear reason; platform suites still run.
 
 ## Platform suites

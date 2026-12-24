@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from orchestrator import engine_sampling
 from orchestrator.model_utils import requires_relaxed_weight_loading
 from orchestrator.tokenizer_compat import install_auto_fix_mistral_regex
 
@@ -157,6 +158,7 @@ def main() -> None:
     _strip_cli_flag("--model-id")
     _configure_prompt_cache(_parse_cli_arg(argv, "--prompt-cache-bytes"))
     _strip_cli_flag("--prompt-cache-bytes")
+    chosen = engine_sampling.take_flags(sys.argv, tuple(engine_sampling.FLAGS))
 
     for index, arg in enumerate(sys.argv[1:], start=1):
         if arg == "--model" and index + 1 < len(sys.argv):
@@ -167,6 +169,7 @@ def main() -> None:
     _install_relaxed_weight_loading_patch(model_path)
     _install_model_alias_patch(model_path, api_model_id)
     _install_json_format()
+    engine_sampling.install_in_mlx_vlm(importlib.import_module("mlx_vlm.server.request_normalization"), chosen)
 
     from mlx_vlm.server.cli import main as server_main
 

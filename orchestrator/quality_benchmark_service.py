@@ -10,6 +10,7 @@ from typing import Any
 from django.utils import timezone
 
 from orchestrator.models import BenchmarkRun
+from orchestrator.quality_settings import settings_of_test
 from orchestrator.reasoning_levels import thinks
 from orchestrator.security_utils import (
     public_error_message,
@@ -193,6 +194,8 @@ def execute_quality_benchmark(run: BenchmarkRun) -> None:
 
         output_dir = _quality_output_dir(run.id)
         max_tokens = THINKING_MAX_TOKENS if run.instance and thinks(run.instance) else None
+        # Read before the tests: the options may change while they run.
+        answer_settings = settings_of_test(run)
         industry = _run_industry_phase(
             safe_host, safe_port, model, output_dir, preset=preset, max_tokens=max_tokens
         )
@@ -205,6 +208,7 @@ def execute_quality_benchmark(run: BenchmarkRun) -> None:
             return
 
         results = build_quality_results(industry, platform, preset=preset)
+        results["settings"] = answer_settings
         if max_tokens:
             results["max_tokens"] = max_tokens
         if phase_warnings:

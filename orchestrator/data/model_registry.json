@@ -69,8 +69,6 @@
         "MULTIMODAL"
       ],
       "server_config": {
-        "max_tokens": 512,
-        "max_kv_size": 8192,
         "advanced": {
           "draft_kind": "mtp"
         }
@@ -84,9 +82,7 @@
       "launch_modes": [
         "TEXT"
       ],
-      "server_config": {
-        "max_tokens": 512
-      },
+      "server_config": {},
       "sources": [
         "registry:mlx_lm"
       ]
@@ -115,9 +111,7 @@
       "launch_modes": [
         "TEXT"
       ],
-      "server_config": {
-        "max_tokens": 512
-      },
+      "server_config": {},
       "sources": [
         "registry:generic"
       ]
@@ -126,9 +120,7 @@
       "launch_modes": [
         "TEXT"
       ],
-      "server_config": {
-        "max_tokens": 512
-      },
+      "server_config": {},
       "sources": [
         "registry:mlx_lm"
       ]
@@ -148,10 +140,7 @@
       "launch_modes": [
         "MULTIMODAL"
       ],
-      "server_config": {
-        "max_tokens": 512,
-        "max_kv_size": 8192
-      },
+      "server_config": {},
       "sources": [
         "registry:mlx_vlm"
       ]
@@ -160,9 +149,7 @@
       "launch_modes": [
         "TEXT"
       ],
-      "server_config": {
-        "max_tokens": 512
-      },
+      "server_config": {},
       "sources": [
         "registry:mlx_lm"
       ]

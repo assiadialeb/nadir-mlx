@@ -5,7 +5,7 @@ Reference for Nadir inference instance `server_config`: standard form fields, li
 !!! note "Living document"
     Keys and wiring follow `orchestrator/server_config_schema.py` and `orchestrator/server_manager.py`. Update this page when the whitelist or launch commands change.
 
-Last updated: November 2026 (prompt-cache knobs, lifecycle modes).
+Last updated: December 2026 (settings recommended by the author of the model).
 
 ## Where to configure
 
@@ -24,7 +24,6 @@ Stored on each `InferenceInstance` as JSON:
 {
   "host": "127.0.0.1",
   "model_id": "gemma-4-e2b",
-  "max_tokens": 512,
   "trust_remote_code": false,
   "advanced": {},
   "ops": {
@@ -52,8 +51,8 @@ All whitelisted `advanced` keys are forwarded at instance **Start** via `server_
 
 | Launch mode | Allowed keys | Wired |
 |-------------|--------------|-------|
-| TEXT | `adapter_path`, `draft_model`, `num_draft_tokens`, `chat_template_args`, `temp`, `top_p`, `top_k`, `min_p`, `prompt_cache_size`, `prompt_cache_bytes`, `decode_concurrency`, `prompt_concurrency`, `prefill_step_size`, plus `kv_bits` / `kv_quant_scheme` / `kv_group_size` when mlx-lm exposes `--kv-bits` | Yes → `mlx_lm.server` CLI |
-| MULTIMODAL | `adapter_path`, `draft_model`, `draft_kind`, `draft_block_size`, `kv_bits`, `kv_quant_scheme`, `kv_group_size`, `enable_thinking`, `thinking_budget`, `prompt_cache_bytes` | Yes → `mlx_vlm.server` CLI |
+| TEXT | `adapter_path`, `draft_model`, `num_draft_tokens`, `chat_template_args`, `temp`, `top_p`, `top_k`, `min_p`, `repetition_penalty`, `prompt_cache_size`, `prompt_cache_bytes`, `decode_concurrency`, `prompt_concurrency`, `prefill_step_size`, plus `kv_bits` / `kv_quant_scheme` / `kv_group_size` when mlx-lm exposes `--kv-bits` | Yes → `mlx_lm.server` CLI |
+| MULTIMODAL | `adapter_path`, `draft_model`, `draft_kind`, `draft_block_size`, `kv_bits`, `kv_quant_scheme`, `kv_group_size`, `enable_thinking`, `thinking_budget`, `prompt_cache_bytes`, `temp`, `top_p`, `top_k`, `repetition_penalty` | Yes → `mlx_vlm.server` CLI |
 | IMAGE | `quantize_override` | Yes → `image_server` (`apply_quantize_override`) |
 | TTS | `response_format` | Yes → `tts_server` default codec |
 | EMBEDDING, RERANKER, STT | — | No advanced keys (empty `{}` only) |
@@ -77,15 +76,31 @@ These are **not** part of `advanced`; use the main form.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `max_tokens` | int (1–131072) | Server default when the client omits `max_tokens`. |
+| `max_tokens` | int (1–131072) | Longest answer when the client omits `max_tokens`. Empty: chosen for this model and this Mac, see [Who chooses](#who-chooses-the-settings-of-the-answers). |
+| `temp`, `top_p`, `top_k`, `repetition_penalty` | number | **Style of the answers**, when the client does not say. Stored in `advanced`. Empty: the author of the model, then the engine. |
 | `trust_remote_code` | bool | Pass `--trust-remote-code` to mlx-lm / mlx-vlm. **WARNING:** executes Python from the Hugging Face repo (custom tokenizers / architectures). Enable only for models you trust. |
 | `enable_thinking` | bool (checkbox) | Default thinking mode. **MULTIMODAL:** stored as `advanced.enable_thinking`. **TEXT:** stored as `advanced.chat_template_args.enable_thinking`. Default: off. Disable for report-style clients (e.g. Spectra). |
+
+### Who chooses the settings of the answers
+
+For `temp`, `top_p`, `top_k` and `repetition_penalty`, the first one that says something wins:
+
+1. the app, in its request;
+2. the options of the server;
+3. the author of the model, in its `generation_config.json`;
+4. the engine.
+
+The options show the value used when a field is empty, and who chose it. `do_sample: false` in the file of the author means a temperature of 0. Values that are not valid are ignored.
+
+`max_tokens` follows the same order, but its default is computed at each start: 8192, 4096, 2048 or 1024 tokens. It is the largest size that takes at most one eighth of the memory left by the model, and at most half of the longest conversation of the model. When `max_kv_size` is set, it is also at most a quarter of it.
+
+A server that already has a value keeps it. Servers created before this change often have `max_tokens` 512 and, for Gemma, `max_kv_size` 8192: empty these fields to use the new defaults.
 
 ### MULTIMODAL only
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `max_kv_size` | int (512–1000000) | `--max-kv-size` — caps KV cache size in tokens (large VLMs, long context). |
+| `max_kv_size` | int (512–1000000) | `--max-kv-size` — caps KV cache size in tokens. Empty: no limit but the one of the model. With a limit, mlx-vlm refuses a question that does not fit in it together with the longest answer. |
 | `reasoning_effort` | `low` \| `high` \| `max` | **Reasoning.** Only for the models that always think (Mistral 5), in place of `enable_thinking`. Applied by the gateway to the requests that do not ask for a level. Default: empty, the model uses `high`. See [Models that always think](nadir-gateway.md#models-that-always-think). |
 | `prompt_cache` | bool (checkbox) | **Remember the start of conversations.** Default: on. In memory only. See [Prompt cache](nadir-gateway.md#prompt-cache-prefix-kv-ttft). |
 
@@ -144,10 +159,11 @@ Each key maps to a `--kebab-case` CLI flag on `mlx_lm.server` at instance start.
 | `draft_model` | `--draft-model` | string | Speculative decoding draft model path or HF id. |
 | `num_draft_tokens` | `--num-draft-tokens` | int | Draft tokens per speculative step. |
 | `chat_template_args` | `--chat-template-args` | object | JSON object passed to the tokenizer `apply_chat_template` (serialized as JSON string). Use for template toggles, e.g. `{"enable_thinking": false}` on thinking-capable text models. |
-| `temp` | `--temp` | float | Default sampling temperature (mlx-lm default 0.0). |
+| `temp` | `--temp` | float | Default sampling temperature (0 to 2). |
 | `top_p` | `--top-p` | float | Nucleus sampling (default 1.0). |
 | `top_k` | `--top-k` | int | Top-k sampling (0 = disabled). |
 | `min_p` | `--min-p` | float | Min-p sampling (0 = disabled). |
+| `repetition_penalty` | applied by Nadir | float (0.5–2) | 1 does nothing. A little more than 1 avoids repeated words. |
 | `prompt_cache_size` | `--prompt-cache-size` | int (1–128) | Max distinct prefix KV caches in the mlx-lm LRU. New TEXT configs default from host unified memory (10–32). |
 | `prompt_cache_bytes` | `--prompt-cache-bytes` | int (≥1e6) | Optional hard byte budget. **Omitted by default** (mlx-lm unlimited) so a large agent prefix is not immediately LRU-evicted. Set explicitly only when you want a cap. |
 | `decode_concurrency` | `--decode-concurrency` | int (1–256) | Requests decoded in one batch (mlx-lm default 32). Also caps the gateway per-instance slots so excess requests queue in the gateway, where interactive traffic is served first. Each concurrent request holds its own KV cache: lower it for long contexts on 32–48 GB Macs. |
@@ -193,7 +209,7 @@ Each key maps to a `--kebab-case` CLI flag on `mlx_lm.server` at instance start.
 
 ## Advanced JSON — MULTIMODAL (`mlx-vlm`) {#advanced-json-multimodal-mlx-vlm}
 
-Allowed keys: `adapter_path`, `draft_model`, `draft_kind`, `draft_block_size`, `kv_bits`, `kv_quant_scheme`, `kv_group_size`, `enable_thinking`, `thinking_budget`, `prompt_cache_bytes`.
+Allowed keys: `adapter_path`, `draft_model`, `draft_kind`, `draft_block_size`, `kv_bits`, `kv_quant_scheme`, `kv_group_size`, `enable_thinking`, `thinking_budget`, `prompt_cache_bytes`, `temp`, `top_p`, `top_k`, `repetition_penalty`.
 
 | Key | CLI flag | Type | Description |
 |-----|----------|------|-------------|
@@ -207,6 +223,7 @@ Allowed keys: `adapter_path`, `draft_model`, `draft_kind`, `draft_block_size`, `
 | `enable_thinking` | `--enable-thinking` | bool | Default thinking mode when the client does not set `enable_thinking`. Streams reasoning in `delta.reasoning`. |
 | `thinking_budget` | `--thinking-budget` | int | Max tokens inside a thinking block (client can override per request). |
 | `prompt_cache_bytes` | launcher setting | int (≥1e6) | Memory limit of the prompt cache. Default: 1/8 of the Mac, between 1 and 8 GiB. |
+| `temp`, `top_p`, `top_k`, `repetition_penalty` | applied by Nadir | number | See [Who chooses](#who-chooses-the-settings-of-the-answers). |
 
 !!! warning "Agents and streaming clients"
     With `enable_thinking: true`, most output may land in `reasoning` instead of `content`. Ensure your client aggregates `reasoning` / `reasoning_content`, not only `content`.
