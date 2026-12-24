@@ -29,6 +29,7 @@ from orchestrator.lifecycle_selectors import (
     warmup_on_load_enabled,
 )
 from orchestrator.model_check import capabilities, read_checks
+from orchestrator.model_utils import instance_reads_images
 from orchestrator.models import InferenceInstance
 from orchestrator.specialized_models import find_specialized
 from orchestrator.security_utils import validate_server_bind_host
@@ -113,9 +114,14 @@ def _gateway_target_from_instance(instance: InferenceInstance) -> GatewayTarget:
         reasoning_levels=reasoning_levels(instance.model_name) if instance.launch_mode == "MULTIMODAL" else (),
         reasoning_level=str((instance.server_config or {}).get("reasoning_effort") or ""),
         has_accelerator=_has_accelerator(instance),
+        reads_images=_reads_images(instance),
         protection=tuple((instance.server_config or {}).get("protection") or ()),
         identity=_identity(instance, resolved_alias),
     )
+
+
+def _reads_images(instance: InferenceInstance) -> bool:
+    return instance.launch_mode != "MULTIMODAL" or instance_reads_images(instance)
 
 
 def _nadir_model_metadata(instance: InferenceInstance, checks: dict[str, dict[str, Any]]) -> dict[str, object]:
@@ -125,6 +131,7 @@ def _nadir_model_metadata(instance: InferenceInstance, checks: dict[str, dict[st
         "launch_mode": instance.launch_mode,
         "tool_parser_type": str(config.get("tool_parser_type") or ""),
         "nadir": {
+            "reads_images": instance_reads_images(instance),
             "lifecycle_mode": get_lifecycle_mode(instance.server_config),
             "status": instance.status.lower(),
             "idle_minutes": get_idle_minutes(instance.server_config),

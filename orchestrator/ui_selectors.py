@@ -20,10 +20,13 @@ from orchestrator.model_utils import (
     get_model_folder_size_bytes,
     get_model_path,
     get_model_type,
+    model_reads_images,
+    writes_text_only,
 )
 from orchestrator.models import InferenceInstance, ModelDownload
 from orchestrator.registry_builder import infer_family_id
 from orchestrator.huggingface_client import huggingface_get
+from orchestrator.model_support import hub_config, hub_support, installed_support, remember_configs
 from orchestrator.security_utils import sanitize_hf_search_query, validate_huggingface_api_url
 from orchestrator.mac_model_fit import (
     enrich_hf_model_mac_fit,
@@ -51,6 +54,7 @@ HF_HUB_MODEL_EXPAND_FIELDS: tuple[str, ...] = (
     "likes",
     "downloads",
     "library_name",
+    "config",
 )
 
 SORT_OPTIONS_INSTALLED: tuple[tuple[str, str], ...] = (
@@ -282,6 +286,10 @@ def parse_hf_model_from_api(
         **infer_hf_model_capabilities(name, pipeline_tag=pipeline_tag, tags=tags),
     }
     enrich_hf_model_mac_fit(parsed, profile=profile)
+    remember_configs([{**model_data, "id": repo_id}])
+    parsed["config"] = hub_config(repo_id)
+    parsed["reads_images"] = not (pipeline_tag == "text-generation" and writes_text_only(parsed["config"]))
+    parsed["support"] = hub_support(name, main_mode(parsed), parsed["config"], is_mlx=parsed["is_mlx"])
 
     download_record = download_records.get(repo_id)
     if download_record:
@@ -384,6 +392,7 @@ def list_installed_models() -> list[dict[str, Any]]:
     for model_name in get_downloaded_models():
         disk_size_bytes = get_model_folder_size_bytes(model_name)
         capabilities = get_model_capabilities(model_name)
+        can_run = any(capabilities.values())
         models.append(
             {
                 "name": model_name,
@@ -391,7 +400,9 @@ def list_installed_models() -> list[dict[str, Any]]:
                 "disk_size_bytes": disk_size_bytes,
                 "disk_size_label": format_disk_size(disk_size_bytes),
                 **capabilities,
-                "has_launch_mode": any(capabilities.values()),
+                "has_launch_mode": can_run,
+                "reads_images": model_reads_images(model_name),
+                "support": installed_support(model_name, main_mode(capabilities), can_run=can_run),
                 "model_type": get_model_type(get_model_path(model_name)) or "",
                 "registry": resolve_model_registry_profile(
                     model_name,
@@ -430,6 +441,19 @@ def parse_mlx_community_param(params: Mapping[str, Any]) -> bool:
     return str(params.get("mlx_community") or "").strip().lower() in {"1", "true", "yes", "on"}
 
 
+def shown_mode(launch_mode: str, *, reads_images: bool) -> str:
+    """The kind of a model for the user: the engine that Nadir chose for a text model is not its concern."""
+    return "TEXT" if launch_mode == "MULTIMODAL" and not reads_images else launch_mode
+
+
+def _is_of_kind(model: dict[str, Any], kind: str) -> bool:
+    reads_images = model.get("reads_images", True)
+    return any(
+        model.get(key) and shown_mode(mode, reads_images=reads_images) == kind
+        for mode, key in CAPABILITY_TO_KEY.items()
+    )
+
+
 def filter_installed_models(
     models: list[dict[str, Any]],
     *,
@@ -448,8 +472,7 @@ def filter_installed_models(
         ]
 
     if capability:
-        capability_key = CAPABILITY_TO_KEY[capability]
-        filtered = [model for model in filtered if model.get(capability_key)]
+        filtered = [model for model in filtered if _is_of_kind(model, capability)]
 
     if fits_mac:
         filtered = [

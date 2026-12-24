@@ -17,6 +17,8 @@ The UI verifies port release before marking an instance as stopped. During a man
 
 Open the model on the **Models** page: it shows the reason, the line of the log and what to do. See [When a model does not start](usage/model-checks.md#when-a-model-does-not-start).
 
+A model that Discover shows as **Not supported** cannot be downloaded: see [the three levels of support](usage/model-catalog-mac-fit.md#support-levels).
+
 ## Gateway returns 404 / Not Found
 
 | Symptom | Fix |

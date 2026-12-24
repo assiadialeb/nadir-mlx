@@ -14,7 +14,7 @@ from .downloader import start_model_download
 from .model_lifecycle import delete_installed_model
 from .models_folder import folder_problem
 from . import app_access
-from .model_utils import reconcile_stale_downloads, sync_model_download_status, validate_model_folder_name
+from .model_utils import model_reads_images, reconcile_stale_downloads, sync_model_download_status, validate_model_folder_name
 from .server_manager import (
     parse_launch_mode,
     request_instance_stop,
@@ -324,7 +324,9 @@ def activity_view(request):
     })
 
 
-def _launch_mode_ui_label(launch_mode: str) -> str:
+def _launch_mode_ui_label(launch_mode: str, model_name: str) -> str:
+    if launch_mode == "MULTIMODAL" and not model_reads_images(model_name):
+        return "Text (mlx_vlm)"
     labels = {
         "MULTIMODAL": "Multimodal (mlx_vlm)",
         "EMBEDDING": "Embeddings (mlx-embeddings)",
@@ -343,7 +345,7 @@ def _parse_optional_instance_port(port_raw: str | None) -> int | None:
 
 
 def _flash_start_instance_outcome(request, plan) -> None:
-    mode_label = _launch_mode_ui_label(plan.launch_mode)
+    mode_label = _launch_mode_ui_label(plan.launch_mode, plan.requested_model_name)
     if plan.already_active:
         messages.info(request, f"{mode_label} instance is already active on port {plan.port}.")
         return

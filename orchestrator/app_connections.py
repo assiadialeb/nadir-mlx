@@ -16,6 +16,7 @@ from django.conf import settings
 from orchestrator.answer_defaults import values_in_use
 from orchestrator.gateway.middleware import DOCKER_HOST
 from orchestrator.lifecycle_selectors import is_on_demand_lifecycle
+from orchestrator.model_utils import instance_reads_images
 from orchestrator.models import InferenceInstance
 from orchestrator.playground_tools import can_use_tools
 from orchestrator.secret_store import GATEWAY_KEY_NAME, is_configured
@@ -279,7 +280,7 @@ def connection_for(instance: InferenceInstance, name: str, address: str) -> Conn
         longest_answer=longest or values_in_use(instance.model_name, instance.server_config)["max_tokens"]["value"],
         context=context_tokens(instance),
         has_tools=can_use_tools(instance.model_name),
-        sees_images=instance.launch_mode == "MULTIMODAL",
+        sees_images=instance_reads_images(instance),
     )
 
 
