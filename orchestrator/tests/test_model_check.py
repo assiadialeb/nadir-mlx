@@ -37,7 +37,7 @@ def model_folder(tmp_path: Path, settings) -> Path:
     settings.MODELS_DIR, settings.NADIR_HOME = tmp_path / "models", tmp_path / "home"
     folder = tmp_path / "models" / "Chat-4B"
     folder.mkdir(parents=True)
-    (folder / "config.json").write_text('{"model_type": "llama"}')
+    (folder / "config.json").write_text('{"model_type": "llama", "vision_config": {"depth": 2}}')
     (folder / "model.safetensors").write_bytes(b"weights")
     return folder
 

@@ -1,5 +1,5 @@
 <article class="card hub-card">
-    <span class="tile tile--card {{ card.tile_class }}">{% include 'orchestrator/partials/icon.html' with name=card.mode size=26 %}</span>
+    <span class="tile tile--card {{ card.tile_class }}">{% include 'orchestrator/partials/icon.html' with name=card.icon size=26 %}</span>
     <div class="flex-1 min-w-0">
         <h3 class="text-sm font-semibold"><button type="button" class="hub-name" data-sheet="hub-{{ number }}" title="{{ card.name }}">{{ card.name }}</button></h3>
         <p class="text-xs text-slate-500 truncate">{{ card.kind }} · {{ card.author }}</p>
@@ -8,12 +8,13 @@
         {% else %}
             <p class="text-xs {% if card.is_warning %}text-amber-700{% else %}text-slate-500{% endif %}">{{ card.note }}</p>
         {% endif %}
+        <p class="text-xs {% if card.refusal %}text-amber-700{% else %}text-slate-500{% endif %}">{{ card.support }}</p>
     </div>
     {% if card.status == 'DOWNLOADING' %}
     <span class="text-xs text-slate-500">Downloading…</span>
     {% elif card.status == 'COMPLETED' %}
     <span class="text-xs text-slate-500">On this Mac</span>
-    {% else %}
+    {% elif not card.refusal %}
     <form action="{% url 'download' %}" method="POST" id="get-{{ number }}">
         {% csrf_token %}
         <input type="hidden" name="tab" value="hub">
@@ -30,13 +31,14 @@
     <dialog class="sheet sheet--small" id="hub-{{ number }}" aria-labelledby="hub-title-{{ number }}">
         <div class="space-y-4">
             <div class="flex items-center gap-3">
-                <span class="tile tile--card {{ card.tile_class }}">{% include 'orchestrator/partials/icon.html' with name=card.mode size=26 %}</span>
+                <span class="tile tile--card {{ card.tile_class }}">{% include 'orchestrator/partials/icon.html' with name=card.icon size=26 %}</span>
                 <div class="min-w-0">
                     <h2 id="hub-title-{{ number }}" class="text-base font-bold break-words">{{ card.name }}</h2>
                     <p class="text-xs text-slate-500 break-all">{{ card.repo_id }}</p>
                 </div>
             </div>
             {% if not card.is_mlx %}<p class="text-sm text-amber-700">This model is not made for MLX. It may not run in Nadir-MLX.</p>{% endif %}
+            {% if card.refusal %}<p class="text-sm text-amber-700"><strong>Nadir cannot run this model.</strong> {{ card.refusal }} A new version of Nadir may know it.</p>{% endif %}
             {% if card.status == 'FAILED' %}<p class="text-sm text-rose-600 break-words"><strong>The download stopped.</strong> {{ card.error }}</p>{% endif %}
             <dl class="card">
                 {% for label, value in card.facts %}
@@ -46,7 +48,7 @@
             <p class="text-xs text-slate-500">The memory is an estimate. It can be higher during long conversations.</p>
             <div class="flex justify-end gap-2">
                 <button type="button" class="btn" data-close>Close</button>
-                {% if card.status == 'NOT_STARTED' or card.status == 'FAILED' %}
+                {% if card.can_get %}
                 <button type="submit" form="get-{{ number }}" class="btn btn--main">{% if card.status == 'FAILED' %}Retry{% else %}Get{% if card.size %} · {{ card.size }}{% endif %}{% endif %}</button>
                 {% endif %}
             </div>
