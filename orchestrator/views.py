@@ -57,8 +57,10 @@ from .benchmark_service import (
     start_benchmark,
     delete_benchmark_run,
 )
-from .benchmark_results import DEFAULT_PRESET, PRESETS, result_page, run_row, speed_by_model
+from .benchmark_results import DEFAULT_PRESET, PRESETS, kind_label, result_page, run_row, speed_by_model
 from .benchmark_history import compare_context, history_context
+from .conversation_benchmark import PRESETS as CONVERSATION_PRESETS
+from .conversation_results import conversation_page
 from .benchmark_selectors import (
     benchmark_detail_phase_message,
     benchmark_history_model_query,
@@ -528,6 +530,7 @@ def benchmark_view(request):
         "speeds": speed_by_model(run for run in runs if run.status == "COMPLETED"),
         "presets": PRESETS,
         "default_preset": DEFAULT_PRESET,
+        "conversation_presets": CONVERSATION_PRESETS,
         "selected_instance_id": selected_instance_id,
         "gateway_port": settings.NADIR_GATEWAY_PORT,
         "max_requests_per_scenario": BENCHMARK_MAX_REQUESTS_PER_SCENARIO,
@@ -551,10 +554,9 @@ def start_benchmark_view(request):
             params=form_data["params"],
             benchmark_kind=form_data["benchmark_kind"],
         )
-        kind_label = form_data["benchmark_kind"].title()
         messages.success(
             request,
-            f"{kind_label} benchmark #{run.id} started against {run.endpoint_url}.",
+            f"{kind_label(run)} benchmark #{run.id} started against {run.endpoint_url}.",
         )
         return redirect("benchmark_detail", run_id=run.id)
     except ValueError as exc:
@@ -576,6 +578,7 @@ def benchmark_detail_view(request, run_id: int):
     return render(request, "orchestrator/benchmark_detail.html", {
         "run": run,
         "result": result_page(payload, run, children),
+        "conversation": conversation_page(run.results),
         "waiting_message": benchmark_detail_phase_message(run, perf_child, quality_child),
         "live_state": {"status": payload["status"], "phase": payload["phase"]},
         "history_model_query": benchmark_history_model_query(run),

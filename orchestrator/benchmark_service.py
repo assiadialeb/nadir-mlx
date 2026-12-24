@@ -17,8 +17,9 @@ from django.utils import timezone
 
 from .benchmark_results import no_answer_reason
 from .benchmark_selectors import draft_profile_from_server_config
+from .conversation_benchmark import LENGTHS, ask_server, measure_conversation
 from .gateway_aliases import instance_gateway_alias
-from .gateway_client_auth import gateway_api_key
+from .gateway_client_auth import gateway_api_key, gateway_auth_headers
 from .models import BenchmarkRun, InferenceInstance
 from .quality_benchmark_service import execute_quality_benchmark
 from .secret_store import GATEWAY_KEY_NAME
@@ -27,16 +28,20 @@ from .security_utils import (
     build_validated_http_url,
     public_error_message,
     validated_benchmark_artifact_path,
+    validated_gateway_chat_completions_url,
     validated_launch_port,
     validated_subprocess_model_reference,
     validate_benchmark_endpoint_host,
     validate_outbound_http_host,
 )
+from .skills import context_tokens
 
 LLMBENCH_SCRIPT = Path(__file__).resolve().parent / "vendor" / "llmbench.py"
 BENCHMARK_TIMEOUT_SECONDS = 3600
 BENCHMARK_MAX_REQUESTS_PER_SCENARIO = 500
 VALID_BENCHMARK_KINDS = frozenset({"PERF", "QUALITY", "COMPLETE"})
+# Kept as a speed test, with the length of the conversation in its settings.
+CONVERSATION_KIND = "CONVERSATION"
 _RUNNER_PID_PARAM = "runner_pid"
 
 
@@ -217,9 +222,38 @@ def execute_perf_benchmark(run: BenchmarkRun) -> None:
         _mark_failed(run, public_error_message(exc, fallback="Benchmark failed."))
 
 
+def execute_conversation_benchmark(run: BenchmarkRun) -> None:
+    """Talk with the model for longer and longer, and keep what each message cost."""
+    params = run.params or {}
+    is_ours = run.target_type == "INSTANCE"
+    try:
+        run.status = "RUNNING"
+        run.save(update_fields=["status"])
+        host = str(params["host"]) if is_ours else validate_benchmark_endpoint_host(str(params["host"]))
+        url = validated_gateway_chat_completions_url(host, int(params["port"]))
+        # The key of the gateway is never given to another program.
+        with httpx.Client(headers=gateway_auth_headers() if is_ours else {}) as client:
+            measured = measure_conversation(
+                ask_server(client, url, run.model_id),
+                str(params["conversation"]),
+                context_tokens(run.instance) if run.instance else None,
+            )
+        run.results = {"conversation": measured, "warnings": measured.pop("warnings")}
+        run.status = "COMPLETED"
+        run.error_message = ""
+        run.completed_at = timezone.now()
+        run.save(update_fields=["results", "status", "error_message", "completed_at"])
+    except Exception as exc:
+        run.refresh_from_db()
+        _mark_failed(run, public_error_message(exc, fallback="Benchmark failed."))
+
+
 def _benchmark_thread(run_id: int) -> None:
     run = BenchmarkRun.objects.get(id=run_id)
-    execute_perf_benchmark(run)
+    if (run.params or {}).get("conversation"):
+        execute_conversation_benchmark(run)
+    else:
+        execute_perf_benchmark(run)
 
 
 def _quality_thread(run_id: int) -> None:
@@ -447,13 +481,25 @@ def _validate_endpoint_target(target_type: str, host: str) -> None:
     validate_benchmark_endpoint_host(host)
 
 
+def conversation_params(length: str) -> dict[str, Any]:
+    """Settings of a test of a long conversation.
+
+    Raises:
+        ValueError: unknown length.
+    """
+    if length not in LENGTHS:
+        raise ValueError(f"A long conversation is {' or '.join(LENGTHS)}.")
+    return {"conversation": length}
+
+
 def parse_benchmark_form(data: dict[str, str]) -> dict[str, Any]:
     target_type = data.get("target_type", "INSTANCE")
     if target_type not in {"INSTANCE", "ENDPOINT"}:
         raise ValueError("Invalid target type.")
 
     benchmark_kind = str(data.get("benchmark_kind", "PERF")).strip().upper()
-    if benchmark_kind not in VALID_BENCHMARK_KINDS:
+    is_conversation = benchmark_kind == CONVERSATION_KIND
+    if not is_conversation and benchmark_kind not in VALID_BENCHMARK_KINDS:
         raise ValueError("Invalid benchmark kind.")
 
     endpoint_host = data.get("endpoint_host", "localhost").strip()
@@ -481,12 +527,12 @@ def parse_benchmark_form(data: dict[str, str]) -> dict[str, Any]:
 
     return {
         "target_type": target_type,
-        "benchmark_kind": benchmark_kind,
+        "benchmark_kind": "PERF" if is_conversation else benchmark_kind,
         "instance_id": instance_id,
         "host": endpoint_host,
         "port": port,
         "model_id": data.get("model_id", "").strip(),
-        "params": {
+        "params": conversation_params(data.get("conversation", "quick")) if is_conversation else {
             "concurrency": _parse_concurrency(data.get("concurrency", "1,4")),
             "categories": categories,
             "num_requests": num_requests,

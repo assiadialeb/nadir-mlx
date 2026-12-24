@@ -61,6 +61,8 @@ def benchmark_draft_label(params: dict[str, Any] | None) -> str:
 def benchmark_preset_key(params: dict[str, Any] | None) -> str:
     """Stable key for runs sharing the same llmbench preset."""
     raw = params or {}
+    if raw.get("conversation"):
+        return f"conversation:{raw['conversation']}"
     categories = sorted(str(item) for item in (raw.get("categories") or []))
     concurrency = sorted(int(level) for level in (raw.get("concurrency") or []))
     num_requests = int(raw.get("num_requests") or 5)
@@ -227,6 +229,8 @@ def format_preset_label(params: dict[str, Any] | None, benchmark_kind: str = "PE
     if benchmark_kind == "COMPLETE":
         return "Complete · perf → quality"
     raw = params or {}
+    if raw.get("conversation"):
+        return f"Conversation · {raw['conversation']}"
     categories = ", ".join(raw.get("categories") or ["medium"])
     concurrency = ", ".join(str(level) for level in (raw.get("concurrency") or [1]))
     num_requests = raw.get("num_requests", 5)
@@ -370,6 +374,7 @@ def _run_snapshot(run: BenchmarkRun) -> dict[str, Any]:
         "draft_label": benchmark_draft_label(run.params),
         "draft_profile_key": draft_profile_key(run.params),
         "summaries": resolve_perf_summaries(run),
+        "conversation": (run.results or {}).get("conversation"),
     }
 
 
@@ -622,7 +627,7 @@ def detail_render_ready(
     if run.status != "COMPLETED":
         return False
     if run.benchmark_kind == "PERF":
-        return bool(resolve_perf_summaries(run, perf_child))
+        return bool(resolve_perf_summaries(run, perf_child) or (run.results or {}).get("conversation"))
     if run.benchmark_kind == "QUALITY":
         return bool(resolve_quality_metrics(run, quality_child))
     if run.benchmark_kind == "COMPLETE":
@@ -662,6 +667,7 @@ def build_benchmark_status_payload(
             "quality_status": quality_child.status if quality_child else None,
         },
         "perf_summaries": perf_summaries,
+        "conversation": (run.results or {}).get("conversation"),
         "quality_metrics": quality_metrics,
         "quality_metric_items": [
             {"key": key, "label": quality_metric_label(key), "value": value}

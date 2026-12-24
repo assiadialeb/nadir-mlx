@@ -118,8 +118,10 @@ async def nadir_options_undo(instance_id: int, steps: int = 1, restart: bool = F
 async def nadir_benchmark_start(instance_id: int, kind: str = "PERF", preset: str = "quick") -> str:
     """Start a benchmark of a running Text or Multimodal model, and return at once.
 
-    ``kind``: PERF (speed), QUALITY (30 minutes or more) or COMPLETE (both).
+    ``kind``: PERF (speed), QUALITY (30 minutes or more), COMPLETE (both) or CONVERSATION
+    (does the model read a long conversation again at each message?).
     ``preset``, for the speed: quick (1 minute), standard (5 minutes) or full (over 20 minutes).
+    For a conversation: quick (8,000 tokens, 1 minute) or full (32,000 tokens, 5 minutes or more).
     Follow it with nadir_benchmark_get. Other requests to the model change the result.
     """
     return await _answer(measures.start_run, instance_id, kind, preset)

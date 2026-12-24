@@ -109,6 +109,38 @@
     </section>
     {% endif %}
 
+    {% if conversation %}
+    <section aria-labelledby="conversation-title" class="space-y-3">
+        <div class="card p-4">
+            <h2 id="conversation-title" class="font-semibold">{{ conversation.title }}</h2>
+            <p class="mt-1 text-sm text-slate-500">{{ conversation.text }}</p>
+        </div>
+        <div class="card">
+            {% for part in conversation.parts %}
+            <div class="setting"><span>{{ part.name }}</span><span class="flex items-center gap-2 text-slate-500"><span class="dot {{ part.dot }}"></span>{{ part.label }}</span></div>
+            {% endfor %}
+        </div>
+        <div class="card overflow-x-auto">
+            <table class="data-table">
+                <thead><tr><th>Message</th><th>Tokens sent</th><th>Already read</th><th colspan="2">Answer starts after</th><th>Tokens/s</th></tr></thead>
+                <tbody>
+                    {% for row in conversation.rows %}
+                    {% ifchanged row.part %}<tr><th colspan="6" scope="colgroup">{{ row.part }}</th></tr>{% endifchanged %}
+                    <tr>
+                        <td class="font-medium">{{ row.label }}</td>
+                        <td>{{ row.tokens }}</td>
+                        <td class="whitespace-nowrap">{{ row.already_read }}</td>
+                        <td class="whitespace-nowrap">{{ row.starts }}</td>
+                        <td class="w-36"><span class="bar block" aria-hidden="true"><span style="width: {{ row.starts_width }}%"></span></span></td>
+                        <td>{{ row.speed }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+    {% endif %}
+
     {% if result.quality_rows %}
     <section aria-labelledby="quality-title">
         <h2 id="quality-title" class="group-title">Quality</h2>
@@ -135,6 +167,10 @@
         {% if result.quality_max_tokens %}<div class="setting"><span>Quality tests</span><span class="text-right text-slate-500">Up to {{ result.quality_max_tokens }} tokens for each answer: this model thinks first</span></div>{% endif %}
         <div class="setting"><span>Model name sent</span><span class="text-right break-all text-slate-500">{{ run.model_id|default:"Automatic" }}</span></div>
         <div class="setting"><span>Where the model runs</span><span class="text-right break-all text-slate-500">{% if run.target_type == 'INSTANCE' %}Nadir-MLX{% else %}Another program{% endif %}, {{ run.endpoint_url }}</span></div>
+        {% if conversation %}
+        <div class="setting"><span>Tokens sent<span class="setting-help">The whole conversation, sent again with each message, as every app does.</span></span></div>
+        <div class="setting"><span>Already read<span class="setting-help">The part the model kept in memory from the messages before. A dash: the server does not say it, and the result comes from the waiting time.</span></span></div>
+        {% endif %}
         {% if result.tiles %}
         <div class="setting"><span>Answer starts<span class="setting-help">Time before the first word appears. Half of the requests were faster.</span></span></div>
         <div class="setting"><span>Typical time and slowest 5%<span class="setting-help">Time to receive the whole answer: the middle value, and the one only 5% of the requests exceed.</span></span></div>

@@ -14,6 +14,7 @@ from django.utils.formats import date_format
 
 from orchestrator import benchmark_results as results
 from orchestrator import benchmark_selectors as selectors
+from orchestrator.conversation_results import compared_messages
 from orchestrator.model_rows import kind_choices
 from orchestrator.models import BenchmarkRun, InferenceInstance
 
@@ -81,6 +82,8 @@ def _choices(runs: list[BenchmarkRun], filters: dict[str, Any]) -> dict[str, lis
 
 def _preset_label(run: BenchmarkRun) -> str:
     name = results.preset_name(run.params)
+    if (run.params or {}).get("conversation"):
+        return f"Conversation: {name}"
     return name if name != "Custom" else f"Custom: {results.settings_text(run)}"
 
 
@@ -125,7 +128,11 @@ def compare_context(params: Mapping[str, Any]) -> dict[str, Any]:
         "pairs": _suggested_pairs(completed.exclude(benchmark_kind="QUALITY"), params),
     }
     if all(chosen):
-        context |= {"speed_rows": _speed_rows(*chosen), "quality_rows": _quality_rows(*chosen)}
+        context |= {
+            "speed_rows": _speed_rows(*chosen),
+            "quality_rows": _quality_rows(*chosen),
+            "message_rows": compared_messages(*(run.results for run in chosen)),
+        }
     return context
 
 
@@ -147,7 +154,7 @@ def _moment(run: BenchmarkRun) -> Any:
 def _run_label(run: BenchmarkRun) -> str:
     when = date_format(timezone.localtime(_moment(run)), "j M, H:i")
     where = "" if run.target_type == "INSTANCE" else f" · {_place(run)}"
-    return f"{results.model_name(run)}{where} · {results.KIND_LABELS[run.benchmark_kind]} · {when}"
+    return f"{results.model_name(run)}{where} · {results.kind_label(run)} · {when}"
 
 
 def _place(run: BenchmarkRun, *, in_full: bool = False) -> str:

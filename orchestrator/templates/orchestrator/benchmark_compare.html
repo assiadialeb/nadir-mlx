@@ -69,6 +69,16 @@
     </section>
     {% endif %}
 
+    {% if message_rows %}
+    <section aria-labelledby="messages-title">
+        <h2 id="messages-title" class="group-title">Conversation</h2>
+        <div class="card p-4 space-y-4">
+            <h3 class="text-sm font-semibold">Answer starts after <span class="font-normal text-slate-500">lower is better</span></h3>
+            {% for row in message_rows %}{% include 'orchestrator/partials/compare_bars.html' with a_width=row.a.starts_width a_value=row.a.starts b_width=row.b.starts_width b_value=row.b.starts %}{% endfor %}
+        </div>
+    </section>
+    {% endif %}
+
     {% if quality_rows %}
     <section aria-labelledby="quality-title">
         <h2 id="quality-title" class="group-title">Quality</h2>
@@ -80,7 +90,7 @@
     {% endif %}
 
     {% if run_a and run_b %}
-    {% if not speed_rows and not quality_rows %}<p class="card px-4 py-8 text-center text-sm text-slate-500">These results have no figures to compare.</p>{% endif %}
+    {% if not speed_rows and not quality_rows and not message_rows %}<p class="card px-4 py-8 text-center text-sm text-slate-500">These results have no figures to compare.</p>{% endif %}
     <div class="card">
         <div class="setting"><span>A ran on</span><span class="text-right break-all text-slate-500">{{ run_a.endpoint_url }}</span></div>
         <div class="setting"><span>B ran on</span><span class="text-right break-all text-slate-500">{{ run_b.endpoint_url }}</span></div>

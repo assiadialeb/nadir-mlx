@@ -6,6 +6,8 @@ from collections.abc import Iterable
 from typing import Any
 
 from orchestrator.benchmark_selectors import benchmark_run_list_row, quality_metric_label, resolve_perf_summaries
+from orchestrator.conversation_benchmark import GROWING, part_verdicts
+from orchestrator.conversation_benchmark import PRESETS as CONVERSATION_PRESETS
 from orchestrator.models import BenchmarkRun
 
 # The first one is not the default: see DEFAULT_PRESET.
@@ -21,6 +23,7 @@ DEFAULT_PRESET = PRESETS[1]
 KIND_LABELS = {"PERF": "Speed", "QUALITY": "Quality", "COMPLETE": "Speed and quality"}
 STATUS_LABELS = {"PENDING": "Waiting", "RUNNING": "Running", "COMPLETED": "Completed", "FAILED": "Failed"}
 STATUS_DOTS = {"PENDING": "dot--busy", "RUNNING": "dot--busy", "COMPLETED": "dot--ready", "FAILED": "dot--failed"}
+_CONVERSATION_SCORES = {"reused": "Reused", "partly": "Partly reused", "again": "Read again"}
 _NUMBERS = {2: "two", 3: "three", 4: "four", 8: "eight"}
 # Every preset includes this one, so models can be compared with it.
 COMMON_SCENARIO = "medium_conc1"
@@ -41,6 +44,11 @@ def no_answer_reason(results: dict[str, Any] | None) -> str:
 def model_name(run: BenchmarkRun) -> str:
     """The tested model, or the name asked to another program."""
     return run.instance.model_name if run.instance else (run.model_id or "Another program")
+
+
+def kind_label(run: BenchmarkRun) -> str:
+    """What was tested. A long conversation is kept as a speed test."""
+    return "Conversation" if (run.params or {}).get("conversation") else KIND_LABELS[run.benchmark_kind]
 
 
 def failure_reason(run: BenchmarkRun) -> str:
@@ -82,7 +90,7 @@ def _success(summary: dict[str, Any]) -> str:
     return "100%" if done == asked else f"{done} of {asked}"
 
 
-def _with_widths(rows: list[dict[str, Any]], value: str, width: str) -> None:
+def with_widths(rows: list[dict[str, Any]], value: str, width: str) -> None:
     """Length of each bar, as a percentage of the longest."""
     longest = max((row[value] or 0 for row in rows), default=0)
     for row in rows:
@@ -106,8 +114,8 @@ def speed_rows(summaries: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
         }
         for summary in summaries
     ]
-    _with_widths(rows, "starts_value", "starts_width")
-    _with_widths(rows, "total_value", "total_width")
+    with_widths(rows, "starts_value", "starts_width")
+    with_widths(rows, "total_value", "total_width")
     return rows
 
 
@@ -140,6 +148,9 @@ def quality_rows(metrics: dict[str, Any]) -> list[dict[str, Any]]:
 def preset_name(params: dict[str, Any] | None) -> str:
     """Name of the preset with these settings, or ``Custom``."""
     asked = params or {}
+    for preset in CONVERSATION_PRESETS:
+        if asked.get("conversation") == preset["id"]:
+            return preset["name"]
     for preset in PRESETS:
         if all(asked.get(key) == preset[key] for key in ("categories", "concurrency", "num_requests")):
             return str(preset["name"])
@@ -157,14 +168,17 @@ def run_row(run: BenchmarkRun, scenario: str = COMMON_SCENARIO) -> dict[str, Any
     """One line of the last results and of the history."""
     row = benchmark_run_list_row(run, scenario)
     summary = _summary(run, scenario)
-    scores = quality_rows(run.quality_metrics)
+    scores = [f"{score['label']} {score['value']}" for score in quality_rows(run.quality_metrics)]
+    conversation = (run.results or {}).get("conversation")
+    if conversation:
+        scores = [_CONVERSATION_SCORES.get(part_verdicts(conversation).get(GROWING, ""), "")]
     status = "FAILED" if failure_reason(run) else run.status
     return row | {
-        "kind": KIND_LABELS[run.benchmark_kind],
+        "kind": kind_label(run),
         "preset": "" if run.benchmark_kind == "QUALITY" else preset_name(run.params),
         "status_label": STATUS_LABELS[status],
         "status_dot": STATUS_DOTS[status],
-        "score": f"{scores[0]['label']} {scores[0]['value']}" if scores else "",
+        "score": scores[0] if scores else "",
         "is_running": run.status in ("PENDING", "RUNNING"),
         "starts": duration(summary.get("ttft_p50_ms")),
         "speed": rate(summary.get("tps_per_req_median")),
@@ -182,7 +196,7 @@ def speed_by_model(runs: Iterable[BenchmarkRun]) -> list[dict[str, Any]]:
             speeds.setdefault(name, speed)
     rows = [{"label": name, "speed": speed, "value": rate(speed)} for name, speed in speeds.items()]
     rows.sort(key=lambda row: -row["speed"])
-    _with_widths(rows, "speed", "width")
+    with_widths(rows, "speed", "width")
     return rows
 
 
@@ -195,6 +209,8 @@ def settings_text(run: BenchmarkRun) -> str:
     params = run.params or {}
     if run.benchmark_kind == "QUALITY":
         return str(params.get("quality_preset", "industry_lite"))
+    if params.get("conversation"):
+        return f"{preset_name(params)}; the model keeps its own settings, reasoning included"
     levels = ", ".join(str(level) for level in params.get("concurrency") or [])
     lengths = ", ".join(str(category) for category in params.get("categories") or [])
     return f"{lengths}; {levels} at the same time; {params.get('num_requests', '?')} requests for each test"
@@ -212,7 +228,7 @@ def result_page(payload: dict[str, Any], run: BenchmarkRun, children: list[Bench
         steps = [_step(1, "speed", by_kind.get("PERF")), _step(2, "quality", by_kind.get("QUALITY"))]
     return {
         "name": model_name(run),
-        "kind": KIND_LABELS[run.benchmark_kind],
+        "kind": kind_label(run),
         "status_label": STATUS_LABELS[status],
         "status_dot": STATUS_DOTS[status],
         "is_finished": run.status in ("COMPLETED", "FAILED"),

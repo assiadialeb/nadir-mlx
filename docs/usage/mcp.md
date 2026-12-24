@@ -55,7 +55,7 @@ claude mcp add --scope user --transport http nadir http://127.0.0.1:11381/mcp --
 | `nadir_options_get` | Options of a server: value, default and allowed values | |
 | `nadir_options_set` | Change options | Yes, can interrupt requests |
 | `nadir_options_undo` | Go back to the options before its last changes | Yes, can interrupt requests |
-| `nadir_benchmark_start` | Start a benchmark, without waiting for the end | Yes, uses the model |
+| `nadir_benchmark_start` | Start a benchmark (speed, quality, or long conversation), without waiting for the end | Yes, uses the model |
 | `nadir_benchmark_get` | Progress and results of a benchmark | |
 | `nadir_benchmarks_list` | Most recent benchmarks | |
 | `nadir_benchmarks_compare` | Two results side by side, with the options that differ | |
