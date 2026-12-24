@@ -25,12 +25,17 @@
         }
         for (const field of FIELDS) box.querySelector(`[name=${field}]`).value = item[field] ?? '';
         box.querySelector('details').open = ['temperature', 'max_tokens', 'reasoning'].some((field) => item[field] != null);
+        // A renamed model keeps its protection rules.
+        box.dataset.was = item.name ?? '';
         list.append(box);
         showNone();
         return box;
     }
 
-    const read = (box) => Object.fromEntries(FIELDS.map((field) => [field, box.querySelector(`[name=${field}]`).value]));
+    const read = (box) => ({
+        ...Object.fromEntries(FIELDS.map((field) => [field, box.querySelector(`[name=${field}]`).value])),
+        was: box.dataset.was,
+    });
 
     /** The JSON of an answer, or an error that the user can read. */
     async function ask(options) {

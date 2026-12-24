@@ -28,6 +28,7 @@
                         <th class="py-2 pr-3 font-semibold">Wake-up</th>
                         <th class="py-2 pr-3 font-semibold">Tokens/s</th>
                         <th class="py-2 pr-3 font-semibold">Reused tokens</th>
+                        <th class="py-2 pr-3 font-semibold">Protection</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -48,6 +49,7 @@
                         </td>
                         <td class="py-2 pr-3">{% if row.generation_tokens_per_s != None %}{{ row.generation_tokens_per_s|floatformat:1 }}{% else %}—{% endif %}</td>
                         <td class="py-2 pr-3">{% if row.cached_prompt_tokens != None %}{{ row.cached_prompt_tokens }}{% if row.prompt_tokens != None %}/{{ row.prompt_tokens }}{% endif %}{% else %}—{% endif %}</td>
+                        <td class="py-2 pr-3">{% for note in row.protection_notes %}<span class="block whitespace-nowrap">{{ note }}</span>{% empty %}—{% endfor %}</td>
                     </tr>
                     {% endfor %}
                 </tbody>

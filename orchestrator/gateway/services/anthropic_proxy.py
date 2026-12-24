@@ -35,15 +35,14 @@ from orchestrator.gateway.protocol.anthropic_translate import (
 )
 from orchestrator.gateway.protocol.chat_sse import ToolCallAccumulator, parse_chat_sse_line
 from orchestrator.gateway.route_cache import get_route_snapshot
-from orchestrator.gateway.router import CHAT_COMPLETIONS_PATH, GatewayTarget
+from orchestrator.gateway.router import GatewayTarget
 from orchestrator.gateway.services.chat_proxy import validate_chat_target
-from orchestrator.gateway.services.chat_request import request_for_engine
-from orchestrator.gateway.services.chat_stop import send_chat
 from orchestrator.gateway.services.http_proxy import (
     forward_request_headers,
     resolve_target_from_body,
     upstream_url_for_path,
 )
+from orchestrator.gateway.services.protected_chat import ask_model
 from orchestrator.gateway.thinking_control import kwargs_from_anthropic
 
 COUNT_TOKENS_PATH = "/v1/messages/count_tokens"
@@ -61,12 +60,11 @@ async def proxy_anthropic_messages(body: dict[str, Any], headers: Any) -> Respon
         thinking_enabled = _anthropic_thinking_enabled(body)
         target = await resolve_target_from_body(chat_body)
         validate_chat_target(target, chat_body, "anthropic messages")
-        request_headers = forward_request_headers(headers)
-        url = upstream_url_for_path(target, CHAT_COMPLETIONS_PATH)
-        upstream_body = request_for_engine(target, chat_body, body, thinking=kwargs_from_anthropic(body))
+        upstream = await ask_model(
+            target, chat_body, body, headers, thinking=kwargs_from_anthropic(body), name_the_stop=True
+        )
 
         if stream:
-            upstream = await send_chat(target, url, upstream_body, request_headers, name_the_stop=True)
             if upstream.status_code >= 400:
                 reset_request_timing(collector)
                 return _as_anthropic_error(upstream)
@@ -80,7 +78,6 @@ async def proxy_anthropic_messages(body: dict[str, Any], headers: Any) -> Respon
                 status_code=200,
             )
 
-        upstream = await send_chat(target, url, upstream_body, request_headers, name_the_stop=True)
         if upstream.status_code >= 400:
             return _as_anthropic_error(upstream)
         chat_payload = json.loads(upstream.body)
@@ -108,7 +105,8 @@ async def count_anthropic_tokens(body: dict[str, Any], headers: Any) -> Response
     if target is not None and target.special and target.special.system_prompt:
         body = _with_instructions(body, target.special.system_prompt)
         guess = estimate_anthropic_token_count(body)
-    if target is not None and target.launch_mode == "MULTIMODAL":
+    # With protection rules, the model must not read a text that they did not check, even to count.
+    if target is not None and target.launch_mode == "MULTIMODAL" and not target.rules:
         counted = await _count_with_the_model(target, body, headers)
         guess["input_tokens"] = counted or guess["input_tokens"]
     return JSONResponse(content=guess)

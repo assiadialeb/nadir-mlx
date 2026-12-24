@@ -14,8 +14,6 @@ from orchestrator.gateway.router import (
     GatewayRouteError,
     GatewayTarget,
 )
-from orchestrator.gateway.services.chat_request import request_for_engine
-from orchestrator.gateway.services.chat_stop import send_chat
 from orchestrator.gateway.services.engine_gaps import check_chat_options, check_one_answer
 from orchestrator.gateway.services.http_proxy import (
     forward_request_headers,
@@ -25,6 +23,7 @@ from orchestrator.gateway.services.http_proxy import (
     upstream_url_for_path,
     validate_target_launch_mode,
 )
+from orchestrator.gateway.services.protected_chat import ask_model, refuse_unprotected
 from orchestrator.gateway.thinking_control import kwargs_from_openai_chat
 
 CHAT_LAUNCH_MODES = frozenset({"TEXT", "MULTIMODAL"})
@@ -87,12 +86,9 @@ async def proxy_chat_completions(body: dict[str, Any], headers: Any) -> Response
         target = await resolve_target_from_body(body)
         validate_chat_target(target, body, "chat completions")
         force_usage = _configure_openai_stream_telemetry(collector, body)
-        upstream_body = request_for_engine(
-            target, body, body, thinking=kwargs_from_openai_chat(body), include_usage=force_usage
+        response = await ask_model(
+            target, body, body, headers, thinking=kwargs_from_openai_chat(body), include_usage=force_usage
         )
-        request_headers = forward_request_headers(headers)
-        url = upstream_url_for_path(target, CHAT_COMPLETIONS_PATH)
-        response = await send_chat(target, url, upstream_body, request_headers)
         if stream and response.status_code >= 400:
             reset_request_timing(collector)
         return response
@@ -120,6 +116,7 @@ async def proxy_text_completions(body: dict[str, Any], headers: Any) -> Response
         target = await resolve_target_from_body(body)
         validate_target_launch_mode(target, TEXT_ONLY_LAUNCH_MODES, "text completions")
         _refuse_specialized(target)
+        refuse_unprotected(target)
         check_one_answer(body)
         force_usage = _configure_openai_stream_telemetry(collector, body)
         upstream_body = prepare_chat_upstream_body(

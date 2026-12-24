@@ -1,0 +1,251 @@
+"""Apply the protection rules to the texts of one request, whole or in pieces (MLX-186)."""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+from typing import Any
+
+from orchestrator.protection import BLOCK, MASK, OFF, ProtectionError, Rules, SizeRule, WordsRule
+from orchestrator.protection_finders import Found, held_from, with_what_comes_before
+
+QUESTION, ANSWER = "question", "answer"
+# Hidden by Nadir in the question: only this one is put back in the answer.
+_HIDDEN = re.compile(r"\[[A-Z_]{1,20}_[0-9]{1,6}\]")
+_START_OF_HIDDEN = re.compile(r"\[[A-Z_]{0,20}[0-9]{0,6}\Z")
+# What a pattern reads before a value.
+_CONTEXT = 3
+_LABELS = {
+    "EMAIL": "an email address", "PHONE": "a phone number", "IBAN": "an IBAN", "CARD": "a bank card number",
+    "SOCIAL_SECURITY": "a social security number", "SECRET": "a secret", "WORD": "a forbidden word",
+}
+
+
+class Blocked(Exception):
+    """A rule refuses this text. The message says why, never the value."""
+
+
+@dataclass
+class Values:
+    """The values hidden in one request. They are never written anywhere, and go with it."""
+
+    by_mark: dict[str, str] = field(default_factory=dict)
+    marks: dict[str, str] = field(default_factory=dict)
+    counts: dict[str, int] = field(default_factory=dict)
+
+    def hide(self, value: str, label: str) -> str:
+        if value not in self.marks:
+            self.counts[label] = self.counts.get(label, 0) + 1
+            mark = f"[{label}_{self.counts[label]}]"
+            self.marks[value], self.by_mark[mark] = mark, value
+        return self.marks[value]
+
+    def put_back(self, text: str, *, in_json: bool = False) -> str:
+        def value(match: re.Match[str]) -> str:
+            known = self.by_mark.get(match[0])
+            if known is None:
+                return match[0]
+            return json.dumps(known, ensure_ascii=False)[1:-1] if in_json else known
+
+        return _HIDDEN.sub(value, text) if self.by_mark else text
+
+
+@dataclass
+class Side:
+    """The rules that read one side of the exchange, and what they did."""
+
+    name: str
+    rules: Rules
+    used: set[str]
+
+    def __post_init__(self) -> None:
+        self.active = {
+            name: (rule, getattr(rule, self.name))
+            for name, rule in self.rules.items()
+            if not isinstance(rule, SizeRule) and getattr(rule, self.name) != OFF
+        }
+        self.phrases = [
+            word for rule, _action in self.active.values() if isinstance(rule, WordsRule) for word in rule.words
+        ]
+
+    def find(self, text: str, start: int = 0) -> list[tuple[str, Found]]:
+        """What each rule finds, with the name of the rule.
+
+        Raises:
+            ProtectionError: a rule failed: the text must not go further.
+        """
+        items = []
+        for name, (rule, _action) in self.active.items():
+            try:
+                items += [(name, found) for found in rule.find(text, start)]
+            except Exception as error:  # Whatever it is, the text was not checked.
+                # Its message could hold the text.
+                raise ProtectionError(f"The rule '{name}' failed ({type(error).__name__}).") from None
+        return items
+
+    def to_mask(self, items: Iterable[tuple[str, Found]]) -> list[Found]:
+        """What must be hidden, in order and without overlap.
+
+        Raises:
+            Blocked: a rule refuses the text.
+        """
+        masked = []
+        for name, found in items:
+            rule, action = self.active[name]
+            self.used.add(f"{name}:{action}:{self.name}")
+            if action == BLOCK:
+                raise Blocked(self._refusal(rule, found.label))
+            if action == MASK:
+                masked.append(found)
+        return _joined(masked)
+
+    def hidden(self, text: str, mark: Callable[[Found], str]) -> str:
+        """The whole text, with ``mark`` in place of what must be hidden."""
+        return _replaced(text, 0, len(text), self.to_mask(self.find(text)), mark)
+
+    def _refusal(self, rule: Any, label: str) -> str:
+        if isinstance(rule, WordsRule) and rule.message:
+            return rule.message
+        return f"Blocked by a protection rule of Nadir: the {self.name} holds {_LABELS[label]}."
+
+
+def _joined(found: Iterable[Found]) -> list[Found]:
+    """Two values that overlap are hidden together, under the name of the first."""
+    joined: list[Found] = []
+    for item in sorted(found, key=lambda item: (item.start, -item.end)):
+        if joined and item.start < joined[-1].end:
+            last = joined[-1]
+            joined[-1] = Found(last.start, max(last.end, item.end), last.label)
+        else:
+            joined.append(item)
+    return joined
+
+
+def _replaced(text: str, start: int, end: int, found: Iterable[Found], mark: Callable[[Found], str]) -> str:
+    pieces = []
+    for item in found:
+        pieces += [text[start:item.start], mark(item)]
+        start = item.end
+    return "".join([*pieces, text[start:end]])
+
+
+# --- The question ---
+
+# What says how to read a message, and what is not text.
+_NOT_TEXT = frozenset({
+    "role", "type", "id", "tool_call_id", "name", "index", "image", "image_url", "input_image", "input_audio", "audio",
+    "video", "video_url", "cache_control",
+})
+
+
+class QuestionGuard:
+    """Checks every text of the messages: those of the user, and what the tools gave."""
+
+    def __init__(self, side: Side, values: Values) -> None:
+        self._side, self._values = side, values
+        self.size = 0
+
+    def checked(self, content: Any) -> Any:
+        """
+        Raises:
+            Blocked, ProtectionError: the request must not reach the model.
+        """
+        if isinstance(content, str):
+            self.size += len(content)
+            return _in_json(content, self._text) if self._side.active else content
+        if isinstance(content, list):
+            return [self.checked(item) for item in content]
+        if isinstance(content, dict):
+            return {key: self._field(key, value) for key, value in content.items()}
+        return content
+
+    def _field(self, key: str, value: Any) -> Any:
+        if key in _NOT_TEXT:
+            return value
+        if key == "arguments" and isinstance(value, dict):
+            # Of a tool: any name can be there, even those that are not text elsewhere.
+            return json.loads(self.checked(json.dumps(value)))
+        return self.checked(value)
+
+    def _text(self, text: str) -> str:
+        return self._side.hidden(text, lambda item: self._values.hide(text[item.start:item.end], item.label))
+
+
+def _in_json(text: str, check: Callable[[str], str]) -> str:
+    """A text that is JSON, as those of the tools, is read value by value: there, a new line is written ``\\n``."""
+    if text.lstrip()[:1] not in ("{", "["):
+        return check(text)
+    try:
+        data = json.loads(text)
+    except (ValueError, RecursionError):
+        return check(text)
+    checked = _each_text(data, check)
+    return text if checked == data else json.dumps(checked, ensure_ascii=False)
+
+
+def _each_text(data: Any, check: Callable[[str], str]) -> Any:
+    if isinstance(data, dict):
+        return {check(key): _each_text(value, check) for key, value in data.items()}
+    if isinstance(data, list):
+        return [_each_text(value, check) for value in data]
+    if isinstance(data, str):
+        return check(data)
+    if isinstance(data, (int, float)) and not isinstance(data, bool):
+        # A card number can be written without quotes.
+        checked = check(str(data))
+        return data if checked == str(data) else checked
+    return data
+
+
+# --- The answer ---
+
+
+def check_sent_to_tool(side: Side, arguments: str) -> str:
+    """What the model sends to a tool. The hidden values stay hidden: a tool can take them out of the Mac.
+
+    Raises:
+        Blocked, ProtectionError: the answer must not reach the app.
+    """
+    return _in_json(arguments, lambda text: side.hidden(text, _mark)) if side.active else arguments
+
+
+def _mark(item: Found) -> str:
+    return f"[{item.label}]"
+
+
+class AnswerGuard:
+    """Checks a text of the answer, in one or several pieces, and puts back the values of the question."""
+
+    def __init__(self, side: Side, values: Values, *, in_json: bool = False) -> None:
+        self._side, self._values, self._in_json = side, values, in_json
+        # The text that waits, after a few characters already given.
+        self._text, self._given = "", 0
+
+    def feed(self, piece: str, *, last: bool = False) -> str:
+        """The text that can be given. The start of a possible value waits for its end.
+
+        Raises:
+            Blocked, ProtectionError: the rest of the answer must not reach the app.
+        """
+        self._text += piece
+        text, given = self._text, self._given
+        end = len(text) if last else max(given, self._held_from(text))
+        if end == given:
+            return ""
+        items = self._side.find(text, given)
+        # Never cut a value, even of a shape that was not expected.
+        while cut := [found.start for _name, found in items if found.start < end < found.end]:
+            end = max(given, with_what_comes_before(text, min(cut)))
+        found = self._side.to_mask(item for item in items if item[1].end <= end)
+        shown = _replaced(text, given, end, found, _mark)
+        kept = max(0, end - _CONTEXT)
+        self._text, self._given = text[kept:], end - kept
+        return self._values.put_back(shown, in_json=self._in_json)
+
+    def _held_from(self, text: str) -> int:
+        if self._side.active:
+            return held_from(text, self._side.phrases)
+        mark = _START_OF_HIDDEN.search(text)
+        return mark.start() if mark else len(text)

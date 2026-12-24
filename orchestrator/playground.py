@@ -393,5 +393,7 @@ def refusal(answer: httpx.Response) -> str:
 
 def _reason(error: Any) -> str:
     details = error if isinstance(error, dict) else {"message": error}
+    if details.get("code") == "protection_blocked":
+        return str(details.get("message"))
     known = _REASONS.get(str(details.get("code") or details.get("type")))
     return known or f"The model refused this message: {str(details.get('message') or 'no reason given')[:300]}"
