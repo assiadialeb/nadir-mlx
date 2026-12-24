@@ -4,6 +4,9 @@ from django.db import models
 from django.db.models.functions import Lower
 
 
+from orchestrator.protection import is_own, own_title
+
+
 class ModelDownload(models.Model):
     STATUS_CHOICES = [
         ('DOWNLOADING', 'Downloading'),
@@ -135,11 +138,14 @@ class GatewayRequestMetric(models.Model):
 
     @property
     def protection_notes(self) -> list[str]:
-        """What the protection rules did, for the user."""
-        return [
-            "{} {} in the {}".format(*(PROTECTION_WORDS.get(part, part) for part in note.split(":")))
-            for note in self.protection.split(",") if note.count(":") == 2
-        ]
+        """What the protection rules did, for the user. His own rules have their present name."""
+        shown = []
+        for note in self.protection.split(","):
+            rule, *did = note.split(":")
+            name = own_title(rule) if is_own(rule) else PROTECTION_WORDS.get(rule, rule)
+            if len(did) == 2:
+                shown.append("{} {} in the {}".format(name, *(PROTECTION_WORDS.get(part, part) for part in did)))
+        return [*shown, "And other rules"] if self.protection.endswith(",more") else shown
 
 
 class PeopleGroup(models.Model):

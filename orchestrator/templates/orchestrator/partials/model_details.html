@@ -1,14 +1,18 @@
 {% with server=row.instance %}
 <div class="space-y-4" data-details="{{ row.key }}" hidden>
     <div class="flex flex-col items-center gap-2 text-center">
-        <span class="tile tile--large {{ row.tile_class }}">{% include 'orchestrator/partials/icon.html' with name=row.mode size=32 %}</span>
+        <span class="tile tile--large {{ row.tile_class }}">{% include 'orchestrator/partials/icon.html' with name=row.icon size=32 %}</span>
         <h2 class="text-base font-bold break-all">{{ row.name }}</h2>
         <p class="flex items-center gap-1.5 text-xs text-slate-500"><span class="dot {{ row.dot_class }}"></span>{{ row.state }}</p>
     </div>
 
     {% if row.dot == 'failed' %}
     <div class="card p-3 space-y-2 text-xs" role="alert">
-        <p><strong>This model could not start, or it stopped by itself.</strong> Its log tells why.</p>
+        <p><strong>This model could not start, or it stopped by itself.</strong>{% if not row.failure.line %} Its log tells why.{% endif %}</p>
+        {% if row.failure.line %}
+        <p>{{ row.failure.title }} {{ row.failure.advice }}</p>
+        <p><code class="break-all">{{ row.failure.line }}</code></p>
+        {% endif %}
         <a href="{% url 'view_logs' row.name server.port %}" class="btn w-full">Show Log</a>
     </div>
     {% endif %}
@@ -26,6 +30,7 @@
             {% if server.server_config.gateway_aliases %}<div class="setting"><span>Other names</span><code class="text-xs break-all text-right">{{ server.server_config.gateway_aliases|join:", " }}</code></div>{% endif %}
             {% for special in server.server_config.specialized %}<div class="setting"><span>{% if forloop.first %}Specialized{% endif %}</span><code class="text-xs break-all text-right">{{ special.name }}</code></div>{% endfor %}
             <div class="setting"><span>Used for</span><span class="text-slate-500 text-right">{{ row.use }}</span></div>
+            {% if row.support %}<div class="setting"><span>Support</span><span class="text-slate-500 text-right">{{ row.support }}</span></div>{% endif %}
             <div class="setting"><span>API</span><code class="text-xs text-slate-500 text-right">{{ row.api_path }}</code></div>
         </div>
         <button type="button" class="btn w-full" data-copy="{{ row.alias }}">{% include 'orchestrator/partials/icon.html' with name='copy' size=13 %}<span>Copy Name</span></button>
@@ -47,6 +52,19 @@
             {% endif %}
         </div>
     </form>
+    {% endif %}
+
+    {% if row.check %}
+    <section>
+        <h3 class="group-title">What it can do</h3>
+        <div class="card mb-2">
+            {% for item in row.check.rows %}<div class="setting"><span>{{ item.label }}</span><span class="text-right {% if item.result is None %}text-slate-500{% elif not item.result %}text-amber-700{% endif %}">{{ item.word }}</span></div>{% endfor %}
+        </div>
+        <p class="text-xs text-slate-500 mb-2">{% if row.check.is_waiting %}Nadir checks it when nobody uses it for 10 seconds. It takes one minute at most.{% elif row.check.at %}Checked on {{ row.check.at|date:"M j, H:i" }} with a few short questions. This is only information: it blocks nothing.{% elif row.check.can_ask %}Not checked yet.{% else %}Not checked yet. Turn the model on to check it.{% endif %}</p>
+        {% if row.check.can_ask and not row.check.is_waiting %}
+        <form method="POST" action="{% url 'check_model' server.pk %}">{% csrf_token %}<button type="submit" class="btn w-full">{% if row.check.at %}Check Again{% else %}Check Now{% endif %}</button></form>
+        {% endif %}
+    </section>
     {% endif %}
 
     <div class="card">

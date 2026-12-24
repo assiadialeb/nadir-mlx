@@ -190,6 +190,7 @@ Clients only need the **gateway alias** in `model` and `api_base` `http://<host>
 | Instance sleeps / is LRU-evicted during long stream or prefill | Confirm activity heartbeat is enabled; set `NADIR_LRU_EVICTION_GRACE_SECONDS` ≥ `2 ×` `NADIR_GATEWAY_ACTIVITY_HEARTBEAT_SECONDS` |
 | `always_on` still down after reboot | Confirm `MLX_INSTANCE_STARTUP_RECONCILE_ENABLED`; check logs for `Startup reconcile`. Instances stopped by the operator stay stopped (`desired_state=stopped`) — start them once from the UI |
 | *"A start or stop is already in progress"* | Another process holds the slot lock; wait for the Loading row to settle |
+| **Did not start** | Open the model: the page shows the reason and what to do. See [When a model does not start](model-checks.md#when-a-model-does-not-start) |
 | Row stuck **Loading** | Check the instance log; the start fails after `MLX_INSTANCE_READY_TIMEOUT_SECONDS` |
 | **LAN-exposed · no auth** badge | `host` is not loopback; set `127.0.0.1` and reach the model through the gateway |
 

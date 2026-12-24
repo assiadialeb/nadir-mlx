@@ -1,0 +1,16 @@
+{% csrf_token %}
+{% if fields.error %}<p class="text-sm text-rose-600" role="alert">{{ fields.error }}</p>{% endif %}
+<label class="block space-y-1 text-sm"><span>Name</span>
+    <input type="text" name="title" value="{{ fields.title }}" maxlength="{{ longest_title }}" required placeholder="Customer number" autocorrect="off" spellcheck="false" class="field w-full"></label>
+<label class="block space-y-1 text-sm"><span>Words<span class="setting-help">One word or expression per line, in capitals or not.</span></span>
+    <textarea name="words" rows="3" spellcheck="false" class="field w-full p-3">
+{{ fields.words }}</textarea></label>
+<label class="block space-y-1 text-sm"><span>Formats<span class="setting-help">One per line. # is a digit, * is any run of letters and digits. Example: ACME-####-*</span></span>
+    <textarea name="formats" rows="3" spellcheck="false" class="field w-full p-3">
+{{ fields.formats }}</textarea></label>
+<label class="setting"><span>In the question<span class="setting-help">What the app sends, results of tools included.</span></span>
+    <span class="shrink-0"><select name="question" class="field w-44">{% for value, label in actions %}<option value="{{ value }}"{% if value == fields.question %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></span></label>
+<label class="setting"><span>In the answer<span class="setting-help">What the model writes, and what it sends to tools.</span></span>
+    <span class="shrink-0"><select name="answer" class="field w-44">{% for value, label in actions %}<option value="{{ value }}"{% if value == fields.answer %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></span></label>
+<label class="block space-y-1 text-sm"><span>Message of refusal<span class="setting-help">Empty: the message of Nadir, with the name of the rule.</span></span>
+    <input type="text" name="message" value="{{ fields.message }}" maxlength="300" class="field w-full"></label>

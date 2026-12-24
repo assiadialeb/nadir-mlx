@@ -1,6 +1,6 @@
 from django.urls import path
 from django.shortcuts import redirect
-from . import app_access_views, app_menu_views, mcp_servers_views, people_views, playground_views, protection_views, settings_views, skills_views, specialized_views, usage_views, views
+from . import app_access_views, app_menu_views, mcp_servers_views, monitoring_views, people_views, playground_views, protection_views, settings_views, skills_views, specialized_views, usage_views, views
 
 def root_redirect(request):
     if request.user.is_authenticated:
@@ -34,6 +34,8 @@ urlpatterns = [
     path('protection/', protection_views.protection_view, name='protection'),
     path('protection/try/', protection_views.try_view, name='protection_try'),
     path('protection/rules/<slug:name>/', protection_views.save_rule_view, name='protection_rule'),
+    path('protection/own/', protection_views.add_rule_view, name='protection_add'),
+    path('protection/own/<slug:name>/delete/', protection_views.delete_rule_view, name='protection_delete'),
     path('protection/models/<int:instance_id>/', protection_views.switch_rule_view, name='protection_switch'),
     path('usage/', usage_views.usage_view, name='usage'),
     path('usage/file/', usage_views.usage_file_view, name='usage_file'),
@@ -54,6 +56,12 @@ urlpatterns = [
     path('settings/restart/', settings_views.restart_view, name='settings_restart'),
     path('settings/hugging-face/save/', settings_views.save_hugging_face_key_view, name='settings_hf_save'),
     path('settings/hugging-face/remove/', settings_views.remove_hugging_face_key_view, name='settings_hf_remove'),
+    path('settings/monitoring/', monitoring_views.monitoring_view, name='settings_monitoring'),
+    path('settings/monitoring/save/', monitoring_views.save_view, name='settings_monitoring_save'),
+    path('settings/monitoring/test/', monitoring_views.test_view, name='settings_monitoring_test'),
+    path('settings/monitoring/turn/', monitoring_views.turn_view, name='settings_monitoring_turn'),
+    path('settings/monitoring/texts/<int:instance_id>/', monitoring_views.texts_view, name='settings_monitoring_texts'),
+    path('settings/monitoring/forget/', monitoring_views.forget_view, name='settings_monitoring_forget'),
     path('settings/keys/<slug:slug>/generate/', settings_views.generate_key_view, name='settings_key_generate'),
     path('settings/keys/<slug:slug>/remove/', settings_views.remove_key_view, name='settings_key_remove'),
     path('settings/keys/<slug:slug>/reveal/', settings_views.reveal_key_view, name='settings_key_reveal'),
@@ -66,6 +74,7 @@ urlpatterns = [
     path('models/<int:instance_id>/specialized/', specialized_views.specialized_view, name='specialized'),
     path('edit/<int:instance_id>/', views.edit_instance_view, name='edit_instance'),
     path('restart/<int:instance_id>/', views.restart_instance_view, name='restart_instance'),
+    path('models/<int:instance_id>/check/', views.check_model_view, name='check_model'),
     path('lifecycle/<int:instance_id>/', views.lifecycle_view, name='lifecycle'),
     path('activity/', views.activity_view, name='activity'),
     path('delete/<int:instance_id>/', views.delete_instance_view, name='delete_instance'),

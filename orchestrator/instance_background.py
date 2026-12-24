@@ -7,6 +7,7 @@ import threading
 from typing import Any, Callable
 
 from orchestrator.instance_locks import USER_ACTION_SLOT_WAIT_SECONDS, SlotLockHandoff
+from orchestrator.model_check import ask_after_start
 from orchestrator.models import InferenceInstance
 from orchestrator.server_manager import (
     InstanceLaunchPlan,
@@ -62,7 +63,7 @@ def start_instance_in_background(
         return plan
     _run_with_handoff(
         handoff,
-        lambda: launch_prepared_instance(plan),
+        lambda: ask_after_start(launch_prepared_instance(plan)),
         name=f"nadir-start-{resolved_port}",
     )
     return plan
