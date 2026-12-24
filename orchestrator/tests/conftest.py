@@ -143,3 +143,9 @@ def no_mlx_lm_option_probe(monkeypatch):
 def _unknown_gpu_limit(monkeypatch) -> None:
     """The tests give the same result on every Mac, whatever its memory (MLX-171)."""
     monkeypatch.setattr("orchestrator.gpu_memory.limit_setting_mb", lambda: None)
+
+
+@pytest.fixture(autouse=True)
+def _no_people(monkeypatch) -> None:
+    """Without a key, the gateway asks the database if there are people. Most of its tests have no database (MLX-205)."""
+    monkeypatch.setattr("orchestrator.gateway.auth.people_exist", lambda: False)

@@ -9,6 +9,7 @@ from asgiref.sync import sync_to_async
 from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from starlette.responses import Response
 
+from orchestrator.gateway.caller import current_caller
 from orchestrator.gateway.request_timing import reset_request_timing, start_request_timing
 from orchestrator.gateway.protocol.chat_sse import (
     ToolCallAccumulator,
@@ -63,7 +64,8 @@ async def proxy_ollama_tags() -> Response:
 
 async def proxy_ollama_ps() -> Response:
     snapshot = await sync_to_async(get_route_snapshot, thread_sensitive=False)()
-    running_aliases = sorted({target.alias for target in snapshot.running_targets.values()})
+    caller = current_caller()
+    running_aliases = sorted({target.alias for target in snapshot.running_targets.values() if caller.may_use(target.alias)})
     payload = {
         "object": "list",
         "data": [

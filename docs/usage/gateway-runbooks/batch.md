@@ -14,6 +14,7 @@ End-to-end validation of local OpenAI **`/v1/files`** and **`/v1/batches`** thro
 - Known **gateway alias** matching `body.model` in every JSONL line.
 - `NADIR_GATEWAY_BATCH_WORKER_ENABLED=true` (default) unless you plan to run `process_gateway_batches` manually.
 - Optional: `Authorization: Bearer …` when `NADIR_GATEWAY_API_KEY` is set.
+- With [people](../people-and-keys.md): each person sees only their own files and jobs. A line whose model they may no longer use fails.
 
 ## 1. Prepare input JSONL
 

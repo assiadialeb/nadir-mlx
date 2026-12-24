@@ -12,6 +12,7 @@ from django.utils import timezone
 
 from orchestrator.env_utils import env_str
 
+from orchestrator.gateway.caller import unknown_model
 from orchestrator.gateway.router import GatewayRouteError, GatewayTarget
 from orchestrator.gateway.route_cache import clear_gateway_route_cache
 from orchestrator.gateway_aliases import find_instance_by_gateway_alias, normalize_gateway_alias
@@ -85,14 +86,6 @@ def _gateway_target_from_instance(instance: InferenceInstance) -> GatewayTarget:
 
 def _instance_is_ready(instance: InferenceInstance) -> bool:
     return instance.status == "RUNNING" and probe_http_health(instance)
-
-
-def _route_error_for_missing_alias(alias: str) -> GatewayRouteError:
-    return GatewayRouteError(
-        status_code=404,
-        code="model_not_found",
-        message=f"No inference instance is registered for alias '{alias}'.",
-    )
 
 
 def _route_error_unavailable(alias: str, *, detail: str = "") -> GatewayRouteError:
@@ -243,7 +236,7 @@ def ensure_instance_ready(alias: str) -> GatewayTarget:
 
     instance = find_instance_by_gateway_alias(cleaned)
     if instance is None:
-        raise _route_error_for_missing_alias(cleaned)
+        raise unknown_model(cleaned)
 
     instance.refresh_from_db()
     if _instance_is_ready(instance):

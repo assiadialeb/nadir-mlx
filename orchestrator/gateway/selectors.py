@@ -6,6 +6,7 @@ import time
 from dataclasses import replace
 
 from orchestrator.answer_defaults import CHAT_MODES
+from orchestrator.gateway.caller import check_may_use, current_caller, unknown_model
 from orchestrator.gateway.identity import Identity, identity_of
 from orchestrator.gateway.router import (
     LAUNCH_MODE_API_PATH,
@@ -208,11 +209,7 @@ def _route_error_for_alias(snapshot: RouteCacheSnapshot, alias: str) -> GatewayR
     alias_key = alias.casefold()
     status = snapshot.alias_status.get(alias_key)
     if status is None:
-        return GatewayRouteError(
-            status_code=404,
-            code="model_not_found",
-            message=f"No inference instance is registered for alias '{alias}'.",
-        )
+        return unknown_model(alias)
     if status in _UNAVAILABLE_STATUSES:
         return GatewayRouteError(
             status_code=503,
@@ -246,9 +243,11 @@ def resolve_gateway_target(alias: str) -> GatewayTarget:
 
 
 def list_running_gateway_models() -> dict[str, object]:
-    """Build an OpenAI-compatible model list from registered gateway aliases."""
-    snapshot = get_route_snapshot()
-    return snapshot.models_payload
+    """Build an OpenAI-compatible model list from the gateway aliases that the caller can use."""
+    payload, caller = get_route_snapshot().models_payload, current_caller()
+    if caller.is_administrator:
+        return payload
+    return {**payload, "data": [entry for entry in payload["data"] if caller.may_use(entry["id"])]}
 
 
 def get_gateway_model(model_id: str) -> dict[str, object]:
@@ -260,6 +259,7 @@ def get_gateway_model(model_id: str) -> dict[str, object]:
             code="invalid_model",
             message="The model id is required.",
         )
+    check_may_use(cleaned)
     snapshot = get_route_snapshot()
     wanted = cleaned.casefold()
     for entry in snapshot.models_payload.get("data", []):
@@ -271,8 +271,4 @@ def get_gateway_model(model_id: str) -> dict[str, object]:
 
             maybe_speculative_wake(cleaned)
             return entry
-    raise GatewayRouteError(
-        status_code=404,
-        code="model_not_found",
-        message=f"No inference instance is registered for alias '{cleaned}'.",
-    )
+    raise unknown_model(cleaned)
