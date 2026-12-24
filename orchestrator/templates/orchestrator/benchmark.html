@@ -22,6 +22,7 @@
                 <label><input type="radio" name="benchmark_kind" value="PERF" checked class="sr-only">Speed</label>
                 <label><input type="radio" name="benchmark_kind" value="QUALITY" class="sr-only">Quality</label>
                 <label><input type="radio" name="benchmark_kind" value="COMPLETE" class="sr-only">Both</label>
+                <label><input type="radio" name="benchmark_kind" value="CONVERSATION" class="sr-only">Conversation</label>
             </div>
         </div>
 
@@ -37,6 +38,22 @@
                 </span>
             </label>
             {% endfor %}
+        </div>
+        <div data-for="conversation" class="space-y-3" hidden>
+            <div class="tiles" role="radiogroup" aria-label="Length of the conversation">
+                {% for preset in conversation_presets %}
+                <label class="card preset">
+                    <input type="radio" name="conversation" value="{{ preset.id }}" class="mt-0.5" {% if forloop.first %}checked{% endif %}>
+                    <span>
+                        <span class="block text-sm font-semibold">{{ preset.name }}</span>
+                        <span class="setting-help">{{ preset.help }}</span>
+                    </span>
+                </label>
+                {% endfor %}
+            </div>
+            <p class="text-xs text-slate-500">
+                Does the model read the whole conversation again at each message, or only what is new? This decides how long you wait with an assistant or an agent.
+            </p>
         </div>
         <p data-for="quality" class="text-xs text-slate-500" hidden>
             Quality uses public tests (IFEval, GSM8K) and the tests of Nadir-MLX. It can take over 30 minutes. The first time, it downloads their questions (about 20 MB).

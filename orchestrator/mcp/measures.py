@@ -5,8 +5,10 @@ from __future__ import annotations
 from typing import Any
 
 from orchestrator.benchmark_results import PRESETS, preset_name
+from orchestrator.conversation_benchmark import PRESETS as CONVERSATION_PRESETS
+from orchestrator.conversation_benchmark import part_verdicts
 from orchestrator.benchmark_selectors import build_benchmark_status_payload, comparison_rows
-from orchestrator.benchmark_service import VALID_BENCHMARK_KINDS, start_benchmark
+from orchestrator.benchmark_service import CONVERSATION_KIND, VALID_BENCHMARK_KINDS, conversation_params, start_benchmark
 from orchestrator.mcp.options import option_values
 from orchestrator.gpu_memory import gpu_limit_bytes
 from orchestrator.memory_pressure import (
@@ -27,30 +29,32 @@ def start_run(instance_id: int, kind: str, preset: str) -> dict[str, Any]:
     Raises:
         ValueError: unknown choice, model not running, or another benchmark in progress.
     """
-    presets = {item["id"]: item for item in PRESETS}
+    is_conversation = kind == CONVERSATION_KIND
+    presets: dict[str, Any] = {item["id"]: item for item in (CONVERSATION_PRESETS if is_conversation else PRESETS)}
     if preset not in presets:
         raise ValueError(f"preset: must be one of: {', '.join(presets)}.")
-    if kind not in VALID_BENCHMARK_KINDS:
-        raise ValueError(f"kind: must be one of: {', '.join(sorted(VALID_BENCHMARK_KINDS))}.")
+    kinds = [*sorted(VALID_BENCHMARK_KINDS), CONVERSATION_KIND]
+    if kind not in kinds:
+        raise ValueError(f"kind: must be one of: {', '.join(kinds)}.")
     busy = BenchmarkRun.objects.filter(status__in=_IN_PROGRESS, parent_run__isnull=True).first()
     if busy:
         raise ValueError(f"Benchmark {busy.pk} is in progress. Two at once would give wrong results.")
     instance = InferenceInstance.objects.get(pk=instance_id)
     chosen = presets[preset]
+    asked = conversation_params(preset) if is_conversation else {
+        **{key: chosen[key] for key in ("categories", "concurrency", "num_requests")},
+        "temperature": 0.0,
+        "quality_preset": "industry_lite",
+    }
     run = start_benchmark(
         target_type="INSTANCE",
         instance_id=instance_id,
         host=None,
         port=None,
         model_id="",
-        params={
-            **{key: chosen[key] for key in ("categories", "concurrency", "num_requests")},
-            "temperature": 0.0,
-            "quality_preset": "industry_lite",
-            # To know later what was measured.
-            "options": option_values(instance),
-        },
-        benchmark_kind=kind,
+        # The options, to know later what was measured.
+        params={**asked, "options": option_values(instance)},
+        benchmark_kind="PERF" if is_conversation else kind,
     )
     return {**_run_row(run), "expected_duration": chosen["help"]}
 
@@ -59,7 +63,7 @@ def _run_row(run: BenchmarkRun) -> dict[str, Any]:
     return {
         "run_id": run.pk,
         "status": run.status,
-        "kind": run.benchmark_kind,
+        "kind": CONVERSATION_KIND if (run.params or {}).get("conversation") else run.benchmark_kind,
         "preset": preset_name(run.params),
         "instance_id": run.instance_id,
         "model_name": run.instance.model_name if run.instance else run.model_id,
@@ -94,9 +98,16 @@ def get_run(run_id: int) -> dict[str, Any]:
         "warnings": payload["warnings"],
         "phase": payload["phase"],
         "speed": payload["perf_summaries"],
+        "conversation": _conversation(run),
         "quality": payload["quality_metrics"],
         "options": (run.params or {}).get("options"),
     }
+
+
+def _conversation(run: BenchmarkRun) -> dict[str, Any] | None:
+    """What each message cost, and whether the model read the conversation again."""
+    measured = (run.results or {}).get("conversation")
+    return measured and {"verdicts": part_verdicts(measured), "messages": measured["messages"]}
 
 
 def compare_runs(first_id: int, second_id: int) -> dict[str, Any]:
@@ -120,6 +131,7 @@ def compare_runs(first_id: int, second_id: int) -> dict[str, Any]:
             {"scenario": row["scenario"], "first": row["left"], "second": row["right"]}
             for row in comparison_rows(*runs)
         ],
+        "conversation": {"first": _conversation(runs[0]), "second": _conversation(runs[1])},
         "quality": {"first": runs[0].quality_metrics, "second": runs[1].quality_metrics},
         # Unknown for benchmarks started from the app.
         "different_options": different,

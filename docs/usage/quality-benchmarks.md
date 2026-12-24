@@ -1,12 +1,13 @@
 # Quality benchmarks
 
-Nadir supports three benchmark modes against **TEXT** or **MULTIMODAL** instances via the gateway (`:11380`):
+Nadir supports four benchmark modes against **TEXT** or **MULTIMODAL** instances via the gateway (`:11380`):
 
 | Mode | Description |
 |------|-------------|
 | **PERF** | Latency and throughput via vendored `llmbench.py` (default) |
 | **QUALITY** | Industry tasks (`lm-eval`) + platform suites (`qualitybench`) |
 | **COMPLETE** | Runs **PERF** then **QUALITY** sequentially on the same instance |
+| **CONVERSATION** | Does the model read a long conversation again at each message? See [Long conversation](#long-conversation) |
 
 !!! note "Privacy-first"
     The questions go to your model on this Mac, and the answers stay here. No cloud APIs. Only the questions of the industry tasks are downloaded, the first time. Platform fixtures live under `orchestrator/data/quality_suites/`.
@@ -27,13 +28,56 @@ The industry tasks run with [lm-evaluation-harness](https://github.com/EleutherA
 ## Launch from the UI
 
 1. Open **Benchmarks** in the Nadir dashboard.
-2. Choose **Speed** (PERF), **Quality**, or **Both** (COMPLETE).
+2. Choose **Speed** (PERF), **Quality**, **Both** (COMPLETE) or **Conversation**.
 3. For speed, choose **Quick**, **Standard** or **Full**. **Customize** changes the length of the answers, the requests at the same time and their number.
 4. Choose a running text or vision model (gateway alias is resolved automatically), then **Run Test**.
 
 The test sends the gateway API key by itself, and never gives it to another program. A speed test without any answered request is marked as failed, with the reason.
 
 **Complete** creates a parent run plus two child runs (perf → quality). The parent page shows the results of both.
+
+## Long conversation
+
+An app sends the whole conversation again with each message. A server that keeps in memory what it has already read (prompt cache) reads only the new message. Another one reads everything again, and the wait grows with the conversation. With an assistant or an agent, this matters more than the writing speed.
+
+The test has three parts:
+
+| Part | What is sent |
+|------|--------------|
+| **Growing conversation** | A long text, then a short question, for each length |
+| **Two conversations in turn** | A second conversation starts, then each one gets a short question |
+| **Conversation with tools** | A request with three tools, a long result of a tool, then a short question |
+
+| Length | Conversation up to | Time |
+|--------|--------------------|------|
+| **Quick** | 8,000 tokens | About 1 minute |
+| **Full** | 32,000 tokens | 5 minutes or more |
+
+When the limit of the server is shorter (**Memory for the conversation** in its settings), the test stops before it, and the page says it.
+
+!!! note "Conversations near the limit"
+    When a conversation passes three quarters of this limit, the vision engine (mlx-vlm) replaces its start by a summary, and reads everything again once. The test stays below this point. If your conversations are long, raise the limit or leave it empty.
+
+The page starts with the answer: the model **reuses** the conversation, **reads everything again**, or reuses only **a part**. Then it shows, for each message, the tokens sent, the part already read, the time before the first word, and the writing speed.
+
+- The part already read comes from the server (`cached_tokens`). When another program does not give it, the table shows a dash, and the answer comes from the waiting time. It is then less certain, and a small model can read too fast to tell: use **Full**.
+- The model keeps its own settings, reasoning included. The speed test turns the reasoning off, so do not compare their figures.
+- The text of each test is new: what an older test left in memory does not help.
+- Another request to the same model during the test can change the result.
+
+This test is saved as a speed test: in **History**, the filter **Speed** shows both.
+
+### Measured results
+
+Full test on an Apple M5 Ultra, December 2026, with another model at work. The last column is the wait after a short question, at the end of 32,000 tokens.
+
+| Model | Mode | Growing | In turn | With tools | Short question |
+|-------|------|---------|---------|------------|----------------|
+| Gemma 4 E2B, 4-bit | Multimodal | Reused | Reused | Reused | About 0.2 s |
+| Gemma 4 E2B, 4-bit | Text | Reused | Reused | Reused | About 0.1 s |
+| Gemma 4 E2B, 4-bit, **Remember the start of conversations** off | Multimodal | Read again | Read again | Read again | About 1.6 s |
+
+The difference grows with the size of the model: a large one reads far more slowly than this small one.
 
 ## Preset `industry_lite`
 

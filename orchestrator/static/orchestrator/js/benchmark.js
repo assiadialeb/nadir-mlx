@@ -11,8 +11,9 @@
         const kind = fields.benchmark_kind.value;
         const isEndpoint = fields.target_type.value === 'ENDPOINT';
         const shown = {
-            speed: kind !== 'QUALITY',
-            quality: kind !== 'PERF',
+            speed: kind === 'PERF' || kind === 'COMPLETE',
+            quality: kind === 'QUALITY' || kind === 'COMPLETE',
+            conversation: kind === 'CONVERSATION',
             instance: !isEndpoint,
             endpoint: isEndpoint,
         };

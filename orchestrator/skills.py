@@ -293,7 +293,7 @@ def skills_size(names: list[str], instance: InferenceInstance) -> dict[str, Any]
     # About four characters for a token, when the model does not say.
     tokens = len(counter.encode(text, add_special_tokens=False).ids) if counter else len(text) // 4
     size: dict[str, Any] = {"tokens": tokens, "is_exact": counter is not None}
-    context = _context_tokens(instance)
+    context = context_tokens(instance)
     if context:
         size |= {"context": context, "fits": tokens + _ROOM_TOKENS <= context}
     return size
@@ -309,7 +309,8 @@ def _tokenizer(path: str) -> Any:
         return None
 
 
-def _context_tokens(instance: InferenceInstance) -> int | None:
+def context_tokens(instance: InferenceInstance) -> int | None:
+    """The longest conversation this server accepts, or None when it is unknown."""
     shape = load_transformer_shape(instance.model_name)
     limits = [(instance.server_config or {}).get("max_kv_size"), shape.max_position_embeddings if shape else None]
     return min((limit for limit in limits if isinstance(limit, int) and limit > 0), default=None)

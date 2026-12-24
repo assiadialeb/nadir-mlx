@@ -224,13 +224,14 @@ Results are stored in `logs/benchmarks/` and displayed with TTFT, tokens/sec, an
 
 ### Quality & complete benchmarks
 
-Three modes are available from the benchmark form:
+Four modes are available from the benchmark form:
 
 | Mode | What it measures |
 |------|------------------|
 | **Speed** | TTFT, latency, tok/s (llmbench) |
 | **Quality** | Industry tasks + Nadir platform suites |
 | **Both** | Speed first, then quality on the same instance |
+| **Conversation** | Whether the model reads a long conversation again at each message |
 
 The industry tasks (IFEval, GSM8K) are included, also in the Mac app. The first time, Nadir downloads their questions (about 20 MB).
 
