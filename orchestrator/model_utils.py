@@ -411,7 +411,11 @@ def supports_multimodal_mode(model_path: os.PathLike[str] | str) -> bool:
     if _reads_images(path, config):
         return _mlx_vlm_supports_config(config)
     # A text model: mlx_lm is the first choice.
-    return writes_text_only(config) and not _mlx_lm_supports_config(config) and _mlx_vlm_has_model(config)
+    if not writes_text_only(config) or _mlx_lm_supports_config(config):
+        return False
+    # One that still names the tokens of the images was made for mlx_vlm.
+    knows = _mlx_vlm_supports_config if _is_multimodal_model(path, config) else _mlx_vlm_has_model
+    return knows(config)
 
 
 def _mlx_vlm_has_model(config: dict[str, Any]) -> bool:
