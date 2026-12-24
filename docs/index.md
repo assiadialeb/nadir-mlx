@@ -74,6 +74,7 @@ flowchart TB
 | Wake / idle / eviction | [Instance lifecycle](usage/instance-lifecycle.md) |
 | Try the models | [Playground](usage/playground.md) |
 | One model under several names, each with its own instructions | [Specialized models](usage/specialized-models.md) |
+| Hide personal data and secrets before a model reads them | [Protection rules](usage/protection-rules.md) |
 | Quality benchmarks | [Quality benchmarks](usage/quality-benchmarks.md) |
 | Common issues | [Troubleshooting](troubleshooting.md) |
 | Contribute | [Contributing](contributing.md) |

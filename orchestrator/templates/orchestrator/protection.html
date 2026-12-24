@@ -1,0 +1,110 @@
+{% extends 'orchestrator/base.html' %}
+
+{% block title %}Protection — Nadir MLX{% endblock %}
+
+{% block page %}
+<header class="px-6 py-3 border-b border-slate-200">
+    <h1 class="text-lg font-bold">Protection</h1>
+    <p class="text-xs text-slate-500">Rules that read what your apps send to a model, and what it answers. They lower the risk: they do not find everything.</p>
+</header>
+
+<div class="max-w-3xl mx-auto px-6 py-6 space-y-6">
+    {% include 'orchestrator/partials/messages.html' %}
+    {% if problem %}<p class="card px-4 py-3 text-sm text-rose-600" role="alert">{{ problem }} The models that have rules refuse every request. Repair or remove the file data/protection.json.</p>{% endif %}
+
+    <section aria-labelledby="models-title">
+        <h2 class="group-title" id="models-title">Rules of each model</h2>
+        {% if models %}
+        <div class="card overflow-x-auto">
+            <table class="min-w-full text-left text-sm">
+                <thead class="border-b border-slate-200 text-xs text-slate-500">
+                    <tr><th class="px-4 py-2 font-semibold">Model</th>{% for title in titles %}<th class="px-2 py-2 font-semibold">{{ title }}</th>{% endfor %}</tr>
+                </thead>
+                <tbody>
+                    {% for model in models %}
+                    <tr class="border-b border-slate-100">
+                        <th scope="row" class="px-4 py-2 font-normal break-all min-w-[140px]">{% if model.special %}<span class="text-slate-500" aria-hidden="true">↳ </span>{% endif %}{{ model.name }}</th>
+                        {% for switch in model.switches %}
+                        <td class="px-2 py-2">
+                            <form method="post" action="{% url 'protection_switch' model.id %}" data-auto-submit>
+                                {% csrf_token %}
+                                <input type="hidden" name="special" value="{{ model.special }}">
+                                <input type="hidden" name="rule" value="{{ switch.rule }}">
+                                <input type="checkbox" role="switch" class="switch" name="is_on" value="true" aria-label="{{ switch.title }} for {{ model.name }}"{% if switch.is_on %} checked{% endif %}>
+                            </form>
+                        </td>
+                        {% endfor %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p class="mt-2 text-xs text-slate-500">It applies to the next request. A new specialized model starts with the rules of its model.</p>
+        {% else %}
+        <p class="card p-4 text-sm text-slate-500">No chat model yet. Start one in Models, then choose its rules here.</p>
+        {% endif %}
+    </section>
+
+    {% if rules %}
+    <section aria-labelledby="try-title" id="try">
+        <h2 class="group-title" id="try-title">Try</h2>
+        <form method="post" action="{% url 'protection_try' %}#try" class="card p-4 space-y-3">
+            <label class="block space-y-1 text-sm"><span>What do the rules find in this text?<span class="setting-help">It stays on this Mac: no model reads it, and it is not kept.</span></span>
+                <textarea name="text" rows="4" maxlength="{{ most_characters }}" required placeholder="Write to paul@example.com, or call 06 12 34 56 78." class="field w-full p-3">
+{{ trial.text }}</textarea></label>
+            {% if trial.error %}<p class="text-sm text-rose-600" role="alert">{{ trial.error }}</p>{% endif %}
+            {% if trial.is_done %}
+            <div role="status" class="space-y-2">
+                <p class="text-sm font-semibold">{% if trial.found %}{{ trial.found|length }} found{% else %}Nothing found{% endif %}</p>
+                <p class="text-sm whitespace-pre-wrap break-words">{% for piece in trial.pieces %}{% if piece.rule %}<mark class="bg-amber-50 text-amber-900" title="{{ piece.rule }}">{{ piece.text }}</mark> <span class="text-xs text-slate-500">({{ piece.rule }})</span>{% else %}{{ piece.text }}{% endif %}{% endfor %}</p>
+            </div>
+            {% endif %}
+            <div>{% csrf_token %}<button type="submit" class="btn">Try</button></div>
+        </form>
+    </section>
+
+    <section aria-labelledby="rules-title" class="space-y-4">
+        <h2 class="group-title" id="rules-title">Settings of the rules, for all the models</h2>
+        {% for row in rules %}
+        <form method="post" action="{% url 'protection_rule' row.name %}" class="card" id="rule-{{ row.name }}">
+            {% csrf_token %}
+            <div class="px-4 py-3">
+                <h3 class="text-sm font-semibold">{{ row.title }}</h3>
+                <p class="text-xs text-slate-500">{{ row.about }}</p>
+            </div>
+            <label class="setting border-t border-slate-200"><span>In the question<span class="setting-help">What the app sends, results of tools included.</span></span>
+                <span class="shrink-0"><select name="question" class="field w-44">{% for value, label in row.actions %}<option value="{{ value }}"{% if value == row.rule.question %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></span></label>
+            {% if row.name != 'size' %}
+            <label class="setting"><span>In the answer<span class="setting-help">What the model writes, and what it sends to tools.</span></span>
+                <span class="shrink-0"><select name="answer" class="field w-44">{% for value, label in row.actions %}<option value="{{ value }}"{% if value == row.rule.answer %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></span></label>
+            {% else %}
+            <label class="setting"><span>Limit<span class="setting-help">In characters. A page of text has about 3,000.</span></span>
+                <span class="shrink-0"><input type="number" name="limit" value="{{ row.rule.limit }}" min="1" max="{{ longest_limit }}" step="1" required class="field w-44"></span></label>
+            {% endif %}
+            {% if row.name == 'personal' %}
+            <fieldset class="px-4 py-3 border-t border-slate-200 text-sm">
+                <legend class="sr-only">Kinds of data</legend>
+                <div class="flex flex-wrap gap-4">{% for kind, label in kinds %}<label class="flex items-center gap-2"><input type="checkbox" name="kinds" value="{{ kind }}"{% if kind in row.rule.kinds %} checked{% endif %}>{{ label }}</label>{% endfor %}</div>
+            </fieldset>
+            <label class="block px-4 py-3 space-y-2 border-t border-slate-200 text-sm"><span>Exceptions<span class="setting-help">One per line. @example.com allows every address of this domain.</span></span>
+                <textarea name="exceptions" rows="2" spellcheck="false" class="field w-full p-3">
+{{ row.lists.exceptions }}</textarea></label>
+            {% elif row.name == 'secrets' %}
+            <label class="block px-4 py-3 space-y-2 border-t border-slate-200 text-sm"><span>Your own formats<span class="setting-help">One per line. # is a digit, * is any run of letters and digits. Example: ACME-####-*</span></span>
+                <textarea name="formats" rows="2" spellcheck="false" class="field w-full p-3">
+{{ row.lists.formats }}</textarea></label>
+            {% elif row.name == 'words' %}
+            <label class="block px-4 py-3 space-y-2 border-t border-slate-200 text-sm"><span>Words<span class="setting-help">One word or expression per line. Without any, this rule does nothing.</span></span>
+                <textarea name="words" rows="3" spellcheck="false" class="field w-full p-3">
+{{ row.lists.words }}</textarea></label>
+            <label class="block px-4 py-3 space-y-2 border-t border-slate-200 text-sm"><span>Message of refusal<span class="setting-help">Empty: the message of Nadir.</span></span>
+                <input type="text" name="message" value="{{ row.rule.message }}" maxlength="300" class="field w-full"></label>
+            {% endif %}
+            <div class="flex justify-end px-4 py-3 border-t border-slate-200"><button type="submit" class="btn btn--main">Save</button></div>
+        </form>
+        {% endfor %}
+        <p class="text-xs text-slate-500">Hide: the model reads [EMAIL_1] instead of the value, and your app gets the real one back in the answer. A tool gets [EMAIL_1] too, and may fail because of it. Images and sound are not read.</p>
+    </section>
+    {% endif %}
+</div>
+{% endblock %}

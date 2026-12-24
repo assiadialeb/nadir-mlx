@@ -1,6 +1,6 @@
 from django.urls import path
 from django.shortcuts import redirect
-from . import app_access_views, app_menu_views, mcp_servers_views, playground_views, settings_views, skills_views, specialized_views, views
+from . import app_access_views, app_menu_views, mcp_servers_views, playground_views, protection_views, settings_views, skills_views, specialized_views, views
 
 def root_redirect(request):
     if request.user.is_authenticated:
@@ -31,6 +31,10 @@ urlpatterns = [
     path('playground/skills/size/', skills_views.skills_size_view, name='skills_size'),
     path('playground/skills/<slug:name>/switch/', skills_views.switch_skill_view, name='skill_switch'),
     path('playground/skills/<slug:name>/remove/', skills_views.remove_skill_view, name='skill_remove'),
+    path('protection/', protection_views.protection_view, name='protection'),
+    path('protection/try/', protection_views.try_view, name='protection_try'),
+    path('protection/rules/<slug:name>/', protection_views.save_rule_view, name='protection_rule'),
+    path('protection/models/<int:instance_id>/', protection_views.switch_rule_view, name='protection_switch'),
     path('models/', views.models_view, name='models'),
     path('settings/', settings_views.settings_view, name='settings'),
     path('settings/models-folder/', settings_views.change_models_folder_view, name='settings_models_folder'),
