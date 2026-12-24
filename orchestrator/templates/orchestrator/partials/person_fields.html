@@ -1,0 +1,20 @@
+<label class="block space-y-1 text-sm"><span class="font-semibold">Name</span>
+    <input type="text" name="name" value="{{ person.name }}" maxlength="{{ longest_name }}" required autocomplete="off" class="field w-full"></label>
+<label class="block space-y-1 text-sm"><span class="font-semibold">Kind</span>
+    <select name="kind" class="field w-full">
+        <option value="person">A person</option>
+        <option value="app"{% if person.is_app %} selected{% endif %}>An app, for example Open WebUI</option>
+    </select></label>
+{% if groups %}
+<fieldset class="space-y-1 text-sm">
+    <legend class="font-semibold">Groups</legend>
+    <div class="flex flex-wrap gap-4">{% for row in groups %}<label class="flex items-center gap-2"><input type="checkbox" name="groups" value="{{ row.group.pk }}"{% if row.is_in %} checked{% endif %}>{{ row.group.name }}</label>{% endfor %}</div>
+</fieldset>
+<label class="block space-y-1 text-sm"><span class="font-semibold">Main group</span> <span class="text-slate-500">one of the groups above</span>
+    <select name="main_group" class="field w-full">
+        <option value="">The first group</option>
+        {% for row in groups %}<option value="{{ row.group.pk }}"{% if row.group.pk == person.main_group_id %} selected{% endif %}>{{ row.group.name }}</option>{% endfor %}
+    </select></label>
+{% else %}
+<p class="text-xs text-slate-500">There is no group yet. Without a group, nobody can use a model.</p>
+{% endif %}

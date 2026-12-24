@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import time
 from dataclasses import replace
+from typing import Any
 
 from orchestrator.answer_defaults import CHAT_MODES
+from orchestrator.gateway.caller import check_may_use, current_caller, unknown_model
 from orchestrator.gateway.identity import Identity, identity_of
 from orchestrator.gateway.router import (
     LAUNCH_MODE_API_PATH,
@@ -26,6 +28,7 @@ from orchestrator.lifecycle_selectors import (
     speculative_wake_enabled,
     warmup_on_load_enabled,
 )
+from orchestrator.model_check import capabilities, read_checks
 from orchestrator.models import InferenceInstance
 from orchestrator.specialized_models import find_specialized
 from orchestrator.security_utils import validate_server_bind_host
@@ -115,8 +118,9 @@ def _gateway_target_from_instance(instance: InferenceInstance) -> GatewayTarget:
     )
 
 
-def _nadir_model_metadata(instance: InferenceInstance) -> dict[str, object]:
+def _nadir_model_metadata(instance: InferenceInstance, checks: dict[str, dict[str, Any]]) -> dict[str, object]:
     config = instance.server_config or {}
+    can_do = capabilities(instance, checks)
     return {
         "launch_mode": instance.launch_mode,
         "tool_parser_type": str(config.get("tool_parser_type") or ""),
@@ -127,6 +131,7 @@ def _nadir_model_metadata(instance: InferenceInstance) -> dict[str, object]:
             "pinned": is_pinned_lifecycle(instance.server_config),
             "warmup_on_load": warmup_on_load_enabled(instance.server_config),
             "speculative_wake": speculative_wake_enabled(instance.server_config),
+            **({"capabilities": can_do} if can_do else {}),
         },
     }
 
@@ -163,7 +168,9 @@ def _append_model_entry(
     seen_model_aliases: set[str],
     instance: InferenceInstance,
     created_at: int,
+    checks: dict[str, dict[str, Any]],
 ) -> None:
+    metadata = _nadir_model_metadata(instance, checks)
     for alias in instance_gateway_aliases(instance):
         alias_key = alias.casefold()
         if alias_key in seen_model_aliases:
@@ -175,7 +182,7 @@ def _append_model_entry(
                 "object": "model",
                 "created": created_at,
                 "owned_by": "nadir",
-                "metadata": _nadir_model_metadata(instance),
+                "metadata": metadata,
             }
         )
 
@@ -193,8 +200,9 @@ def build_route_snapshot_from_db() -> RouteCacheSnapshot:
         _record_alias_status(alias_status, instance)
         _register_running_aliases(running_targets, instance)
 
+    checks = read_checks()
     for instance in sorted(instances, key=lambda row: row.model_name):
-        _append_model_entry(model_entries, seen_model_aliases, instance, created_at)
+        _append_model_entry(model_entries, seen_model_aliases, instance, created_at, checks)
 
     return RouteCacheSnapshot(
         built_at=time.monotonic(),
@@ -208,11 +216,7 @@ def _route_error_for_alias(snapshot: RouteCacheSnapshot, alias: str) -> GatewayR
     alias_key = alias.casefold()
     status = snapshot.alias_status.get(alias_key)
     if status is None:
-        return GatewayRouteError(
-            status_code=404,
-            code="model_not_found",
-            message=f"No inference instance is registered for alias '{alias}'.",
-        )
+        return unknown_model(alias)
     if status in _UNAVAILABLE_STATUSES:
         return GatewayRouteError(
             status_code=503,
@@ -246,9 +250,11 @@ def resolve_gateway_target(alias: str) -> GatewayTarget:
 
 
 def list_running_gateway_models() -> dict[str, object]:
-    """Build an OpenAI-compatible model list from registered gateway aliases."""
-    snapshot = get_route_snapshot()
-    return snapshot.models_payload
+    """Build an OpenAI-compatible model list from the gateway aliases that the caller can use."""
+    payload, caller = get_route_snapshot().models_payload, current_caller()
+    if caller.is_administrator:
+        return payload
+    return {**payload, "data": [entry for entry in payload["data"] if caller.may_use(entry["id"])]}
 
 
 def get_gateway_model(model_id: str) -> dict[str, object]:
@@ -260,6 +266,7 @@ def get_gateway_model(model_id: str) -> dict[str, object]:
             code="invalid_model",
             message="The model id is required.",
         )
+    check_may_use(cleaned)
     snapshot = get_route_snapshot()
     wanted = cleaned.casefold()
     for entry in snapshot.models_payload.get("data", []):
@@ -271,8 +278,4 @@ def get_gateway_model(model_id: str) -> dict[str, object]:
 
             maybe_speculative_wake(cleaned)
             return entry
-    raise GatewayRouteError(
-        status_code=404,
-        code="model_not_found",
-        message=f"No inference instance is registered for alias '{cleaned}'.",
-    )
+    raise unknown_model(cleaned)

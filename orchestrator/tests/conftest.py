@@ -95,6 +95,8 @@ def _isolate_runtime_dirs(tmp_path):
     from django.test import override_settings
 
     overrides = {"NADIR_RUNTIME_STATE_DIR": tmp_path / "runtime"}
+    if Path(settings.NADIR_HOME) == Path(settings.BASE_DIR):
+        overrides["NADIR_HOME"] = tmp_path / "nadir-home"
     # Respect class-level LOGS_DIR overrides; only redirect the default repo path.
     if Path(settings.LOGS_DIR) == Path(settings.BASE_DIR) / "logs":
         overrides["LOGS_DIR"] = tmp_path / "logs"
@@ -143,3 +145,9 @@ def no_mlx_lm_option_probe(monkeypatch):
 def _unknown_gpu_limit(monkeypatch) -> None:
     """The tests give the same result on every Mac, whatever its memory (MLX-171)."""
     monkeypatch.setattr("orchestrator.gpu_memory.limit_setting_mb", lambda: None)
+
+
+@pytest.fixture(autouse=True)
+def _no_people(monkeypatch) -> None:
+    """Without a key, the gateway asks the database if there are people. Most of its tests have no database (MLX-205)."""
+    monkeypatch.setattr("orchestrator.gateway.auth.people_exist", lambda: False)

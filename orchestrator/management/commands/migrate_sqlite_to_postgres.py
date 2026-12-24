@@ -19,7 +19,16 @@ _MIGRATION_MODELS = (
     "orchestrator.ModelDownload",
     "orchestrator.InferenceInstance",
     "orchestrator.BenchmarkRun",
+    # In this order: each one names rows of those before it.
+    "orchestrator.PeopleGroup",
+    "orchestrator.GroupModel",
+    "orchestrator.Person",
+    "orchestrator.GroupMember",
+    "orchestrator.PersonKey",
+    "orchestrator.PeopleChange",
 )
+# Deleted before an import with --clear-target. The rows that name them go too.
+_PEOPLE_MODELS = ("Person", "PeopleGroup", "PeopleChange")
 
 
 class Command(BaseCommand):
@@ -115,6 +124,8 @@ class Command(BaseCommand):
         benchmark_model.objects.all().delete()
         apps.get_model("orchestrator", "InferenceInstance").objects.all().delete()
         apps.get_model("orchestrator", "ModelDownload").objects.all().delete()
+        for name in _PEOPLE_MODELS:
+            apps.get_model("orchestrator", name).objects.all().delete()
         user_model = get_user_model()
         user_model.objects.filter(is_superuser=False).delete()
         self.stdout.write("Cleared target orchestrator tables and non-superuser accounts.")
@@ -142,6 +153,8 @@ class Command(BaseCommand):
             for legacy_row in model.objects.using(_LEGACY_ALIAS).all().order_by("pk"):
                 payload = self._model_payload(model, legacy_row)
                 model.objects.update_or_create(pk=legacy_row.pk, defaults=payload)
+                # The dates too: Django writes the time of the copy when it creates a row.
+                model.objects.filter(pk=legacy_row.pk).update(**payload)
                 copied += 1
             self.stdout.write(f"{label}: {copied} row(s)")
 

@@ -9,7 +9,8 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 
 from asgiref.sync import sync_to_async
 
-from orchestrator.gateway.auth import verify_gateway_api_key
+from orchestrator.gateway.auth import identify_caller
+from orchestrator.gateway.caller import current_caller
 from orchestrator.gateway.routes.common import parse_json_body
 
 from orchestrator.batch_services import (
@@ -28,7 +29,12 @@ from orchestrator.batch_services import (
 )
 from orchestrator.fastapi_openapi import OPENAPI_NOT_FOUND
 
-router = APIRouter(dependencies=[Depends(verify_gateway_api_key)])
+router = APIRouter(dependencies=[Depends(identify_caller)])
+
+
+def _person_id() -> int | None:
+    """Each one sees their own files and jobs. None: the administrator."""
+    return current_caller().person_id
 
 
 def _service_error(exc: BatchServiceError) -> JSONResponse:
@@ -49,6 +55,7 @@ def upload_file(
         purpose=purpose.strip(),
         filename=file.filename or "upload.jsonl",
         readable=file.file,
+        person_id=_person_id(),
     )
     if isinstance(result, BatchServiceError):
         return _service_error(result)
@@ -57,7 +64,7 @@ def upload_file(
 
 @router.get("/v1/files")
 def list_files(limit: int = 100) -> dict[str, object]:
-    records = list_batch_files(limit=limit)
+    records = list_batch_files(limit=limit, person_id=_person_id())
     return {
         "object": "list",
         "data": [file_to_openai_dict(record) for record in records],
@@ -66,7 +73,7 @@ def list_files(limit: int = 100) -> dict[str, object]:
 
 @router.get("/v1/files/{file_id}", responses=OPENAPI_NOT_FOUND)
 def retrieve_file(file_id: str):
-    record = get_batch_file(file_id)
+    record = get_batch_file(file_id, person_id=_person_id())
     if record is None:
         raise HTTPException(status_code=404, detail="No such file object.")
     return file_to_openai_dict(record)
@@ -74,7 +81,7 @@ def retrieve_file(file_id: str):
 
 @router.get("/v1/files/{file_id}/content", responses=OPENAPI_NOT_FOUND)
 def download_file_content(file_id: str):
-    record = get_batch_file(file_id)
+    record = get_batch_file(file_id, person_id=_person_id())
     if record is None:
         raise HTTPException(status_code=404, detail="No such file object.")
     content = read_batch_file_content(record)
@@ -85,7 +92,7 @@ def download_file_content(file_id: str):
 
 @router.delete("/v1/files/{file_id}", responses=OPENAPI_NOT_FOUND)
 def remove_file(file_id: str):
-    err = delete_batch_file(file_id)
+    err = delete_batch_file(file_id, person_id=_person_id())
     if isinstance(err, BatchServiceError):
         return _service_error(err)
     return {"id": file_id, "object": "file", "deleted": True}
@@ -107,6 +114,7 @@ async def create_batch(request: Request):
         input_file_id=input_file_id,
         endpoint=endpoint,
         completion_window=completion_window,
+        person_id=_person_id(),
     )
     if isinstance(result, BatchServiceError):
         return _service_error(result)
@@ -115,7 +123,7 @@ async def create_batch(request: Request):
 
 @router.get("/v1/batches")
 def list_batches(limit: int = 100) -> dict[str, object]:
-    jobs = list_batch_jobs(limit=limit)
+    jobs = list_batch_jobs(limit=limit, person_id=_person_id())
     return {
         "object": "list",
         "data": [batch_to_openai_dict(job) for job in jobs],
@@ -124,7 +132,7 @@ def list_batches(limit: int = 100) -> dict[str, object]:
 
 @router.get("/v1/batches/{batch_id}", responses=OPENAPI_NOT_FOUND)
 def retrieve_batch(batch_id: str):
-    job = get_batch_job(batch_id)
+    job = get_batch_job(batch_id, person_id=_person_id())
     if job is None:
         raise HTTPException(status_code=404, detail="No such batch.")
     return batch_to_openai_dict(job)
@@ -132,7 +140,7 @@ def retrieve_batch(batch_id: str):
 
 @router.post("/v1/batches/{batch_id}/cancel", responses=OPENAPI_NOT_FOUND)
 def cancel_batch(batch_id: str):
-    result = cancel_batch_job(batch_id)
+    result = cancel_batch_job(batch_id, person_id=_person_id())
     if isinstance(result, BatchServiceError):
         return _service_error(result)
     return batch_to_openai_dict(result)
