@@ -7,11 +7,18 @@
     const isBusy = () => document.hidden || document.querySelector('dialog[open]');
     const isUsed = (part) => document.hasFocus() && part.contains(document.activeElement);
 
+    // Choices that left their menu: they come back with it.
+    const gone = new Map();
+
     function replace(part, fresh) {
-        const { value } = part;
+        const value = part.value || gone.get(part);
         part.replaceChildren(...fresh.childNodes);
-        // A menu keeps its choice while it exists.
-        if (value && [...(part.options ?? [])].some((option) => option.value === value)) part.value = value;
+        gone.delete(part);
+        if (!value) return;
+        // A menu keeps its choice while it exists. Then it has none: the browser would choose another one.
+        const isThere = [...part.options].some((option) => option.value === value);
+        part.value = isThere ? value : '';
+        if (!isThere) gone.set(part, value);
     }
 
     async function update() {

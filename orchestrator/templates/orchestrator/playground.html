@@ -10,8 +10,9 @@
         <h1 class="flex-1 min-w-[110px] text-lg font-bold">Playground</h1>
         <select id="chat-model" aria-label="Model" class="field max-w-[280px]" data-live="models">
             {% regroup models by kind as kinds %}
+            {% if is_chosen_gone %}<option value="" selected disabled hidden>Choose a model</option>{% endif %}
             {% for kind in kinds %}<optgroup label="{{ kind.grouper }}">
-                {% for model in kind.list %}<option value="{{ model.key }}" data-mode="{{ model.mode }}" data-name="{{ model.name }}"{% if model.can_use_tools %} data-tools{% endif %}{% if model.is_asleep %} data-asleep{% endif %}{% if model.key == chosen %} selected{% endif %}>{{ model.name }}{% if model.is_asleep %} (asleep){% endif %}</option>
+                {% for model in kind.list %}<option value="{{ model.key }}" data-mode="{{ model.mode }}" data-name="{{ model.name }}"{% if model.can_use_tools %} data-tools{% endif %}{% if model.is_asleep %} data-asleep{% elif model.is_waking %} data-waking{% endif %}{% if model.key == chosen %} selected{% endif %}>{{ model.name }}{% if model.is_asleep %} (asleep){% elif model.is_waking %} (starting…){% endif %}</option>
                 {% endfor %}</optgroup>
             {% empty %}<option value="">No model</option>
             {% endfor %}
@@ -100,6 +101,7 @@
     <form id="chat-form" class="px-6 pb-5 pt-2">
         <div class="chat-column chat-composer">
             <div data-for="chat"><p class="text-xs text-slate-500" id="chat-skills-used" role="status" hidden></p>{% if user.is_staff %}<p class="text-xs text-slate-500" id="chat-tools-used" role="status" hidden></p>{% endif %}</div>
+            <p class="text-xs text-slate-500" id="chat-model-gone" role="status" hidden>The model you chose cannot answer now. Choose another one, or look at it in Models.</p>
             <div class="flex flex-wrap gap-2" id="chat-images"></div>
             <textarea id="chat-text" rows="1" aria-label="Message" placeholder="Message" data-for="chat image speech"></textarea>
             <div class="flex items-center gap-2">
