@@ -129,10 +129,11 @@ def test_forbidden_words_are_whole_words() -> None:
 ], ids=lambda text: text[:12])
 def test_a_long_text_does_not_block_the_gateway(text: str) -> None:
     rules = (PersonalRule(), checked_rule("secrets", {"formats": ["ACME-*#"]}), WordsRule(words=("acme acme",)))
-    started = time.perf_counter()
+    # The work of this thread only: other tests run at the same time (MLX-233).
+    started = time.thread_time()
     for rule in rules:
         list(rule.find(text))
-    assert time.perf_counter() - started < 2
+    assert time.thread_time() - started < 2
 
 
 # AC6: a text in pieces gives the same result as the whole text
