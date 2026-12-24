@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -11,8 +12,10 @@ import httpx
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from starlette.datastructures import UploadFile as StarletteUploadFile
+from starlette.concurrency import run_in_threadpool
 from starlette.responses import Response, StreamingResponse
 
+from orchestrator.gateway.caller import current_caller
 from orchestrator.gateway.http_client import get_http_client
 from orchestrator.gateway.router import (
     AUDIO_SPEECH_PATH,
@@ -21,6 +24,7 @@ from orchestrator.gateway.router import (
     AUDIO_TRANSLATIONS_PATH,
     EMBEDDINGS_PATH,
     IMAGE_EDITS_PATH,
+    IMAGE_FILES_PATH,
     IMAGE_VARIATIONS_PATH,
     IMAGES_PATH,
     RERANK_PATH,
@@ -47,12 +51,14 @@ from orchestrator.gateway.upstream_concurrency import (
     UpstreamQueueTimeoutError,
     upstream_concurrency_slot,
 )
+from orchestrator.image_assets import record_image_owner
 
 EMBEDDING_MODES = frozenset({"EMBEDDING"})
 RERANKER_MODES = frozenset({"RERANKER"})
 IMAGE_MODES = frozenset({"IMAGE"})
 TTS_MODES = frozenset({"TTS"})
 STT_MODES = frozenset({"STT"})
+_IMAGE_LINK = re.compile(rf"{IMAGE_FILES_PATH}/([a-f0-9]{{32}})".encode())
 
 
 def _is_upload_file(value: object) -> bool:
@@ -127,15 +133,24 @@ async def proxy_rerank(body: dict[str, Any], headers: Any) -> Response:
     )
 
 
+async def _keep_owner(response: Response) -> Response:
+    """Write who made the images that Nadir keeps, before giving their links."""
+    person_id = current_caller().person_id
+    if person_id is not None:
+        ids = [found.decode() for found in _IMAGE_LINK.findall(response.body)]
+        await run_in_threadpool(record_image_owner, ids, person_id)
+    return response
+
+
 async def proxy_image_generations(body: dict[str, Any], headers: Any) -> Response:
     target = await resolve_target_from_body(body)
     validate_target_launch_mode(target, IMAGE_MODES, "image generation")
-    return await _proxy_json_for_target(
+    return await _keep_owner(await _proxy_json_for_target(
         target,
         IMAGES_PATH,
         prepare_upstream_body(body, target),
         headers,
-    )
+    ))
 
 
 async def _proxy_multipart_request(
@@ -233,21 +248,21 @@ async def _proxy_multipart_stream_request(
 
 
 async def proxy_image_edits(request: Request) -> Response:
-    return await _proxy_multipart_request(
+    return await _keep_owner(await _proxy_multipart_request(
         request,
         IMAGE_EDITS_PATH,
         allowed_modes=IMAGE_MODES,
         endpoint_label="image edits",
-    )
+    ))
 
 
 async def proxy_image_variations(request: Request) -> Response:
-    return await _proxy_multipart_request(
+    return await _keep_owner(await _proxy_multipart_request(
         request,
         IMAGE_VARIATIONS_PATH,
         allowed_modes=IMAGE_MODES,
         endpoint_label="image variations",
-    )
+    ))
 
 
 async def proxy_audio_speech(body: dict[str, Any], headers: Any) -> Response:

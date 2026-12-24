@@ -1,4 +1,4 @@
-"""Models folder state, gateway address and documentation for every page."""
+"""Models folder state, people, gateway address and documentation for every page."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from django.conf import settings
 
 from orchestrator.app_settings import network_addresses
 from orchestrator.models_folder import current_folder, folder_problem
+from orchestrator.people import people_exist
 from orchestrator.security_utils import is_loopback_bind_host
 
 # Also in desktop/Sources/Nadir/Menus.swift: the Help menu works while Nadir is stopped.
@@ -14,6 +15,8 @@ DOCUMENTATION_URL = "https://assiadialeb.github.io/nadir-mlx/"
 
 register = template.Library()
 register.simple_tag(folder_problem, name="models_folder_problem")
+# Somebody alone on a Mac does not see the People page in the sidebar: the way in is in Settings.
+register.simple_tag(people_exist)
 
 
 @register.simple_tag

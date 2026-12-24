@@ -8,7 +8,11 @@
 
     {% if row.dot == 'failed' %}
     <div class="card p-3 space-y-2 text-xs" role="alert">
-        <p><strong>This model could not start, or it stopped by itself.</strong> Its log tells why.</p>
+        <p><strong>This model could not start, or it stopped by itself.</strong>{% if not row.failure.line %} Its log tells why.{% endif %}</p>
+        {% if row.failure.line %}
+        <p>{{ row.failure.title }} {{ row.failure.advice }}</p>
+        <p><code class="break-all">{{ row.failure.line }}</code></p>
+        {% endif %}
         <a href="{% url 'view_logs' row.name server.port %}" class="btn w-full">Show Log</a>
     </div>
     {% endif %}
@@ -50,6 +54,19 @@
             {% endif %}
         </div>
     </form>
+    {% endif %}
+
+    {% if row.check %}
+    <section>
+        <h3 class="group-title">What it can do</h3>
+        <div class="card mb-2">
+            {% for item in row.check.rows %}<div class="setting"><span>{{ item.label }}</span><span class="text-right {% if item.result is None %}text-slate-500{% elif not item.result %}text-amber-700{% endif %}">{{ item.word }}</span></div>{% endfor %}
+        </div>
+        <p class="text-xs text-slate-500 mb-2">{% if row.check.is_waiting %}Nadir checks it when nobody uses it for 10 seconds. It takes one minute at most.{% elif row.check.at %}Checked on {{ row.check.at|date:"M j, H:i" }} with a few short questions. This is only information: it blocks nothing.{% elif row.check.can_ask %}Not checked yet.{% else %}Not checked yet. Turn the model on to check it.{% endif %}</p>
+        {% if row.check.can_ask and not row.check.is_waiting %}
+        <form method="POST" action="{% url 'check_model' server.pk %}">{% csrf_token %}<button type="submit" class="btn w-full">{% if row.check.at %}Check Again{% else %}Check Now{% endif %}</button></form>
+        {% endif %}
+    </section>
     {% endif %}
 
     <div class="card">

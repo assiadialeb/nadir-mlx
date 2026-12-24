@@ -10,6 +10,7 @@ import re
 import time
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 import httpx
@@ -21,6 +22,7 @@ from orchestrator.lifecycle_selectors import is_on_demand_lifecycle
 from orchestrator.models import InferenceInstance
 from orchestrator.playground_tools import (
     MOST_CALLS,
+    after_failures,
     can_use_tools,
     chosen_servers,
     describe_call,
@@ -53,6 +55,9 @@ CUT = _REASONS["bad_gateway"]
 _REASONS["gateway_error"] = CUT
 # The code of the gateway when a protection rule refuses.
 _BLOCKED = "protection_blocked"
+_UNEXPECTED = "The page sent an unexpected message. Reload it."
+# Of the browser, such as Europe/Paris.
+_ZONE = re.compile(r"[A-Za-z0-9_+/-]{0,40}")
 # A speed over a few words means nothing.
 _FEWEST_TOKENS = 10
 UNREACHABLE = "Nadir cannot reach its models. Restart it in Settings, then try again."
@@ -112,13 +117,18 @@ def chat_request(data: dict[str, Any], instance: InferenceInstance) -> dict[str,
         ValueError: with a message for the user.
     """
     servers = chosen_servers(data, instance)
+    items = data.get("messages")
+    if not isinstance(items, list) or not items:
+        raise ValueError("Write a message first.")
+    items, failing = after_failures(items)
     messages = _messages(
-        data.get("messages"),
+        items,
         sees_images=instance.launch_mode == "MULTIMODAL",
         knows_tools=can_use_tools(instance.model_name),
     )
     # At the limit, the model has to answer with what it has.
     has_tools = bool(servers) and calls_left(messages) > 0
+    tools = [tool for tool in tools_request(servers) if tool["function"]["name"] not in failing] if has_tools else []
     system = "\n\n".join(filter(None, [
         str(data.get("system") or "").strip(),
         skills_text(data.get("skills") or []),
@@ -139,8 +149,8 @@ def chat_request(data: dict[str, Any], instance: InferenceInstance) -> dict[str,
     temperature = number_between(data.get("temperature"), "The temperature", 0, 2)
     if temperature is not None:
         request["temperature"] = temperature
-    if has_tools:
-        request["tools"] = tools_request(servers)
+    if tools:
+        request["tools"] = tools
     return request
 
 
@@ -176,7 +186,7 @@ def chosen_model(data: Any) -> InferenceInstance:
         ValueError: with a message for the user.
     """
     if not isinstance(data, dict):
-        raise ValueError("The page sent an unexpected message. Reload it.")
+        raise ValueError(_UNEXPECTED)
     model_id = data.get("model")
     if isinstance(model_id, int) and not isinstance(model_id, bool):
         instance = InferenceInstance.objects.filter(pk=model_id, launch_mode__in=MODES).first()
@@ -193,10 +203,8 @@ def number_between(value: Any, name: str, lowest: float, highest: float) -> floa
     return value
 
 
-def _messages(items: Any, *, sees_images: bool, knows_tools: bool) -> list[dict[str, Any]]:
+def _messages(items: list[Any], *, sees_images: bool, knows_tools: bool) -> list[dict[str, Any]]:
     """Messages in the format of the API. Pictures are left out for a model that cannot see."""
-    if not isinstance(items, list) or not items:
-        raise ValueError("Write a message first.")
     messages: list[dict[str, Any]] = []
     for item in items:
         _add_message(messages, item, knows_tools=knows_tools)
@@ -241,7 +249,7 @@ def _tool_message(item: dict[str, Any]) -> dict[str, Any]:
             for call in item["calls"]
         ]
     except (KeyError, TypeError) as error:
-        raise ValueError("The page sent an unexpected message. Reload it.") from error
+        raise ValueError(_UNEXPECTED) from error
     return {"role": "assistant", "content": text, "tool_calls": calls}
 
 
@@ -255,17 +263,31 @@ def _readable(arguments: Any) -> str:
 
 def _message_parts(item: Any) -> tuple[str, list[dict[str, Any]]]:
     if not isinstance(item, dict) or item.get("role") not in ("user", "assistant"):
-        raise ValueError("The page sent an unexpected message. Reload it.")
+        raise ValueError(_UNEXPECTED)
     images = item.get("images") or []
     if not isinstance(images, list) or not all(
         isinstance(image, str) and _IMAGE.fullmatch(image) for image in images
     ):
         raise ValueError("This picture cannot be used. Choose a PNG, JPEG or WebP file.")
     parts: list[dict[str, Any]] = [{"type": "image_url", "image_url": {"url": image}} for image in images]
-    text = str(item.get("text") or "")
+    text = "\n\n".join(filter(None, [_sent_at(item), str(item.get("text") or "")]))
     if text:
         parts.append({"type": "text", "text": text})
     return item["role"], parts
+
+
+def _sent_at(item: dict[str, Any]) -> str:
+    """When the user wrote a message. Kept with it: the start of the conversation never changes, and is not read again."""
+    if item["role"] != "user" or not item.get("at"):
+        return ""
+    zone = str(item.get("zone") or "")
+    try:
+        written = datetime.fromisoformat(str(item["at"]))
+    except ValueError:
+        raise ValueError(_UNEXPECTED) from None
+    if not _ZONE.fullmatch(zone):
+        raise ValueError(_UNEXPECTED)
+    return f"[It is now {written:%A} {written.day} {written:%B %Y, %H:%M}{f' ({zone})' if zone else ''}]"
 
 
 def _content(parts: list[dict[str, Any]], *, sees_images: bool) -> str | list[dict[str, Any]]:
@@ -333,8 +355,14 @@ def _with_calls(event: dict[str, Any], request: dict[str, Any], servers: list[st
     if not calls:
         return {"done": event["done"]}
     usable = usable_tools(servers)
+    offered = {tool["function"]["name"] for tool in request.get("tools", [])}
     # After the last one, the page asks the user: without its tools, a model writes its request as a text.
-    return {**event, "calls": [describe_call(call, usable) for call in calls], "is_last": len(calls) == left}
+    shown = [describe_call(call, usable) for call in calls]
+    for call in shown:
+        # A model can still ask for a tool that failed too often: it saw it before.
+        if call["name"] in usable and call["name"] not in offered:
+            call["is_off"] = True
+    return {**event, "calls": shown, "is_last": len(calls) == left}
 
 
 def _events(lines: Iterable[str], measure: _Measure) -> Iterator[dict[str, Any]]:

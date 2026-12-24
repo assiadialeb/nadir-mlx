@@ -27,6 +27,7 @@ from .instance_background import restart_instance_in_background, start_instance_
 from .instance_locks import USER_ACTION_SLOT_WAIT_SECONDS, InstanceSlotBusy
 from .instance_changes import change_lifecycle, change_options
 from .instance_health import refresh_instance_health
+from .model_check import ask_check
 from .model_registry import (
     build_registry_defaults_json,
     build_registry_metadata_json,
@@ -43,6 +44,7 @@ from .gateway_telemetry_services import list_recent_gateway_timings, prompt_cach
 from .lifecycle_selectors import LIFECYCLE_UI_CHOICES
 from .discover_page import DEFAULT_SORT, discover_context
 from .model_rows import build_rows, download_progress, kind_choices, list_state, memory_summary, model_modes
+from .start_failure import with_advice
 from .ui_selectors import (
     apply_installed_models_filters,
     fetch_hf_models,
@@ -379,7 +381,7 @@ def start_instance_view(request):
         plan = start_instance_in_background(model_name, port, launch_mode, server_config)
         _flash_start_instance_outcome(request, plan)
     except (ValueError, InstanceSlotBusy) as exc:
-        messages.error(request, str(exc))
+        messages.error(request, with_advice(str(exc)))
     except Exception as exc:
         messages.error(request, f"Failed to start instance: {str(exc)}")
 
@@ -464,6 +466,15 @@ def lifecycle_view(request, instance_id):
         )
     except (ValueError, InstanceSlotBusy) as exc:
         messages.error(request, str(exc))
+    return redirect('servers')
+
+
+@login_required
+@require_POST
+def check_model_view(request, instance_id):
+    instance = get_object_or_404(InferenceInstance, id=instance_id)
+    if not ask_check(instance):
+        messages.error(request, "Turn this model on first. Only a model that chats can be checked.")
     return redirect('servers')
 
 

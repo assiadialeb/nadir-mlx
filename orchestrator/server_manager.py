@@ -17,7 +17,10 @@ from django.utils import timezone
 
 from mlx_orchestrator.paths import python_executable
 from orchestrator.gateway.route_cache import clear_gateway_route_cache
+from orchestrator.lifecycle_selectors import is_on_demand_lifecycle
+from orchestrator.model_check import ask_after_start
 from orchestrator.protection import keep_names
+from orchestrator.start_failure import explain, note_in_log
 
 from .answer_defaults import CHAT_MODES, launch_flags
 from .gateway_aliases import validate_instance_gateway_aliases
@@ -111,6 +114,7 @@ _LOG_FAILURE_PATTERNS = (
     re.compile(r"No module named 'num2words'"),
     re.compile(r"requires misaki with English extras"),
     re.compile(r"Unsupported image model folder"),
+    re.compile(r"\[metal::malloc\]|Insufficient Memory"),
     re.compile(
         r"ValueError: \[reshape\] Cannot reshape array of size \d+ "
         r"into shape \(1,1,4096,256\)"
@@ -873,15 +877,18 @@ def start_instance(
 def _launch_locked(instance: InferenceInstance, plan: InstanceLaunchPlan) -> InferenceInstance:
     _ensure_port_not_owned_by_other_instance(plan.port, instance.pk)
     _terminate_launchers_on_port(plan.port)
-    if not is_port_free(plan.port):
-        _persist_stop_outcome(instance, "FAILED")
-        raise ValueError(f"Port {plan.port} is already in use by another program.")
-
     os.makedirs(settings.LOGS_DIR, exist_ok=True)
     safe_model_name = validate_model_folder_name(instance.model_name)
     log_file_path = resolve_log_file_path(safe_model_name, plan.port)
+    # The former log would explain this start with the reason of another one.
+    log_file_path.unlink(missing_ok=True)
+    if not is_port_free(plan.port):
+        message = f"Port {plan.port} is already in use by another program."
+        note_in_log(log_file_path, message)
+        _persist_stop_outcome(instance, "FAILED")
+        raise ValueError(message)
+
     try:
-        log_file_path.unlink(missing_ok=True)
         # Append mode: the log can be shortened while the model writes (log_limit.py).
         with open(log_file_path, "a", encoding="utf-8") as log_file:
             process = _spawn_instance_process(instance, plan, log_file)
@@ -957,16 +964,25 @@ def _wait_until_healthy(
         if failure:
             raise RuntimeError(f"Server failed to load model: {failure}")
         if process.poll() is not None:
-            raise RuntimeError("Server failed to start: Process exited unexpectedly.")
+            raise RuntimeError(_exit_message(process.returncode, Path(log_file_path)))
         if _stop_requested(instance.pk):
             raise InstanceStartCancelled(START_CANCELLED_STOP_REQUESTED_MSG)
         if probe_http_health(instance):
             return
         if time.monotonic() >= deadline:
-            raise RuntimeError(
-                f"Server did not answer /health within {int(timeout_seconds)} seconds."
-            )
+            message = f"Server did not answer /health within {int(timeout_seconds)} seconds."
+            note_in_log(Path(log_file_path), message)
+            raise RuntimeError(message)
         time.sleep(_READY_POLL_SECONDS)
+
+
+def _exit_message(code: int | None, log: Path) -> str:
+    """Why the process ended. An app can read this message: the line of the log is not in it."""
+    if isinstance(code, int) and code < 0:
+        note_in_log(log, f"macOS stopped the server (signal {-code}).")
+    failure = explain(log)
+    reason = "Process exited unexpectedly. Its log tells why." if failure.kind == "other" else failure.title
+    return f"Server failed to start: {reason}"
 
 
 def _mark_instance_running(instance: InferenceInstance) -> None:
@@ -1288,14 +1304,34 @@ def restart_instance(
             return instance
         if instance.status in _ACTIVE_INSTANCE_STATUSES:
             _stop_instance_locked(instance, desired_state=None)
-        plan = prepare_instance_launch(
-            model_name,
-            port,
-            launch_mode,
-            dict(instance.server_config or {}),
-            mark_desired_running=not automatic,
-        )
-        return launch_prepared_instance(plan)
+            is_wake = False
+        else:
+            is_wake = instance.status == "STOPPED" and is_on_demand_lifecycle(instance.server_config)
+        try:
+            plan = prepare_instance_launch(
+                model_name,
+                port,
+                launch_mode,
+                dict(instance.server_config or {}),
+                mark_desired_running=not automatic,
+            )
+        except ValueError as error:
+            if not automatic:
+                _record_refused_start(instance, str(error))
+            raise
+        started = launch_prepared_instance(plan)
+    if not is_wake:
+        ask_after_start(started, automatic=automatic)
+    return started
+
+
+def _record_refused_start(instance: InferenceInstance, reason: str) -> None:
+    """The user asked for this start: the page must say why nothing happened."""
+    log = resolve_log_file_path(instance.model_name, instance.port)
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text("", encoding="utf-8")
+    note_in_log(log, reason)
+    _persist_stop_outcome(instance, "FAILED")
 
 
 def get_instance_logs(model_name: str, port: int) -> str:

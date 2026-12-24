@@ -76,7 +76,7 @@ These are **not** part of `advanced`; use the main form.
 
 `specialized` is a list, for chat models only: `name`, `system_prompt`, `temperature`, `max_tokens`, `reasoning` (`off`, `on`, or `low`, `high`, `max` for the models that always think). It has its own window, not the form. Only the gateway reads it. See [Specialized models](specialized-models.md).
 
-`protection` is the list of the [protection rules](protection-rules.md) of the model: `personal`, `secrets`, `words`, `size`. Each specialized model has its own. It is set on the **Protection** page, not in the form.
+`protection` is the list of the [protection rules](protection-rules.md) of the model: `personal`, `secrets`, `words`, `size`, and a name such as `own-1a2b3c` for each rule that you added. Each specialized model has its own. It is set on the **Protection** page, not in the form.
 
 ### TEXT & MULTIMODAL
 
