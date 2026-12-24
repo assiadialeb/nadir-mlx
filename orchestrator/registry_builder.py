@@ -28,7 +28,7 @@ PIPELINE_FAMILY_FALLBACK: dict[str, str] = {
 EXTRA_FAMILIES: dict[str, dict[str, Any]] = {
     "llama_text": {
         "launch_modes": ["TEXT"],
-        "server_config": {"max_tokens": 512},
+        "server_config": {},
         "sources": ["registry:mlx_lm"],
     },
     "parakeet_stt": {
@@ -38,12 +38,12 @@ EXTRA_FAMILIES: dict[str, dict[str, Any]] = {
     },
     "gemma3_vlm": {
         "launch_modes": ["MULTIMODAL"],
-        "server_config": {"max_tokens": 512, "max_kv_size": 8192},
+        "server_config": {},
         "sources": ["registry:mlx_vlm"],
     },
     "gemma3_text": {
         "launch_modes": ["TEXT"],
-        "server_config": {"max_tokens": 512},
+        "server_config": {},
         "sources": ["registry:mlx_lm"],
     },
 }

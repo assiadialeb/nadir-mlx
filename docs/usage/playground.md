@@ -53,7 +53,7 @@ When a Voice model is on, a small speaker appears under each answer of a chat. C
 | Instructions | What the model must know or do in the whole conversation (system prompt) |
 | Skills | Instructions kept in Nadir, see below |
 | Tools | What the model can use to act: Nadir, or your MCP servers, see below |
-| Temperature | From 0 (steady) to 2 (inventive). Empty: the choice of the model |
+| Temperature | From 0 (steady) to 2 (inventive). Empty: the options of the server, then the author of the model |
 | Maximum length | Of one answer, in tokens. The reasoning counts too |
 
 They apply to the next message, and are kept on this Mac for your next visits. They only concern the Playground: the options of the model for your apps do not change.

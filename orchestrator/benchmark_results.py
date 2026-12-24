@@ -9,6 +9,7 @@ from orchestrator.benchmark_selectors import benchmark_run_list_row, quality_met
 from orchestrator.conversation_benchmark import GROWING, part_verdicts
 from orchestrator.conversation_benchmark import PRESETS as CONVERSATION_PRESETS
 from orchestrator.models import BenchmarkRun
+from orchestrator.quality_settings import settings_text as settings_text_of_test
 
 # The first one is not the default: see DEFAULT_PRESET.
 PRESETS = (
@@ -244,5 +245,6 @@ def result_page(payload: dict[str, Any], run: BenchmarkRun, children: list[Bench
         "steps": steps,
         "settings": settings_text(run),
         "quality_max_tokens": payload["quality_max_tokens"],
+        "quality_settings": settings_text_of_test(payload["quality_settings"]) if payload["quality_metrics"] else "",
         "compare_id": run.id,
     }

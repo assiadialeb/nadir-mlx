@@ -3,6 +3,11 @@
     const CHECK_MS = 2000;
     const QUANTIZED_DRAFT = /(qat|[-_]4bit|[-_]8bit)/i;
     const GROUPS = { model_id: 'basics', gateway_aliases: 'basics', host: 'network' };
+    const CHOSEN_BY = {
+        author: 'recommended by the author of the model',
+        this_mac: 'chosen for this model and this Mac',
+        engine: 'the choice of the engine',
+    };
 
     const byId = (id) => document.getElementById(id);
     let data = JSON.parse(byId('models-page-data').textContent);
@@ -54,6 +59,7 @@
             const holder = mode === 'TEXT' ? options.chat_template_args : options;
             return holder?.enable_thinking;
         }
+        if (data.sampling.includes(field.name)) return config.advanced?.[field.name];
         return field.section === 'ops' ? config.ops?.[field.name] : config[field.name];
     }
 
@@ -86,6 +92,12 @@
         return input;
     }
 
+    /** What the server uses when the field is empty, and who chose it. */
+    function valueWhenEmpty(field) {
+        const values = data.whenEmpty.servers[current.server] ?? data.whenEmpty.models[current.name];
+        return values?.[field.name];
+    }
+
     function createRow(field, value) {
         const row = document.createElement('div');
         row.className = 'setting';
@@ -93,13 +105,17 @@
         const label = document.createElement('label');
         label.htmlFor = `config_${field.name}`;
         label.textContent = field.label;
-        if (field.help_text) {
+        const empty = valueWhenEmpty(field);
+        const helpText = [field.help_text, empty && `Empty: ${empty.value}, ${CHOSEN_BY[empty.source]}.`]
+            .filter(Boolean).join(' ');
+        if (helpText) {
             const help = document.createElement('span');
             help.className = 'setting-help';
-            help.textContent = field.help_text;
+            help.textContent = helpText;
             label.append(help);
         }
         const input = createInput(field);
+        if (empty) input.placeholder = empty.value;
         setValue(input, value ?? field.default);
         row.append(label, input);
         return row;
@@ -124,13 +140,15 @@
             groups[box.dataset.fields] = box;
         }
         for (const field of fieldsOf(mode)) {
-            const group = field.section === 'ops' ? 'ops' : GROUPS[field.name] ?? 'main';
+            const style = data.sampling.includes(field.name) ? 'style' : 'main';
+            const group = field.section === 'ops' ? 'ops' : GROUPS[field.name] ?? style;
             groups[group].append(createRow(field, savedValue(field, mode, config)));
         }
+        byId('options-style').hidden = !groups.style.childElementCount;
         byId('options-main').hidden = !groups.main.childElementCount;
         byId('config_lifecycle_mode')?.addEventListener('change', syncIdleMinutes);
         syncIdleMinutes();
-        const keys = data.advancedKeys[mode] ?? [];
+        const keys = (data.advancedKeys[mode] ?? []).filter((key) => !data.sampling.includes(key));
         byId('options-keys').textContent = keys.length
             ? `Allowed: ${keys.join(', ')}`
             : 'Nothing more to set for this kind of model.';
@@ -151,10 +169,10 @@
         advanced.value = Object.keys(value).length ? JSON.stringify(value, null, 2) : '';
     }
 
-    /** Thinking has its own checkbox: it is left out of the JSON. */
-    function withoutThinking(options) {
+    /** Thinking and the style of the answers have their own fields: they are left out of the JSON. */
+    function withoutFields(options) {
         const copy = structuredClone(options ?? {});
-        delete copy.enable_thinking;
+        for (const name of ['enable_thinking', ...data.sampling]) delete copy[name];
         if (copy.chat_template_args) {
             delete copy.chat_template_args.enable_thinking;
             if (!Object.keys(copy.chat_template_args).length) delete copy.chat_template_args;
@@ -237,7 +255,7 @@
         if (current.server) {
             const config = data.configs[current.server] ?? {};
             renderFields(mode, config);
-            writeAdvanced(withoutThinking(config.advanced));
+            writeAdvanced(withoutFields(config.advanced));
         } else {
             fillNew(mode);
         }

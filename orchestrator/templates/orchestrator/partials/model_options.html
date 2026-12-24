@@ -22,6 +22,11 @@
             <div class="card" data-fields="main"></div>
         </section>
         <div class="card">
+            <details id="options-style" class="border-b border-slate-200">
+                <summary class="details-link">Style of the answers{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</summary>
+                <p class="setting-help border-t border-slate-200 px-4 py-2">Used when the app does not say. Empty is a good choice.</p>
+                <div data-fields="style"></div>
+            </details>
             <details>
                 <summary class="details-link">Start and restart{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</summary>
                 <div class="border-t border-slate-200" data-fields="ops"></div>

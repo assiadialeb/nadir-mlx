@@ -16,7 +16,7 @@ pytestmark = [pytest.mark.ticket("MLX-155"), pytest.mark.ac("MLX-155:AC2")]
     ("mode", "launcher", "extra"),
     [
         ("TEXT", "mlx_launcher", []),
-        ("MULTIMODAL", "mlx_vlm_launcher", []),
+        ("MULTIMODAL", "mlx_vlm_launcher", ["--max-tokens", "2048"]),
         ("EMBEDDING", "mlx_embedding_launcher", []),
         ("RERANKER", "mlx_reranker_launcher", ["--disable-batching"]),
         ("IMAGE", "mlx_image_launcher", []),

@@ -17,6 +17,7 @@ from orchestrator import benchmark_selectors as selectors
 from orchestrator.conversation_results import compared_messages
 from orchestrator.model_rows import kind_choices
 from orchestrator.models import BenchmarkRun, InferenceInstance
+from orchestrator.quality_settings import comparison_warning
 
 _TARGETS = (("INSTANCE", "Nadir-MLX"), ("ENDPOINT", "Another program"))
 _TESTED_KINDS = ("TEXT", "MULTIMODAL")
@@ -131,6 +132,7 @@ def compare_context(params: Mapping[str, Any]) -> dict[str, Any]:
         context |= {
             "speed_rows": _speed_rows(*chosen),
             "quality_rows": _quality_rows(*chosen),
+            "quality_warning": _quality_warning(*chosen),
             "message_rows": compared_messages(*(run.results for run in chosen)),
         }
     return context
@@ -204,6 +206,20 @@ def _quality_rows(*runs: BenchmarkRun) -> list[dict[str, Any]]:
     return _side_by_side(*(results.quality_rows(_quality_metrics(run)) for run in runs))
 
 
-def _quality_metrics(run: BenchmarkRun) -> dict[str, Any]:
+def _quality_half(run: BenchmarkRun) -> BenchmarkRun | None:
     halves: Iterable[BenchmarkRun] = run.child_runs.filter(benchmark_kind="QUALITY")
-    return selectors.resolve_quality_metrics(run, next(iter(halves), None))
+    return next(iter(halves), None)
+
+
+def _quality_metrics(run: BenchmarkRun) -> dict[str, Any]:
+    return selectors.resolve_quality_metrics(run, _quality_half(run))
+
+
+def _quality_warning(*runs: BenchmarkRun) -> str:
+    if not all(map(_quality_metrics, runs)):
+        return ""
+    return comparison_warning(*map(_quality_settings, runs))
+
+
+def _quality_settings(run: BenchmarkRun) -> dict[str, Any] | None:
+    return (selectors.resolve_quality_results(run, _quality_half(run)) or {}).get("settings")
