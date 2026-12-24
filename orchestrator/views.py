@@ -22,6 +22,7 @@ from .server_manager import (
     get_instance_logs,
 )
 from .answer_defaults import CHAT_MODES, SAMPLING_OPTIONS, values_when_empty
+from .app_connections import APPS, PLACES
 from .instance_background import restart_instance_in_background, start_instance_in_background
 from .instance_locks import USER_ACTION_SLOT_WAIT_SECONDS, InstanceSlotBusy
 from .instance_changes import change_lifecycle, change_options
@@ -276,6 +277,8 @@ def _render_models_page(request):
         'sort_options': SORT_OPTIONS_INSTALLED,
         'kind_choices': kind_choices(),
         'lifecycle_choices': LIFECYCLE_UI_CHOICES,
+        'connect_apps': APPS,
+        'connect_places': PLACES,
         'downloading_models': ModelDownload.objects.filter(status='DOWNLOADING').order_by('-created_at'),
         'page_data': {
             'modes': {model["name"]: model_modes(model) for model in models},

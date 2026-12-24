@@ -28,6 +28,8 @@ from orchestrator.security_utils import is_loopback_bind_host
 
 REQUEST_ID_HEADER = "x-request-id"
 _DEFAULT_MAX_BODY_MB = 50.0
+# How a container calls the Mac that runs it. Reserved: nobody can buy this name to trick a browser.
+DOCKER_HOST = "host.docker.internal"
 
 
 class RequestIdMiddleware(BaseHTTPMiddleware):
@@ -123,7 +125,7 @@ def cors_allow_credentials(origins: Sequence[str]) -> bool:
 
 def gateway_allowed_hosts() -> list[str]:
     """Hosts accepted by TrustedHostMiddleware (anti DNS rebinding)."""
-    hosts: list[str] = ["localhost", "127.0.0.1", "[::1]"]
+    hosts: list[str] = ["localhost", "127.0.0.1", "[::1]", DOCKER_HOST]
     # Django/Starlette TestClient uses Host: testserver — never in production.
     if (
         "pytest" in sys.modules

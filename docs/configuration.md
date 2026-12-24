@@ -117,7 +117,7 @@ Keep the database on a local disk: the WAL journal does not work on a network sh
 | `NADIR_GATEWAY_API_KEY` | — | Required when binding outside loopback; `Authorization: Bearer` or `X-API-Key` |
 | `NADIR_INFERENCE_API_KEY` | — | Optional auth for Nadir workers (image/stt/embedding/tts); gateway injects it upstream. mlx-lm/mlx-vlm remain loopback-only. |
 | `NADIR_GATEWAY_CORS_ORIGINS` | — | Allowed browser `Origin` values; empty rejects any `Origin` (CLI/SDK without Origin still work) |
-| `NADIR_GATEWAY_ALLOWED_HOSTS` | — | Extra `Host` values for TrustedHostMiddleware (beyond localhost / 127.0.0.1 / `[::1]`) |
+| `NADIR_GATEWAY_ALLOWED_HOSTS` | — | Extra `Host` values for TrustedHostMiddleware (beyond localhost / 127.0.0.1 / `[::1]` / `host.docker.internal`) |
 | `NADIR_GATEWAY_MAX_BODY_MB` | `50` | Reject requests whose `Content-Length` exceeds this size |
 | `NADIR_GATEWAY_TELEMETRY_ENABLED` | `true` | Per-request TTFT / prefill / prompt-cache metrics (logs + Activity page) |
 | `NADIR_GATEWAY_TELEMETRY_FORCE_USAGE` | `true` | Force upstream usage for cache counts; strip usage-only SSE when client did not opt in |

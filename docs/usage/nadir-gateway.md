@@ -128,7 +128,7 @@ If you call a route with an alias whose launch mode does not match (e.g. chat on
 | **API Key** | Optional on loopback; required when `NADIR_GATEWAY_API_KEY` is set (`Authorization: Bearer` or `X-API-Key`). Placeholders like `sk-local` work only if no key is configured. |
 | **Model** | Gateway alias exactly as shown in the UI or `GET /v1/models` |
 
-Copy-paste setups for Open WebUI, Continue, Cursor, Claude Code, n8n, and LiteLLM (team keys / metrics): **[Integration recipes](integration-recipes.md)**.
+Copy-paste setups for OpenCode, Cline, Continue, Claude Code, Open WebUI, n8n, and LiteLLM (team keys / metrics): **[Integration recipes](integration-recipes.md)**.
 
 Example with the OpenAI Python SDK:
 
@@ -357,7 +357,7 @@ The gateway is designed for **local-first** use. Browser CSRF and DNS-rebinding 
 
 | Control | Behaviour |
 |---------|-----------|
-| **Trusted Host** | `Host` must be `localhost`, `127.0.0.1`, `[::1]`, or a value from `NADIR_GATEWAY_ALLOWED_HOSTS` / `NADIR_GATEWAY_PUBLIC_BASE_URL`. Unknown hosts → **400**. |
+| **Trusted Host** | `Host` must be `localhost`, `127.0.0.1`, `[::1]`, `host.docker.internal` (Docker on this Mac), or a value from `NADIR_GATEWAY_ALLOWED_HOSTS` / `NADIR_GATEWAY_PUBLIC_BASE_URL`. Unknown hosts → **400**. |
 | **Origin guard** | If the request has an `Origin` header, it must appear in `NADIR_GATEWAY_CORS_ORIGINS`. Unknown origin → **403**. CLI/SDK clients that omit `Origin` are unaffected. |
 | **JSON Content-Type** | JSON POSTs must use `application/json` (or omit Content-Type). `text/plain` and other types → **415** (blocks browser “simple” cross-site POSTs). |
 | **API key** | Optional on loopback. **Required** when `NADIR_GATEWAY_HOST` is not loopback — startup refuses to bind otherwise. |
