@@ -13,7 +13,7 @@ from .models import InferenceInstance, BenchmarkRun, ModelDownload
 from .downloader import start_model_download
 from .model_lifecycle import delete_installed_model
 from .models_folder import folder_problem
-from . import app_access
+from . import app_access, mtp_advice
 from .model_utils import model_reads_images, reconcile_stale_downloads, sync_model_download_status, validate_model_folder_name
 from .server_manager import (
     parse_launch_mode,
@@ -455,6 +455,24 @@ def edit_instance_view(request, instance_id):
     except Exception as exc:
         messages.error(request, f"Failed to update instance: {exc}")
 
+    return redirect('servers')
+
+
+@login_required
+@require_POST
+def fast_generation_view(request, instance_id):
+    """Follow the advice about the fast generation of a model, or hide it."""
+    instance = get_object_or_404(InferenceInstance, id=instance_id)
+    choice = request.POST.get('choice', '')
+    try:
+        if choice == 'hide':
+            mtp_advice.hide(instance)
+            messages.success(request, f"This advice is hidden for {instance.model_name}.")
+        else:
+            mtp_advice.follow(instance, choice)
+            messages.success(request, f"Fast generation is {choice} for {instance.model_name}.")
+    except (ValueError, InstanceSlotBusy) as exc:
+        messages.error(request, str(exc))
     return redirect('servers')
 
 
