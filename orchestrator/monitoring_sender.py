@@ -1,7 +1,7 @@
-"""Send the measures to the monitoring tool, after the answers and beside them (MLX-201).
+"""Send the measures to the monitoring tools, after the answers and beside them (MLX-201).
 
-A request only puts its measures in a list, in memory. One thread sends them. When the tool is slow or down, the
-list keeps the last 1,000 and forgets the oldest ones.
+A request only puts its measures in a list, in memory. Each tool has its list and its thread: one that is slow or
+down never delays the others (MLX-218). Its list then keeps the last 1,000 and forgets the oldest ones.
 """
 
 from __future__ import annotations
@@ -10,13 +10,13 @@ import logging
 import threading
 import time
 from collections import deque
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import replace
 
 import httpx
 
 from orchestrator import monitoring, otlp, secret_store
-from orchestrator.monitoring import Connection, Status
+from orchestrator.monitoring import FIRST, Connection, Status
 from orchestrator.monitoring_names import Agreement
 from orchestrator.otlp import Span
 
@@ -100,9 +100,10 @@ class _Item:
 
 
 class Sender:
-    """The list of what waits, and the thread that sends it."""
+    """The list of what waits for one tool, and the thread that sends it."""
 
-    def __init__(self) -> None:
+    def __init__(self, tool_id: str = FIRST) -> None:
+        self._tool_id = tool_id
         self._waiting: deque[_Item] = deque()
         self._changed = threading.Condition()
         self._thread: threading.Thread | None = None
@@ -153,7 +154,7 @@ class Sender:
     def send_waiting(self) -> bool:
         """Send the oldest ones. False when they must be sent again later."""
         self.prepare()
-        connection = monitoring.active_connection()
+        connection = monitoring.active_connection(self._tool_id)
         with self._changed:
             # What was measured for another tool, or before the user turned this off, does not leave.
             kept = [item for item in self._waiting if connection is not None and item.url == connection.url]
@@ -162,7 +163,7 @@ class Sender:
             self._keep(rest)
         problem = ""
         if batch:
-            problem = send(connection, secret_store.secret_value(monitoring.KEYS_NAME), [item.span for item in batch])
+            problem = send(connection, secret_store.secret_value(connection.keys_name), [item.span for item in batch])
         with self._changed:
             if problem == REFUSED:
                 # The same ones would be refused again, and the next ones would wait behind them.
@@ -173,7 +174,7 @@ class Sender:
                 self._status = replace(self._status, sent=self._status.sent + len(batch), last=time.time())
             self._status = replace(self._status, problem=problem)
             status = self._status
-        monitoring.write_status(status)
+        monitoring.write_status(status, self._tool_id)
         return not problem
 
 
@@ -195,8 +196,29 @@ def _count_together(items: Sequence[_Item]) -> int:
     return min(len(items), _MOST_TOGETHER)
 
 
-_sender = Sender()
+class _Once:
+    """The measures of a request, made once for all the tools: the same ones, with the same texts hidden."""
+
+    def __init__(self, make: Callable[[], Span]) -> None:
+        self._make: Callable[[], Span] | None = make
+        self._span: Span | None = None
+        self._lock = threading.Lock()
+
+    def __call__(self) -> Span:
+        with self._lock:
+            make, self._make = self._make, None
+            if make is not None:
+                self._span = make()
+            if self._span is None:
+                raise RuntimeError("These measures could not be made.")
+            return self._span
 
 
-def add(connection: Connection, span: Callable[[], Span], agreement: Agreement | None) -> None:
-    _sender.add(connection, span, agreement)
+_senders: dict[str, Sender] = {}
+
+
+def add(connections: Iterable[Connection], span: Callable[[], Span], agreements: Iterable[Agreement]) -> None:
+    """Keep the measures of a request for each tool. Only those with an agreement receive the texts."""
+    once, given = _Once(span), {agreement.tool_id: agreement for agreement in agreements}
+    for connection in connections:
+        _senders.setdefault(connection.id, Sender(connection.id)).add(connection, once, given.get(connection.id))

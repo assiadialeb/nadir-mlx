@@ -59,7 +59,8 @@ class TextCopy:
 
     target: GatewayTarget
     question: list[_Said]
-    agreement: Agreement
+    # One for each tool that receives these texts.
+    agreements: tuple[Agreement, ...]
     conversation: str = ""
     # The marks that the model read in place of the private values of the question.
     marks: dict[str, str] = field(default_factory=dict)
@@ -128,15 +129,13 @@ class TextCopy:
 
 def follow_texts(target: GatewayTarget, chat: dict[str, Any], headers: Any) -> TextCopy | None:
     """Start the copy of a request. None when only its measures can leave, which is the usual case."""
-    collector, connection = get_active_collector(), monitoring.active_connection()
-    special = target.special.name if target.special else ""
-    if collector is None or connection is None:
-        return None
-    agreement = Agreement(target.instance_id, special, connection.url)
-    if not agreement.is_given():
+    collector, special = get_active_collector(), target.special.name if target.special else ""
+    asked = (Agreement(target.instance_id, special, tool.url, tool.id) for tool in monitoring.active_connections())
+    agreements = tuple(agreement for agreement in asked if agreement.is_given())
+    if collector is None or not agreements:
         return None
     messages = [_message(message, "") for message in _dicts(chat.get("messages"))]
-    collector.texts = TextCopy(target, messages, agreement, _conversation(headers.get(CONVERSATION_HEADER)))
+    collector.texts = TextCopy(target, messages, agreements, _conversation(headers.get(CONVERSATION_HEADER)))
     return collector.texts
 
 

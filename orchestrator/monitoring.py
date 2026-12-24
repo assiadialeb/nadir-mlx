@@ -1,7 +1,7 @@
-"""The monitoring tool of the user: Langfuse, LangSmith, Phoenix, Opik, or any other that reads OpenTelemetry (MLX-201).
+"""The monitoring tools of the user: Langfuse, LangSmith, Phoenix, Opik, or any other that reads OpenTelemetry (MLX-201).
 
-``data/monitoring.json`` holds the choice of the user, and the Keychain holds the keys. Nothing is sent while
-``is_on`` is false, or when this file cannot be read.
+``data/monitoring.json`` holds the choices of the user, and the Keychain holds the keys. Nothing is sent while
+``is_on`` is false, or when this file cannot be read. Each tool has a number, from 1 to ``MOST_TOOLS`` (MLX-218).
 """
 
 from __future__ import annotations
@@ -10,8 +10,9 @@ import base64
 import json
 import logging
 import re
+import threading
 from collections.abc import Callable, Mapping
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any, Generic, TypeVar
 from urllib.parse import urlsplit
@@ -29,7 +30,8 @@ Content = TypeVar("Content")
 
 # The keys of the tool, in the order of its fields, with ":" between them.
 KEYS_NAME = "NADIR_MONITORING_KEYS"
-_LONGEST = 500
+FIRST, MOST_TOOLS = "1", 5
+_LONGEST, _LONGEST_NAME = 500, 60
 _TRACES = "/v1/traces"
 _HEADER = re.compile(r"[A-Za-z0-9-]{1,100}")
 
@@ -130,12 +132,22 @@ TOOLS = {tool.slug: tool for tool in (
 
 @dataclass(frozen=True)
 class Connection:
-    """The tool of the user."""
+    """A tool of the user."""
 
     tool: str
     address: str
     options: Mapping[str, str] = field(default_factory=dict)
     is_on: bool = False
+    id: str = FIRST
+    name: str = ""
+
+    @property
+    def label(self) -> str:
+        return self.name or self.kind.label
+
+    @property
+    def keys_name(self) -> str:
+        return keys_name(self.id)
 
     @property
     def kind(self) -> Tool:
@@ -165,10 +177,15 @@ class Connection:
         return self.kind.headers(self.options, [*keys, *[""] * (count - len(keys))])
 
 
+def keys_name(tool_id: str) -> str:
+    """The first tool keeps the name that it had when it was the only one."""
+    return KEYS_NAME if tool_id == FIRST else f"{KEYS_NAME}_{tool_id}"
+
+
 # --- What the user writes ---
 
 
-def checked_connection(given: Mapping[str, Any]) -> Connection:
+def checked_connection(given: Mapping[str, Any], tool_id: str = FIRST) -> Connection:
     """
     Raises:
         ValueError: with a message for the user.
@@ -180,7 +197,10 @@ def checked_connection(given: Mapping[str, Any]) -> Connection:
     header = options.get("header")
     if header and not _HEADER.fullmatch(header):
         raise ValueError("The name of the header can have letters, digits and hyphens.")
-    return Connection(tool.slug, _address(str(given.get("address") or "")), options)
+    name = str(given.get("name") or "").strip()
+    if len(name) > _LONGEST_NAME or not name.isprintable():
+        raise ValueError(f"Name: {_LONGEST_NAME} letters and signs at most.")
+    return Connection(tool.slug, _address(str(given.get("address") or "")), options, id=tool_id, name=name)
 
 
 def _address(value: str) -> str:
@@ -254,40 +274,72 @@ class KeptFile(Generic[Content]):
         return self._content
 
 
-def _read(path: Path) -> Connection:
+def _read(path: Path) -> tuple[Connection, ...]:
     stored = json.loads(path.read_text(encoding="utf-8"))
-    checked = checked_connection({**stored, **stored["options"]})
-    return Connection(checked.tool, checked.address, checked.options, stored["is_on"] is True)
+    # Before MLX-218, the file held one tool, without a list.
+    tools = stored["tools"] if "tools" in stored else [{"id": FIRST, **stored}]
+    return tuple(
+        replace(checked_connection({**tool, **tool["options"]}, str(int(tool["id"]))), is_on=tool["is_on"] is True)
+        for tool in tools
+    )
 
 
-_kept: KeptFile[Connection] = KeptFile(_file, _read)
+_kept: KeptFile[tuple[Connection, ...]] = KeptFile(_file, _read)
+_writing = threading.Lock()
 
 
-def saved_connection() -> Connection | None:
-    """The choice of the user, on or off. None when there is none, or when it cannot be read."""
-    return _kept.value()
+def saved_connections() -> tuple[Connection, ...]:
+    """The tools of the user, on or off. Empty when there is none, or when they cannot be read."""
+    return _kept.value() or ()
 
 
-def active_connection() -> Connection | None:
-    """The tool that receives the measures now, if any."""
-    connection = saved_connection()
-    return connection if connection is not None and connection.is_on else None
+def saved_connection(tool_id: str = FIRST) -> Connection | None:
+    return next((connection for connection in saved_connections() if connection.id == tool_id), None)
 
 
-def _write(connection: Connection) -> None:
-    write_settings_file({item.name: getattr(connection, item.name) for item in fields(Connection)}, _file())
+def active_connections() -> tuple[Connection, ...]:
+    """The tools that receive the measures now."""
+    return tuple(connection for connection in saved_connections() if connection.is_on)
+
+
+def active_connection(tool_id: str = FIRST) -> Connection | None:
+    return next((connection for connection in active_connections() if connection.id == tool_id), None)
+
+
+def new_id() -> str:
+    """The number of the next tool.
+
+    Raises:
+        ValueError: there are already ``MOST_TOOLS``.
+    """
+    used = {connection.id for connection in saved_connections()}
+    for number in map(str, range(1, MOST_TOOLS + 1)):
+        if number not in used:
+            return number
+    raise ValueError(f"Nadir sends to {MOST_TOOLS} tools at most. Remove one first.")
+
+
+def _write(tool_id: str, connection: Connection | None) -> None:
+    """Put this tool in the place of the one with its number, or remove it. The others do not change."""
+    with _writing:
+        others = [other for other in saved_connections() if other.id != tool_id]
+        tools = sorted([*others, *([connection] if connection else [])], key=lambda tool: int(tool.id))
+        if tools:
+            write_settings_file({"tools": [asdict(tool) for tool in tools]}, _file())
+        else:
+            _file().unlink(missing_ok=True)
 
 
 def needs_keys(connection: Connection) -> bool:
     """Whether the user must give the keys again: those of an address never go to another one."""
-    before = saved_connection()
-    if secret_store.environment_value(KEYS_NAME):
+    before = saved_connection(connection.id)
+    if secret_store.environment_value(connection.keys_name):
         return False
-    return before is None or not has_keys() or (before.tool, before.url) != (connection.tool, connection.url)
+    return before is None or not has_keys(connection.id) or (before.tool, before.url) != (connection.tool, connection.url)
 
 
-def has_keys() -> bool:
-    return secret_store.is_configured(KEYS_NAME)
+def has_keys(tool_id: str = FIRST) -> bool:
+    return secret_store.is_configured(keys_name(tool_id))
 
 
 def usable_keys(connection: Connection, given: Mapping[str, Any]) -> str:
@@ -298,52 +350,53 @@ def usable_keys(connection: Connection, given: Mapping[str, Any]) -> str:
     """
     keys = checked_keys(connection.kind, given)
     if keys or not needs_keys(connection):
-        return keys or secret_store.secret_value(KEYS_NAME)
+        return keys or secret_store.secret_value(connection.keys_name)
     if any(entry.is_required for entry in connection.kind.keys):
         raise ValueError("Give the keys: those of another tool or another address are never sent there.")
     return ""
 
 
-def save_connection(given: Mapping[str, Any]) -> Connection:
-    """Keep the tool of the user. It is off when it is new or has another address: the user turns it on.
+def save_connection(given: Mapping[str, Any], tool_id: str = FIRST) -> Connection:
+    """Keep a tool of the user. It is off when it is new or has another address: the user turns it on.
 
     Raises:
         ValueError: with a message for the user.
         SecretStoreError: the Keychain refused the keys.
     """
-    connection = checked_connection(given)
-    before = saved_connection()
+    connection = checked_connection(given, tool_id)
+    before = saved_connection(tool_id)
     new_keys = checked_keys(connection.kind, given)
     usable_keys(connection, given)
     is_same = before is not None and (before.tool, before.url) == (connection.tool, connection.url)
-    if new_keys and secret_store.environment_value(KEYS_NAME):
-        raise ValueError(f"The keys are set by {KEYS_NAME}, outside this page. Change them there.")
+    if new_keys and secret_store.environment_value(connection.keys_name):
+        raise ValueError(f"The keys are set by {connection.keys_name}, outside this page. Change them there.")
     if not is_same:
         # Off before the keys change: they never go to the wrong address, even for an instant.
-        _write(connection)
-        secret_store.remove_secret(KEYS_NAME)
+        _write(tool_id, connection)
+        secret_store.remove_secret(connection.keys_name)
+        write_status(Status(), tool_id)
     if new_keys:
-        secret_store.store_secret(KEYS_NAME, new_keys)
-    connection = Connection(connection.tool, connection.address, connection.options, is_same and before.is_on)
-    _write(connection)
+        secret_store.store_secret(connection.keys_name, new_keys)
+    connection = replace(connection, is_on=is_same and before.is_on)
+    _write(tool_id, connection)
     return connection
 
 
-def turn(is_on: bool) -> None:
+def turn(is_on: bool, tool_id: str = FIRST) -> None:
     """
     Raises:
         ValueError: with a message for the user.
     """
-    connection = saved_connection()
+    connection = saved_connection(tool_id)
     if connection is None:
         raise ValueError("Choose your tool and save it first.")
-    _write(Connection(connection.tool, connection.address, connection.options, is_on))
+    _write(tool_id, replace(connection, is_on=is_on))
 
 
-def forget_connection() -> None:
-    """Remove the tool and its keys."""
-    _file().unlink(missing_ok=True)
-    secret_store.remove_secret(KEYS_NAME)
+def forget_connection(tool_id: str = FIRST) -> None:
+    """Remove a tool and its keys."""
+    _write(tool_id, None)
+    secret_store.remove_secret(keys_name(tool_id))
 
 
 # --- What the gateway says of the sending, for the page ---
@@ -359,16 +412,22 @@ class Status:
     problem: str = ""
 
 
-def _status_file() -> Path:
-    return Path(runtime_state_dir()) / "monitoring-status.json"
+def _status_file(tool_id: str) -> Path:
+    return Path(runtime_state_dir()) / f"monitoring-status-{tool_id}.json"
 
 
-def write_status(status: Status) -> None:
-    write_settings_file(asdict(status), _status_file())
+def write_status(status: Status, tool_id: str = FIRST) -> None:
+    write_settings_file(asdict(status), _status_file(tool_id))
 
 
-def read_status() -> Status:
+def read_status(tool_id: str = FIRST) -> Status:
     try:
-        return Status(**json.loads(_status_file().read_text(encoding="utf-8")))
+        return Status(**json.loads(_status_file(tool_id).read_text(encoding="utf-8")))
     except (OSError, ValueError, TypeError):
         return Status()
+
+
+def forget_statuses() -> None:
+    """At the start of the gateway: what waited for the tools was in memory."""
+    for number in range(1, MOST_TOOLS + 1):
+        _status_file(str(number)).unlink(missing_ok=True)
