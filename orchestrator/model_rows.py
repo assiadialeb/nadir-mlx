@@ -14,12 +14,18 @@ from orchestrator.lifecycle_selectors import enrich_instance_lifecycle_ui
 from orchestrator.mac_model_fit import load_mac_hardware_profile
 from orchestrator.memory_pressure import host_available_bytes
 from orchestrator.model_check import check_summary, checks_stamp, read_checks
+from orchestrator.model_support import LABELS as SUPPORT_LABELS
 from orchestrator.model_utils import resolve_log_file_path
 from orchestrator.models import InferenceInstance, ModelDownload
 from orchestrator.playground import can_try
 from orchestrator.server_types import SERVER_TYPES
 from orchestrator.start_failure import Failure, explain
-from orchestrator.ui_selectors import LAUNCH_MODE_CAPABILITY_KEYS, apply_installed_models_filters, format_disk_size
+from orchestrator.ui_selectors import (
+    LAUNCH_MODE_CAPABILITY_KEYS,
+    apply_installed_models_filters,
+    format_disk_size,
+    shown_mode,
+)
 
 # Plain names of what a model does: (kind, use).
 KINDS: dict[str, tuple[str, str]] = {
@@ -48,16 +54,26 @@ def kind_choices() -> list[tuple[str, str]]:
     return [(mode, kind) for mode, (kind, _use) in KINDS.items()]
 
 
-def model_kind(mode: str) -> dict[str, str]:
+def model_kind(mode: str, *, reads_images: bool = True) -> dict[str, str]:
     """Plain name, icon and colour of a kind of model."""
-    kind, use = KINDS.get(mode, KINDS["TEXT"])
+    shown = shown_mode(mode, reads_images=reads_images)
+    kind, use = KINDS.get(shown, KINDS["TEXT"])
     return {
         "mode": mode,
+        "icon": shown,
         "kind": kind,
         "use": use,
-        "api_path": _API_PATHS.get(mode, ""),
-        "tile_class": _tile_class(mode),
+        "api_path": _API_PATHS.get(shown, ""),
+        "tile_class": _tile_class(shown),
     }
+
+
+def _reads_images(model: dict[str, Any] | None) -> bool:
+    return (model or {}).get("reads_images", True)
+
+
+def _support(model: dict[str, Any] | None) -> str:
+    return SUPPORT_LABELS.get((model or {}).get("support", ""), "")
 
 
 def _tile_class(mode: str) -> str:
@@ -101,7 +117,8 @@ def _server_row(
         "failure": _failure(instance) if dot == "failed" else None,
         "check": check_summary(instance, checks),
         "can_test": instance.status == "RUNNING" and instance.launch_mode in ("TEXT", "MULTIMODAL"),
-        **model_kind(instance.launch_mode),
+        "support": _support(model),
+        **model_kind(instance.launch_mode, reads_images=_reads_images(model)),
     }
 
 
@@ -119,7 +136,8 @@ def _model_row(model: dict[str, Any]) -> dict[str, Any]:
         "is_on": False,
         "is_enabled": False,
         "is_available": False,
-        **model_kind(modes[0] if modes else "TEXT"),
+        "support": _support(model),
+        **model_kind(modes[0] if modes else "TEXT", reads_images=_reads_images(model)),
     }
 
 
@@ -208,12 +226,13 @@ def _add_memory_warnings(rows: list[dict[str, Any]], instances: list[InferenceIn
 def memory_summary(models: list[dict[str, Any]], instances: Iterable[InferenceInstance]) -> dict[str, Any]:
     """Memory of the Mac: what the files of running models take, and what is free now."""
     sizes = {model["name"]: model["disk_size_bytes"] for model in models}
+    reads_images = {model["name"]: _reads_images(model) for model in models}
     total = load_mac_hardware_profile().total_ram_bytes
     available = host_available_bytes()
     parts = [
         {
             "name": instance.model_name,
-            "tile_class": _tile_class(instance.launch_mode),
+            "tile_class": model_kind(instance.launch_mode, reads_images=reads_images[instance.model_name])["tile_class"],
             "gb": round(sizes[instance.model_name] / _GB, 1),
             "percent": round(100 * sizes[instance.model_name] / total, 1) if total else 0,
         }

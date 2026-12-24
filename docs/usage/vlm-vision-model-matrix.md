@@ -34,7 +34,7 @@ Supported MIME types depend on mlx-vlm / Pillow — **JPEG** and **PNG** are the
 | **Mistral 5** | `mistralai/NemoChonk-Nano-95B-A7B-Preview` | Not tried yet | Always Vision, for text too: see the [Mistral 5 runbook](gateway-runbooks/mistral5.md) |
 | **Qwen-VL** (when installed) | `mlx-community/Qwen3-VL-*` | ✅ | Strong vision; check RAM |
 
-TEXT-only weights (Llama, Qwen2.5 instruct without vision) must **not** be launched as MULTIMODAL.
+TEXT-only weights (Llama, Qwen2.5 instruct without vision) must **not** be launched as MULTIMODAL. The exception is a text model that mlx-lm does not know: Nadir [chooses this engine by itself](model-catalog-mac-fit.md#text-models-and-the-two-engines).
 
 ## Known limitations
 

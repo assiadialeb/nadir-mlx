@@ -15,7 +15,7 @@ from orchestrator.protection_lines import Lines, lines_of
 
 QUESTION, ANSWER = "question", "answer"
 # Hidden by Nadir in the question: only this one is put back in the answer.
-_HIDDEN = re.compile(r"\[[A-Z0-9_]{1,40}_[0-9]{1,6}\]")
+HIDDEN = re.compile(r"\[[A-Z0-9_]{1,40}_[0-9]{1,6}\]")
 _START_OF_HIDDEN = re.compile(r"\[[A-Z0-9_]{0,47}\Z")
 # What a pattern reads before a value.
 _CONTEXT = 3
@@ -57,13 +57,13 @@ class Values:
                 return match[0]
             return json.dumps(known, ensure_ascii=False)[1:-1] if in_json else known
 
-        return _HIDDEN.sub(value, text) if self.by_mark else text
+        return HIDDEN.sub(value, text) if self.by_mark else text
 
     def outside_marks(self, items: list[tuple[str, Found]], text: str) -> list[tuple[str, Found]]:
         """Without what is found in a mark of this request: the format CUST* also reads [CUST_1]."""
         if not self.by_mark or not items:
             return items
-        marks = [match.span() for match in _HIDDEN.finditer(text) if match[0] in self.by_mark]
+        marks = [match.span() for match in HIDDEN.finditer(text) if match[0] in self.by_mark]
         ends = [end for _start, end in marks]
 
         def is_in_a_mark(found: Found) -> bool:
@@ -245,7 +245,7 @@ class QuestionGuard:
     def _read(self, content: Any) -> Any:
         if isinstance(content, str):
             self.size += len(content)
-            return _in_json(content, self._text) if self._side.active else content
+            return checked_in_json(content, self._text) if self._side.active else content
         if isinstance(content, list):
             return [self._read(item) for item in content]
         if isinstance(content, dict):
@@ -290,7 +290,7 @@ def _listed(words: list[str]) -> str:
     return " and ".join([", ".join(words[:-1]), words[-1]]) if len(words) > 1 else words[0]
 
 
-def _in_json(text: str, check: Callable[[str], str]) -> str:
+def checked_in_json(text: str, check: Callable[[str], str]) -> str:
     """A text that is JSON, as those of the tools, is read value by value: there, a new line is written ``\\n``."""
     if text.lstrip()[:1] not in ("{", "["):
         return check(text)
@@ -330,7 +330,7 @@ def check_sent_to_tool(side: Side, values: Values, arguments: str) -> str:
         found = side.to_mask(values.outside_marks(side.find(text), text))
         return _replaced(text, 0, len(text), found, _mark)
 
-    return _in_json(arguments, checked) if side.active else arguments
+    return checked_in_json(arguments, checked) if side.active else arguments
 
 
 def _mark(item: Found) -> str:

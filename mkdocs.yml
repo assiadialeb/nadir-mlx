@@ -81,6 +81,7 @@ nav:
       - Specialized models: usage/specialized-models.md
       - Protection rules: usage/protection-rules.md
       - Voice and transcription models: usage/voice-models.md
+      - Monitoring tool: usage/monitoring-tools.md
       - People, groups and keys: usage/people-and-keys.md
       - Integration recipes: usage/integration-recipes.md
       - MCP server: usage/mcp.md
