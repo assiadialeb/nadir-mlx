@@ -118,6 +118,7 @@ def test_the_writer_survives_a_failure(monkeypatch, caplog) -> None:
 
 
 @pytest.mark.ac("MLX-206:AC8")
+@timezone.override("Europe/Paris")
 def test_after_some_months_only_the_totals_of_each_day_stay(monkeypatch) -> None:
     now = timezone.make_aware(datetime(2026, 12, 24, 12))
     old, limit = timezone.make_aware(datetime(2025, 10, 26, 0, 30)), timezone.make_aware(datetime(2025, 11, 1))
@@ -210,10 +211,10 @@ def test_the_file_has_the_same_numbers(page, company) -> None:
     assert answer["Content-Disposition"].startswith('attachment; filename="nadir-usage-')
     rows = [row.split(",") for row in answer.content.decode("utf-8-sig").splitlines()]
     today = timezone.localdate().isoformat()
-    assert [today, "Ana", "Laptop", "Sales", "qwen", "1", "1000", "600", "234", "0", "0", "0.000", "0"] in rows
-    assert [today, "Administrator", "", "No group", "voice", "1", "0", "0", "0", "0", "1200", "90.000", "0"] in rows
+    assert [today, "Ana", "Laptop", "Sales", "qwen", "1", "1000", "600", "234", "0", "0", "0.000", "0", "0"] in rows
+    assert [today, "Administrator", "", "No group", "voice", "1", "0", "0", "0", "0", "1200", "90.000", "0", "0"] in rows
     # A name cannot become a formula in a spreadsheet.
-    assert [today, "'=Bob()", "", "Legal", "qwen", "1", "50", "0", "5", "0", "0", "0.000", "1"] in rows
+    assert [today, "'=Bob()", "", "Legal", "qwen", "1", "50", "0", "5", "0", "0", "0.000", "1", "0"] in rows
     assert len(rows) == 5
 
 

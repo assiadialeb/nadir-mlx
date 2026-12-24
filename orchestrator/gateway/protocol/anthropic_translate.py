@@ -183,6 +183,8 @@ def anthropic_error_type_for_code(code: str) -> str:
         "bad_gateway": "api_error",
         "gateway_error": "api_error",
         "upstream_error": "api_error",
+        "insufficient_quota": "rate_limit_error",
+        "rate_limit_exceeded": "rate_limit_error",
     }
     return mapping.get(code, "api_error")
 

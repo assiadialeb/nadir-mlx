@@ -50,6 +50,7 @@ class GatewayRouteError(Exception):
     code: str
     message: str
     param: str | None = None
+    headers: dict[str, str] | None = None
 
     def to_openai_error(self) -> dict[str, object]:
         from orchestrator.gateway.errors import openai_error_envelope

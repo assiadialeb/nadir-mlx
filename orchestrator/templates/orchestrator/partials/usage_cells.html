@@ -1,3 +1,4 @@
+{% if cost %}<td class="text-right">{{ row.shown_cost }}</td>{% endif %}
 <td class="text-right">{{ row.amounts.requests|floatformat:"0g" }}</td>
 <td class="text-right">{{ row.amounts.tokens_read|floatformat:"0g" }}</td>
 <td class="text-right">{{ row.amounts.tokens_cached|floatformat:"0g" }}</td>

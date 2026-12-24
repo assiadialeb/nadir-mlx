@@ -5,3 +5,4 @@
     {% for model in models %}<label class="flex items-center gap-2 break-all"><input type="checkbox" name="models" value="{{ model.name }}"{% if model.is_given %} checked{% endif %}><span>{{ model.name }}{% if model.is_gone %} <span class="text-slate-500">(no model has this name now)</span>{% endif %}</span></label>
     {% empty %}<p class="text-xs text-slate-500">No model yet. Start one in Models.</p>{% endfor %}
 </fieldset>
+{% include 'orchestrator/partials/budget_fields.html' with owner=group %}

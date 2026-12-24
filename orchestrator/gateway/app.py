@@ -13,6 +13,7 @@ from orchestrator.gateway.auth import identify_caller
 from orchestrator.gateway.caller import NobodyFirstMiddleware
 from orchestrator.gateway.errors import openai_error_envelope
 from orchestrator.gateway.http_client import gateway_lifespan
+from orchestrator.gateway.limits import PlacesMiddleware
 from orchestrator.gateway.middleware import (
     expose_gateway_docs,
     install_gateway_middleware,
@@ -47,7 +48,7 @@ def _error_in_the_shape_of(request: Request, exc: GatewayRouteError) -> JSONResp
     content = exc.to_openai_error()
     if request.url.path.startswith("/v1/messages"):
         content = anthropic_error_envelope(exc.message, anthropic_error_type_for_code(exc.code))
-    return JSONResponse(status_code=exc.status_code, content=content)
+    return JSONResponse(status_code=exc.status_code, content=content, headers=exc.headers)
 
 
 def register_exception_handlers(app: FastAPI) -> None:
@@ -126,6 +127,7 @@ def create_app() -> FastAPI:
         cors_origins=parse_cors_origins(getattr(settings, "NADIR_GATEWAY_CORS_ORIGINS", "")),
     )
     app.add_middleware(NobodyFirstMiddleware)
+    app.add_middleware(PlacesMiddleware)
     register_exception_handlers(app)
 
     @app.get("/health")

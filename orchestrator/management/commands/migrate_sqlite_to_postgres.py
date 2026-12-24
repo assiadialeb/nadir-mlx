@@ -20,6 +20,8 @@ _MIGRATION_MODELS = (
     "orchestrator.ModelDownload",
     "orchestrator.InferenceInstance",
     "orchestrator.BenchmarkRun",
+    "orchestrator.ModelPrice",
+    "orchestrator.Currency",
     # In this order: each one names rows of those before it.
     "orchestrator.PeopleGroup",
     "orchestrator.GroupModel",
@@ -31,7 +33,7 @@ _MIGRATION_MODELS = (
 # Can have a million lines: copied many at a time.
 _USAGE = "orchestrator.UsageLine"
 # Deleted before an import with --clear-target. The rows that name them go too.
-_PEOPLE_MODELS = ("Person", "PeopleGroup", "PeopleChange", "UsageLine")
+_PEOPLE_MODELS = ("Person", "PeopleGroup", "PeopleChange", "UsageLine", "ModelPrice", "Currency")
 _LINES_AT_ONCE = 2000
 
 

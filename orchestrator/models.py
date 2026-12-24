@@ -1,4 +1,5 @@
 import uuid
+from decimal import Decimal
 
 from django.db import models
 from django.db.models.functions import Lower
@@ -142,7 +143,20 @@ class GatewayRequestMetric(models.Model):
         ]
 
 
-class PeopleGroup(models.Model):
+class WithBudget(models.Model):
+    """What a person or a group can use in a calendar month (MLX-207). Empty: no limit."""
+
+    budget = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True)
+    # Otherwise in money.
+    budget_in_tokens = models.BooleanField(default=False)
+    # Otherwise the Usage page warns, and nothing is refused.
+    budget_refuses = models.BooleanField(default=False)
+
+    class Meta:
+        abstract = True
+
+
+class PeopleGroup(WithBudget):
     """A team, and the models that it can use (MLX-205)."""
 
     name = models.CharField(max_length=100)
@@ -170,7 +184,7 @@ class GroupModel(models.Model):
         return self.name
 
 
-class Person(models.Model):
+class Person(WithBudget):
     """Somebody, or an app, that uses the gateway with its own keys (MLX-205)."""
 
     name = models.CharField(max_length=100)
@@ -181,6 +195,8 @@ class Person(models.Model):
     main_group = models.ForeignKey(
         PeopleGroup, null=True, blank=True, on_delete=models.SET_NULL, related_name="main_people",
     )
+    # Empty: no limit (MLX-207).
+    requests_at_once = models.PositiveSmallIntegerField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -259,6 +275,8 @@ class UsageLine(models.Model):
     milliseconds = models.PositiveBigIntegerField(default=0)
     # The engine did not give its count.
     is_estimate = models.BooleanField(default=False)
+    # The number of the price at that time. Empty: free (MLX-207).
+    price = models.BigIntegerField(null=True)
     is_total = models.BooleanField(default=False)
 
     class Meta:
@@ -266,6 +284,37 @@ class UsageLine(models.Model):
 
     def __str__(self) -> str:
         return f"{self.model} at {self.at:%Y-%m-%d %H:%M}"
+
+
+class ModelPrice(models.Model):
+    """The price of a model name, in lower case. It is never changed nor deleted: the last one is used (MLX-207)."""
+
+    name = models.CharField(max_length=255)
+    # For one million tokens.
+    read = models.DecimalField(max_digits=12, decimal_places=4, null=True)
+    cached = models.DecimalField(max_digits=12, decimal_places=4, null=True)
+    written = models.DecimalField(max_digits=12, decimal_places=4, null=True)
+    image = models.DecimalField(max_digits=12, decimal_places=4, null=True)
+    # For one million characters spoken.
+    characters = models.DecimalField(max_digits=12, decimal_places=4, null=True)
+    # For one hour of recording.
+    hour = models.DecimalField(max_digits=12, decimal_places=4, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self) -> str:
+        return f"{self.name}, price {self.pk}"
+
+    def amounts(self) -> dict[str, Decimal | None]:
+        return {name: getattr(self, name) for name in ("read", "cached", "written", "image", "characters", "hour")}
+
+
+class Currency(models.Model):
+    """The currency of all the prices. One row at most: euro without it (MLX-207)."""
+
+    code = models.CharField(max_length=3)
+
+    def __str__(self) -> str:
+        return self.code
 
 
 class GatewayBatchFile(models.Model):

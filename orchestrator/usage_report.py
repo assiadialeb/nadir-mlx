@@ -5,22 +5,26 @@ from __future__ import annotations
 import csv
 import io
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 from typing import Any
 
 from django.db.models import Q, QuerySet, Sum
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 
-from orchestrator.models import PeopleGroup, Person, PersonKey, UsageLine
+from orchestrator import costs
+from orchestrator.models import ModelPrice, PeopleGroup, Person, PersonKey, UsageLine
 from orchestrator.usage import AMOUNTS, start_of_month
 
 ADMINISTRATOR, REMOVED = "administrator", "removed"
 PERIODS = {
     "month": "This month", "last-month": "Last month", "year": "Last 12 months", "dates": "Choose the dates…",
 }
+# One token at the smallest price: a file rounds nothing above it.
+_EXACT = Decimal("1e-10")
 # A cell that starts so is a formula for a spreadsheet.
 _FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
 
@@ -83,10 +87,12 @@ class Names:
 class Row:
     name: str
     amounts: dict[str, int] = field(default_factory=lambda: dict.fromkeys((*AMOUNTS, "estimates"), 0))
+    cost: Decimal = costs.FREE
 
-    def add(self, sums: Mapping[str, Any]) -> None:
+    def add(self, sums: Mapping[str, Any], cost: Decimal) -> None:
         for name in self.amounts:
             self.amounts[name] += sums[f"all_{name}"] or 0
+        self.cost += cost
 
     @property
     def seconds(self) -> float:
@@ -127,13 +133,20 @@ def _sums(lines: QuerySet[UsageLine], *columns: str) -> Any:
     )
 
 
+def _priced(lines: QuerySet[UsageLine], *columns: str) -> Iterator[tuple[Any, Decimal]]:
+    """The sums for each group of lines with the same price, and what they cost."""
+    prices = ModelPrice.objects.in_bulk()
+    for sums in _sums(lines, *columns, "price"):
+        yield sums, costs.cost_of(prices.get(sums["price"]), {name: sums[f"all_{name}"] or 0 for name in AMOUNTS})
+
+
 def make_report(lines: QuerySet[UsageLine], names: Names) -> Report:
     """One reading of the register for all the tables."""
     total = Row("Total")
     people, groups, models = _Table(names.person), _Table(names.group), _Table(str)
-    for sums in _sums(lines, "person", "group", "model"):
+    for sums, cost in _priced(lines, "person", "group", "model"):
         for row in (total, people[sums["person"]], groups[sums["group"]], models[sums["model"]]):
-            row.add(sums)
+            row.add(sums, cost)
     return Report(total, people.rows(), groups.rows(), models.rows())
 
 
@@ -149,28 +162,28 @@ class _Table:
         return self._rows.setdefault(name, Row(name))
 
     def rows(self) -> list[Row]:
-        return sorted(self._rows.values(), key=lambda row: (-row.amounts["tokens_read"] - row.amounts["tokens_written"], row.name))
+        return sorted(self._rows.values(), key=lambda row: (-row.cost, -row.amounts["tokens_read"] - row.amounts["tokens_written"], row.name))
 
 
 def as_csv(lines: QuerySet[UsageLine], names: Names) -> str:
     """One line for each day, person, key, group and model."""
     keys = dict(PersonKey.objects.values_list("pk", "name"))
     days: dict[tuple[Any, ...], Row] = defaultdict(lambda: Row(""))
-    for sums in _sums(lines.annotate(day=TruncDate("at")), "day", "person", "key", "group", "model"):
+    for sums, cost in _priced(lines.annotate(day=TruncDate("at")), "day", "person", "key", "group", "model"):
         key = "" if sums["key"] is None else keys.get(sums["key"], "Removed key")
-        days[sums["day"], names.person(sums["person"]), key, names.group(sums["group"]), sums["model"]].add(sums)
+        days[sums["day"], names.person(sums["person"]), key, names.group(sums["group"]), sums["model"]].add(sums, cost)
     file = io.StringIO()
     writer = csv.writer(file)
     writer.writerow([
         "Day", "Person", "Key", "Group", "Model", "Requests", "Tokens read", "Of which from the cache", "Tokens written",
-        "Images", "Characters spoken", "Seconds of recording", "Requests with an estimate",
+        "Images", "Characters spoken", "Seconds of recording", "Requests with an estimate", f"Cost ({costs.currency()})",
     ])
     for (day, *texts), row in sorted(days.items()):
         amounts = row.amounts
         writer.writerow([
             day.isoformat(), *(_as_text(text) for text in texts), amounts["requests"], amounts["tokens_read"],
             amounts["tokens_cached"], amounts["tokens_written"], amounts["images"], amounts["characters"],
-            f"{row.seconds:.3f}", amounts["estimates"],
+            f"{row.seconds:.3f}", amounts["estimates"], f"{row.cost.quantize(_EXACT).normalize():f}",
         ])
     return file.getvalue()
 

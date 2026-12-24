@@ -25,6 +25,7 @@ def _anthropic_route_error(exc: GatewayRouteError) -> JSONResponse:
             exc.message,
             anthropic_error_type_for_code(exc.code),
         ),
+        headers=exc.headers,
     )
 
 

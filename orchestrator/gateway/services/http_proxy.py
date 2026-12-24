@@ -18,6 +18,7 @@ from orchestrator.env_utils import env_float
 
 from orchestrator.gateway.caller import check_may_use
 from orchestrator.gateway.http_client import get_http_client
+from orchestrator.gateway.limits import check_limits
 from orchestrator.gateway.metering import Meter
 from orchestrator.gateway.protocol.chat_sse import parse_chat_sse_line
 from orchestrator.gateway.response_normalize import normalize_client_chat_payload
@@ -234,6 +235,7 @@ async def resolve_target_from_model(model: object) -> GatewayTarget:
             message="The model field is required.",
         )
     check_may_use(model)
+    check_limits()
     collector = get_active_collector()
     wake_started = time.perf_counter()
     target = await sync_to_async(ensure_instance_ready, thread_sensitive=False)(model)

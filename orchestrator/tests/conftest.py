@@ -13,6 +13,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from orchestrator import budgets
 from orchestrator.batch_file_store import batch_files_dir
 
 pytest_plugins = ("orchestrator.tests.plugins.vela_rp_marks", "orchestrator.tests.company")
@@ -154,6 +155,12 @@ def usage_lines(monkeypatch) -> deque[Any]:
     monkeypatch.setattr("orchestrator.usage._start_writer", lambda: None)
     monkeypatch.setattr("orchestrator.usage._register.waiting", waiting)
     return waiting
+
+
+@pytest.fixture(autouse=True)
+def _budgets_of_this_test(monkeypatch) -> None:
+    """The gateway remembers the prices and the budgets for one second: not from a test to the next (MLX-207)."""
+    monkeypatch.setattr("orchestrator.budgets._desk", budgets._Desk())
 
 
 @pytest.fixture(autouse=True)

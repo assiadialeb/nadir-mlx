@@ -12,7 +12,7 @@ from orchestrator.gateway.router import GatewayRouteError
 
 
 def route_error_response(exc: GatewayRouteError) -> JSONResponse:
-    return JSONResponse(status_code=exc.status_code, content=exc.to_openai_error())
+    return JSONResponse(status_code=exc.status_code, content=exc.to_openai_error(), headers=exc.headers)
 
 
 def _content_type_is_json(request: Request) -> bool:

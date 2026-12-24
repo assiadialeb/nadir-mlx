@@ -38,6 +38,8 @@ A request counts for the **main group** that the person has at that moment. If y
 
 Choose the period, a person, a group or a model above the tables. **Export as CSV** gives the same selection in a file for a spreadsheet, with one line for each day, person, key, group and model.
 
+To see costs, and to limit them, read [Prices and budgets](prices-and-budgets.md).
+
 ## When somebody leaves
 
 When you remove a person, what they used stays in the totals under **Removed person**, without their name. The same is true for a removed group.

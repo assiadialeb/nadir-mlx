@@ -1,0 +1,15 @@
+{% load l10n %}
+<fieldset class="space-y-1 text-sm">
+    <legend class="font-semibold">Budget for a month <span class="font-normal text-slate-500">empty: no limit</span></legend>
+    <div class="flex flex-wrap gap-2">
+        <input type="number" name="budget" value="{{ owner.budget|default_if_none:''|unlocalize }}" min="0.01" step="any" aria-label="Budget for a month" class="field flex-1">
+        <select name="budget_unit" aria-label="Unit of the budget" class="field">
+            <option value="money">{{ currency }}</option>
+            <option value="tokens"{% if owner.budget_in_tokens %} selected{% endif %}>tokens</option>
+        </select>
+        <select name="at_limit" aria-label="When the budget is used up" class="field">
+            <option value="warn">Then warn in Usage</option>
+            <option value="refuse"{% if owner.budget_refuses %} selected{% endif %}>Then refuse the requests</option>
+        </select>
+    </div>
+</fieldset>
