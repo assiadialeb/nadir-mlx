@@ -36,6 +36,21 @@ EXTRA_FAMILIES: dict[str, dict[str, Any]] = {
         "server_config": {"chunk_duration": 30.0},
         "sources": ["registry:mlx-audio"],
     },
+    "qwen3_tts": {
+        "launch_modes": ["TTS"],
+        "server_config": {},
+        "sources": ["registry:mlx-audio"],
+    },
+    "qwen3_asr": {
+        "launch_modes": ["STT"],
+        "server_config": {"chunk_duration": 30.0},
+        "sources": ["registry:mlx-audio"],
+    },
+    "voxtral_stt": {
+        "launch_modes": ["STT"],
+        "server_config": {},
+        "sources": ["registry:mlx-audio"],
+    },
     "gemma3_vlm": {
         "launch_modes": ["MULTIMODAL"],
         "server_config": {},
@@ -52,6 +67,9 @@ EXTRA_PATTERNS: list[dict[str, Any]] = [
     {"match": "llama", "family": "llama_text"},
     {"match": "meta-llama", "family": "llama_text"},
     {"match": "parakeet", "family": "parakeet_stt"},
+    {"match": "qwen3-tts", "family": "qwen3_tts"},
+    {"match": "qwen3-asr", "family": "qwen3_asr"},
+    {"match": "voxtral-mini", "family": "voxtral_stt"},
     {"match": "gemma-3", "family": "gemma3_vlm"},
     {"match": "gemma-2", "family": "gemma3_text"},
 ]
@@ -328,6 +346,12 @@ def _family_from_audio_tokens(lowered: str) -> str | None:
         return "parakeet_stt"
     if "whisper" in lowered:
         return "whisper_stt"
+    if "qwen3-tts" in lowered:
+        return "qwen3_tts"
+    if "qwen3-asr" in lowered:
+        return "qwen3_asr"
+    if "voxtral-mini" in lowered:
+        return "voxtral_stt"
     return None
 
 

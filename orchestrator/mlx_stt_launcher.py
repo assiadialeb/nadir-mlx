@@ -1,4 +1,4 @@
-"""Launch the local Whisper STT server."""
+"""Launch the local STT server."""
 
 from __future__ import annotations
 

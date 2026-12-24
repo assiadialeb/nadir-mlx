@@ -120,10 +120,8 @@ def is_stt_servable(model_path: Path | str) -> bool:
         return False
 
     backend = detect_stt_backend(path)
-    if backend == "parakeet":
-        return True
     if backend != "whisper":
-        return False
+        return backend is not None
 
     return has_whisper_processor_assets(path) or (
         is_legacy_mlx_whisper_checkpoint(path)

@@ -42,10 +42,10 @@ from orchestrator.model_check import (
     THINKS,
     TOOLS,
     forget_waiting,
-    reads_images,
     save_check,
     waiting_checks,
 )
+from orchestrator.model_utils import instance_reads_images
 from orchestrator.models import BenchmarkRun, InferenceInstance
 from orchestrator.process_state import OncePerProcess
 from orchestrator.reasoning_levels import level_for, reasoning_levels
@@ -166,7 +166,7 @@ def _questions(instance: InferenceInstance) -> Iterator[tuple[str, Question]]:
             "messages": _user("Give the capital of Japan and its country, in JSON."), **quick,
             "response_format": {"type": "json_schema", "json_schema": {"name": "city", "schema": _CITY}},
         }, _kept_the_format)
-    if reads_images(instance):
+    if instance_reads_images(instance):
         picture = [
             {"type": "image_url", "image_url": {"url": _red_picture()}},
             {"type": "text", "text": "What is the colour of this picture? Answer in one word."},

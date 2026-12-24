@@ -1,13 +1,15 @@
-"""OpenAI-compatible TTS server (Kokoro via mlx-audio)."""
+"""OpenAI-compatible TTS server (mlx-audio)."""
 
 from __future__ import annotations
 
 import argparse
 import logging
 import os
+import re
+import textwrap
 import time
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 import numpy as np
 import uvicorn
@@ -15,6 +17,8 @@ from fastapi import Depends, FastAPI
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 
+from orchestrator import qwen3_tts_voices as qwen3
+from orchestrator.audio_models import KOKORO, QWEN3_TTS, load_audio_model, read_audio_model, refusal
 from orchestrator.fastapi_openapi import OPENAPI_INFERENCE_ERRORS, InferenceApiError, to_http_exception
 from orchestrator.inference_auth import require_inference_api_key
 from orchestrator.kokoro_tts_utils import (
@@ -37,6 +41,9 @@ logger = logging.getLogger(__name__)
 
 app = FastAPI(title="MLX TTS Server")
 _state: dict[str, object] = {}
+# Qwen3-TTS stops after 160 seconds of sound: a long text is read part by part.
+_LONGEST_PART = 500
+_END_OF_SENTENCE = re.compile(r"(?<=[.!?…;])\s+|(?<=[。！？；])|\n+")
 
 
 class SpeechRequest(BaseModel):
@@ -76,8 +83,27 @@ def list_models() -> dict[str, object]:
     }
 
 
+def _family() -> str:
+    return str(_state.get("family") or KOKORO)
+
+
+def _own_voices() -> dict[str, object]:
+    """The voices of a model that does not have those of Kokoro."""
+    voices = _state.get("voices") or ()
+    return {
+        "object": "list",
+        "model": str(_state.get("model_id", "")),
+        "default_voice": _defaults().get("voice_id") if voices else None,
+        "default_lang_code": _defaults().get("lang_code") if voices else None,
+        "openai_voice_mapping": bool(voices),
+        "data": [{"id": voice, "name": label, "installed": True} for voice, label in voices],
+    }
+
+
 @app.get("/v1/audio/voices")
 def list_voices() -> dict[str, object]:
+    if _family() != KOKORO:
+        return _own_voices()
     model_path = _state.get("model_path")
     installed: dict[str, str] = {}
     if isinstance(model_path, Path):
@@ -121,6 +147,71 @@ def _validate_speech_voice(raw_voice: str) -> None:
             "or an OpenAI voice name (alloy, nova, …)."
         ),
     )
+
+
+def _samples(audio: Any) -> np.ndarray:
+    """Some families give numbers that numpy cannot read, or one more dimension."""
+    if "bfloat16" in str(getattr(audio, "dtype", "")):
+        import mlx.core as mx
+
+        audio = audio.astype(mx.float32)
+    return np.atleast_1d(np.squeeze(np.asarray(audio)))
+
+
+def _parts(text: str) -> list[str]:
+    """The text cut at the ends of its sentences, in parts that the model reads whole."""
+    parts: list[str] = []
+    for sentence in _END_OF_SENTENCE.split(text):
+        for piece in textwrap.wrap(sentence, _LONGEST_PART):
+            if parts and len(parts[-1]) + len(piece) < _LONGEST_PART:
+                parts[-1] = f"{parts[-1]} {piece}"
+            else:
+                parts.append(piece)
+    return parts
+
+
+def _longest_sound(text: str) -> int:
+    """Twice the usual length of the sound: the model sometimes goes on after the end of the text.
+
+    A sound has 12.5 tokens a second, about one for each byte of the text in every language.
+    """
+    return min(100 + 2 * len(text.encode()), 2048)
+
+
+def _synthesize_other(model: Any, text: str, options: dict[str, Any]) -> tuple[np.ndarray, int]:
+    """Speech of a family other than Kokoro."""
+    asked = [(text, options)]
+    if _family() == QWEN3_TTS:
+        asked = [(part, options | {"max_tokens": _longest_sound(part)}) for part in _parts(text)]
+    try:
+        results = [result for part, given in asked for result in model.generate(part, **given)]
+        sound = [_samples(result.audio) for result in results]
+    except Exception as exc:
+        logger.exception("Speech synthesis failed")
+        reason = "Speech synthesis failed."
+        if _family() != QWEN3_TTS:
+            reason += " Nadir was never tried with this kind of model, and only sends it the text."
+        raise InferenceApiError(500, reason) from exc
+    if not sound:
+        raise InferenceApiError(400, "No audio generated.")
+    return np.concatenate(sound), int(results[0].sample_rate)
+
+
+def _speech_options(body: SpeechRequest) -> dict[str, str]:
+    """What a family other than Kokoro gets with the text. Nothing when it was never tried."""
+    if _family() != QWEN3_TTS:
+        return {}
+    model_path = _state["model_path"]
+    voice, language = (str(_defaults().get(name) or "") for name in ("voice_id", "lang_code"))
+    try:
+        return {
+            "voice": qwen3.choose_voice(body.voice, voice, _state["voices"]),
+            "lang_code": qwen3.choose_language(
+                body.lang_code or body.language, language, qwen3.languages_of(model_path)
+            ),
+        }
+    except ValueError as exc:
+        raise InferenceApiError(400, str(exc)) from exc
 
 
 def _synthesize_speech(
@@ -209,7 +300,22 @@ def _create_speech(body: SpeechRequest) -> Response:
     text = body.input.strip()
     if not text:
         raise InferenceApiError(400, "input must not be empty.")
+    try:
+        response_format = resolve_tts_response_format(
+            body.response_format,
+            _defaults().get("response_format"),
+        )
+    except TtsFormatError as exc:
+        raise InferenceApiError(400, str(exc)) from exc
 
+    if _family() == KOKORO:
+        audio, sample_rate = _speak_with_kokoro(model, text, body)
+    else:
+        audio, sample_rate = _synthesize_other(model, text, _speech_options(body))
+    return _speech_audio_response(audio, sample_rate, response_format, stream=body.stream)
+
+
+def _speak_with_kokoro(model: object, text: str, body: SpeechRequest) -> tuple[np.ndarray, int]:
     if body.voice:
         _validate_speech_voice(body.voice.strip())
 
@@ -227,27 +333,25 @@ def _create_speech(body: SpeechRequest) -> Response:
     if remap_note:
         logger.info(remap_note)
 
-    try:
-        response_format = resolve_tts_response_format(
-            body.response_format,
-            defaults.get("response_format"),
-        )
-    except TtsFormatError as exc:
-        raise InferenceApiError(400, str(exc)) from exc
-
     speed = body.speed if body.speed is not None else defaults.get("speaking_rate", 1.0)
-    audio, sample_rate = _synthesize_speech(
+    return _synthesize_speech(
         model,
         text=text,
         voice=voice,
         speed=float(speed),
         lang_code=lang_code,
     )
-    return _speech_audio_response(
-        audio,
-        sample_rate,
-        response_format,
-        stream=body.stream,
+
+
+def _use_qwen3_voices(model_path: Path) -> None:
+    """The voices of the model, and its own defaults in place of those of Kokoro."""
+    voices = qwen3.voices_of(model_path)
+    _state["voices"] = voices
+    defaults = _defaults()
+    if defaults.get("voice_id") not in dict(voices):
+        defaults["voice_id"] = qwen3.choose_voice(None, None, voices)
+    defaults["lang_code"] = qwen3.choose_language(
+        str(defaults.get("lang_code") or ""), None, qwen3.languages_of(model_path)
     )
 
 
@@ -265,8 +369,8 @@ def _verify_kokoro_dependencies() -> None:
 
 
 def _parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="MLX Kokoro TTS server")
-    parser.add_argument("--model", required=True, help="Local path to Kokoro checkpoint")
+    parser = argparse.ArgumentParser(description="MLX TTS server")
+    parser.add_argument("--model", required=True, help="Local path to the voice model")
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=11400)
     parser.add_argument("--model-id", default=None)
@@ -288,7 +392,13 @@ def main() -> None:
     if not model_path.is_dir():
         raise SystemExit(f"Model path not found: {model_path}")
 
-    _verify_kokoro_dependencies()
+    audio_model = read_audio_model(model_path)
+    if audio_model is None or audio_model.mode != "TTS":
+        raise SystemExit(f"Unsupported TTS model at {model_path}. Expected an mlx-audio checkpoint.")
+    if reason := refusal(model_path):
+        raise SystemExit(reason)
+    if audio_model.family == KOKORO:
+        _verify_kokoro_dependencies()
     try:
         default_response_format = normalize_tts_response_format(
             args.default_response_format or "wav",
@@ -296,11 +406,9 @@ def main() -> None:
     except TtsFormatError as exc:
         raise SystemExit(str(exc)) from exc
 
-    print(f"Loading Kokoro TTS model from {model_path} ...")
-    from mlx_audio.utils import load_model
-
-    model = load_model(str(model_path))
-    _state["model"] = model
+    print(f"Loading {audio_model.engine_type} TTS model from {model_path} ...")
+    _state["model"] = load_audio_model(model_path, audio_model)
+    _state["family"] = audio_model.family
     _state["model_path"] = model_path
     _state["model_id"] = args.model_id or model_path.name
     _state["created"] = time.time()
@@ -310,6 +418,8 @@ def main() -> None:
         "lang_code": args.default_lang_code,
         "response_format": default_response_format,
     }
+    if audio_model.family == QWEN3_TTS:
+        _use_qwen3_voices(model_path)
 
     print(f"MLX TTS server ready on http://{args.host}:{args.port}")
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")

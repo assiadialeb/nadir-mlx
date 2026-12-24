@@ -22,6 +22,7 @@ from orchestrator.gateway.router import CHAT_COMPLETIONS_PATH, GatewayRouteError
 from orchestrator.gateway.services.chat_request import request_for_engine, with_instructions
 from orchestrator.gateway.services.chat_stop import first_choice, send_chat, sse_data, sse_lines
 from orchestrator.gateway.services.http_proxy import forward_request_headers, gateway_error, upstream_url_for_path
+from orchestrator.gateway.text_copy import follow_texts
 from orchestrator.gateway.text_guard import (
     ANSWER,
     QUESTION,
@@ -56,6 +57,7 @@ async def ask_model(
     name_the_stop: bool = False,
 ) -> Response:
     """Send a chat to the engine. ``chat`` and ``asked``: see ``request_for_engine``."""
+    copy = follow_texts(target, chat, headers)
     try:
         guard = _Guard(target, chat)
         chat = guard.question(chat)
@@ -64,6 +66,9 @@ async def ask_model(
     body = request_for_engine(target, chat, asked, thinking=thinking, include_usage=include_usage)
     url = upstream_url_for_path(target, CHAT_COMPLETIONS_PATH)
     response = await send_chat(target, url, body, forward_request_headers(headers), name_the_stop=name_the_stop)
+    if copy is not None and response.status_code < 400:
+        copy.marks = guard.marks
+        copy.follow_answer(response)
     if response.status_code >= 400 or not guard.reads_the_answer:
         return response
     if isinstance(response, StreamingResponse):
@@ -115,6 +120,11 @@ class _Guard:
     @property
     def reads_the_answer(self) -> bool:
         return bool(self._answer.active or self._values.by_mark or (self._identity and self._identity.words))
+
+    @property
+    def marks(self) -> dict[str, str]:
+        """The values hidden in the question, by the mark that the model reads."""
+        return self._values.by_mark
 
     def question(self, chat: dict[str, Any]) -> dict[str, Any]:
         if not self._question.rules:

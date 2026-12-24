@@ -1,6 +1,6 @@
 # Runbook — Gateway TTS
 
-Validate `POST /v1/audio/speech` through Nadir Gateway (`:11380`) for a **RUNNING** Kokoro TTS instance.
+Validate `POST /v1/audio/speech` through Nadir Gateway (`:11380`) for a **RUNNING** TTS instance. The examples use Kokoro; Qwen3-TTS takes the same requests, with [its own voices](../voice-models.md#qwen3-tts).
 
 ## Prerequisites
 
@@ -64,7 +64,7 @@ Optional upstream flag `stream: true` on the MLX TTS server also chunks the enco
 
 ## 6. OpenAI voice mapping (optional)
 
-Kokoro accepts OpenAI-style voices (`alloy`, `nova`, …) and remaps to Kokoro voice IDs:
+OpenAI-style voices (`alloy`, `nova`, …) are remapped to a voice of the model:
 
 ```bash
 curl -s -o /tmp/nadir-tts-alloy.wav http://127.0.0.1:11380/v1/audio/speech \
@@ -89,5 +89,6 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:11380/v1/chat/completi
 | JSON instead of audio | Wrong route or upstream error — check Content-Type |
 | 400 unsupported format | Use `wav`, `mp3`, `opus`, `aac`, `flac`, or `pcm` |
 | 400 ffmpeg / AAC | Install ffmpeg on the MLX host |
+| 400 unknown voice | Use a voice of the model: `GET /v1/audio/voices` on its own port lists them |
 | 503 | Start TTS instance in UI |
 | Empty WAV | Check `input` is non-empty |

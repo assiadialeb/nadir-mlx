@@ -1,4 +1,4 @@
-"""Launch the local Kokoro TTS server."""
+"""Launch the local TTS server."""
 
 from __future__ import annotations
 

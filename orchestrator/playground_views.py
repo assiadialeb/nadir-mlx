@@ -19,6 +19,7 @@ from .playground_summary import needs_summary, summarize
 from .playground_tools import MOST_CALLS, can_use_tools, run_call
 from .playground_voice import LANGUAGES, MOST_SOUND_BYTES, VOICES, sound_request, speak, speech_request, transcribe
 from .skills import all_skills
+from .voice_options import own_voices
 
 # Eight pictures, already made smaller by the page, and a long conversation. Or a sound file.
 _MOST_BYTES = 40 * 1024 * 1024
@@ -37,6 +38,7 @@ def playground_view(request: HttpRequest) -> HttpResponse:
         }
         for model in playground_models()
     ]
+    own = {model["folder"]: own_voices(model["folder"]) for model in models if model["mode"] == "TTS"}
     chosen = request.GET.get("model", "")
     return render(request, "orchestrator/playground.html", {
         "models": models,
@@ -49,6 +51,7 @@ def playground_view(request: HttpRequest) -> HttpResponse:
         "sizes": SIZES,
         "qualities": QUALITIES,
         "voices": VOICES,
+        "own_voices": {folder: voices for folder, voices in own.items() if voices is not None},
         "languages": LANGUAGES,
         "most_sound_bytes": MOST_SOUND_BYTES,
         "servers": [server for server in all_servers() if server.is_on],

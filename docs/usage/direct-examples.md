@@ -81,11 +81,13 @@ curl http://127.0.0.1:11441/v1/audio/speech \
   --output speech.wav
 ```
 
-List installed Kokoro voices: `GET /v1/audio/voices`.
+List the voices of the model: `GET /v1/audio/voices`.
+
+For Qwen3-TTS, see [Voice and transcription models](voice-models.md).
 
 ## Speech-to-text (STT mode)
 
-Supported backends via mlx-audio: **Whisper** and **Parakeet** (e.g. `mlx-community/parakeet-tdt-0.6b-v3`). Recommended Whisper model: `mlx-community/whisper-large-v3-turbo-asr-fp16`. Legacy `whisper-*-mlx` checkpoints work after Nadir MLX bootstraps tokenizer/processor files from OpenAI. `/v1/audio/translations` remains Whisper-only.
+Supported backends via mlx-audio: **Whisper**, **Parakeet** (e.g. `mlx-community/parakeet-tdt-0.6b-v3`), **Qwen3-ASR** and **Voxtral Mini Realtime** ([compared here](voice-models.md)). Recommended Whisper model: `mlx-community/whisper-large-v3-turbo-asr-fp16`. Legacy `whisper-*-mlx` checkpoints work after Nadir MLX bootstraps tokenizer/processor files from OpenAI. `/v1/audio/translations` remains Whisper-only.
 
 WAV and MP3 uploads are decoded in memory (no temp re-encode). For **M4A / WebM / AAC**, install **ffmpeg** on the host: `brew install ffmpeg`.
 

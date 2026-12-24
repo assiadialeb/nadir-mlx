@@ -1,0 +1,59 @@
+# Voice and transcription models
+
+Nadir runs these models with [mlx-audio](https://github.com/Blaizzy/mlx-audio). It reads the kind of a model in its files: you can rename its folder.
+
+## Supported models
+
+| Family | Kind | Tried with | Original page | Licence |
+|--------|------|------------|---------------|---------|
+| Kokoro | Voice | `mlx-community/Kokoro-82M-4bit` | [hexgrad/Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) | Apache 2.0 |
+| Qwen3-TTS, with ready-made voices | Voice | `mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-4bit` | [Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice) | Apache 2.0 |
+| Whisper | Transcription | `mlx-community/whisper-large-v3-turbo-asr-fp16` | [openai/whisper-large-v3-turbo](https://huggingface.co/openai/whisper-large-v3-turbo) | MIT |
+| Parakeet | Transcription | `mlx-community/parakeet-tdt-0.6b-v3` | [nvidia/parakeet-tdt-0.6b-v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) | CC BY 4.0 |
+| Qwen3-ASR | Transcription | `mlx-community/Qwen3-ASR-1.7B-8bit` | [Qwen/Qwen3-ASR-1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) | Apache 2.0 |
+| Voxtral Mini Realtime | Transcription | `mlx-community/Voxtral-Mini-4B-Realtime-2602-4bit` | [mistralai/Voxtral-Mini-4B-Realtime-2602](https://huggingface.co/mistralai/Voxtral-Mini-4B-Realtime-2602) | Apache 2.0 |
+
+The licences were read on the original pages in December 2026. The three newer families, Qwen3-TTS, Qwen3-ASR and Voxtral, were tried in French and in English; their other languages were not.
+
+## Qwen3-TTS
+
+Its voices are read in the files of the model: Serena, Vivian, Uncle Fu, Ryan, Aiden, Ono Anna, Sohee, Eric and Dylan. Each one speaks every language of the model: Chinese, English, French, German, Italian, Japanese, Korean, Portuguese, Russian and Spanish.
+
+```bash
+curl http://127.0.0.1:11380/v1/audio/speech \
+  -H "Content-Type: application/json" \
+  -d '{"model": "<alias>", "input": "Bonjour et bienvenue.", "voice": "vivian", "language": "fr"}' \
+  --output speech.wav
+```
+
+- **Voice**: Vivian when nothing is chosen. In our trials, Vivian made the fewest mistakes in French and in English. Serena made many in French, and Ryan sometimes went on after the end of the text.
+- **Language**: choose it in the options of the model, or send `language` (`fr`, `french`…). French when nothing is chosen. With **Found from the text**, some voices read another text than yours.
+- `speed` is ignored: this model has no speed.
+- An OpenAI voice name (`alloy`, `onyx`…) gives a voice of the model. Any other unknown voice returns **400** with the list of the voices.
+- A long text is read part by part, then given as one sound.
+- The voice changes a little each time, even with the same text.
+
+The versions of Qwen3-TTS that copy a recording (**Base**) or that need the description of a voice (**VoiceDesign**) are refused.
+
+## Qwen3-ASR
+
+It takes the language, the prompt (words to recognize, such as names) and the length of the parts, as Whisper does. Subtitles (`srt`, `vtt`) have one line for each part of the sound, not for each sentence: Whisper is better for them.
+
+## Voxtral Mini Realtime
+
+It finds the language by itself, and gives only the text: `srt` and `vtt` return **400**.
+
+## Models that Nadir refuses
+
+- **Chatterbox** and the models that copy the voice of a recording. Nadir does not copy voices.
+- Models whose files ask to run their own code.
+
+Nadir gives the reason when you press **Start**.
+
+## Other families
+
+mlx-audio knows more families. Nadir can start them, but they were **not tried**:
+
+- They get only the text, or only the sound: no voice, no speed, no language.
+- Nadir downloads nothing for them. If a file is missing, the model does not start, and its logs say why.
+- Read the licence of the model on its page before you use it.

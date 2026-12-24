@@ -15,6 +15,7 @@ from orchestrator.kokoro_voices import KOKORO_LANG_CODES, KOKORO_VOICES
 from orchestrator.models import InferenceInstance
 from orchestrator.playground import model_alias, number_between
 from orchestrator.playground_work import do_work
+from orchestrator.voice_options import own_voices
 
 # Languages of the voices, each with its (id, name).
 VOICES = [
@@ -47,11 +48,17 @@ def speech_request(data: dict[str, Any], instance: InferenceInstance) -> dict[st
     # Every browser plays WAV, and it needs no other program.
     request: dict[str, Any] = {"model": model_alias(instance), "input": text, "response_format": "wav"}
     voice = data.get("voice") or ""
+    own = own_voices(instance.model_name)
     if voice:
-        if voice not in dict(KOKORO_VOICES):
+        if voice not in dict(KOKORO_VOICES if own is None else own):
             raise ValueError(_UNEXPECTED)
+        request["voice"] = voice
+    if own is not None:
+        # Only Kokoro has a speed, and a language for each voice.
+        return request
+    if voice:
         # The first letter of a voice is the language that it speaks.
-        request |= {"voice": voice, "lang_code": voice[0]}
+        request["lang_code"] = voice[0]
     speed = number_between(data.get("speed"), "The speed", 0.25, 4)
     return request if speed is None else {**request, "speed": speed}
 
