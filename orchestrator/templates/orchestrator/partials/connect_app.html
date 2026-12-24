@@ -1,0 +1,23 @@
+<dialog class="sheet" id="connect-sheet" aria-labelledby="connect-title">
+    <form method="POST" action="{% url 'connect_app' %}" id="connect-form">
+        {% csrf_token %}
+        <input type="hidden" name="server">
+        <input type="hidden" name="model">
+        <input type="hidden" name="mode">
+        <input type="hidden" name="name">
+        <div class="space-y-4">
+        <div>
+            <h2 id="connect-title" class="text-base font-bold">Connect an app</h2>
+            <p class="text-xs text-slate-500">Settings to copy for <span id="connect-name" class="break-all"></span>. Nadir does not change your apps.</p>
+        </div>
+        <div class="card">
+            <label class="setting"><span>App</span><select name="app" class="field">{% for app in connect_apps %}<option value="{{ app.key }}">{{ app.name }}</option>{% endfor %}</select></label>
+            <label class="setting"><span>Where the app runs</span><select name="place" class="field">{% for value, label in connect_places %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
+            <label class="setting" id="connect-host" hidden><span>Address of this Mac</span><select name="host" class="field"></select></label>
+            <label class="setting" id="connect-typed" hidden><span>Address<span class="setting-help">For example the proxy of your company. It is not saved.</span></span><input name="typed" class="field w-56" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://ai.example.com"></label>
+        </div>
+        <div id="connect-settings"></div>
+        <div class="flex"><button type="button" class="btn ml-auto" data-close>Close</button></div>
+        </div>
+    </form>
+</dialog>

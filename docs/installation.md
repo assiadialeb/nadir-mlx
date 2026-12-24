@@ -47,7 +47,7 @@ Your apps talk to Nadir-MLX as they would to OpenAI:
 - **Model:** the name shown in the details of the model, on the **Models** page.
 - **API key:** none is needed on this Mac, unless you create one in **Settings**. If your app insists, write anything.
 
-See the [Integration recipes](usage/integration-recipes.md) for Open WebUI, Continue, Claude Code and others.
+For OpenCode, Cline, Continue, Claude Code and Open WebUI, **Connect an App…** in the details of the model gives settings ready to copy. See [Integration recipes](usage/integration-recipes.md).
 
 ## Open at login
 

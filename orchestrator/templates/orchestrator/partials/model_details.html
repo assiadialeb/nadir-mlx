@@ -28,12 +28,15 @@
         <div class="card mb-2">
             <div class="setting"><span>Name</span><code class="text-xs break-all text-right">{{ row.alias }}</code></div>
             {% if server.server_config.gateway_aliases %}<div class="setting"><span>Other names</span><code class="text-xs break-all text-right">{{ server.server_config.gateway_aliases|join:", " }}</code></div>{% endif %}
-            {% for special in server.server_config.specialized %}<div class="setting"><span>{% if forloop.first %}Specialized{% endif %}</span><code class="text-xs break-all text-right">{{ special.name }}</code></div>{% endfor %}
+            {% for special in server.server_config.specialized %}<div class="setting"><span class="min-w-0">{% if forloop.first %}Specialized{% endif %}<code class="block text-xs break-all">{{ special.name }}</code></span><button type="button" class="btn" data-connect="{{ special.name }}" data-model="{{ row.name }}" data-mode="{{ row.mode }}" data-server="{{ server.pk }}" aria-label="Connect an app to {{ special.name }}">Connect…</button></div>{% endfor %}
             <div class="setting"><span>Used for</span><span class="text-slate-500 text-right">{{ row.use }}</span></div>
             {% if row.support %}<div class="setting"><span>Support</span><span class="text-slate-500 text-right">{{ row.support }}</span></div>{% endif %}
             <div class="setting"><span>API</span><code class="text-xs text-slate-500 text-right">{{ row.api_path }}</code></div>
         </div>
         <button type="button" class="btn w-full" data-copy="{{ row.alias }}">{% include 'orchestrator/partials/icon.html' with name='copy' size=13 %}<span>Copy Name</span></button>
+        {% if row.mode == 'TEXT' or row.mode == 'MULTIMODAL' %}
+        <button type="button" class="btn w-full mt-2" data-connect="{{ row.alias }}" data-model="{{ row.name }}" data-mode="{{ row.mode }}" data-server="{{ server.pk }}">Connect an App…</button>
+        {% endif %}
     </section>
 
     {% if server %}
