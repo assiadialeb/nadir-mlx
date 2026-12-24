@@ -13,6 +13,7 @@ from orchestrator.gateway.caller import current_caller
 from orchestrator.gateway.request_timing import reset_request_timing, start_request_timing
 from orchestrator.gateway.protocol.chat_sse import (
     ToolCallAccumulator,
+    is_keep_alive,
     parse_chat_sse_line,
     tool_calls_as_ollama,
 )
@@ -253,6 +254,8 @@ def _events_for_ollama_line(
     stream_chunk: StreamChunkFn,
     state: _OllamaStreamState,
 ) -> list[bytes]:
+    if is_keep_alive(line):
+        return [stream_chunk(client_model_alias=client_model_alias, content="", done=False)]
     parsed = parse_chat_sse_line(line)
     if parsed is None:
         return []

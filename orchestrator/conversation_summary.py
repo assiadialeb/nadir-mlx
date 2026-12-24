@@ -119,7 +119,7 @@ def is_worth_it(plan: Plan, limit: int) -> bool:
 # --- What is replaced ---
 
 
-def _first_message(messages: list[Message]) -> int:
+def first_message(messages: list[Message]) -> int:
     """After the instructions, which always stay."""
     return next(
         (index for index, message in enumerate(messages) if message["role"] not in ("system", "developer")),
@@ -159,7 +159,7 @@ def prepare(messages: list[Message], count: Count, limit: int | None = None, *, 
     Raises:
         SummaryError: when nothing can be summarized.
     """
-    start = _first_message(messages)
+    start = first_message(messages)
     end = _end_of_former(messages, start, count, limit) if messages[start:] else start
     former = messages[start:end]
     if all(is_summary(message) for message in former):
@@ -227,6 +227,18 @@ def _without_middle(text: str, length: int) -> str:
     length = max(0, length - len(_CUT))
     end = length // 3
     return text[:length - end] + _CUT + text[len(text) - end:]
+
+
+def request_for(plan: Plan) -> dict[str, Any]:
+    """The request of a summary, without the name of the model."""
+    return {
+        "messages": [{"role": "user", "content": plan.question}],
+        "max_tokens": plan.max_tokens,
+        # Steady, but a second try can give another text.
+        "temperature": 0.3,
+        # The reasoning would take the room of the summary.
+        "reasoning_effort": "none",
+    }
 
 
 # --- What the model wrote ---

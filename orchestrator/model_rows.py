@@ -17,6 +17,7 @@ from orchestrator.model_check import check_summary, checks_stamp, read_checks
 from orchestrator.model_support import LABELS as SUPPORT_LABELS
 from orchestrator.model_utils import resolve_log_file_path
 from orchestrator.models import InferenceInstance, ModelDownload
+from orchestrator.mtp_advice import advice_for
 from orchestrator.playground import can_try
 from orchestrator.server_types import SERVER_TYPES
 from orchestrator.start_failure import Failure, explain
@@ -114,6 +115,7 @@ def _server_row(
         "is_enabled": instance.status in ("RUNNING", "LOADING") or dot == "asleep",
         "is_available": dot in ("ready", "busy", "asleep"),
         "can_try": can_try(instance),
+        "mtp_advice": advice_for(instance),
         "failure": _failure(instance) if dot == "failed" else None,
         "check": check_summary(instance, checks),
         "can_test": instance.status == "RUNNING" and instance.launch_mode in ("TEXT", "MULTIMODAL"),

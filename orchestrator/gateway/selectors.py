@@ -116,6 +116,7 @@ def _gateway_target_from_instance(instance: InferenceInstance) -> GatewayTarget:
         has_accelerator=_has_accelerator(instance),
         reads_images=_reads_images(instance),
         protection=tuple((instance.server_config or {}).get("protection") or ()),
+        summarize=bool((instance.server_config or {}).get("summarize")),
         identity=_identity(instance, resolved_alias),
     )
 

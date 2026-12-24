@@ -44,7 +44,7 @@ It helps for one request at a time, and slows the model down when several arrive
 | One request, JSON | 47 tokens/s | 59 tokens/s |
 | Four requests together, in all | **115 tokens/s** | 55 tokens/s |
 
-Leave it out when several apps or agents use the model. A larger `draft_block_size` than 2 was never faster here.
+Leave it out when several apps or agents use the model. Nadir tells you when your real use does not fit: see [Is it useful for you?](../draft-mtp-compatibility-matrix.md#is-it-useful-for-you) A larger `draft_block_size` than 2 was never faster here.
 
 ## 4. Reasoning
 

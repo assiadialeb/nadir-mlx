@@ -24,7 +24,7 @@ With a specialized model, you write the instructions once, in Nadir. An app only
 1. Open **Models** and select a chat model (Text or Vision).
 2. Click **Specialized models…**, then **Add a Specialized Model**.
 3. Give a name without spaces. It is what your apps send as the model name, so it must not be used by another model.
-4. Write the instructions. Under **Settings**, you can also choose the temperature, the longest answer and the reasoning.
+4. Write the instructions. Under **Settings**, you can also choose the temperature, the longest answer, the reasoning, and whether Nadir [summarizes long conversations](nadir-gateway.md#long-conversations).
 5. **Save**. The next request uses it: the model does not restart.
 
 A name needs instructions or at least one setting. A model can have 20 specialized models.

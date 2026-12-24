@@ -29,6 +29,7 @@
                         <th class="py-2 pr-3 font-semibold">Tokens/s</th>
                         <th class="py-2 pr-3 font-semibold">Reused tokens</th>
                         <th class="py-2 pr-3 font-semibold">Protection</th>
+                        <th class="py-2 pr-3 font-semibold">Summary</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -50,12 +51,13 @@
                         <td class="py-2 pr-3">{% if row.generation_tokens_per_s != None %}{{ row.generation_tokens_per_s|floatformat:1 }}{% else %}—{% endif %}</td>
                         <td class="py-2 pr-3">{% if row.cached_prompt_tokens != None %}{{ row.cached_prompt_tokens }}{% if row.prompt_tokens != None %}/{{ row.prompt_tokens }}{% endif %}{% else %}—{% endif %}</td>
                         <td class="py-2 pr-3">{% for note in row.protection_notes %}<span class="block whitespace-nowrap">{{ note }}</span>{% empty %}—{% endfor %}</td>
+                        <td class="py-2 pr-3 whitespace-nowrap">{{ row.summary_note|default:"—" }}</td>
                     </tr>
                     {% endfor %}
                 </tbody>
             </table>
         </div>
-        <p class="mt-2 text-xs text-slate-500">A wake-up marked <span class="text-amber-700 font-medium">cold</span> includes the loading of the model. Reused tokens: read from memory / whole question.</p>
+        <p class="mt-2 text-xs text-slate-500">A wake-up marked <span class="text-amber-700 font-medium">cold</span> includes the loading of the model. Reused tokens: read from memory / whole question. Summary: of a long conversation, by the model; its tokens and its time are not in the other columns, except the time to the first token.</p>
         {% else %}
         <p class="text-sm text-slate-500">No request yet.</p>
         {% endif %}

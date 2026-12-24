@@ -14,6 +14,7 @@ from orchestrator.conversation_summary import (
     is_nearly_full,
     is_worth_it,
     prepare,
+    request_for,
     tokens_of,
 )
 from orchestrator.models import InferenceInstance
@@ -82,14 +83,9 @@ def summarize(data: dict[str, Any], instance: InferenceInstance) -> Iterator[dic
     request = {
         # The same name as the conversation: the same protection rules read the request.
         "model": special.name if special else model_alias(instance),
-        "messages": [{"role": "user", "content": plan.question}],
         "stream": True,
         "stream_options": {"include_usage": True},
-        "max_tokens": plan.max_tokens,
-        # Steady, but a second try can give another text.
-        "temperature": 0.3,
-        # The reasoning would take the room of the summary.
-        "reasoning_effort": "none",
+        **request_for(plan),
     }
     return _summary_events(request, plan, count)
 

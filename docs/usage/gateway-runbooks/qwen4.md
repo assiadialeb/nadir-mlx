@@ -49,7 +49,20 @@ curl -s http://127.0.0.1:11380/v1/chat/completions \
 
 With the fast generation, the log of the model says `Drafter ready; speculative decoding enabled.`
 
-To see what it brings, run the same benchmark with and without the profile.
+### What it brings
+
+`Qwen3.8-Flash-Next-4bit-mtp` on an M5 Ultra with 256 GB, answers of 300 tokens, without thinking. Average of three measures, in tokens per second for all the requests together:
+
+| Requests together | Text, without / with | Code, without / with | JSON, without / with |
+|---|---|---|---|
+| 1 | 36 / **44** | 30 / **45** | 31 / **51** |
+| 2 | 47 / **60** | 45 / **73** | 45 / **81** |
+| 4 | 86 / **94** | 84 / **99** | 83 / **102** |
+| 8 | **145** / 111 | **140** / 129 | **151** / 135 |
+
+Keep it on for a few people or apps. Turn it off when about eight requests usually run together: Nadir tells you when your real use does not fit, see [Is it useful for you?](../draft-mtp-compatibility-matrix.md#is-it-useful-for-you) `Qwen4-35B-A3B` was not measured, and gets the same advice.
+
+To check on your Mac, run the same benchmark with and without the profile.
 
 ## Optional: split the accelerator
 
