@@ -1,6 +1,6 @@
 from django.urls import path
 from django.shortcuts import redirect
-from . import app_access_views, app_menu_views, mcp_servers_views, people_views, playground_views, protection_views, settings_views, skills_views, specialized_views, views
+from . import app_access_views, app_menu_views, mcp_servers_views, monitoring_views, people_views, playground_views, protection_views, settings_views, skills_views, specialized_views, views
 
 def root_redirect(request):
     if request.user.is_authenticated:
@@ -54,6 +54,11 @@ urlpatterns = [
     path('settings/restart/', settings_views.restart_view, name='settings_restart'),
     path('settings/hugging-face/save/', settings_views.save_hugging_face_key_view, name='settings_hf_save'),
     path('settings/hugging-face/remove/', settings_views.remove_hugging_face_key_view, name='settings_hf_remove'),
+    path('settings/monitoring/', monitoring_views.monitoring_view, name='settings_monitoring'),
+    path('settings/monitoring/save/', monitoring_views.save_view, name='settings_monitoring_save'),
+    path('settings/monitoring/test/', monitoring_views.test_view, name='settings_monitoring_test'),
+    path('settings/monitoring/turn/', monitoring_views.turn_view, name='settings_monitoring_turn'),
+    path('settings/monitoring/forget/', monitoring_views.forget_view, name='settings_monitoring_forget'),
     path('settings/keys/<slug:slug>/generate/', settings_views.generate_key_view, name='settings_key_generate'),
     path('settings/keys/<slug:slug>/remove/', settings_views.remove_key_view, name='settings_key_remove'),
     path('settings/keys/<slug:slug>/reveal/', settings_views.reveal_key_view, name='settings_key_reveal'),

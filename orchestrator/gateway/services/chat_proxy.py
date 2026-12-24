@@ -55,9 +55,9 @@ def _force_usage_for_telemetry() -> bool:
     from django.conf import settings
 
     from orchestrator.env_utils import env_bool
-    from orchestrator.gateway.request_timing import telemetry_enabled
+    from orchestrator.gateway.request_timing import get_active_collector, telemetry_enabled
 
-    if not telemetry_enabled():
+    if get_active_collector() is None and not telemetry_enabled():
         return False
     return env_bool(
         "NADIR_GATEWAY_TELEMETRY_FORCE_USAGE",

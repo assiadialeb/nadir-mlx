@@ -33,7 +33,7 @@
             {% include 'orchestrator/partials/icon.html' with name='people' %}<span class="app-label">People</span>
         </a>
         {% endif %}
-        <a href="{% url 'settings' %}" class="app-link" title="Settings"{% if page == 'settings' %} aria-current="page"{% endif %}>
+        <a href="{% url 'settings' %}" class="app-link" title="Settings"{% if page|slice:':8' == 'settings' %} aria-current="page"{% endif %}>
             {% include 'orchestrator/partials/icon.html' with name='settings' %}<span class="app-label">Settings</span>
         </a>
         {% endif %}
