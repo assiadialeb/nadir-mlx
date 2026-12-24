@@ -16,7 +16,14 @@ class OrchestratorConfig(AppConfig):
         from orchestrator.instance_health import should_skip_watchdog
 
         # pytest argv has no "test" token; loops would race the test database.
-        if "pytest" in sys.modules or should_skip_watchdog():
+        if "pytest" in sys.modules:
+            return
+
+        from orchestrator.backups import start_backups_if_needed
+
+        start_backups_if_needed()
+
+        if should_skip_watchdog():
             return
 
         from django.conf import settings

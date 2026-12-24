@@ -14,6 +14,7 @@ from django.db import connection
 
 from mlx_orchestrator.database import back_up_before_migrations, enable_sqlite_wal
 from orchestrator.app_access import refuse_on_network
+from orchestrator.backup_import import finish_import
 from orchestrator.log_limit import LogLimiter
 from orchestrator.models_folder import use_default_on_new_install
 from orchestrator.serve_supervisor import (
@@ -81,6 +82,10 @@ class Command(BaseCommand):
                 )
             )
 
+        # Before anything opens the database. The settings of the backup are read by a new start.
+        if finish_import():
+            self._start_again()
+
         # Once, before the children open the database at the same time.
         enable_sqlite_wal(connection)
 
@@ -126,6 +131,11 @@ class Command(BaseCommand):
 
         self._supervise(spec, commands)
 
+    @staticmethod
+    def _start_again() -> None:
+        """Same PID: whoever started serve keeps following it."""
+        os.execv(sys.executable, [sys.executable, *sys.argv])
+
     def _supervise(self, spec: ServeSpec, commands: list[list[str]]) -> None:
         """Run the children until one exits, or a stop or a restart is asked."""
         # Flag-only signal handlers: do not stop children inside the handler
@@ -166,8 +176,7 @@ class Command(BaseCommand):
                 signal.signal(RESTART_SIGNAL, signal.SIG_IGN)
                 stop_children(processes, spec=spec)
             if restart_requested and not stop_requested:
-                # Same PID: whoever started serve keeps following it.
-                os.execv(sys.executable, [sys.executable, *sys.argv])
+                self._start_again()
             if stop_requested:
                 stop_children(processes, spec=spec)
                 return
