@@ -42,10 +42,6 @@ IMAGE_NAME_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
-TTS_NAME_PATTERN = re.compile(r"kokoro", re.IGNORECASE)
-
-STT_NAME_PATTERN = re.compile(r"whisper|parakeet", re.IGNORECASE)
-
 EMBEDDING_MODEL_TYPES = {
     "bert",
     "xlm_roberta",
@@ -59,6 +55,10 @@ EMBEDDING_MODEL_TYPES = {
     "qwen3_vl",
     "llama_nemotron_vl",
 }
+
+# The parts of a config that are not about text.
+_MEDIA_KEYS = re.compile(r"vision|visual|image|img|video|audio|speech|(?:^|_)vit(?:_|$)", re.I)
+_AUDIO_MODEL_TYPES = frozenset({"whisper", "parakeet", "kokoro"})
 
 VLM_MODEL_TYPES = {
     "gemma4_unified",
@@ -329,6 +329,41 @@ def chat_template(folder: str) -> str:
     return ""
 
 
+def _has_image_part(config: dict[str, Any]) -> bool:
+    """Return True when the config describes a part that reads images, sound or video."""
+    return any(_MEDIA_KEYS.search(key) and "token" not in key for key in config)
+
+
+def writes_text_only(config: dict[str, Any]) -> bool:
+    """Return True for the config of a model that reads and writes text, and nothing else."""
+    names = tuple(str(name) for name in config.get("architectures") or ())
+    is_writer = any(name.endswith("ForCausalLM") for name in names) or "text_config" in config
+    return (is_writer or str(config.get("model_type")).endswith("_text")) and not _has_image_part(config)
+
+
+def _reads_images(path: Path, config: dict[str, Any]) -> bool:
+    """A model without its image part can still name the tokens of the images."""
+    if not _is_multimodal_model(path, config):
+        return False
+    is_known = config.get("model_type") in VLM_MODEL_TYPES or not config
+    return is_known or not ("text_config" in config and writes_text_only(config))
+
+
+def model_reads_images(model_name: str) -> bool:
+    """Return False for a text model that only mlx_vlm can serve."""
+    try:
+        path = resolve_model_dir(model_name)
+    except ValueError:
+        return True
+    config = _read_model_config(path)
+    return not config or _reads_images(path, config)
+
+
+def instance_reads_images(instance: Any) -> bool:
+    """Return True for a server that can answer about an image."""
+    return instance.launch_mode == "MULTIMODAL" and model_reads_images(instance.model_name)
+
+
 def _is_multimodal_model(path: Path, config: dict[str, Any]) -> bool:
     """Return True when the checkpoint is one mlx_vlm is meant to serve."""
     model_type = config.get("model_type", "")
@@ -369,7 +404,37 @@ def supports_multimodal_mode(model_path: os.PathLike[str] | str) -> bool:
     """Return True when the installed mlx_vlm can serve the model."""
     path = coerce_model_path(model_path)
     config = _read_model_config(path)
-    return _is_multimodal_model(path, config) and _mlx_vlm_supports_config(config)
+    if _reads_images(path, config):
+        return _mlx_vlm_supports_config(config)
+    # A text model: mlx_lm is the first choice.
+    if not writes_text_only(config) or _mlx_lm_supports_config(config):
+        return False
+    # One that still names the tokens of the images was made for mlx_vlm.
+    knows = _mlx_vlm_supports_config if _is_multimodal_model(path, config) else _mlx_vlm_has_model
+    return knows(config)
+
+
+def _mlx_vlm_has_model(config: dict[str, Any]) -> bool:
+    """Like ``_mlx_vlm_supports_config``, but only when it is sure. An accelerator is not a model."""
+    if not config.get("model_type") or config.get("model_file"):
+        return False
+    try:
+        from mlx_vlm.utils import get_model_type as resolve_vlm_model_type
+
+        return find_spec(f"mlx_vlm.models.{resolve_vlm_model_type(config)}") is not None
+    except Exception:
+        return False
+
+
+def engines_know(config: dict[str, Any]) -> list[str]:
+    """The engines that know this architecture. An engine that is not installed rules nothing out."""
+    checks = {
+        "mlx-lm": _mlx_lm_supports_config,
+        "mlx-vlm": _mlx_vlm_supports_config,
+        "mlx-embeddings": _mlx_embeddings_supports_config,
+        "mlx-audio": lambda item: item.get("model_type") in _AUDIO_MODEL_TYPES,
+    }
+    return [name for name, knows in checks.items() if knows(config)]
 
 
 def unsupported_multimodal_message(model_path: os.PathLike[str] | str) -> str:
@@ -447,36 +512,33 @@ def supports_image_mode(model_path: os.PathLike[str] | str) -> bool:
     return is_image_focused_model(model_path)
 
 
-def is_tts_focused_model(model_path: os.PathLike[str] | str) -> bool:
-    """Return True when the model should be launched as TTS, not chat."""
+def _is_audio_model(model_path: os.PathLike[str] | str, mode: str) -> bool:
+    from orchestrator.audio_models import read_audio_model
+
     path = coerce_model_path(model_path)
     if not is_model_complete(path):
         return False
-    if TTS_NAME_PATTERN.search(path.name):
-        return True
-    config = _read_model_config(path)
-    return config.get("model_type", "").lower() == "kokoro"
+    model = read_audio_model(path)
+    return model is not None and model.mode == mode
+
+
+def is_tts_focused_model(model_path: os.PathLike[str] | str) -> bool:
+    """Return True when the model should be launched as TTS, not chat."""
+    return _is_audio_model(model_path, "TTS")
 
 
 def supports_tts_mode(model_path: os.PathLike[str] | str) -> bool:
-    """Return True when the model can be served with mlx-audio Kokoro."""
+    """Return True for a voice model. ``audio_models.refusal`` says if Nadir can start it."""
     return is_tts_focused_model(model_path)
 
 
 def is_stt_focused_model(model_path: os.PathLike[str] | str) -> bool:
     """Return True when the model should be launched as STT, not chat."""
-    from orchestrator.stt_backends import detect_stt_backend
-
-    path = coerce_model_path(model_path)
-    if not is_model_complete(path):
-        return False
-    if STT_NAME_PATTERN.search(path.name):
-        return True
-    return detect_stt_backend(path) is not None
+    return _is_audio_model(model_path, "STT")
 
 
 def supports_stt_mode(model_path: os.PathLike[str] | str) -> bool:
-    """Return True when the model can be served with mlx-audio STT (Whisper/Parakeet)."""
+    """Return True for a transcription model. ``audio_models.refusal`` says if Nadir can start it."""
     from orchestrator.whisper_assets import is_stt_servable
 
     return is_stt_servable(str(coerce_model_path(model_path)))

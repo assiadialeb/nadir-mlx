@@ -18,11 +18,12 @@ from django.views.decorators.http import require_POST
 
 from mlx_orchestrator.user_settings import MODELS_DIR_KEY, read_settings_file
 
-from . import app_settings, models_folder, secret_store
+from . import app_settings, models_folder, monitoring, secret_store
 from .gpu_memory import limit_summary
 from .huggingface_client import save_huggingface_key
 from .mcp.relay import claude_configuration
 from .model_utils import get_model_folder_size_bytes
+from .people import people_exist
 from .serve_supervisor import request_stack_restart, supervising_serve_pid
 from .server_manager import get_downloaded_models
 from .ui_selectors import format_disk_size
@@ -101,6 +102,7 @@ def _render(request, *, submitted=None, errors=None, status=200, models=None):
         "gateway_key": keys[0],
         "mcp_key": keys[1],
         "hugging_face": _hugging_face_context(),
+        "monitoring": monitoring.saved_connection(),
         "claude_configuration": claude_configuration(),
         "models": models or _models_folder_context(),
         "access_fields": app_settings.form_fields("access", submitted, errors),
@@ -162,6 +164,8 @@ def remove_key_view(request, slug: str):
         messages.error(request, f"{label}: change it where it is set.")
     elif slug == "gateway" and app_settings.gateway_is_open_to_network():
         messages.error(request, "Choose “This Mac only” and restart before removing the key.")
+    elif slug == "gateway" and people_exist():
+        messages.error(request, "Remove the people first. Without this key, Nadir could not tell them apart.")
     else:
         secret_store.remove_secret(name)
         messages.success(request, f"{label} removed.")

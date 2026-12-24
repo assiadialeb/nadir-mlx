@@ -32,6 +32,10 @@
         <div class="card">
             {% for row in access_fields %}{% include 'orchestrator/partials/settings_field.html' %}{% endfor %}
             {% include 'orchestrator/partials/settings_key.html' with key=gateway_key %}
+            <div class="setting">
+                <span>Several people<span class="setting-help">Give each person and each app their own key, and choose their models.</span></span>
+                <a href="{% url 'people' %}" class="btn">People</a>
+            </div>
         </div>
     </section>
 
@@ -47,6 +51,19 @@
             </div>
             {% endif %}
             {% for row in memory_fields %}{% include 'orchestrator/partials/settings_field.html' %}{% endfor %}
+        </div>
+    </section>
+
+    <section aria-label="Other tools">
+        <h2 class="group-title">Other tools</h2>
+        <div class="card">
+            <div class="setting">
+                <span class="setting-name">Monitoring tool<span class="setting-help">Follow your models in Langfuse, LangSmith, Phoenix, Opik or another tool. It is off until you turn it on.</span></span>
+                <span class="flex flex-wrap items-center justify-end gap-2">
+                    <span class="text-slate-500">{% if not monitoring %}Not set{% elif monitoring.is_on %}{{ monitoring.kind.label }}{% else %}{{ monitoring.kind.label }}, off{% endif %}</span>
+                    <a href="{% url 'settings_monitoring' %}" class="btn">{% if monitoring %}Change…{% else %}Connect…{% endif %}</a>
+                </span>
+            </div>
         </div>
     </section>
 

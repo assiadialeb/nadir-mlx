@@ -76,7 +76,7 @@ These are **not** part of `advanced`; use the main form.
 
 `specialized` is a list, for chat models only: `name`, `system_prompt`, `temperature`, `max_tokens`, `reasoning` (`off`, `on`, or `low`, `high`, `max` for the models that always think). It has its own window, not the form. Only the gateway reads it. See [Specialized models](specialized-models.md).
 
-`protection` is the list of the [protection rules](protection-rules.md) of the model: `personal`, `secrets`, `words`, `size`. Each specialized model has its own. It is set on the **Protection** page, not in the form.
+`protection` is the list of the [protection rules](protection-rules.md) of the model: `personal`, `secrets`, `words`, `size`, and a name such as `own-1a2b3c` for each rule that you added. Each specialized model has its own. It is set on the **Protection** page, not in the form.
 
 ### TEXT & MULTIMODAL
 
@@ -122,20 +122,22 @@ A server that already has a value keeps it. Servers created before this change o
 |-------|------|-------------|
 | `default_quality` | `fast` \| `balanced` \| `quality` | Default when the API omits `quality`. |
 
-### TTS (Kokoro)
+### TTS
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `voice_id` | string | Default voice when the client omits `voice`. |
-| `speaking_rate` | float (0.25–4.0) | Speed multiplier, by steps of 0.05 in the UI. |
-| `lang_code` | string | Kokoro phonetic language code (e.g. `a`, `f`). |
+| `voice_id` | string | Default voice when the client omits `voice`. The choices are the voices of the model. |
+| `speaking_rate` | float (0.25–4.0) | Speed multiplier, by steps of 0.05 in the UI. Kokoro only. |
+| `lang_code` | string | Kokoro: phonetic language code (e.g. `a`, `f`). Qwen3-TTS: name of the language (e.g. `french`), or `auto`. |
 
-### STT (Whisper / Parakeet)
+### STT
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `language` | string | ISO code (`en`, `fr`, …). Empty = auto-detect (Whisper; ignored by Parakeet). |
+| `language` | string | ISO code (`en`, `fr`, …). Empty = auto-detect (Whisper and Qwen3-ASR; ignored by Parakeet). |
 | `chunk_duration` | float (1–120) | Audio window in seconds, by steps of 0.5 in the UI. |
+
+Voxtral Mini Realtime has neither option. A voice or transcription model of [another family](voice-models.md#other-families) has none of the options above.
 
 ### Lifecycle (`ops`)
 

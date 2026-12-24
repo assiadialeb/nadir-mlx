@@ -103,7 +103,7 @@ def _limits(spec: Any) -> dict[str, Any]:
 def _option_rows(launch_mode: str, model_name: str) -> list[dict[str, Any]]:
     # A model that always thinks has levels, the others have a switch.
     unused = "enable_thinking" if reasoning_levels(model_name) else "reasoning_effort"
-    fields = [field for field in get_fields_for_mode(launch_mode) if field.name != unused]
+    fields = [field for field in get_fields_for_mode(launch_mode, model_name) if field.name != unused]
     names = {field.name for field in fields} | {unused}
     advanced = sorted(advanced_whitelist_for_mode(launch_mode) - names)
     return [_field_row(field) for field in fields] + [_advanced_row(name) for name in advanced]

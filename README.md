@@ -53,6 +53,8 @@ To contribute, or to run Nadir without the app: [installation from source](docs/
 | **Nadir Gateway** | Single `:11380/v1` entry; alias routing; `on_demand` wake + idle offload; global concurrency queue with **interactive-before-batch** priority |
 | **Specialized models** | One loaded model under several names, each with its own instructions and settings: `qwen-code`, `qwen-support` ([examples](docs/usage/specialized-models.md)) |
 | **Protection rules** | Hide or refuse personal data, secrets, forbidden words and requests that are too long, for the models you choose ([how it works](docs/usage/protection-rules.md)) |
+| **Monitoring tool** | Send the measures of your models to Langfuse, Phoenix or another tool, and the texts, with private data hidden, for those that you choose ([how it works](docs/usage/monitoring-tools.md)) |
+| **People, groups and keys** | A key for each person and each app, and the models that each team can use ([how it works](docs/usage/people-and-keys.md)) |
 | **Batch API** | OpenAI-compatible `/v1/files` + `/v1/batches` for chat JSONL; streaming upload; incremental output; auto worker |
 | **Gateway façades** | Anthropic Messages, OpenAI Responses, Ollama `/api/*` on the same port as chat |
 | **MCP server** | Claude, Cursor and others can start, stop, tune and measure the models (`serve --with-mcp`) |
@@ -72,8 +74,8 @@ Nadir MLX supports seven inference backends, each exposing standard HTTP APIs:
 | **EMBEDDING** | [mlx-embeddings](https://github.com/Blaizzy/mlx-embeddings) | `POST /v1/embeddings` |
 | **RERANKER** | local-reranker + custom Jina server | `POST /v1/rerank` |
 | **IMAGE** | [mflux](https://github.com/filipstrand/mflux) | `POST /v1/images/generations` |
-| **TTS** | [mlx-audio](https://github.com/Blaizzy/mlx-audio) (Kokoro) | `POST /v1/audio/speech` |
-| **STT** | [mlx-audio](https://github.com/Blaizzy/mlx-audio) (Whisper / Parakeet) | `POST /v1/audio/transcriptions` |
+| **TTS** | [mlx-audio](https://github.com/Blaizzy/mlx-audio) (Kokoro / Qwen3-TTS) | `POST /v1/audio/speech` |
+| **STT** | [mlx-audio](https://github.com/Blaizzy/mlx-audio) (Whisper / Parakeet / Qwen3-ASR / Voxtral Mini Realtime) | `POST /v1/audio/transcriptions` |
 
 Reranker routing is automatic:
 
@@ -180,8 +182,8 @@ nadir-mlx/
 │   ├── embedding_server.py   # OpenAI-compatible embeddings
 │   ├── reranker_server.py    # JinaForRanking rerank API
 │   ├── image_server.py       # OpenAI-compatible image generation (mflux)
-│   ├── tts_server.py         # OpenAI-compatible TTS (Kokoro / mlx-audio)
-│   ├── stt_server.py         # OpenAI-compatible STT (Whisper / Parakeet / mlx-audio)
+│   ├── tts_server.py         # OpenAI-compatible TTS (mlx-audio)
+│   ├── stt_server.py         # OpenAI-compatible STT (mlx-audio)
 │   ├── image_model_loader.py # mflux model routing & inference helpers
 │   ├── mlx_*_launcher.py     # Subprocess entrypoints
 │   ├── batch_services.py     # OpenAI batch jobs + file metadata

@@ -7,11 +7,12 @@ from typing import Any
 
 from orchestrator.answer_defaults import CHAT_MODES
 from orchestrator.gateway.route_cache import clear_gateway_route_cache
-from orchestrator.gateway_aliases import validate_instance_gateway_aliases
+from orchestrator.gateway_aliases import instance_gateway_alias, validate_instance_gateway_aliases
 from orchestrator.instance_background import restart_instance_in_background
 from orchestrator.instance_locks import USER_ACTION_SLOT_WAIT_SECONDS, instance_slot_lock
 from orchestrator.models import InferenceInstance
-from orchestrator.protection import checked_names, keep_names, keep_protection
+from orchestrator.monitoring_names import forget_former_names
+from orchestrator.protection import checked_names, forget_rule, is_own, keep_names, keep_protection, protection_rules
 from orchestrator.server_config_schema import validate_and_normalize_server_config
 from orchestrator.server_manager import LaunchMode, stop_instance, update_stopped_instance
 
@@ -96,7 +97,11 @@ def change_protection(instance: InferenceInstance, special: str, rule: str, *, i
     Raises:
         ValueError: unknown rule or name.
         InstanceSlotBusy: a start or stop is in progress.
+        ProtectionError: the rules of the user cannot be read.
     """
+    if is_on and is_own(rule) and rule not in protection_rules():
+        raise ValueError("This rule is no longer there. Reload the page.")
+
     def changed(owner: dict[str, Any]) -> dict[str, Any]:
         others = [name for name in owner.get("protection") or [] if name != rule]
         return {**owner, "protection": checked_names([*others, rule] if is_on else others)}
@@ -113,6 +118,44 @@ def change_protection(instance: InferenceInstance, special: str, rule: str, *, i
     _change_while_running(instance, change)
 
 
+def names_that_follow(rule: str) -> list[str]:
+    """The names of the models that follow a protection rule."""
+    return [name for instance in InferenceInstance.objects.order_by("model_name", "port") for name in _followers(instance, rule)]
+
+
+def _followers(instance: InferenceInstance, rule: str) -> list[str]:
+    config = instance.server_config or {}
+    owners = [(instance_gateway_alias(instance), config)]
+    owners += [(item["name"], item) for item in config.get("specialized") or []]
+    return [name for name, owner in owners if rule in (owner.get("protection") or [])]
+
+
+def delete_rule(rule: str) -> None:
+    """Delete a protection rule of the user, for every model that follows it.
+
+    The models leave it first: a rule that is asked for and does not exist refuses the requests. Once more
+    after, for a switch turned on in the meantime.
+
+    Raises:
+        ValueError, InstanceSlotBusy, ProtectionError: the rule is still there, but some models may have left it.
+    """
+    _leave(rule)
+    forget_rule(rule)
+    _leave(rule)
+
+
+def _leave(rule: str) -> None:
+    def without(owner: dict[str, Any]) -> dict[str, Any]:
+        return {**owner, "protection": [name for name in owner.get("protection") or [] if name != rule]}
+
+    def change(config: dict[str, Any]) -> dict[str, Any]:
+        return {**without(config), "specialized": [without(item) for item in config.get("specialized") or []]}
+
+    for instance in InferenceInstance.objects.all():
+        if _followers(instance, rule):
+            _change_while_running(instance, change)
+
+
 def _change_while_running(
     instance: InferenceInstance, change: Callable[[dict[str, Any]], dict[str, Any]]
 ) -> None:
@@ -124,4 +167,5 @@ def _change_while_running(
         validate_instance_gateway_aliases(config, instance.model_name, exclude_instance_id=instance.pk)
         instance.server_config = config
         instance.save(update_fields=["server_config"])
+        forget_former_names(instance.pk, config)
     clear_gateway_route_cache()

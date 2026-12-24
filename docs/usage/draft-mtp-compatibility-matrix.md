@@ -56,7 +56,7 @@ The accelerator is inside the original version, and the model is its own `draft_
 
 ## Is it useful for you?
 
-Fast generation helps one request at a time, and slows some models down when several arrive together. Nadir looks at the real use of each server over the last 7 days. When the setting does not fit this use, the details of the model in **Models** say so, with one button:
+Fast generation helps one request at a time, and slows a model down when many arrive together: from 2 for Mistral 5, from 8 for Qwen4. Nadir looks at the real use of each server over the last 7 days. When the setting does not fit this use, the details of the model in **Models** say so, with one button:
 
 - **Turn Off**, when several requests usually run together on a model that this slows down.
 - **Turn On**, when requests come one at a time and the version includes the accelerator.

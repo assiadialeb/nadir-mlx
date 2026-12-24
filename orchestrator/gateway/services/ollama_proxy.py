@@ -9,6 +9,7 @@ from asgiref.sync import sync_to_async
 from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from starlette.responses import Response
 
+from orchestrator.gateway.caller import current_caller
 from orchestrator.gateway.request_timing import reset_request_timing, start_request_timing
 from orchestrator.gateway.protocol.chat_sse import (
     ToolCallAccumulator,
@@ -34,6 +35,7 @@ from orchestrator.gateway.router import EMBEDDINGS_PATH, GatewayRouteError
 from orchestrator.gateway.route_cache import get_route_snapshot
 from orchestrator.gateway.selectors import get_gateway_model, list_running_gateway_models
 from orchestrator.gateway.services.chat_proxy import validate_chat_target
+from orchestrator.ui_selectors import shown_mode
 from orchestrator.gateway.services.http_proxy import (
     forward_request_headers,
     prepare_upstream_body,
@@ -63,7 +65,8 @@ async def proxy_ollama_tags() -> Response:
 
 async def proxy_ollama_ps() -> Response:
     snapshot = await sync_to_async(get_route_snapshot, thread_sensitive=False)()
-    running_aliases = sorted({target.alias for target in snapshot.running_targets.values()})
+    caller = current_caller()
+    running_aliases = sorted({target.alias for target in snapshot.running_targets.values() if caller.may_use(target.alias)})
     payload = {
         "object": "list",
         "data": [
@@ -86,7 +89,8 @@ async def proxy_ollama_show(body: dict[str, Any]) -> Response:
     cleaned = name.strip()
     model = await sync_to_async(get_gateway_model, thread_sensitive=False)(cleaned)
     metadata = model.get("metadata") if isinstance(model.get("metadata"), dict) else {}
-    launch_mode = str(metadata.get("launch_mode") or "TEXT")
+    reads_images = (metadata.get("nadir") or {}).get("reads_images", True)
+    launch_mode = shown_mode(str(metadata.get("launch_mode") or "TEXT"), reads_images=reads_images)
     tool_parser_type = str(metadata.get("tool_parser_type") or "")
     return JSONResponse(
         content=ollama_show_stub(

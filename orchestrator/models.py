@@ -1,4 +1,9 @@
 from django.db import models
+from django.db.models.functions import Lower
+
+
+from orchestrator.protection import is_own, own_title
+
 
 class ModelDownload(models.Model):
     STATUS_CHOICES = [
@@ -131,11 +136,105 @@ class GatewayRequestMetric(models.Model):
 
     @property
     def protection_notes(self) -> list[str]:
-        """What the protection rules did, for the user."""
-        return [
-            "{} {} in the {}".format(*(PROTECTION_WORDS.get(part, part) for part in note.split(":")))
-            for note in self.protection.split(",") if note.count(":") == 2
-        ]
+        """What the protection rules did, for the user. His own rules have their present name."""
+        shown = []
+        for note in self.protection.split(","):
+            rule, *did = note.split(":")
+            name = own_title(rule) if is_own(rule) else PROTECTION_WORDS.get(rule, rule)
+            if len(did) == 2:
+                shown.append("{} {} in the {}".format(name, *(PROTECTION_WORDS.get(part, part) for part in did)))
+        return [*shown, "And other rules"] if self.protection.endswith(",more") else shown
+
+
+class PeopleGroup(models.Model):
+    """A team, and the models that it can use (MLX-205)."""
+
+    name = models.CharField(max_length=100)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = [Lower("name")]
+        constraints = [models.UniqueConstraint(Lower("name"), name="people_group_name")]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class GroupModel(models.Model):
+    """A model name that a group can use, in lower case: the gateway ignores the case of the names."""
+
+    group = models.ForeignKey(PeopleGroup, on_delete=models.CASCADE, related_name="models")
+    name = models.CharField(max_length=255)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [models.UniqueConstraint(fields=["group", "name"], name="group_model_once")]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class Person(models.Model):
+    """Somebody, or an app, that uses the gateway with its own keys (MLX-205)."""
+
+    name = models.CharField(max_length=100)
+    is_app = models.BooleanField(default=False)
+    # False: suspended. The keys stay, and are refused.
+    is_active = models.BooleanField(default=True)
+    groups = models.ManyToManyField(PeopleGroup, through="GroupMember", related_name="people")
+    main_group = models.ForeignKey(
+        PeopleGroup, null=True, blank=True, on_delete=models.SET_NULL, related_name="main_people",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = [Lower("name")]
+        constraints = [models.UniqueConstraint(Lower("name"), name="person_name")]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class GroupMember(models.Model):
+    """A person in a group."""
+
+    person = models.ForeignKey(Person, on_delete=models.CASCADE)
+    group = models.ForeignKey(PeopleGroup, on_delete=models.CASCADE)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["person", "group"], name="group_member_once")]
+
+    def __str__(self) -> str:
+        return f"{self.person_id} in {self.group_id}"
+
+
+class PersonKey(models.Model):
+    """A key of a person. Only its fingerprint is kept."""
+
+    person = models.ForeignKey(Person, on_delete=models.CASCADE, related_name="keys")
+    name = models.CharField(max_length=100)
+    fingerprint = models.CharField(max_length=64, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class PeopleChange(models.Model):
+    """The journal of the People page: who, what, when."""
+
+    at = models.DateTimeField(auto_now_add=True)
+    who = models.CharField(max_length=150)
+    what = models.TextField()
+
+    class Meta:
+        ordering = ["-id"]
+
+    def __str__(self) -> str:
+        return self.what
 
 
 class GatewayBatchFile(models.Model):
@@ -146,6 +245,8 @@ class GatewayBatchFile(models.Model):
     filename = models.CharField(max_length=512)
     bytes = models.BigIntegerField()
     storage_name = models.CharField(max_length=64)
+    # Who made it. Empty: the administrator.
+    person = models.ForeignKey(Person, null=True, blank=True, on_delete=models.CASCADE, related_name="batch_files")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -174,6 +275,8 @@ class GatewayBatchJob(models.Model):
     ]
 
     batch_id = models.CharField(max_length=128, unique=True, db_index=True)
+    # Who made it. Empty: the administrator.
+    person = models.ForeignKey(Person, null=True, blank=True, on_delete=models.CASCADE, related_name="batch_jobs")
     input_file = models.ForeignKey(
         GatewayBatchFile,
         on_delete=models.PROTECT,

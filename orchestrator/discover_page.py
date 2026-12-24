@@ -6,6 +6,7 @@ from typing import Any
 
 from orchestrator.mac_model_fit import hub_mac_profile_summary
 from orchestrator.model_rows import kind_choices, model_kind, model_modes
+from orchestrator.model_support import LABELS, NOT_SUPPORTED, not_supported_reason
 from orchestrator.ui_selectors import SORT_OPTIONS_HUB, format_disk_size, main_mode
 
 DEFAULT_SORT = "mac_recommended"
@@ -24,8 +25,9 @@ def _card(model: dict[str, Any]) -> dict[str, Any]:
     size = int(model["disk_size_bytes"])
     size_label = format_disk_size(size) if size else ""
     note, is_warning = _note(model)
+    is_refused = model["support"] == NOT_SUPPORTED
     return {
-        **model_kind(main_mode(model)),
+        **model_kind(main_mode(model), reads_images=model["reads_images"]),
         "repo_id": model["repo_id"],
         "name": model["name"],
         "author": model["author"],
@@ -36,6 +38,9 @@ def _card(model: dict[str, Any]) -> dict[str, Any]:
         "note": " · ".join(part for part in (note, size_label) if part),
         "is_warning": is_warning,
         "facts": _facts(model, size_label),
+        "support": LABELS[model["support"]],
+        "refusal": not_supported_reason(model["config"]) if is_refused else "",
+        "can_get": model["download_status"] in ("NOT_STARTED", "FAILED") and not is_refused,
     }
 
 
@@ -49,13 +54,14 @@ def _note(model: dict[str, Any]) -> tuple[str, bool]:
 
 
 def _facts(model: dict[str, Any], size_label: str) -> list[tuple[str, str]]:
-    kinds = [model_kind(mode)["kind"] for mode in model_modes(model)]
+    kinds = [model_kind(mode, reads_images=model["reads_images"])["kind"] for mode in model_modes(model)]
     memory = model["mac_fit_footprint_label"] if model["mac_footprint_bytes"] else ""
     facts = (
         ("This Mac", model["mac_fit_label"] or "Unknown"),
         ("Memory needed", f"About {memory}" if memory else "Unknown"),
         ("Download", f"About {size_label}" if size_label else "Unknown"),
-        ("Can be used as", ", ".join(kinds)),
+        ("Support", LABELS[model["support"]]),
+        ("Can be used as", ", ".join(dict.fromkeys(kinds))),
         ("Good for", model["use_case"] if model.get("supports_text") else ""),
         ("Parameters", model["param_size"]),
         ("Compression", f"{model['quant_bits']}-bit" if model["quant_bits"] < 16 else "None"),

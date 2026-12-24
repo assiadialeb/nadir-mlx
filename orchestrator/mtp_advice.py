@@ -1,6 +1,6 @@
 """Advise fast generation (MTP) from the way a server is really used (MLX-193).
 
-It helps one request at a time and slows several at once. The limits below were measured, so a family that was
+It helps one request at a time and slows many at once: how many depends on the family. The limits below were measured, so a family that was
 not measured gets no advice. Nothing changes by itself: the Models page shows the advice and a button.
 """
 
@@ -26,8 +26,9 @@ PERIOD = timedelta(days=7)
 FEWEST_REQUESTS = 50
 # Below this, requests almost never meet: turning it on is safe.
 _ALONE = 1.2
-# From how many requests at the same time the fast generation is slower than the usual one.
-_SLOWER_FROM = {"mistral5_vlm": 2.0}
+# From how many requests at the same time the fast generation was measured slower than the usual one.
+# Qwen4 is still faster with 4 requests, and slower with 8.
+_SLOWER_FROM = {"mistral5_vlm": 2.0, "qwen4_vlm": 8.0}
 _MTP_KEYS = ("draft_kind", "draft_model", "draft_block_size")
 
 TURN_ON = "on"

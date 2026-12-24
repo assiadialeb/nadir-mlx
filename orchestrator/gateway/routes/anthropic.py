@@ -7,18 +7,20 @@ from typing import Any
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
-from orchestrator.gateway.auth import verify_gateway_api_key
+from orchestrator.gateway.auth import identify_caller
 from orchestrator.gateway.protocol.anthropic_translate import (
     anthropic_error_envelope,
     anthropic_error_type_for_code,
 )
+from orchestrator.gateway.request_timing import note_error
 from orchestrator.gateway.router import GatewayRouteError
 from orchestrator.gateway.services.anthropic_proxy import count_anthropic_tokens, proxy_anthropic_messages
 
-router = APIRouter(dependencies=[Depends(verify_gateway_api_key)])
+router = APIRouter(dependencies=[Depends(identify_caller)])
 
 
 def _anthropic_route_error(exc: GatewayRouteError) -> JSONResponse:
+    note_error(exc.code)
     return JSONResponse(
         status_code=exc.status_code,
         content=anthropic_error_envelope(

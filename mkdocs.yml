@@ -80,9 +80,13 @@ nav:
       - Nadir Gateway: usage/nadir-gateway.md
       - Specialized models: usage/specialized-models.md
       - Protection rules: usage/protection-rules.md
+      - Voice and transcription models: usage/voice-models.md
+      - Monitoring tool: usage/monitoring-tools.md
+      - People, groups and keys: usage/people-and-keys.md
       - Integration recipes: usage/integration-recipes.md
       - MCP server: usage/mcp.md
       - Instance lifecycle: usage/instance-lifecycle.md
+      - What a model can do: usage/model-checks.md
       - Mac-fit model catalog: usage/model-catalog-mac-fit.md
       - Server config reference: usage/server-config-reference.md
       - Quality benchmarks: usage/quality-benchmarks.md

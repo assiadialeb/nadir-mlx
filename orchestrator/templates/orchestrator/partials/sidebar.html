@@ -27,7 +27,13 @@
         <a href="{% url 'protection' %}" class="app-link" title="Protection"{% if page|slice:':10' == 'protection' %} aria-current="page"{% endif %}>
             {% include 'orchestrator/partials/icon.html' with name='protection' %}<span class="app-label">Protection</span>
         </a>
-        <a href="{% url 'settings' %}" class="app-link" title="Settings"{% if page == 'settings' %} aria-current="page"{% endif %}>
+        {% people_exist as has_people %}
+        {% if has_people or page == 'people' %}
+        <a href="{% url 'people' %}" class="app-link" title="People"{% if page == 'people' or page == 'person_key_add' %} aria-current="page"{% endif %}>
+            {% include 'orchestrator/partials/icon.html' with name='people' %}<span class="app-label">People</span>
+        </a>
+        {% endif %}
+        <a href="{% url 'settings' %}" class="app-link" title="Settings"{% if page|slice:':8' == 'settings' %} aria-current="page"{% endif %}>
             {% include 'orchestrator/partials/icon.html' with name='settings' %}<span class="app-label">Settings</span>
         </a>
         {% endif %}

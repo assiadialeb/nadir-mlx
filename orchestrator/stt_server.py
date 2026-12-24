@@ -1,4 +1,4 @@
-"""OpenAI-compatible STT server (Whisper / Parakeet via mlx-audio)."""
+"""OpenAI-compatible STT server (mlx-audio)."""
 
 from __future__ import annotations
 
@@ -17,10 +17,11 @@ from fastapi import Depends, FastAPI, File, Form, UploadFile
 from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
+from orchestrator.audio_models import load_audio_model, read_audio_model, refusal
 from orchestrator.fastapi_openapi import OPENAPI_INFERENCE_ERRORS, InferenceApiError, to_http_exception
 from orchestrator.inference_auth import require_inference_api_key
 from orchestrator.security_utils import public_error_message
-from orchestrator.stt_backends import SttBackend, detect_stt_backend
+from orchestrator.stt_backends import STT_BACKENDS, SttBackend
 from orchestrator.stt_streaming import (
     SSE_MEDIA_TYPE,
     TranscriptionOptions,
@@ -41,6 +42,7 @@ app = FastAPI(title="MLX STT Server")
 _state: dict[str, object] = {}
 # Samples per second of a decoded file.
 WAVEFORM_RATE = 16_000
+_NO_SUBTITLES = "Voxtral does not say when each word is spoken: use Whisper for subtitles (srt, vtt)."
 
 
 class TranscriptionDefaults(BaseModel):
@@ -78,7 +80,7 @@ def list_models() -> dict[str, object]:
 
 def _active_backend() -> SttBackend:
     raw = _state.get("backend", "whisper")
-    if raw in ("whisper", "parakeet"):
+    if raw in STT_BACKENDS:
         return raw  # type: ignore[return-value]
     return "whisper"
 
@@ -111,18 +113,25 @@ def _decode_uploaded_audio(audio_bytes: bytes) -> np.ndarray:
 
 
 def _waveform_for_backend(waveform: np.ndarray, backend: SttBackend) -> object:
-    """Parakeet expects an mx.array; Whisper accepts numpy."""
-    if backend != "parakeet":
+    """Whisper accepts numpy; the others expect an mx.array."""
+    if backend == "whisper":
         return waveform
     import mlx.core as mx
 
     return mx.array(waveform)
 
 
+def _one_language(language: object) -> object:
+    """Qwen3-ASR gives the language of each part of the sound: the first one that it found."""
+    if not isinstance(language, list):
+        return language
+    return next((str(name).lower() for name in language if name), None)
+
+
 def _transcription_payload_from_result(result: object, *, task: str) -> dict[str, Any]:
     if hasattr(result, "text"):
         segments = list(getattr(result, "segments", None) or [])
-        language = getattr(result, "language", None)
+        language = _one_language(getattr(result, "language", None))
         text = str(result.text).strip()
         return {
             "text": text,
@@ -236,6 +245,8 @@ async def _create_stt_response(
         normalized_format = normalize_stt_response_format(response_format)
     except SttFormatError as exc:
         raise InferenceApiError(400, str(exc)) from exc
+    if options.backend == "voxtral_realtime" and normalized_format in ("srt", "vtt"):
+        raise InferenceApiError(400, _NO_SUBTITLES)
 
     audio_bytes = await file.read()
     if not audio_bytes:
@@ -370,7 +381,7 @@ async def create_transcription_stream(
 
 
 def _parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="MLX STT server (Whisper / Parakeet)")
+    parser = argparse.ArgumentParser(description="MLX STT server")
     parser.add_argument("--model", required=True, help="Local path to STT checkpoint")
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=11400)
@@ -387,22 +398,20 @@ def main() -> None:
     if not model_path.is_dir():
         raise SystemExit(f"Model path not found: {model_path}")
 
-    backend = detect_stt_backend(model_path)
-    if backend is None:
-        raise SystemExit(
-            f"Unsupported STT model at {model_path}. "
-            "Expected a Whisper or Parakeet mlx-audio checkpoint."
-        )
+    audio_model = read_audio_model(model_path)
+    if audio_model is None or audio_model.mode != "STT":
+        raise SystemExit(f"Unsupported STT model at {model_path}. Expected an mlx-audio checkpoint.")
+    if reason := refusal(model_path):
+        raise SystemExit(reason)
+    backend = audio_model.family
 
     print(f"Loading {backend} STT model from {model_path} ...")
-    from mlx_audio.utils import load_model
-
     if backend == "whisper":
         from orchestrator.whisper_assets import ensure_whisper_hf_assets
 
         ensure_whisper_hf_assets(model_path)
 
-    model = load_model(str(model_path))
+    model = load_audio_model(model_path, audio_model)
     _state["model"] = model
     _state["backend"] = backend
     _state["model_id"] = args.model_id or model_path.name
