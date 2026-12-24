@@ -69,15 +69,26 @@ This test is saved as a speed test: in **History**, the filter **Speed** shows b
 
 ### Measured results
 
-Full test on an Apple M5 Ultra, December 2026, with another model at work. The last column is the wait after a short question, at the end of 32,000 tokens.
+Full test on an Apple M5 Ultra, December 2026. The last column is the wait after a short question, at the end of 32,000 tokens.
 
 | Model | Mode | Growing | In turn | With tools | Short question |
 |-------|------|---------|---------|------------|----------------|
+| Qwen3.8-Flash-Next, 4-bit, with MTP | Multimodal | Reused | Reused | Reused | 0.34 s |
+| GLM-4.5-Air, 4-bit | Text | Reused | Reused | Reused | 0.56 s |
 | Gemma 4 E2B, 4-bit | Multimodal | Reused | Reused | Reused | About 0.2 s |
 | Gemma 4 E2B, 4-bit | Text | Reused | Reused | Reused | About 0.1 s |
 | Gemma 4 E2B, 4-bit, **Remember the start of conversations** off | Multimodal | Read again | Read again | Read again | About 1.6 s |
 
-The difference grows with the size of the model: a large one reads far more slowly than this small one.
+Another model was at work during the tests of Gemma: its times are approximate.
+
+The two large models show what is saved, and what still takes time:
+
+| Model | Reading 24,000 new tokens | Writing after 2,000 tokens | Writing after 32,000 tokens |
+|-------|---------------------------|----------------------------|-----------------------------|
+| Qwen3.8-Flash-Next, 4-bit, with MTP | 11.2 s | 50 tokens/s | 45 tokens/s |
+| GLM-4.5-Air, 4-bit | 21.6 s | 69 tokens/s | 37 tokens/s |
+
+A long new text is read once, then the next questions start in about half a second. On this Mac, the full test of these two models took about 30 seconds: the times given above are for slower Macs.
 
 ## Preset `industry_lite`
 
