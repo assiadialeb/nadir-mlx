@@ -27,7 +27,9 @@ from orchestrator.server_config_schema import (
 pytestmark = [pytest.mark.ticket("MLX-166"), pytest.mark.django_db]
 
 _KEY = "key-of-the-assistant"
-_CHANGES_OPTIONS = {"nadir_options_set", "nadir_options_undo"}
+_CHANGES_OPTIONS = {
+    "nadir_options_set", "nadir_options_undo", "nadir_specialized_set", "nadir_specialized_remove",
+}
 
 
 def call(tool: str, **arguments) -> dict:
@@ -244,7 +246,7 @@ def test_no_tool_that_reads_returns_a_key(server, monkeypatch) -> None:
     run = make_run(server)
     arguments = {
         "nadir_instance_get": {"instance_id": server.pk}, "nadir_options_get": {"instance_id": server.pk},
-        "nadir_benchmark_get": {"run_id": run.pk},
+        "nadir_specialized_list": {"instance_id": server.pk}, "nadir_benchmark_get": {"run_id": run.pk},
         "nadir_benchmarks_compare": {"first_run_id": run.pk, "second_run_id": run.pk},
     }
     with patch("orchestrator.mcp.services.httpx.Client", side_effect=httpx.ConnectError("closed")):

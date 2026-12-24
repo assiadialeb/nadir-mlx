@@ -55,6 +55,9 @@ claude mcp add --scope user --transport http nadir http://127.0.0.1:11381/mcp --
 | `nadir_options_get` | Options of a server: value, default and allowed values | |
 | `nadir_options_set` | Change options | Yes, can interrupt requests |
 | `nadir_options_undo` | Go back to the options before its last changes | Yes, can interrupt requests |
+| `nadir_specialized_list` | [Specialized models](nadir-gateway.md#4-specialized-models) of a server: names, settings, and whether each has instructions | |
+| `nadir_specialized_set` | Create a specialized model, or change it | Yes, without a restart |
+| `nadir_specialized_remove` | Remove one | Yes, without a restart |
 | `nadir_benchmark_start` | Start a benchmark (speed, quality, or long conversation), without waiting for the end | Yes, uses the model |
 | `nadir_benchmark_get` | Progress and results of a benchmark | |
 | `nadir_benchmarks_list` | Most recent benchmarks | |
@@ -64,6 +67,12 @@ claude mcp add --scope user --transport http nadir http://127.0.0.1:11381/mcp --
 Each tool tells the assistant whether it changes something, so that it can ask you first.
 
 Options apply when a model loads. On a running model, the assistant must ask for a restart, which stops the requests in progress. The last 20 changes of each server can be undone.
+
+You can also ask for a specialized model:
+
+> Create qwen-code from my Qwen model: a Python assistant that answers with code first, temperature 0.2.
+
+The assistant never reads the instructions that are already in Nadir: no tool returns them. It can replace them, not complete them, and a replaced or removed text cannot be brought back. It knows those that you write with it in the conversation.
 
 ## Cursor (`mcp.json`)
 
@@ -112,9 +121,9 @@ MCP is then at `http://127.0.0.1:8000/mcp`. Do **not** enable this on a LAN bind
 - DNS-rebinding protection is **always on**: `Host` must be loopback (or `NADIR_MCP_ALLOWED_HOSTS`); any `Origin` not in `NADIR_MCP_CORS_ORIGINS` is rejected (403).
 - Non-loopback bind without an API key is refused (`run_mcp` at startup; ASGI middleware returns 401).
 - Start/stop are powerful — treat the MCP key like a local admin credential.
-- Changing options is off until you allow it in Settings (`NADIR_MCP_CAN_CHANGE_OPTIONS`).
+- Changing options and specialized models is off until you allow it in Settings (`NADIR_MCP_CAN_CHANGE_OPTIONS`).
 - The assistant can never change these options: access from the network, the code of the model, the adapter folder and the names used by your apps. A draft model must be already downloaded.
-- No tool returns an API key.
+- No tool returns an API key, nor the instructions of a specialized model.
 
 ## Related
 

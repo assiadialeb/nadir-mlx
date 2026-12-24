@@ -70,11 +70,20 @@ def change_specialized(instance: InferenceInstance, items: Any) -> None:
         ValueError: refused by its message, or a model that does not chat.
         InstanceSlotBusy: a start or stop is in progress.
     """
-    if instance.launch_mode not in CHAT_MODES:
-        raise ValueError("Only a model that chats can be specialized.")
     if not isinstance(items, list):
         raise ValueError("The specialized models must be a list.")
-    _change_while_running(instance, lambda config: {**config, "specialized": items})
+    edit_specialized(instance, lambda _items: items)
+
+
+def edit_specialized(
+    instance: InferenceInstance, change: Callable[[list[dict[str, Any]]], list[dict[str, Any]]]
+) -> None:
+    """Change the list that is stored at this moment. Same errors as ``change_specialized``."""
+    if instance.launch_mode not in CHAT_MODES:
+        raise ValueError("Only a model that chats can be specialized.")
+    _change_while_running(
+        instance, lambda config: {**config, "specialized": change(config.get("specialized") or [])}
+    )
 
 
 def _change_while_running(

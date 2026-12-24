@@ -28,6 +28,12 @@ def reasoning_levels(model_name: str) -> tuple[str, ...]:
     return MISTRAL5_LEVELS if is_mistral5_model(path) else ()
 
 
+def reasoning_choices(instance: InferenceInstance) -> tuple[str, ...]:
+    """What a specialized model can choose: a level, or a switch."""
+    levels = reasoning_levels(instance.model_name) if instance.launch_mode == "MULTIMODAL" else ()
+    return levels or ("off", "on")
+
+
 def thinks(instance: InferenceInstance) -> bool:
     """Whether the answers of this server start with a reasoning."""
     if instance.launch_mode == "MULTIMODAL" and reasoning_levels(instance.model_name):

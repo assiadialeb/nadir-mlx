@@ -12,7 +12,7 @@ from django.views.decorators.http import require_http_methods
 from .instance_changes import change_specialized
 from .instance_locks import InstanceSlotBusy
 from .models import InferenceInstance
-from .reasoning_levels import reasoning_levels
+from .reasoning_levels import reasoning_choices
 
 
 @login_required
@@ -20,10 +20,9 @@ from .reasoning_levels import reasoning_levels
 def specialized_view(request: HttpRequest, instance_id: int) -> JsonResponse:
     instance = get_object_or_404(InferenceInstance, id=instance_id)
     if request.method == "GET":
-        levels = reasoning_levels(instance.model_name) if instance.launch_mode == "MULTIMODAL" else ()
         return JsonResponse({
             "items": (instance.server_config or {}).get("specialized") or [],
-            "reasoning": levels or ("off", "on"),
+            "reasoning": reasoning_choices(instance),
         })
     try:
         change_specialized(instance, json.loads(request.body))
