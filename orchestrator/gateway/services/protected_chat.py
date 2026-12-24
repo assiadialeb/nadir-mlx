@@ -149,7 +149,7 @@ class _Guard:
         return [
             {**call, "function": {
                 **call["function"],
-                "arguments": check_sent_to_tool(self._answer, call["function"].get("arguments") or ""),
+                "arguments": check_sent_to_tool(self._answer, self._values, call["function"].get("arguments") or ""),
             }}
             for call in calls
         ]

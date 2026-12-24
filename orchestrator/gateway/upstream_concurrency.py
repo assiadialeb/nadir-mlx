@@ -8,9 +8,10 @@ waiters are preferred; batch traffic is capped by ``NADIR_GATEWAY_BATCH_MAX_SHAR
 from __future__ import annotations
 
 import time
+from collections import Counter
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import AsyncIterator
+from typing import TYPE_CHECKING, AsyncIterator
 
 from django.conf import settings
 
@@ -21,6 +22,9 @@ from orchestrator.gateway.gpu_scheduler import (
     current_request_priority,
 )
 from orchestrator.gateway.router import GatewayTarget
+
+if TYPE_CHECKING:
+    from orchestrator.gateway.request_timing import RequestTimingCollector
 
 MSG_QUEUE_TIMEOUT = (
     "Timed out waiting for an upstream inference slot. "
@@ -37,6 +41,12 @@ class _CoordinatorHolder:
 
 
 _shared = _CoordinatorHolder()
+# Requests by server, those that wait for their turn included.
+_in_progress: Counter[int] = Counter()
+
+
+def requests_in_progress(instance_id: int) -> bool:
+    return _in_progress[instance_id] > 0
 
 
 def _read_positive_int(raw_value: object) -> int | None:
@@ -155,6 +165,29 @@ async def upstream_concurrency_slot(target: GatewayTarget) -> AsyncIterator[None
     if collector is not None:
         collector.mark_queue_enter()
     coordinator = _get_coordinator()
+    _in_progress[target.instance_id] += 1
+    try:
+        await _wait_for_a_slot(coordinator, target, instance_limit, priority, deadline, collector)
+        try:
+            yield
+        finally:
+            coordinator.release(
+                instance_id=target.instance_id,
+                instance_limit=instance_limit,
+                priority=priority,
+            )
+    finally:
+        _in_progress[target.instance_id] -= 1
+
+
+async def _wait_for_a_slot(
+    coordinator: GatewayUpstreamScheduler,
+    target: GatewayTarget,
+    instance_limit: int | None,
+    priority: RequestPriority,
+    deadline: float,
+    collector: RequestTimingCollector | None,
+) -> None:
     try:
         await coordinator.acquire(
             instance_id=target.instance_id,
@@ -168,14 +201,6 @@ async def upstream_concurrency_slot(target: GatewayTarget) -> AsyncIterator[None
         raise UpstreamQueueTimeoutError(MSG_QUEUE_TIMEOUT) from exc
     if collector is not None:
         collector.mark_queue_acquired()
-    try:
-        yield
-    finally:
-        coordinator.release(
-            instance_id=target.instance_id,
-            instance_limit=instance_limit,
-            priority=priority,
-        )
 
 
 class UpstreamQueueTimeoutError(Exception):

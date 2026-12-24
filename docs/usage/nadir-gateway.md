@@ -84,6 +84,8 @@ Example response:
 
 Only **RUNNING** instances appear. Internal ports are never returned.
 
+`metadata.nadir.capabilities` tells if the model uses tools, answers in JSON, thinks and reads images: see [What a model can do](model-checks.md#for-your-apps).
+
 ### 4. Specialized models
 
 One loaded model can answer under several names, each with its own instructions: `qwen-code`, `qwen-support`. Your apps see each name as a model of its own, and the model is loaded only once.

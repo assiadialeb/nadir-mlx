@@ -1,4 +1,5 @@
 {% extends 'orchestrator/base.html' %}
+{% load static %}
 
 {% block title %}Protection — Nadir MLX{% endblock %}
 
@@ -18,7 +19,7 @@
         <div class="card overflow-x-auto">
             <table class="min-w-full text-left text-sm">
                 <thead class="border-b border-slate-200 text-xs text-slate-500">
-                    <tr><th class="px-4 py-2 font-semibold">Model</th>{% for title in titles %}<th class="px-2 py-2 font-semibold">{{ title }}</th>{% endfor %}</tr>
+                    <tr><th class="px-4 py-2 font-semibold">Model</th>{% for switch in models.0.switches %}<th class="px-2 py-2 font-semibold">{{ switch.title }}</th>{% endfor %}</tr>
                 </thead>
                 <tbody>
                     {% for model in models %}
@@ -103,8 +104,45 @@
             <div class="flex justify-end px-4 py-3 border-t border-slate-200"><button type="submit" class="btn btn--main">Save</button></div>
         </form>
         {% endfor %}
+    </section>
+
+    <section aria-labelledby="own-title" class="space-y-4" id="own">
+        <div class="flex flex-wrap items-center gap-2">
+            <h2 class="group-title flex-1" id="own-title">Your own rules</h2>
+            {% if can_add %}<button type="button" class="btn" data-sheet="rule-sheet">Add a Rule</button>{% else %}<span class="text-xs text-slate-500">{{ most_rules }} rules: the most you can have.</span>{% endif %}
+        </div>
+        {% for row in own %}
+        <details class="card" id="rule-{{ row.name }}"{% if row.fields.error %} open{% endif %}>
+            <summary class="px-4 py-3 text-sm font-semibold">{{ row.title }}<span class="setting-help font-normal">{{ row.count }} line{{ row.count|pluralize }} · hidden as [{{ row.label }}_1] · {% if row.models %}used by {{ row.models|join:", " }}{% else %}not used yet{% endif %}</span></summary>
+            <form method="post" action="{% url 'protection_rule' row.name %}" class="px-4 py-3 space-y-4 border-t border-slate-200">
+                {% include 'orchestrator/partials/own_rule_fields.html' with fields=row.fields %}
+                <div class="flex justify-end"><button type="submit" class="btn btn--main">Save</button></div>
+            </form>
+            <form method="post" action="{% url 'protection_delete' row.name %}" class="px-4 py-3 border-t border-slate-200" data-confirm="{% if row.models %}It is used by: {{ row.models|join:", " }}. These models no longer follow it.{% else %}No model uses it.{% endif %} This cannot be undone." data-title="Delete {{ row.title }}?" data-button="Delete">
+                {% csrf_token %}
+                <button type="submit" class="btn btn--remove">Delete This Rule</button>
+            </form>
+        </details>
+        {% empty %}
+        <p class="card p-4 text-sm text-slate-500">None yet. Add one to find your customer numbers or the names of your projects, for example.</p>
+        {% endfor %}
         <p class="text-xs text-slate-500">Hide: the model reads [EMAIL_1] instead of the value, and your app gets the real one back in the answer. A tool gets [EMAIL_1] too, and may fail because of it. Images and sound are not read.</p>
     </section>
     {% endif %}
 </div>
+
+{% if rules and can_add %}
+<dialog class="sheet" id="rule-sheet" aria-labelledby="rule-sheet-title"{% if new.error %} data-open{% endif %}>
+    <form method="post" action="{% url 'protection_add' %}" class="space-y-4">
+        <h2 id="rule-sheet-title" class="text-base font-bold">Add a rule</h2>
+        {% include 'orchestrator/partials/own_rule_fields.html' with fields=new %}
+        <div class="flex justify-end gap-2">
+            <button type="button" class="btn" data-close>Cancel</button>
+            <button type="submit" class="btn btn--main">Add</button>
+        </div>
+    </form>
+</dialog>
+{% endif %}
+{% include 'orchestrator/partials/confirm_sheet.html' %}
+<script src="{% static 'orchestrator/js/sheets.js' %}" defer></script>
 {% endblock %}

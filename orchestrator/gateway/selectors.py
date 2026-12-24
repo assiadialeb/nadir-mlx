@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import replace
+from typing import Any
 
 from orchestrator.answer_defaults import CHAT_MODES
 from orchestrator.gateway.caller import check_may_use, current_caller, unknown_model
@@ -27,6 +28,7 @@ from orchestrator.lifecycle_selectors import (
     speculative_wake_enabled,
     warmup_on_load_enabled,
 )
+from orchestrator.model_check import capabilities, read_checks
 from orchestrator.models import InferenceInstance
 from orchestrator.specialized_models import find_specialized
 from orchestrator.security_utils import validate_server_bind_host
@@ -117,8 +119,9 @@ def _gateway_target_from_instance(instance: InferenceInstance) -> GatewayTarget:
     )
 
 
-def _nadir_model_metadata(instance: InferenceInstance) -> dict[str, object]:
+def _nadir_model_metadata(instance: InferenceInstance, checks: dict[str, dict[str, Any]]) -> dict[str, object]:
     config = instance.server_config or {}
+    can_do = capabilities(instance, checks)
     return {
         "launch_mode": instance.launch_mode,
         "tool_parser_type": str(config.get("tool_parser_type") or ""),
@@ -129,6 +132,7 @@ def _nadir_model_metadata(instance: InferenceInstance) -> dict[str, object]:
             "pinned": is_pinned_lifecycle(instance.server_config),
             "warmup_on_load": warmup_on_load_enabled(instance.server_config),
             "speculative_wake": speculative_wake_enabled(instance.server_config),
+            **({"capabilities": can_do} if can_do else {}),
         },
     }
 
@@ -165,7 +169,9 @@ def _append_model_entry(
     seen_model_aliases: set[str],
     instance: InferenceInstance,
     created_at: int,
+    checks: dict[str, dict[str, Any]],
 ) -> None:
+    metadata = _nadir_model_metadata(instance, checks)
     for alias in instance_gateway_aliases(instance):
         alias_key = alias.casefold()
         if alias_key in seen_model_aliases:
@@ -177,7 +183,7 @@ def _append_model_entry(
                 "object": "model",
                 "created": created_at,
                 "owned_by": "nadir",
-                "metadata": _nadir_model_metadata(instance),
+                "metadata": metadata,
             }
         )
 
@@ -195,8 +201,9 @@ def build_route_snapshot_from_db() -> RouteCacheSnapshot:
         _record_alias_status(alias_status, instance)
         _register_running_aliases(running_targets, instance)
 
+    checks = read_checks()
     for instance in sorted(instances, key=lambda row: row.model_name):
-        _append_model_entry(model_entries, seen_model_aliases, instance, created_at)
+        _append_model_entry(model_entries, seen_model_aliases, instance, created_at, checks)
 
     return RouteCacheSnapshot(
         built_at=time.monotonic(),
