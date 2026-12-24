@@ -225,8 +225,15 @@ async def resolve_target_from_model(model: object) -> GatewayTarget:
         )
     collector = get_active_collector()
     wake_started = time.perf_counter()
-    target = await sync_to_async(ensure_instance_ready, thread_sensitive=False)(model)
+    try:
+        target = await sync_to_async(ensure_instance_ready, thread_sensitive=False)(model)
+    except GatewayRouteError as error:
+        # Any text can be there when Nadir does not know this name.
+        if collector is not None and error.code != "model_not_found":
+            collector.asked = model.strip()
+        raise
     if collector is not None:
+        collector.asked = model.strip()
         # cold_start may already be set inside lifecycle wake path.
         if collector.wake_ms is None:
             collector.mark_wake(

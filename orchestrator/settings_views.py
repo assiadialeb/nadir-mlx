@@ -18,7 +18,7 @@ from django.views.decorators.http import require_POST
 
 from mlx_orchestrator.user_settings import MODELS_DIR_KEY, read_settings_file
 
-from . import app_settings, models_folder, secret_store
+from . import app_settings, models_folder, monitoring, secret_store
 from .gpu_memory import limit_summary
 from .huggingface_client import save_huggingface_key
 from .mcp.relay import claude_configuration
@@ -101,6 +101,7 @@ def _render(request, *, submitted=None, errors=None, status=200, models=None):
         "gateway_key": keys[0],
         "mcp_key": keys[1],
         "hugging_face": _hugging_face_context(),
+        "monitoring": monitoring.saved_connection(),
         "claude_configuration": claude_configuration(),
         "models": models or _models_folder_context(),
         "access_fields": app_settings.form_fields("access", submitted, errors),

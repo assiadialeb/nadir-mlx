@@ -6,7 +6,7 @@ For a server or a scripted installation, environment variables are loaded from `
 
 ## Settings page
 
-For administrators (staff users). It covers the gateway API key, the models folder, the Hugging Face key, network access, memory to keep free, idle models, simultaneous requests, image retention, fastest downloads, ports and the MCP server.
+For administrators (staff users). It covers the gateway API key, the models folder, the Hugging Face key, network access, memory to keep free, idle models, simultaneous requests, image retention, fastest downloads, ports, the MCP server and the [monitoring tool](usage/monitoring-tools.md).
 
 - **Priority:** the environment, then `.env`, then the Settings page, then the default. A value set in the environment or `.env` is shown as locked, with its origin.
 - **Storage:** `data/settings.json` (mode 600). API keys are in the macOS Keychain, under "Nadir MLX", never in this file. On a system without a Keychain, set them in `.env`.
@@ -42,6 +42,14 @@ Most models need no account. Some ask you to accept conditions first, and others
 - **Without the page:** `HF_TOKEN` in the environment or `.env` wins over the saved key. Without either, Nadir uses the sign-in of the `hf auth login` command, if there is one.
 - **Search:** it uses the key too, when there is one.
 - **Fastest downloads:** in **Settings > Advanced**, or `HF_XET_HIGH_PERFORMANCE=1`. A download then uses all the network and more of the Mac. It is off by default, and applies after a restart. It replaces `hf-transfer`, which Hugging Face no longer uses.
+
+## Monitoring tool
+
+Choose the tool in **Settings > Other tools**: see [Monitoring tool](usage/monitoring-tools.md). The choice is in `data/monitoring.json`, and the keys in the Keychain.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `NADIR_MONITORING_KEYS` | — | Keys of the tool, in place of those of the page. For Langfuse: the public key, `:`, then the secret key |
 
 ## Django
 

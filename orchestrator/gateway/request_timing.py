@@ -105,6 +105,8 @@ class RequestTimingCollector:
     stream: bool
     request_id: str = field(default_factory=lambda: uuid.uuid4().hex)
     alias: str = ""
+    # The name that the app gave: another name of the model, or a specialized one.
+    asked: str = ""
     instance_id: int | None = None
     started_mono: float = field(default_factory=time.perf_counter)
     started_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
@@ -124,6 +126,8 @@ class RequestTimingCollector:
     protection: set[str] = field(default_factory=set)
     # When True, strip mlx usage-only SSE chunks from the client stream (C1).
     strip_usage_only: bool = False
+    # Written in the history of Nadir. False when only the monitoring tool of the user wants the measures.
+    is_kept: bool = True
     _finalized: bool = False
 
     def mark_queue_enter(self) -> None:
@@ -151,6 +155,8 @@ class RequestTimingCollector:
         event = parse_chat_sse_line(line)
         if event is None:
             return
+        if event.error is not None:
+            self.set_error("upstream_error")
         if event.usage:
             self.apply_usage(event.usage)
         now = time.perf_counter()
@@ -232,6 +238,8 @@ class RequestTimingCollector:
             return None
         self._finalized = True
         snap = self.snapshot()
+        if not self.is_kept:
+            return snap
         logger.info("gateway_request_timing %s", snap.as_log_fields())
         try:
             from orchestrator.gateway_telemetry_services import schedule_gateway_request_timing
@@ -244,6 +252,11 @@ class RequestTimingCollector:
 
 def start_request_timing(*, endpoint: str, stream: bool) -> RequestTimingCollector | None:
     """Begin collecting timing for the current context; no-op when disabled."""
+    followed = get_active_collector()
+    if followed is not None and not followed.endpoint:
+        # Opened by the middleware for the monitoring tool: one collector serves both.
+        followed.endpoint, followed.stream, followed.is_kept = endpoint, stream, telemetry_enabled()
+        return followed
     if not telemetry_enabled():
         return None
     collector = RequestTimingCollector(endpoint=endpoint, stream=stream)
@@ -251,8 +264,27 @@ def start_request_timing(*, endpoint: str, stream: bool) -> RequestTimingCollect
     return collector
 
 
+def follow_request() -> RequestTimingCollector:
+    """Measure a request for the monitoring tool of the user (MLX-201), whatever its route."""
+    # Without a token: the end of a route does not end it.
+    collector = RequestTimingCollector(endpoint="", stream=False, is_kept=False)
+    _active_collector.set(collector)
+    return collector
+
+
+def stop_following() -> None:
+    _active_collector.set(None)
+
+
 def get_active_collector() -> RequestTimingCollector | None:
     return _active_collector.get()
+
+
+def note_error(code: str) -> None:
+    """The type of an error that a route found, for the request in progress."""
+    collector = get_active_collector()
+    if collector is not None:
+        collector.set_error(code)
 
 
 def reset_request_timing(collector: RequestTimingCollector | None) -> None:
