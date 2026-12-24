@@ -254,6 +254,14 @@ MODE_FIELDS: tuple[ConfigFieldSpec, ...] = (
         help_text="When the app does not say.",
     ),
     ConfigFieldSpec(
+        name="voice_description",
+        label="Description of the voice",
+        widget="text",
+        modes=("TTS",),
+        placeholder="A woman of about forty, low and calm voice",
+        help_text="When the app does not say. Age, tone, pace, mood… The voice changes a little at each request.",
+    ),
+    ConfigFieldSpec(
         name="speaking_rate",
         label="Speed",
         widget="number",

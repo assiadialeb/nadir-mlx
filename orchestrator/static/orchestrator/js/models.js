@@ -86,7 +86,7 @@
 
     function createInput(field) {
         const input = field.widget === 'select' ? createChoice(field) : createEntry(field);
-        if (input.type !== 'checkbox') input.className = 'field w-44';
+        if (input.type !== 'checkbox') input.className = field.name === 'voice_description' ? 'field w-72' : 'field w-44';
         input.id = `config_${field.name}`;
         input.name = `config_${field.name}`;
         return input;

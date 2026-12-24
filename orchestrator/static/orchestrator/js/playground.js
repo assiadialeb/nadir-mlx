@@ -66,6 +66,18 @@
         voiceChoice.value = chosen;
         if (voiceChoice.selectedIndex < 0) voiceChoice.value = '';
         byId('chat-speed-row').hidden = ownVoices() !== undefined;
+        const isDescribed = 'described' in (model.selectedOptions[0]?.dataset ?? {});
+        byId('chat-voice-row').hidden = isDescribed;
+        byId('chat-description-row').hidden = !isDescribed;
+    }
+
+    const description = byId('chat-description');
+    for (const example of byId('chat-descriptions').children) {
+        example.addEventListener('click', () => {
+            description.value = example.textContent;
+            // As if it was typed: the page keeps it.
+            description.dispatchEvent(new Event('input', { bubbles: true }));
+        });
     }
 
     function refresh() {
@@ -210,7 +222,7 @@
     }
 
     async function makeSound(speaker, words, signal) {
-        const response = await post({ model: Number(speaker), text: words, voice: '', speed: null }, signal);
+        const response = await post({ model: Number(speaker), text: words, voice: '', speed: null, description: description.value }, signal);
         await check(response);
         for await (const event of events(response)) {
             if (event.error) throw new Error(event.error);
@@ -481,7 +493,7 @@
     const REQUESTS = {
         chat: chatRequest,
         image: (turn) => ({ prompt: turn.text, size: byId('chat-size').value, quality: byId('chat-quality').value }),
-        speech: (turn) => ({ text: turn.text, voice: byId('chat-voice').value, speed: number('chat-speed') }),
+        speech: (turn) => ({ text: turn.text, voice: byId('chat-voice').value, speed: number('chat-speed'), description: description.value }),
         transcription: (turn) => ({ sound: turn.sound, language: byId('chat-language').value }),
     };
 

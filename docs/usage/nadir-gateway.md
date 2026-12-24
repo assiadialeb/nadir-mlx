@@ -293,7 +293,7 @@ curl http://127.0.0.1:11380/v1/audio/speech \
   --output speech.wav
 ```
 
-OpenAI voice names (`alloy`, `nova`, …) are mapped to a voice of the model server-side. Qwen3-TTS has its own voices and ignores `speed`: see [Voice and transcription models](voice-models.md).
+OpenAI voice names (`alloy`, `nova`, …) are mapped to a voice of the model server-side. Qwen3-TTS has its own voices and ignores `speed`. Its VoiceDesign version takes the description of a voice in `instructions`. See [Voice and transcription models](voice-models.md).
 
 ### Speech-to-text (STT)
 

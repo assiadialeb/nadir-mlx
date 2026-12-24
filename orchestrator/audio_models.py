@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -38,13 +39,14 @@ _FIRST_FAMILIES: tuple[tuple[str, AudioMode], ...] = ((KOKORO, "TTS"), (PARAKEET
 _PARAKEET_CLASSES = ("EncDecRNNTBPEModel", "EncDecHybridRNNTCTCBPEModel", "EncDecCTCModelBPE")
 _ENGINE_MODES: dict[str, AudioMode] = {"tts": "TTS", "stt": "STT"}
 
+# What the options of the model say of its voice, for the voice server.
+VOICE_DESCRIPTION_ENV = "NADIR_VOICE_DESCRIPTION"
+LONGEST_DESCRIPTION = 1000
+# The version of Qwen3-TTS named VoiceDesign.
+_DESCRIBED = "voice_design"
 _NEEDS_RECORDING = (
     "This voice model has no voice of its own: it copies the one of a recording, "
-    "which Nadir does not do. Choose a model with ready-made voices, such as Kokoro or Qwen3-TTS CustomVoice."
-)
-_NEEDS_DESCRIPTION = (
-    "This version of Qwen3-TTS needs the description of a voice, which Nadir does not send. "
-    "Choose the one named CustomVoice."
+    "which Nadir does not do. Choose Kokoro, or Qwen3-TTS CustomVoice or VoiceDesign."
 )
 _NEEDS_CODE = (
     "This model needs to run the code that comes with it. "
@@ -135,6 +137,23 @@ def _asks_for_code(path: Path) -> bool:
     return False
 
 
+def _qwen3_version(model_path: Path) -> str:
+    return str(read_config(model_path).get("tts_model_type") or "base")
+
+
+def is_voice_described(model_path: Path) -> bool:
+    """This model has no list of voices: a text describes the one to use (MLX-220)."""
+    model = read_audio_model(model_path)
+    return model is not None and model.family == QWEN3_TTS and _qwen3_version(model_path) == _DESCRIBED
+
+
+def refusal_before_download(name: str, engine_type: str = "") -> str:
+    """The same as ``refusal`` for a model of Hugging Face, whose name is all that is known. Empty: it can be tried."""
+    words = re.split(r"[^a-z0-9]+", f"{name} {engine_type}".lower())
+    copies = "chatterbox" in words or ({"qwen3", "tts", "base"} <= set(words))
+    return _NEEDS_RECORDING if copies else ""
+
+
 def refusal(model_path: Path | str) -> str:
     """Why Nadir cannot start this audio model. Empty when it can try."""
     path = Path(model_path)
@@ -144,9 +163,8 @@ def refusal(model_path: Path | str) -> str:
     if model.engine_type.startswith("chatterbox"):
         return _NEEDS_RECORDING
     if model.family == QWEN3_TTS:
-        version = read_config(path).get("tts_model_type") or "base"
-        if version != "custom_voice":
-            return _NEEDS_DESCRIPTION if version == "voice_design" else _NEEDS_RECORDING
+        if _qwen3_version(path) not in ("custom_voice", _DESCRIBED):
+            return _NEEDS_RECORDING
     return _NEEDS_CODE if _asks_for_code(path) else ""
 
 

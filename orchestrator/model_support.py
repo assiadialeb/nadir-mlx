@@ -13,6 +13,7 @@ from urllib.parse import quote
 
 import requests
 
+from orchestrator.audio_models import refusal_before_download
 from orchestrator.huggingface_client import huggingface_get
 from orchestrator.model_registry import get_registry_family, resolve_registry_family
 from orchestrator.model_utils import engines_know, writes_text_only
@@ -59,6 +60,8 @@ def hub_support(name: str, mode: str, config: dict[str, Any], *, is_mlx: bool = 
 
 
 def _level(name: str, mode: str, config: dict[str, Any]) -> str:
+    if refusal_before_download(name, str(config.get("model_type") or "")):
+        return NOT_SUPPORTED
     if mode not in _CHAT_MODES:
         # Its files do not always tell the architecture: Nadir only knows those that it tried.
         return TUNED if _is_tuned(name, mode) else UNKNOWN
@@ -72,7 +75,9 @@ def _level(name: str, mode: str, config: dict[str, Any]) -> str:
     return TUNED if _is_tuned(name, mode) else SAFE
 
 
-def not_supported_reason(config: dict[str, Any]) -> str:
+def not_supported_reason(name: str, config: dict[str, Any]) -> str:
+    if reason := refusal_before_download(name, str(config.get("model_type") or "")):
+        return reason
     return f"No engine of Nadir knows its architecture: {config['model_type']}."
 
 
@@ -110,8 +115,9 @@ def refuse_unknown_architecture(repo_id: str, mode: str) -> None:
     Raises:
         ValueError: no engine can run this model.
     """
-    if mode not in _CHAT_MODES:
-        return
-    config = hub_config(repo_id)
-    if hub_support(repo_id.split("/")[-1], mode, config) == NOT_SUPPORTED:
-        raise ValueError(f"{repo_id} was not downloaded. {not_supported_reason(config)}")
+    name = repo_id.split("/")[-1]
+    # The name is enough for a voice: nothing is asked.
+    is_asked = mode in _CHAT_MODES and not refusal_before_download(name)
+    config = hub_config(repo_id) if is_asked else {}
+    if hub_support(name, mode, config) == NOT_SUPPORTED:
+        raise ValueError(f"{repo_id} was not downloaded. {not_supported_reason(name, config)}")
