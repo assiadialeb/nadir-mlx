@@ -63,6 +63,11 @@ const ROLES = {
     'chart-slate': ['#65656b', '#aeaeb4'],
     'chart-amber': ['#b45309', '#fbbf24'],
     'chart-orange': ['#d97706', '#fbbf24'],
+    // The series of one chart, in this order: neighbours stay easy to tell apart for the colour-blind.
+    'chart-1': ['#257de0', '#338ced'],
+    'chart-2': ['#f47230', '#e76624'],
+    'chart-3': ['#00b894', '#00a888'],
+    'chart-other': ['#9a9aa1', '#8e8e95'],
 };
 
 const channels = (hex) => {

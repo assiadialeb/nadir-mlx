@@ -1,6 +1,6 @@
 # Usage
 
-See who uses which model, and how much. Nadir counts the requests of your apps. It never keeps the questions or the answers.
+See who uses which model, how much, and when. Nadir counts the requests of your apps. It never keeps the questions or the answers.
 
 **Usage** is in the sidebar when there are [people](people-and-keys.md).
 
@@ -34,11 +34,21 @@ The number of tokens comes from the model. When it gives none, Nadir makes an es
 
 A request counts for the **main group** that the person has at that moment. If you change their main group later, the past lines do not move.
 
-## Look at a period
+## The chart
 
-Choose the period, a person, a group or a model above the tables. **Export as CSV** gives the same selection in a file for a spreadsheet, with one line for each day, person, key, group and model.
+1. Choose the period: **Day**, **Month**, **Year** (January to December), **12 months** (the last ones) or **Dates…**. The arrows go to the one before or after. A day is shown by hour, a month by day, a year by month.
+2. Choose what to count: **Cost** (when a [price](prices-and-budgets.md) is set), **Tokens**, **Requests**, and **Images**, **Characters** or **Recordings** when there are some.
+3. Choose **Each day** for a column a day, or **Since the 1st** for the total that grows during the month.
 
-To see costs, and to limit them, read [Prices and budgets](prices-and-budgets.md).
+The three largest models have a colour, the others are together in grey. Choose **People and apps** or **Groups** under the chart to compare them instead. Under **Tokens**, **Read and written apart** shows what comes from the cache.
+
+**To follow one person, one group or one model**, click its name in the table, or choose it in the menus. **Show all** goes back.
+
+**To see a budget in the chart**, choose the person or the group, this month, and **Since the 1st**. A dashed line shows the budget. A budget in money is in **Cost**, a budget in tokens in **Tokens**.
+
+**Numbers of the chart**, under it, gives each column as text. **Export as CSV** gives the same selection in a file for a spreadsheet, with one line for each day, person, key, group and model.
+
+The hours and the days follow the clock of the Mac.
 
 ## When somebody leaves
 
@@ -46,7 +56,7 @@ When you remove a person, what they used stays in the totals under **Removed per
 
 ## How long it is kept
 
-After 13 months, the lines of each day become totals: one for each person, key, group and model. To change this time: **Settings**, **Advanced**, **Keep the detail of the usage**.
+After 13 months, the lines of each day become totals: one for each person, key, group and model. The chart of such a day cannot show its hours any more. To change this time: **Settings**, **Advanced**, **Keep the detail of the usage**.
 
 ## If Nadir stops
 
