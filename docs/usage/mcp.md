@@ -20,8 +20,8 @@ With an [installation from source](../from-source.md), `python manage.py serve -
 The Claude app cannot open a local address by itself, so Nadir comes with a small relay that Claude starts.
 
 1. In Nadir, **Settings > Advanced > Connect the Claude app**: click **Copy**.
-2. In the Claude app, **Settings > Developer > Edit Config** opens the folder of `claude_desktop_config.json`.
-3. Open this file and paste. If it already has an `mcpServers` part, add only the `nadir` entry to it.
+2. In the Finder, **Go > Go to Folder…**, paste `~/Library/Application Support/Claude/` and press Return.
+3. Open `claude_desktop_config.json` with a text editor, or create it if it is not there, and paste. If it already has content, keep it: add only the `nadir` entry to its `mcpServers` part, or the whole `mcpServers` part if there is none.
 4. Quit Claude and open it again.
 
 The file holds no key: the relay reads it from the Keychain. If you set the key as an environment variable, put it in the `.env` file of Nadir, or the relay cannot find it.
