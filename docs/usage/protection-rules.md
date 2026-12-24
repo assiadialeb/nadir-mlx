@@ -13,7 +13,7 @@ Rules that read what your apps send to a model, and what it answers. They can hi
 
 Each specialized model has its own choice. A new one starts with the rules of its model. The **Other names** of a model always follow its rules.
 
-## The four rules
+## The four ready-made rules
 
 | Rule | What it finds | At first |
 |---|---|---|
@@ -26,6 +26,33 @@ IBAN, bank cards and social security numbers have control digits. Nadir checks t
 
 The settings of a rule are the same for all the models that use it.
 
+## Add your own rules
+
+A rule of your own has its name, its actions and its switch for each model, apart from the four others. For example, to keep your customer numbers from the model:
+
+1. In **Protection**, under **Your own rules**, choose **Add a Rule**.
+2. Name it `Customer number`.
+3. In **Formats**, write `CUST-####`. In **Words**, you can add the names of some customers, one per line.
+4. Keep **Hide** in the question and **Do nothing** in the answer, then choose **Add**.
+5. Paste `Is CUST-1234 late?` in **Try**: the number is found by *Customer number*.
+6. In the first table, turn on *Customer number* for each model that needs it. A new rule is off everywhere.
+
+The model now reads `Is [CUSTOMER_NUMBER_1] late?`, and your app gets `CUST-1234` back in the answer. The mark comes from the name of the rule, without accents. Two rules cannot give the same mark.
+
+| In a format | It finds |
+|---|---|
+| `#` | One digit, from 0 to 9 |
+| `*` | Any run of letters, digits, `-` and `_`. Only one in a format |
+| A letter, a digit, or one of `_ . / : + = -` | Itself, with the same capitals |
+
+A format must have at least two fixed characters, or three `#`: without them, it would find too many things. It has no space. A word can have spaces and any sign, and capitals do not count. Both are found alone, not inside a longer word: a word is not found in a sentence written without spaces, as in Chinese.
+
+You can have 20 rules, with 200 lines in each and 200 characters in a line.
+
+To change or rename a rule, open it on the same page. The models that use it keep it. **Delete This Rule** says which models use the rule, then removes it from them.
+
+If two rules find the same text, the strongest action wins: refuse, then hide, then note.
+
 ## What a rule can do
 
 | Action | Result |
@@ -35,7 +62,7 @@ The settings of a rule are the same for all the models that use it.
 | **Hide** | The value is replaced: see below |
 | **Refuse** | The app receives an error with a message |
 
-In **Activity**, the Protection column gives the rule, never the value. The value is not in the logs either.
+In **Activity**, the Protection column gives the name of the rule, never the value. The value is not in the logs either.
 
 ## How a value is hidden
 
