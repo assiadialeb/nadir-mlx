@@ -16,6 +16,7 @@ from typing import Any
 import httpx
 
 from orchestrator.batch_services import local_gateway_url
+from orchestrator.conversation_summary import summary_message
 from orchestrator.gateway_client_auth import gateway_auth_headers
 from orchestrator.gateway.protocol.chat_sse import ToolCallAccumulator
 from orchestrator.lifecycle_selectors import is_on_demand_lifecycle
@@ -30,13 +31,14 @@ from orchestrator.playground_tools import (
     tools_request,
     usable_tools,
 )
-from orchestrator.skills import skills_text
+from orchestrator.skills import context_tokens, skills_text
 from orchestrator.specialized_models import SpecializedModel, find_specialized, specialized_models
 
 # Kinds of models, in the order of the menu.
 MODES = ("TEXT", "MULTIMODAL", "IMAGE", "TTS", "STT")
 MAX_TOKENS_LIMIT = 131_072
 MOST_IMAGES = 8
+_LONGEST_ANSWER = 2048
 # A picture sent by the page itself: an address would make the model fetch it.
 _IMAGE = re.compile(r"data:image/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}")
 # A long question can take minutes to read: only the connection has a limit.
@@ -56,6 +58,8 @@ _REASONS["gateway_error"] = CUT
 # The code of the gateway when a protection rule refuses.
 _BLOCKED = "protection_blocked"
 _UNEXPECTED = "The page sent an unexpected message. Reload it."
+# The start of the line that dates a message.
+NOW = "[It is now "
 # Of the browser, such as Europe/Paris.
 _ZONE = re.compile(r"[A-Za-z0-9_+/-]{0,40}")
 # A speed over a few words means nothing.
@@ -100,6 +104,7 @@ def _choices(instance: InferenceInstance) -> list[dict[str, Any]]:
         "mode": instance.launch_mode,
         "is_asleep": is_asleep(instance),
         "is_waking": is_waking(instance),
+        "limit": context_tokens(instance),
     }
     return [model, *(
         {**model, "key": f"{instance.pk}:{special.name}", "name": special.name}
@@ -121,7 +126,7 @@ def chat_request(data: dict[str, Any], instance: InferenceInstance) -> dict[str,
     if not isinstance(items, list) or not items:
         raise ValueError("Write a message first.")
     items, failing = after_failures(items)
-    messages = _messages(
+    messages = api_messages(
         items,
         sees_images=instance.launch_mode == "MULTIMODAL",
         knows_tools=can_use_tools(instance.model_name),
@@ -136,7 +141,7 @@ def chat_request(data: dict[str, Any], instance: InferenceInstance) -> dict[str,
     ]))
     if system:
         messages.insert(0, {"role": "system", "content": system})
-    special = _chosen_name(data, instance)
+    special = chosen_special(data, instance)
     request: dict[str, Any] = {
         "model": special.name if special else model_alias(instance),
         "messages": messages,
@@ -145,13 +150,19 @@ def chat_request(data: dict[str, Any], instance: InferenceInstance) -> dict[str,
     }
     longest = number_between(data.get("max_tokens"), "The maximum length", 1, MAX_TOKENS_LIMIT)
     if longest or not (special and special.max_tokens):
-        request["max_tokens"] = int(longest or 2048)
+        request["max_tokens"] = int(longest or _longest_answer(instance))
     temperature = number_between(data.get("temperature"), "The temperature", 0, 2)
     if temperature is not None:
         request["temperature"] = temperature
     if tools:
         request["tools"] = tools
     return request
+
+
+def _longest_answer(instance: InferenceInstance) -> int:
+    """When the user does not choose. The engine refuses a question that does not leave this room in its limit."""
+    limit = context_tokens(instance)
+    return min(_LONGEST_ANSWER, max(1, limit // 4)) if limit else _LONGEST_ANSWER
 
 
 def calls_left(messages: list[dict[str, Any]]) -> int:
@@ -169,7 +180,8 @@ def model_alias(instance: InferenceInstance) -> str:
     return (instance.server_config or {}).get("model_id") or instance.model_name
 
 
-def _chosen_name(data: dict[str, Any], instance: InferenceInstance) -> SpecializedModel | None:
+def chosen_special(data: dict[str, Any], instance: InferenceInstance) -> SpecializedModel | None:
+    """The specialized model of the conversation, if it uses one."""
     name = data.get("special")
     if not name:
         return None
@@ -203,7 +215,7 @@ def number_between(value: Any, name: str, lowest: float, highest: float) -> floa
     return value
 
 
-def _messages(items: list[Any], *, sees_images: bool, knows_tools: bool) -> list[dict[str, Any]]:
+def api_messages(items: list[Any], *, sees_images: bool, knows_tools: bool) -> list[dict[str, Any]]:
     """Messages in the format of the API. Pictures are left out for a model that cannot see."""
     messages: list[dict[str, Any]] = []
     for item in items:
@@ -262,6 +274,8 @@ def _readable(arguments: Any) -> str:
 
 
 def _message_parts(item: Any) -> tuple[str, list[dict[str, Any]]]:
+    if isinstance(item, dict) and item.get("role") == "summary":
+        return "user", [{"type": "text", "text": summary_message(str(item.get("text") or ""))["content"]}]
     if not isinstance(item, dict) or item.get("role") not in ("user", "assistant"):
         raise ValueError(_UNEXPECTED)
     images = item.get("images") or []
@@ -287,7 +301,7 @@ def _sent_at(item: dict[str, Any]) -> str:
         raise ValueError(_UNEXPECTED) from None
     if not _ZONE.fullmatch(zone):
         raise ValueError(_UNEXPECTED)
-    return f"[It is now {written:%A} {written.day} {written:%B %Y, %H:%M}{f' ({zone})' if zone else ''}]"
+    return f"{NOW}{written:%A} {written.day} {written:%B %Y, %H:%M}{f' ({zone})' if zone else ''}]"
 
 
 def _content(parts: list[dict[str, Any]], *, sees_images: bool) -> str | list[dict[str, Any]]:

@@ -19,6 +19,8 @@
     let sound = null; // The file to transcribe.
     let stopping = null; // Set while an answer is being written.
     let reading = null; // Set while an answer is read aloud.
+    let places = new Map(); // Where each question is shown.
+    let gaveUp = false; // A summary failed: the next one is for the user to ask.
 
     function add(parent, name, className, content) {
         const node = document.createElement(name);
@@ -54,6 +56,10 @@
         byId('chat-add-image').hidden = !sees;
         byId('chat-stop').hidden = !isWriting;
         byId('chat-send').hidden = isWriting;
+        byId('chat-summarize').disabled = isWriting || !model.value || messages.length === 0;
+        const hasLimit = 'limit' in (model.selectedOptions[0]?.dataset ?? {});
+        byId('chat-auto-summary').disabled = !hasLimit;
+        byId('chat-no-limit').hidden = hasLimit || !model.value;
         byId('chat-send').disabled = !model.value;
         byId('chat-model-gone').hidden = Boolean(model.value) || ![...model.options].some((option) => option.value);
         byId('chat-hint').hidden = list.children.length > 0 || !model.value;
@@ -196,6 +202,7 @@
         }
         for (const field of options) {
             const value = kept[optionName(field)];
+            if (value === undefined) continue; // An option that is new.
             // The former default was kept as a choice. Empty means the same, or the choice of a specialized model.
             if (field.id === 'chat-length' && value === '2048') continue;
             if (field.type === 'checkbox') field.checked = value === true;
@@ -321,6 +328,7 @@
         for (const image of message.images) add(bubble, 'img').src = image;
         if (message.text) add(bubble, 'p', '', message.text);
         if (message.sound) player(bubble, message.sound);
+        places.set(message, bubble);
     }
 
     // Each measure is only shown when it is known.
@@ -440,6 +448,7 @@
                     if (stopping || !canGoOn(turn)) return;
                     if (node.contains(reading?.button ?? null)) stopReading();
                     node.remove();
+                    note.textContent = '';
                     ask(turn);
                 });
                 goToBottom();
@@ -552,6 +561,7 @@
         system: byId('chat-system').value,
         skills: skills(),
         servers: turn.servers,
+        can_summarize: turn.canSummarize,
         temperature: number('chat-temperature'),
         max_tokens: number('chat-length'),
     });
@@ -603,7 +613,7 @@
             if (event.error) throw Object.assign(new Error(event.error), { isBlocked: event.is_blocked });
             if (WORK[turn.kind] && !event.done) view.wait(WORK[turn.kind]);
             else view.write(event);
-            if (event.done) return event;
+            if (event.done || event.is_full) return event;
         }
         throw new Error('The answer stopped before its end.');
     }
@@ -619,7 +629,7 @@
             if (stopping || !canGoOn(turn)) return;
             box.remove();
             const message = { role: 'user', text: 'Continue.', images: [], goes_on: true, ...now() };
-            const next = { kind: turn.kind, model: model.value, text: message.text, start: messages.length };
+            const next = { kind: turn.kind, model: model.value, text: message.text, question: message };
             messages.push(message);
             showQuestion(message);
             ask(next);
@@ -636,6 +646,7 @@
         turn.model = model.value;
         turn.servers = servers();
         turn.name = model.selectedOptions[0]?.dataset.name ?? 'No model';
+        turn.canSummarize = byId('chat-auto-summary').checked && !gaveUp;
         stopping = control;
         refresh();
         let goesOn = true;
@@ -648,6 +659,74 @@
     const failure = (error) => (error instanceof TypeError ? 'Nadir-MLX does not answer. Is it still running?' : error.message);
     const stopWords = (turn) => (WORK[turn.kind] ? 'Stopped. The model still finishes this work, then it is free.' : 'Stopped');
 
+    // --- The summary of a long conversation ---
+
+    const AUTOMATIC = 'This conversation comes close to the limit of the model.';
+
+    async function writeSummary(turn, conversation, card, signal) {
+        const response = await post({ ...asked(turn.model), ...chatRequest(turn), summarize: true }, signal);
+        await check(response);
+        let text = '';
+        for await (const event of events(response)) {
+            if (event.error) throw new Error(event.error);
+            if (event.summary) return event.summary;
+            if (!event.text) continue;
+            const follow = isAtBottom();
+            text += event.text;
+            card.write(text);
+            if (follow) goToBottom();
+        }
+        throw new Error('The summary stopped before its end.');
+    }
+
+    /** Put a summary in place of the former messages. When it fails, nothing changes. Gives whether it is done. */
+    async function summarize(turn, conversation, why, signal) {
+        const card = globalThis.summaryCard(list, why);
+        goToBottom();
+        try {
+            const summary = await writeSummary(turn, conversation, card, signal);
+            signal.throwIfAborted();
+            const item = { role: 'summary', text: summary.text };
+            conversation.splice(0, summary.count, item);
+            globalThis.foldFormer(list, places.get(conversation[1]) ?? null, card);
+            card.finish(item, summary.is_shortened);
+            goToBottom();
+            return true;
+        } catch (error) {
+            card.node.remove();
+            // After "New Conversation", there is nothing to say.
+            if (conversation === messages) {
+                note.textContent = `${signal.aborted ? 'Summary stopped.' : `No summary. ${failure(error)}`} The conversation did not change.`;
+            }
+            return false;
+        }
+    }
+
+    /** Before the question, when the conversation is too long. Gives whether to ask it now. */
+    async function makeRoom(turn, view, conversation, signal) {
+        turn.canSummarize = false;
+        const isDone = await summarize(turn, conversation, AUTOMATIC, signal);
+        if (!isDone) gaveUp = true;
+        if (signal.aborted) {
+            view.fail('The summary was stopped, and this question was not sent.', turn);
+            return false;
+        }
+        if (!isDone) note.textContent += ' Nadir-MLX will not try again by itself: use Summarize.';
+        view.node.remove();
+        return true;
+    }
+
+    byId('chat-summarize').addEventListener('click', async () => {
+        const control = new AbortController();
+        note.textContent = '';
+        stopping = control;
+        refresh();
+        const turn = { model: model.value, servers: servers() };
+        if (await summarize(turn, messages, 'You asked for it.', control.signal)) gaveUp = false;
+        if (stopping === control) stopping = null;
+        refresh();
+    });
+
     async function answer(turn, conversation, signal) {
         const view = answerView(turn.name);
         let calls = [];
@@ -655,13 +734,14 @@
         goToBottom();
         try {
             const end = await receive(turn, view, signal);
+            if (end.is_full) return await makeRoom(turn, view, conversation, signal);
             view.end(measures(end.done));
             calls = end.calls ?? [];
             isLast = Boolean(end.is_last);
         } catch (error) {
             if (!signal.aborted) {
                 // Each question goes with the whole conversation: left there, this one would block all the next ones.
-                if (error.isBlocked) turn.refused = conversation.splice(turn.start);
+                if (error.isBlocked) turn.refused = conversation.splice(conversation.indexOf(turn.question));
                 view.fail(failure(error), turn);
                 return false;
             }
@@ -702,7 +782,7 @@
 
     function addQuestion(message, turn) {
         // The images are not part of the conversation with a chat model.
-        turn.start = messages.length;
+        turn.question = message;
         if (turn.kind === 'chat') messages.push(message);
         for (const again of list.querySelectorAll('.chat-error button, .chat-pause')) again.remove();
         showQuestion(message);
@@ -736,6 +816,8 @@
         stopping = null;
         stopReading();
         messages = [];
+        places = new Map();
+        gaveUp = false;
         images = [];
         sound = null;
         showImages();

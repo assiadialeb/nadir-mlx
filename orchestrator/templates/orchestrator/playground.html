@@ -12,12 +12,13 @@
             {% regroup models by kind as kinds %}
             {% if is_chosen_gone %}<option value="" selected disabled hidden>Choose a model</option>{% endif %}
             {% for kind in kinds %}<optgroup label="{{ kind.grouper }}">
-                {% for model in kind.list %}<option value="{{ model.key }}" data-mode="{{ model.mode }}" data-name="{{ model.name }}"{% if model.can_use_tools %} data-tools{% endif %}{% if model.is_asleep %} data-asleep{% elif model.is_waking %} data-waking{% endif %}{% if model.key == chosen %} selected{% endif %}>{{ model.name }}{% if model.is_asleep %} (asleep){% elif model.is_waking %} (starting…){% endif %}</option>
+                {% for model in kind.list %}<option value="{{ model.key }}" data-mode="{{ model.mode }}" data-name="{{ model.name }}"{% if model.limit %} data-limit{% endif %}{% if model.can_use_tools %} data-tools{% endif %}{% if model.is_asleep %} data-asleep{% elif model.is_waking %} data-waking{% endif %}{% if model.key == chosen %} selected{% endif %}>{{ model.name }}{% if model.is_asleep %} (asleep){% elif model.is_waking %} (starting…){% endif %}</option>
                 {% endfor %}</optgroup>
             {% empty %}<option value="">No model</option>
             {% endfor %}
         </select>
         <button type="button" class="btn" id="chat-options-button" aria-expanded="false" aria-controls="chat-options">Options</button>
+        <button type="button" class="btn" id="chat-summarize" data-for="chat" title="Replace the former messages with a summary, to make room" disabled>Summarize</button>
         <button type="button" class="btn" id="chat-new">New Conversation</button>
     </header>
 
@@ -50,8 +51,12 @@
                 <input type="number" id="chat-temperature" min="0" max="2" step="any" placeholder="Auto" class="field w-24">
             </div>
             <div class="setting">
-                <label for="chat-length" class="setting-name">Maximum length<span class="setting-help">Of one answer, in tokens. The reasoning counts too. Empty: 2048, or the choice of the specialized model.</span></label>
+                <label for="chat-length" class="setting-name">Maximum length<span class="setting-help">Of one answer, in tokens. The reasoning counts too. Empty: 2048, or less when the limit of the model is short, or the choice of the specialized model.</span></label>
                 <input type="number" id="chat-length" min="1" max="{{ max_tokens_limit }}" placeholder="Auto" class="field w-24">
+            </div>
+            <div class="setting">
+                <label for="chat-auto-summary" class="setting-name">Summarize long conversations<span class="setting-help">When a conversation reaches 75% of what the model can read, it summarizes the former messages before your next question. A summary loses details.</span><span class="setting-help text-amber-700" id="chat-no-limit" hidden>Nadir does not know the limit of this model. Use Summarize, at the top of the page.</span></label>
+                <input type="checkbox" role="switch" class="switch" id="chat-auto-summary" value="on" checked>
             </div>
         </div>
         <div class="chat-column card" data-for="speech" hidden>
@@ -119,5 +124,6 @@
 <script src="{% static 'orchestrator/js/live.js' %}" defer></script>
 <script src="{% static 'orchestrator/js/markdown.js' %}" defer></script>
 <script src="{% static 'orchestrator/js/read_aloud.js' %}" defer></script>
+<script src="{% static 'orchestrator/js/conversation_summary.js' %}" defer></script>
 <script src="{% static 'orchestrator/js/playground.js' %}" defer></script>
 {% endblock %}
