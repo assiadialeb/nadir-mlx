@@ -431,7 +431,9 @@
                 foot.remove();
                 const alert = add(node, 'div', 'chat-error');
                 alert.setAttribute('role', 'alert');
-                add(alert, 'p', '', reason);
+                const words = add(alert, 'div', '');
+                add(words, 'p', '', reason);
+                if (turn.refused) add(words, 'p', '', 'This question is not sent with the next ones.');
                 const again = add(alert, 'button', 'btn', 'Try Again');
                 again.type = 'button';
                 again.addEventListener('click', () => {
@@ -590,7 +592,7 @@
         const response = await send(turn, signal);
         await check(response);
         for await (const event of events(response)) {
-            if (event.error) throw new Error(event.error);
+            if (event.error) throw Object.assign(new Error(event.error), { isBlocked: event.is_blocked });
             if (WORK[turn.kind] && !event.done) view.wait(WORK[turn.kind]);
             else view.write(event);
             if (event.done) return event;
@@ -609,9 +611,10 @@
             if (stopping || !canGoOn(turn)) return;
             box.remove();
             const message = { role: 'user', text: 'Continue.', images: [] };
+            const next = { kind: turn.kind, model: model.value, text: message.text, start: messages.length };
             messages.push(message);
             showQuestion(message);
-            ask({ kind: turn.kind, model: model.value, text: message.text });
+            ask(next);
         });
         goToBottom();
     }
@@ -619,6 +622,8 @@
     // A model that uses tools answers in several steps: it asks, Nadir-MLX acts, it goes on.
     async function ask(turn) {
         const conversation = messages;
+        conversation.push(...(turn.refused ?? []));
+        turn.refused = null;
         const control = new AbortController();
         turn.model = model.value;
         turn.servers = servers();
@@ -647,6 +652,8 @@
             isLast = Boolean(end.is_last);
         } catch (error) {
             if (!signal.aborted) {
+                // Each question goes with the whole conversation: left there, this one would block all the next ones.
+                if (error.isBlocked) turn.refused = conversation.splice(turn.start);
                 view.fail(failure(error), turn);
                 return false;
             }
@@ -687,6 +694,7 @@
 
     function addQuestion(message, turn) {
         // The images are not part of the conversation with a chat model.
+        turn.start = messages.length;
         if (turn.kind === 'chat') messages.push(message);
         for (const again of list.querySelectorAll('.chat-error button, .chat-pause')) again.remove();
         showQuestion(message);

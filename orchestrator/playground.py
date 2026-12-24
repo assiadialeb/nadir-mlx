@@ -51,6 +51,8 @@ _REASONS = {
 CUT = _REASONS["bad_gateway"]
 # The gateway gives no code when an answer breaks on the way.
 _REASONS["gateway_error"] = CUT
+# The code of the gateway when a protection rule refuses.
+_BLOCKED = "protection_blocked"
 # A speed over a few words means nothing.
 _FEWEST_TOKENS = 10
 UNREACHABLE = "Nadir cannot reach its models. Restart it in Settings, then try again."
@@ -314,7 +316,7 @@ def stream_answer(request: dict[str, Any], servers: Iterable[str] = ()) -> Itera
         ):
             if answer.is_error:
                 answer.read()
-                yield {"error": refusal(answer)}
+                yield refused_question(answer)
                 return
             for event in _events(answer.iter_lines(), measure):
                 yield _with_calls(event, request, list(servers)) if "calls" in event else event
@@ -380,20 +382,31 @@ def _piece(delta: dict[str, Any]) -> dict[str, str]:
     return {name: value for name, value in piece.items() if value}
 
 
+def refused_question(answer: httpx.Response) -> dict[str, Any]:
+    """The event of a refusal. A question blocked by a rule would block the next ones: the page takes it out."""
+    error = _error_of(answer)
+    is_blocked = isinstance(error, dict) and error.get("code") == _BLOCKED
+    return {"error": _reason(error), **({"is_blocked": True} if is_blocked else {})}
+
+
 def refusal(answer: httpx.Response) -> str:
     """The reason of a refusal, in plain words."""
+    return _reason(_error_of(answer))
+
+
+def _error_of(answer: httpx.Response) -> Any:
     try:
         # The servers of Nadir answer with "detail".
         body = answer.json()
         error = body.get("error") or body.get("detail")
     except (ValueError, AttributeError):
         error = None
-    return _reason(error or {"message": f"code {answer.status_code}"})
+    return error or {"message": f"code {answer.status_code}"}
 
 
 def _reason(error: Any) -> str:
     details = error if isinstance(error, dict) else {"message": error}
-    if details.get("code") == "protection_blocked":
+    if details.get("code") == _BLOCKED:
         return str(details.get("message"))
     known = _REASONS.get(str(details.get("code") or details.get("type")))
     return known or f"The model refused this message: {str(details.get('message') or 'no reason given')[:300]}"

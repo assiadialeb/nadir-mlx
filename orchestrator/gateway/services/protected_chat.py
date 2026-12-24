@@ -120,7 +120,7 @@ class _Guard:
         if not self._question.rules:
             return chat
         guard = QuestionGuard(self._question, self._values)
-        messages = guard.checked(chat.get("messages"))
+        messages = guard.messages(chat.get("messages"))
         self._check_size(guard.size)
         if self._values.by_mark:
             messages = with_instructions(messages, _ABOUT_HIDDEN_VALUES)

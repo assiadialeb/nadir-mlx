@@ -360,3 +360,21 @@ def test_html_of_a_model_is_only_text() -> None:
         source = (STATIC / name).read_text()
         for danger in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval("):
             assert danger not in source
+
+
+@pytest.mark.ticket("MLX-211")
+@pytest.mark.ac("MLX-211:AC1")
+@pytest.mark.ac("MLX-211:AC3")
+def test_the_page_knows_that_the_question_was_blocked(page) -> None:
+    server = make_model()
+    refusal = {"error": {"code": "protection_blocked", "message": "Blocked."}}
+    with gateway(refusal, status=400):
+        _, events = ask(page, server)
+    assert events == [{"error": "Blocked.", "is_blocked": True}]
+    # The answer: the question can stay in the conversation.
+    with gateway(refusal):
+        _, events = ask(page, server)
+    assert events == [{"error": "Blocked."}]
+    with gateway("down", status=500):
+        _, events = ask(page, server)
+    assert "is_blocked" not in events[0]

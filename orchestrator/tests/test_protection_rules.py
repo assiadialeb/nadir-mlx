@@ -313,3 +313,58 @@ def test_the_labels_can_be_put_back() -> None:
     for label in (*protection.finders.PERSONAL_KINDS, "SECRET", "WORD"):
         assert values.put_back(values.hide(f"value {label}", label)) == f"value {label}"
         assert re.fullmatch(r"\[[A-Z_]+_1\]", values.marks[f"value {label}"])
+
+
+# A refusal says all that must be removed, and where it is (MLX-211)
+
+ALL_BLOCKED = {"personal": PersonalRule(question=BLOCK)}
+IBAN = "FR14 2004 1010 0505 0001 3M02 606"
+
+
+def message(role: str, content: str) -> dict:
+    return {"role": role, "content": content}
+
+
+@pytest.mark.ticket("MLX-211")
+@pytest.mark.ac("MLX-211:AC4")
+@pytest.mark.ac("MLX-211:AC5")
+@pytest.mark.parametrize(("messages", "reason"), [
+    ([message("user", "paul@mail.fr")], "the question holds an email address."),
+    ([message("user", f"paul@mail.fr {IBAN} anne@mail.fr")], "the question holds an email address and an IBAN."),
+    (
+        [message("user", f"paul@mail.fr {IBAN} 06 12 34 56 78")],
+        "the question holds an email address, a phone number and an IBAN.",
+    ),
+    (
+        [message("user", "paul@mail.fr"), message("assistant", "Hi"), message("user", IBAN)],
+        "an earlier message holds an email address; the question holds an IBAN. "
+        "To go on, remove that message or start a new conversation.",
+    ),
+    ([message("system", "Help: paul@mail.fr"), message("user", "Hi")], "the instructions hold an email address."),
+    (
+        [message("user", "Read it"), message("assistant", ""), message("tool", "paul@mail.fr")],
+        "the result of a tool holds an email address.",
+    ),
+])
+def test_a_refusal_names_each_kind_and_its_place(messages, reason: str) -> None:
+    with pytest.raises(Blocked) as refused:
+        QuestionGuard(side(QUESTION, **ALL_BLOCKED), Values()).messages(messages)
+    assert str(refused.value) == f"Blocked by a protection rule of Nadir: {reason}"
+
+
+@pytest.mark.ticket("MLX-211")
+@pytest.mark.ac("MLX-211:AC6")
+def test_the_message_of_the_user_comes_first() -> None:
+    words = WordsRule(question=BLOCK, words=("Aurora",), message="This project is private.")
+    rules = side(QUESTION, words=words, **ALL_BLOCKED)
+    with pytest.raises(Blocked) as refused:
+        QuestionGuard(rules, Values()).messages([message("user", "Aurora paul@mail.fr Aurora")])
+    assert str(refused.value) == (
+        "This project is private. Blocked by a protection rule of Nadir: the question holds an email address.")
+    assert rules.used == {"words:block:question", "personal:block:question"}
+
+
+@pytest.mark.ticket("MLX-211")
+def test_messages_that_are_not_a_list_are_read_too() -> None:
+    with pytest.raises(Blocked):
+        QuestionGuard(side(QUESTION, **ALL_BLOCKED), Values()).messages("paul@mail.fr")
