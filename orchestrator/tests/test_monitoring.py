@@ -487,7 +487,7 @@ def test_the_thread_sends_and_survives_a_failure(tool, monkeypatch, caplog) -> N
 @pytest.mark.parametrize("slug", TOOLS)
 def test_the_page_says_which_tools_were_not_tried(page, slug: str) -> None:
     text = page.get(f"/settings/monitoring/?tool={slug}").content.decode()
-    assert ("Not tried: Nadir follows" in text) is (slug not in ("langfuse", "phoenix"))
+    assert ("Not tried: Nadir follows" in text) is (slug not in ("langfuse", "phoenix", "grafana"))
     assert "LangSmith — not tried" in text
     assert "Opik — not tried" in text
     assert TOOLS[slug].address in text

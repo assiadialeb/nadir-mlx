@@ -8,6 +8,7 @@ It is off until you turn it on. Nadir does not install the tool. It can send to 
 |---|---|
 | [Langfuse](#langfuse) | Yes, version 4 on this Mac |
 | [Phoenix](#phoenix) | Yes, version 23 on this Mac |
+| [Grafana](#grafana) | Yes, version 13 with Tempo 3.1 on this Mac, directly and through Alloy 1.23. **Grafana Cloud: not tried** |
 | [LangSmith](#langsmith) | **Not tried**: Nadir follows its documentation |
 | [Opik](#opik) | **Not tried**: Nadir follows its documentation |
 | [Another tool](#another-tool) | **Not tried**: it must accept OpenTelemetry messages |
@@ -109,6 +110,47 @@ Each request is a *generation*, in **Tracing**.
 - **Address:** the one that you open in your browser, for example `http://localhost:6006`.
 - **Key:** only if Phoenix asks people to sign in. Create it in the settings of Phoenix, under **API Keys**.
 - **Project:** the project of Phoenix that receives the requests.
+
+## Grafana
+
+Grafana shows what other programs keep. Nadir sends **traces**, one for each request, and Tempo keeps them. Nadir sends no Prometheus metrics: the dashboard computes its figures from the traces.
+
+- **Address:** the one where Tempo or Alloy receives OpenTelemetry over HTTP, for example `http://localhost:4318`. It is not the one that you open in your browser.
+- **Key:** only if your server asks for one.
+- **Grafana Cloud** (not tried: these values come from its documentation): in your Grafana Cloud account, open the details of your stack, then **OpenTelemetry**. Copy the address (`https://otlp-gateway-…grafana.net/otlp`), the number of the instance and the key.
+
+### Install Grafana on this Mac
+
+With Docker, download [nadir-grafana.yml](../assets/nadir-grafana.yml) and [nadir-grafana-dashboard.json](../assets/nadir-grafana-dashboard.json) in the same folder, then:
+
+```bash
+docker compose -f nadir-grafana.yml up -d
+```
+
+The dashboard is at `http://localhost:3030/d/nadir-models`. Only this Mac can open it, without a password. Tempo keeps the requests for 14 days.
+
+Your company already has Grafana and Tempo? In Grafana, open **Dashboards > New > Import**, give `nadir-grafana-dashboard.json`, and choose your Tempo at the top of the dashboard.
+
+!!! note "Longer than one day"
+    By default, Tempo refuses a graph of more than 24 hours. The file above allows 14 days. On another server, change `query_frontend.metrics.max_duration` in the settings of Tempo.
+
+### What the dashboard shows
+
+For each model: requests, errors, total time, time before the first word, tokens read, written and reused, and requests refused by the [protection rules](protection-rules.md). It works with **Measures only** and never needs the texts. The last minute appears when it is complete.
+
+### Example of an alert
+
+To know when more than 5 requests fail in 5 minutes, open **Alerting > Alert rules > New alert rule** in Grafana, choose Tempo, the last 5 minutes, and this query:
+
+```
+{ resource.service.name = "nadir" && status = error } | count_over_time() with (exemplars=false)
+```
+
+Then reduce it with **Sum** and give the threshold **is above 5**. Without `with (exemplars=false)`, Grafana cannot read the answer. If you add up tokens, keep only the requests that have some, or the total is wrong:
+
+```
+{ resource.service.name = "nadir" && span.gen_ai.usage.output_tokens != nil } | sum_over_time(span.gen_ai.usage.output_tokens) with (exemplars=false)
+```
 
 ## LangSmith
 
