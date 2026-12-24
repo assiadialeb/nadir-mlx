@@ -14,6 +14,7 @@ from orchestrator.lifecycle_selectors import (
     get_lifecycle_mode,
 )
 from orchestrator.instance_locks import InstanceSlotBusy
+from orchestrator.model_replacement import end_interrupted_replacements
 from orchestrator.models import InferenceInstance
 from orchestrator.models_folder import unavailable_reason
 from orchestrator.process_state import OncePerProcess
@@ -101,6 +102,7 @@ def reconcile_instances_on_startup() -> dict[str, int]:
 def _reconcile_once() -> None:
     wait_until_apps_ready()
     try:
+        end_interrupted_replacements()
         reconcile_instances_on_startup()
     except Exception:
         logger.exception("Startup instance reconcile failed")

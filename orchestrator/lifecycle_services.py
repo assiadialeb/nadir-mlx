@@ -17,7 +17,7 @@ from orchestrator.gateway.router import GatewayRouteError, GatewayTarget
 from orchestrator.gateway.route_cache import clear_gateway_route_cache
 from orchestrator.gateway_aliases import find_instance_by_gateway_alias, normalize_gateway_alias
 from orchestrator.instance_health import probe_http_health
-from orchestrator.instance_locks import is_slot_lock_held_elsewhere
+from orchestrator.instance_locks import instance_slot_lock, is_slot_lock_held_elsewhere
 from orchestrator.lifecycle_selectors import (
     is_on_demand_lifecycle,
     speculative_wake_enabled,
@@ -156,13 +156,16 @@ def _wake_on_demand_instance(instance: InferenceInstance, alias: str) -> Gateway
         raise _route_error_unavailable(alias, detail=detail)
 
     try:
-        start_instance(
-            instance.model_name,
-            instance.port,
-            instance.launch_mode,
-            instance.server_config,
-            slot_timeout_seconds=gateway_wake_timeout_seconds(),
-        )
+        with instance_slot_lock(instance.port, timeout_seconds=gateway_wake_timeout_seconds()):
+            # The model behind this name can change while we wait.
+            instance.refresh_from_db()
+            start_instance(
+                instance.model_name,
+                instance.port,
+                instance.launch_mode,
+                instance.server_config,
+                slot_timeout_seconds=gateway_wake_timeout_seconds(),
+            )
     except (OSError, RuntimeError, ValueError) as exc:
         clear_gateway_route_cache()
         raise _route_error_unavailable(alias, detail=str(exc)) from exc
@@ -203,7 +206,7 @@ def touch_instance_last_used_at(instance_id: int) -> None:
     """Record gateway activity for idle offload (MLX-42)."""
     from orchestrator.models import InferenceInstance
 
-    InferenceInstance.objects.filter(pk=instance_id).update(last_used_at=timezone.now())
+    InferenceInstance.every.filter(pk=instance_id).update(last_used_at=timezone.now())
 
 
 def instance_activity_at(instance: InferenceInstance) -> datetime:

@@ -132,6 +132,30 @@ def probe_generation_health(instance: InferenceInstance) -> bool:
         return False
 
 
+def why_no_answer(instance: InferenceInstance) -> str:
+    """Ask a real question. Empty when the model answers, or when its kind cannot be asked (voice, images).
+
+    Stricter than ``probe_generation_health``: some engines load the model at the first question, and say only then
+    that they cannot.
+    """
+    from orchestrator.gateway.selectors import _downstream_model
+    from orchestrator.server_manager import instance_ready_timeout_seconds
+
+    probe = _generation_probe_payload(instance.launch_mode)
+    if probe is None:
+        return ""
+    path, payload = probe
+    try:
+        response = httpx.post(
+            build_validated_http_url(_connect_host(instance), instance.port, path),
+            json={"model": _downstream_model(instance, instance.model_name), **payload},
+            timeout=instance_ready_timeout_seconds(), headers=_inference_auth_headers(), verify=_NO_CERTIFICATES,
+        )
+    except httpx.HTTPError as error:
+        return f"The model started, but it did not answer ({type(error).__name__})."
+    return "" if response.is_success else f"The model started, but it did not answer: {response.text[:300]}"
+
+
 def evaluate_instance_health(instance: InferenceInstance) -> HealthStatus:
     """Derive health from process, port, and optional HTTP /health."""
     if instance.status in ("STOPPED", "FAILED"):

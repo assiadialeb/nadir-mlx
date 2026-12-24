@@ -207,7 +207,7 @@ def ruler(instance_id: int) -> tuple[Count, int | None]:
     from orchestrator.models import InferenceInstance
     from orchestrator.skills import context_tokens, token_counter
 
-    instance = InferenceInstance.objects.get(pk=instance_id)
+    instance = InferenceInstance.every.get(pk=instance_id)
     # A short conversation is never counted: its request does not wait for the tokenizer.
     return lambda text: token_counter(instance)[0](text), context_tokens(instance)
 

@@ -1,0 +1,85 @@
+{% extends 'orchestrator/base.html' %}
+{% load static %}
+
+{% block title %}Replace the model — Nadir MLX{% endblock %}
+
+{% block page %}
+<header class="px-6 py-3 border-b border-slate-200">
+    <p class="text-xs"><a href="{% url 'servers' %}" class="text-slate-500">Models</a></p>
+    <h1 class="text-lg font-bold break-all">Replace the model of {{ names.name }}</h1>
+    <p class="text-xs text-slate-500">Your apps keep the same name and the same keys. They do not see the change.</p>
+</header>
+
+<div class="max-w-3xl mx-auto px-6 py-6 space-y-6">
+    {% include 'orchestrator/partials/messages.html' %}
+
+    {% if last.state == 'WORKING' %}
+    <section class="card p-4 text-sm space-y-1" role="status">
+        <h2 class="font-semibold">{{ last.former_model }} is being replaced by {{ last.new_model }}…</h2>
+        <p class="text-slate-500">Nadir starts the new model, checks that it answers, and lets the former one finish its requests. It can take some minutes. You can leave this page.</p>
+    </section>
+    {% else %}
+    {% if last.state == 'FAILED' %}
+    <section class="card p-4 text-sm space-y-1" role="alert">
+        <h2 class="font-semibold text-rose-600">The model was not replaced by {{ last.new_model }}</h2>
+        <p class="break-words">{{ last.problem }}</p>
+        <p class="text-slate-500">{{ last.former_model }} is back with all its settings.</p>
+    </section>
+    {% endif %}
+
+    <section aria-labelledby="choice-title">
+        <h2 class="group-title" id="choice-title">New model</h2>
+        <form method="get" class="card">
+            <div class="setting"><span>Now</span><span class="break-all text-right">{{ instance.model_name }}</span></div>
+            {% if possible %}
+            <div class="setting flex-wrap"><label for="model">Replace by<span class="setting-help">The downloaded models of the same kind.</span></label>
+                <span class="flex gap-2 w-full sm:w-auto min-w-0"><select name="model" id="model" class="field min-w-0 flex-1">{% for name in possible %}<option value="{{ name }}"{% if name == choice.model %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+                <button type="submit" class="btn">Compare</button></span></div>
+            {% else %}
+            <p class="px-4 py-3 text-sm text-slate-500">No other downloaded model is of the same kind. <a href="{% url 'models' %}?tab=hub" class="underline">Add a model</a> first.</p>
+            {% endif %}
+        </form>
+        {% if former and not choice %}
+        <form method="get" class="mt-2 flex justify-end"><button type="submit" name="back" value="1" class="btn">Go back to {{ former }}…</button></form>
+        {% endif %}
+    </section>
+
+    {% if choice %}
+    <section class="card p-4 text-sm space-y-4" aria-labelledby="summary-title">
+        <h2 class="font-semibold break-all" id="summary-title">{% if is_back %}Go back to{% else %}Replace by{% endif %} {{ choice.model }}?</h2>
+        <div>
+            <p class="font-semibold">Stays the same</p>
+            <ul class="list-disc pl-5">
+                <li class="break-all">The name {{ names.name }}{% if names.others %}, and {{ names.others|join:", " }}{% endif %}</li>
+                {% if names.specialized %}<li class="break-all">The specialized models: {{ names.specialized|join:", " }}</li>{% endif %}
+                <li>The keys, the groups, the protection rules, the prices, the budgets, the port, and what happens when it is not used</li>
+            </ul>
+        </div>
+        {% if differences %}
+        <div class="overflow-x-auto">
+            <table class="data-table w-full">
+                <thead><tr><th scope="col">Changes</th><th scope="col" class="break-all">{{ instance.model_name }}</th><th scope="col" class="break-all">{{ choice.model }}</th></tr></thead>
+                <tbody>{% for row in differences %}<tr><th scope="row">{{ row.label }}</th><td class="break-all">{{ row.before }}</td><td class="break-all{% if row.is_lost %} text-amber-700 font-semibold{% endif %}">{{ row.after }}{% if row.is_lost %} — it can no longer do it{% endif %}</td></tr>{% endfor %}</tbody>
+            </table>
+        </div>
+        {% endif %}
+        {% for text in warnings %}<p class="text-amber-700">{{ text }}</p>{% endfor %}
+        <p>{% if keeps_answering %}The former model answers until the new one is ready: your apps notice nothing.{% elif instance.status == 'RUNNING' %}<span class="text-amber-700">There is not enough memory for both models. The names will not answer while the new one starts.</span>{% else %}The model is not running now. Nadir starts the new one to check it, then turns it off.{% endif %}</p>
+        <p class="text-slate-500">If the new model does not start or does not answer, the former one comes back. Its files are never deleted. The <a href="{% url 'prices' %}" class="underline">prices</a> stay the same: check that they are still right.</p>
+        <form method="post" class="flex justify-end gap-2">{% csrf_token %}
+            <input type="hidden" name="{% if is_back %}back{% else %}model{% endif %}" value="{% if is_back %}1{% else %}{{ choice.model }}{% endif %}">
+            <a href="{% url 'replace_model' instance.pk %}" class="btn">Cancel</a>
+            <button type="submit" class="btn btn--main">{% if is_back %}Go Back{% else %}Replace{% endif %}</button></form>
+    </section>
+    {% endif %}
+    {% endif %}
+
+    {% if history %}
+    <section aria-labelledby="history-title">
+        <h2 class="group-title" id="history-title">Past changes</h2>
+        <div class="card">{% for change in history %}<div class="setting"><span class="break-all">{{ change.new_model }}<span class="setting-help">instead of {{ change.former_model }}</span></span><span class="text-slate-500">{{ change.at|date:"j F Y, H:i" }}</span></div>{% endfor %}</div>
+    </section>
+    {% endif %}
+</div>
+{% if last.state == 'WORKING' %}<script src="{% static 'orchestrator/js/replace_model.js' %}" defer></script>{% endif %}
+{% endblock %}

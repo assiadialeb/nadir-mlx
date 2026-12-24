@@ -25,6 +25,11 @@ class ModelDownload(models.Model):
         return f"{self.repo_id} ({self.status})"
 
 
+class _WithoutStandIns(models.Manager):
+    def get_queryset(self):
+        return super().get_queryset().filter(stand_in_for__isnull=True)
+
+
 class InferenceInstance(models.Model):
     STATUS_CHOICES = [
         ('LOADING', 'Loading'),
@@ -87,9 +92,48 @@ class InferenceInstance(models.Model):
         blank=True,
         help_text="Set while a stop is in progress; considered abandoned after a timeout.",
     )
+    stand_in_for = models.ForeignKey(
+        "self",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        help_text="Takes the requests of this row while its model is replaced (MLX-223).",
+    )
+
+    objects = _WithoutStandIns()
+    every = models.Manager()
+
+    @classmethod
+    def answering(cls):
+        """The rows that the gateway can use. A stand-in counts from its first answer until its row runs the same model."""
+        is_replaced = models.Q(stand_in_for__status="RUNNING", stand_in_for__model_name=models.F("model_name"))
+        return cls.every.filter(
+            models.Q(stand_in_for__isnull=True) | models.Q(status="RUNNING") & ~is_replaced
+        )
 
     def __str__(self):
         return f"{self.model_name} on port {self.port} ({self.launch_mode}, PID: {self.pid})"
+
+
+class ModelReplacement(models.Model):
+    """The real model behind a configuration changed, on this date. The former one can come back (MLX-223)."""
+
+    WORKING, DONE, FAILED = "WORKING", "DONE", "FAILED"
+
+    instance = models.ForeignKey(InferenceInstance, on_delete=models.CASCADE, related_name="replacements")
+    at = models.DateTimeField(auto_now_add=True)
+    new_model = models.CharField(max_length=255)
+    former_model = models.CharField(max_length=255)
+    former_mode = models.CharField(max_length=20)
+    former_config = models.JSONField(default=dict)
+    state = models.CharField(max_length=10, default=WORKING)
+    problem = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-id"]
+
+    def __str__(self) -> str:
+        return f"{self.former_model} → {self.new_model}"
 
 
 PROTECTION_WORDS = {

@@ -73,7 +73,7 @@ def gpu_room_bytes(*, except_id: int | None = None) -> int | None:
     limit = gpu_limit_bytes()
     if limit is None:
         return None
-    return max(0, limit - running_bytes(InferenceInstance.objects.all(), except_id=except_id))
+    return max(0, limit - running_bytes(InferenceInstance.every.all(), except_id=except_id))
 
 
 def start_warning(
@@ -97,7 +97,7 @@ def instance_start_warning(instance: InferenceInstance) -> str:
     limit = gpu_limit_bytes()
     if limit is None:
         return ""
-    used = running_bytes(InferenceInstance.objects.all(), except_id=instance.pk)
+    used = running_bytes(InferenceInstance.every.all(), except_id=instance.pk)
     return start_warning(instance.model_name, instance.server_config, instance.launch_mode, limit=limit, used=used)
 
 
