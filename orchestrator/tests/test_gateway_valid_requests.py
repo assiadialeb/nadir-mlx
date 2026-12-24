@@ -143,9 +143,11 @@ def test_the_other_formats_still_go_to_the_model(engine, target, response_format
     ("MULTIMODAL", {"advanced": {"draft_model": "demo", "draft_kind": "mtp"}}, True),
     ("MULTIMODAL", {"advanced": {"draft_model": ""}}, False),
     ("MULTIMODAL", None, False),
-    ("TEXT", {"advanced": {"draft_model": "small"}}, False),
+    ("TEXT", {"advanced": {"draft_model": "small"}}, True),
+    ("TEXT", None, False),
+    ("IMAGE", {"advanced": {"draft_model": "small"}}, False),
 ])
-def test_only_the_engine_that_refuses_is_concerned(mode, config, expected) -> None:
+def test_a_model_that_guesses_tokens_cannot_follow_a_format(mode, config, expected) -> None:
     assert _has_accelerator(SimpleNamespace(launch_mode=mode, server_config=config)) is expected
 
 

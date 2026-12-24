@@ -76,9 +76,28 @@ The same rule: a **400** with the field in `error.param`, or a line in the gatew
 | `web_search…`, `image_generation` | ⚠️ left out, written in the log, when the request has other tools. 400 when they are alone |
 | Other tools of OpenAI (`file_search`, `code_interpreter`, `mcp`, `computer…`, `shell`…) | ❌ 400 |
 | `tool_choice` | ✅ `auto`, `none`, `required`, one tool, `allowed_tools` |
-| `text.format` | ✅ on a Multimodal server. 400 with fast generation (MTP) |
+| `text.format` | ✅ see [JSON format and choice of a tool](#json-format-and-choice-of-a-tool) |
 | `text.verbosity`, `parallel_tool_calls: false`, `include` and other unknown options | ⚠️ ignored, written in the log |
 | `max_output_tokens` reached | ✅ `status: incomplete`, reason `max_output_tokens`, event `response.incomplete` |
+
+## JSON format and choice of a tool
+
+The same for the four chat APIs, on Text and Multimodal servers.
+
+| Option | What happens |
+|--------|--------------|
+| JSON format (`response_format`, `text.format`, `output_config.format`, `format` of Ollama) | ✅ imposed on the answer, token by token. The reasoning stays free, and the model can call a tool instead of answering |
+| A schema that cannot be read | ❌ 400 with the reason |
+| JSON format with fast generation (MTP) or another draft model | ❌ 400 that says what to change |
+| JSON format on a Text model whose answers have several parts with marks (gpt-oss) | ❌ 400 |
+| `tool_choice: none` | ✅ the model does not see the tools |
+| `tool_choice` with one tool | ✅ the model sees this tool only, and is told to call it |
+| `tool_choice: required` | ⚠️ the model is told to call a tool. A small model may still answer with text |
+| `n` above 1 | ❌ 400: one answer by request |
+| `functions`, `function_call`, `modalities` with audio | ❌ 400 with what to use instead |
+| `parallel_tool_calls: false`, `prediction`, `service_tier`, `store: true`, `verbosity`, `web_search_options` | ⚠️ ignored, written in the log |
+
+A server started before this version keeps its old behavior until it restarts.
 
 ## Stop sequences
 
@@ -98,7 +117,7 @@ The engine gives its token counts at the end of an answer. For an answer cut thi
 | `logprobs`, `n>1` | ⚠️ mlx-lm limits |
 | `/v1/completions` on VLM alias | ❌ 400 (by design) |
 
-**Main gaps:** strict JSON schema enforcement, logprobs — not gateway routing.
+**Main gaps:** several answers by request (`n`), a tool call that is really imposed, logprobs with a stop sequence.
 
 ## MULTIMODAL (VLM)
 
