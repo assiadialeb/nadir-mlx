@@ -29,6 +29,7 @@ from orchestrator.playground_tools import (
     usable_tools,
 )
 from orchestrator.skills import skills_text
+from orchestrator.specialized_models import SpecializedModel, find_specialized, specialized_models
 
 # Kinds of models, in the order of the menu.
 MODES = ("TEXT", "MULTIMODAL", "IMAGE", "TTS", "STT")
@@ -70,15 +71,27 @@ def playground_models() -> list[dict[str, Any]]:
     """Models of the menu: by kind, then by name."""
     instances = InferenceInstance.objects.filter(launch_mode__in=MODES).order_by("model_name", "port")
     return [
-        {
-            "id": instance.pk,
-            "name": instance.model_name,
-            "mode": instance.launch_mode,
-            "is_asleep": is_asleep(instance),
-        }
+        choice
         for instance in sorted(instances, key=lambda instance: MODES.index(instance.launch_mode))
         if can_try(instance)
+        for choice in _choices(instance)
     ]
+
+
+def _choices(instance: InferenceInstance) -> list[dict[str, Any]]:
+    """The model, then each of its specialized names."""
+    model = {
+        "id": instance.pk,
+        "key": str(instance.pk),
+        "name": instance.model_name,
+        "folder": instance.model_name,
+        "mode": instance.launch_mode,
+        "is_asleep": is_asleep(instance),
+    }
+    return [model, *(
+        {**model, "key": f"{instance.pk}:{special.name}", "name": special.name}
+        for special in specialized_models(instance.server_config)
+    )]
 
 
 # --- The question ---
@@ -105,13 +118,16 @@ def chat_request(data: dict[str, Any], instance: InferenceInstance) -> dict[str,
     ]))
     if system:
         messages.insert(0, {"role": "system", "content": system})
+    special = _chosen_name(data, instance)
     request: dict[str, Any] = {
-        "model": model_alias(instance),
+        "model": special.name if special else model_alias(instance),
         "messages": messages,
         "stream": True,
         "stream_options": {"include_usage": True},
-        "max_tokens": int(number_between(data.get("max_tokens"), "The maximum length", 1, MAX_TOKENS_LIMIT) or 2048),
     }
+    longest = number_between(data.get("max_tokens"), "The maximum length", 1, MAX_TOKENS_LIMIT)
+    if longest or not (special and special.max_tokens):
+        request["max_tokens"] = int(longest or 2048)
     temperature = number_between(data.get("temperature"), "The temperature", 0, 2)
     if temperature is not None:
         request["temperature"] = temperature
@@ -133,6 +149,16 @@ def calls_left(messages: list[dict[str, Any]]) -> int:
 def model_alias(instance: InferenceInstance) -> str:
     """The name that the gateway knows."""
     return (instance.server_config or {}).get("model_id") or instance.model_name
+
+
+def _chosen_name(data: dict[str, Any], instance: InferenceInstance) -> SpecializedModel | None:
+    name = data.get("special")
+    if not name:
+        return None
+    special = find_specialized(instance.server_config, str(name))
+    if special is None:
+        raise ValueError(_REASONS["model_not_found"])
+    return special
 
 
 def chosen_model(data: Any) -> InferenceInstance:

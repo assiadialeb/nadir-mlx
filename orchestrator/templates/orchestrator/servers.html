@@ -99,6 +99,7 @@
 </div>
 
 {% include 'orchestrator/partials/model_options.html' %}
+{% include 'orchestrator/partials/specialized_models.html' %}
 
 <dialog class="sheet sheet--small" id="stop-sheet" aria-labelledby="stop-title">
     <form method="POST">
@@ -152,4 +153,5 @@
 
 {{ page_data|json_script:"models-page-data" }}
 <script src="{% static 'orchestrator/js/models.js' %}"></script>
+<script src="{% static 'orchestrator/js/specialized.js' %}"></script>
 {% endblock %}

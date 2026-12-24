@@ -11,7 +11,6 @@ from asgiref.sync import sync_to_async
 from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.responses import Response
 
-from orchestrator.gateway.chat_extensions import prepare_chat_upstream_body
 from orchestrator.gateway.http_client import get_http_client
 from orchestrator.gateway.request_timing import reset_request_timing, start_request_timing
 from orchestrator.gateway.protocol.anthropic_translate import (
@@ -38,6 +37,7 @@ from orchestrator.gateway.protocol.chat_sse import ToolCallAccumulator, parse_ch
 from orchestrator.gateway.route_cache import get_route_snapshot
 from orchestrator.gateway.router import CHAT_COMPLETIONS_PATH, GatewayTarget
 from orchestrator.gateway.services.chat_proxy import validate_chat_target
+from orchestrator.gateway.services.chat_request import request_for_engine
 from orchestrator.gateway.services.chat_stop import send_chat
 from orchestrator.gateway.services.http_proxy import (
     forward_request_headers,
@@ -45,7 +45,6 @@ from orchestrator.gateway.services.http_proxy import (
     upstream_url_for_path,
 )
 from orchestrator.gateway.thinking_control import kwargs_from_anthropic
-from orchestrator.reasoning_levels import level_for
 
 COUNT_TOKENS_PATH = "/v1/messages/count_tokens"
 _COUNT_TIMEOUT_SECONDS = 10.0
@@ -64,13 +63,7 @@ async def proxy_anthropic_messages(body: dict[str, Any], headers: Any) -> Respon
         validate_chat_target(target, chat_body, "anthropic messages")
         request_headers = forward_request_headers(headers)
         url = upstream_url_for_path(target, CHAT_COMPLETIONS_PATH)
-        upstream_body = prepare_chat_upstream_body(
-            chat_body,
-            target.upstream_model,
-            force_include_usage=True,
-            chat_template_kwargs=kwargs_from_anthropic(body),
-            reasoning_effort=level_for(target.reasoning_levels, target.reasoning_level, body),
-        )
+        upstream_body = request_for_engine(target, chat_body, body, thinking=kwargs_from_anthropic(body))
 
         if stream:
             upstream = await send_chat(target, url, upstream_body, request_headers, name_the_stop=True)
@@ -112,10 +105,19 @@ async def count_anthropic_tokens(body: dict[str, Any], headers: Any) -> Response
     guess = estimate_anthropic_token_count(body)
     snapshot = await sync_to_async(get_route_snapshot, thread_sensitive=False)()
     target = snapshot.running_targets.get(guess["model"].casefold())
+    if target is not None and target.special and target.special.system_prompt:
+        body = _with_instructions(body, target.special.system_prompt)
+        guess = estimate_anthropic_token_count(body)
     if target is not None and target.launch_mode == "MULTIMODAL":
         counted = await _count_with_the_model(target, body, headers)
         guess["input_tokens"] = counted or guess["input_tokens"]
     return JSONResponse(content=guess)
+
+
+def _with_instructions(body: dict[str, Any], instructions: str) -> dict[str, Any]:
+    system = body.get("system") or []
+    blocks = [{"type": "text", "text": system}] if isinstance(system, str) else system
+    return {**body, "system": [{"type": "text", "text": instructions}, *blocks]}
 
 
 async def _count_with_the_model(target: GatewayTarget, body: dict[str, Any], headers: Any) -> int | None:

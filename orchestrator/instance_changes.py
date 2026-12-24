@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
+from orchestrator.answer_defaults import CHAT_MODES
 from orchestrator.gateway.route_cache import clear_gateway_route_cache
+from orchestrator.gateway_aliases import validate_instance_gateway_aliases
 from orchestrator.instance_background import restart_instance_in_background
 from orchestrator.instance_locks import USER_ACTION_SLOT_WAIT_SECONDS, instance_slot_lock
 from orchestrator.models import InferenceInstance
@@ -26,6 +29,8 @@ def change_options(
         ValueError: refused options, or a running server without ``restart``.
         InstanceSlotBusy: another start or stop is in progress.
     """
+    # They have their own window: the options do not send them.
+    server_config = {"specialized": (instance.server_config or {}).get("specialized"), **server_config}
     was_active = instance.status in ("RUNNING", "LOADING")
     if was_active and restart:
         # The intent to run is kept: the server comes back even if the options are refused.
@@ -48,14 +53,39 @@ def change_lifecycle(instance: InferenceInstance, mode: str, idle_minutes: str) 
         ValueError: unknown choice, or a number of minutes out of range.
         InstanceSlotBusy: a start or stop is in progress.
     """
-    with instance_slot_lock(instance.port, timeout_seconds=USER_ACTION_SLOT_WAIT_SECONDS):
-        instance.refresh_from_db()
-        config = dict(instance.server_config or {})
+
+    def change(config: dict[str, Any]) -> dict[str, Any]:
         ops = {**(config.get("ops") or {}), "lifecycle_mode": mode}
         if idle_minutes:
             ops["idle_minutes"] = idle_minutes
-        instance.server_config = validate_and_normalize_server_config(
-            instance.launch_mode, {**config, "ops": ops}, instance.model_name
+        return {**config, "ops": ops}
+
+    _change_while_running(instance, change)
+
+
+def change_specialized(instance: InferenceInstance, items: Any) -> None:
+    """Replace the specialized models. The gateway uses them at the next request: nothing restarts.
+
+    Raises:
+        ValueError: refused by its message, or a model that does not chat.
+        InstanceSlotBusy: a start or stop is in progress.
+    """
+    if instance.launch_mode not in CHAT_MODES:
+        raise ValueError("Only a model that chats can be specialized.")
+    if not isinstance(items, list):
+        raise ValueError("The specialized models must be a list.")
+    _change_while_running(instance, lambda config: {**config, "specialized": items})
+
+
+def _change_while_running(
+    instance: InferenceInstance, change: Callable[[dict[str, Any]], dict[str, Any]]
+) -> None:
+    with instance_slot_lock(instance.port, timeout_seconds=USER_ACTION_SLOT_WAIT_SECONDS):
+        instance.refresh_from_db()
+        config = validate_and_normalize_server_config(
+            instance.launch_mode, change(dict(instance.server_config or {})), instance.model_name
         )
+        validate_instance_gateway_aliases(config, instance.model_name, exclude_instance_id=instance.pk)
+        instance.server_config = config
         instance.save(update_fields=["server_config"])
     clear_gateway_route_cache()

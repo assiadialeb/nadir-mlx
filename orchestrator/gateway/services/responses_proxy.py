@@ -8,7 +8,6 @@ from typing import Any, AsyncIterator
 from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.responses import Response
 
-from orchestrator.gateway.chat_extensions import prepare_chat_upstream_body
 from orchestrator.gateway.request_timing import reset_request_timing, start_request_timing
 from orchestrator.gateway.protocol.chat_sse import AccumulatedToolCall, ToolCallAccumulator, parse_chat_sse_line
 from orchestrator.gateway.protocol.responses_translate import (
@@ -22,13 +21,13 @@ from orchestrator.gateway.protocol.responses_translate import (
 )
 from orchestrator.gateway.router import CHAT_COMPLETIONS_PATH
 from orchestrator.gateway.services.chat_proxy import validate_chat_target
+from orchestrator.gateway.services.chat_request import request_for_engine
 from orchestrator.gateway.services.chat_stop import send_chat
 from orchestrator.gateway.services.http_proxy import (
     forward_request_headers,
     resolve_target_from_body,
     upstream_url_for_path,
 )
-from orchestrator.reasoning_levels import level_for
 
 EVENT_OUTPUT_ITEM_ADDED = "response.output_item.added"
 EVENT_OUTPUT_ITEM_DONE = "response.output_item.done"
@@ -47,13 +46,7 @@ async def proxy_responses_create(body: dict[str, Any], headers: Any) -> Response
         url = upstream_url_for_path(target, CHAT_COMPLETIONS_PATH)
         from orchestrator.gateway.thinking_control import kwargs_from_responses
 
-        upstream_body = prepare_chat_upstream_body(
-            chat_body,
-            target.upstream_model,
-            force_include_usage=True,
-            chat_template_kwargs=kwargs_from_responses(body),
-            reasoning_effort=level_for(target.reasoning_levels, target.reasoning_level, body),
-        )
+        upstream_body = request_for_engine(target, chat_body, body, thinking=kwargs_from_responses(body))
 
         if stream:
             upstream = await send_chat(target, url, upstream_body, request_headers)

@@ -25,9 +25,10 @@ from orchestrator.gateway_aliases import (
     normalize_gateway_aliases_list,
     validate_gateway_alias_format,
 )
-from orchestrator.answer_defaults import SAMPLING_OPTIONS
+from orchestrator.answer_defaults import CHAT_MODES, SAMPLING_OPTIONS
 from orchestrator.model_registry import apply_registry_server_defaults
 from orchestrator.mtp_draft_validation import validate_mtp_draft_advanced
+from orchestrator.specialized_models import checked_specialized
 
 LaunchModeId = Literal["TEXT", "MULTIMODAL", "EMBEDDING", "RERANKER", "IMAGE", "TTS", "STT"]
 ALL_LAUNCH_MODES: tuple[str, ...] = (
@@ -842,6 +843,11 @@ def validate_and_normalize_server_config(
         raw.get("gateway_aliases"),
         primary_alias=str(normalized["model_id"]),
     )
+
+    if raw.get("specialized") and launch_mode in CHAT_MODES:
+        normalized["specialized"] = checked_specialized(
+            raw["specialized"], [str(normalized["model_id"]), *normalized["gateway_aliases"]]
+        )
 
     advanced_payload: dict[str, Any] = dict(advanced_raw) if isinstance(advanced_raw, dict) else {}
     advanced_payload.update(sampling)

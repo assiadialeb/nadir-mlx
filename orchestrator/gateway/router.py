@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
+
+from orchestrator.specialized_models import SpecializedModel
 
 LaunchMode = Literal[
     "TEXT",
@@ -76,6 +78,8 @@ class GatewayTarget:
     reasoning_level: str = ""
     # Fast generation with a draft model: the engine then refuses to impose a JSON format.
     has_accelerator: bool = False
+    # The instructions and settings of the name that the app asked for, when it has some.
+    special: SpecializedModel | None = field(default=None, repr=False)
 
     @property
     def base_url(self) -> str:

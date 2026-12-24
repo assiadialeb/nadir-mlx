@@ -1,0 +1,35 @@
+<dialog class="sheet" id="specialized-sheet" aria-labelledby="specialized-title">
+    <form method="dialog" id="specialized-form">
+        {% csrf_token %}
+        <div class="space-y-5">
+        <div>
+            <h2 id="specialized-title" class="text-base font-bold">Specialized models</h2>
+            <p class="text-xs text-slate-500">Your apps see each one as a model. It is <span id="specialized-model" class="break-all"></span> with your instructions: it is loaded only once.</p>
+        </div>
+        <div class="space-y-4" id="specialized-list"></div>
+        <p class="text-xs text-slate-500" id="specialized-none">None yet. Example: qwen-code, with the rules of your project.</p>
+        <button type="button" class="btn" id="specialized-add">Add a Specialized Model</button>
+        <p class="text-xs text-slate-500">Instructions guide a model, they do not protect anything: a user can get around them, or make the model repeat them. Do not write a secret in them.</p>
+        <p class="text-xs text-rose-600" id="specialized-error" role="alert" hidden></p>
+        <div class="flex gap-2">
+            <button type="button" class="btn ml-auto" data-close>Cancel</button>
+            <button type="submit" class="btn btn--main" id="specialized-save">Save</button>
+        </div>
+        </div>
+    </form>
+</dialog>
+<template id="specialized-item">
+    <fieldset class="card">
+        <legend class="sr-only">Specialized model</legend>
+        <label class="setting"><span>Name<span class="setting-help">What your apps send as the model name.</span></span><input name="name" class="field" required maxlength="255" autocomplete="off" placeholder="qwen-code"></label>
+        <label class="block px-4 py-3 space-y-2 border-t border-slate-200 text-sm"><span>Instructions<span class="setting-help">They come before those of the app.</span></span><textarea name="system_prompt" rows="5" maxlength="50000" class="field w-full p-3"></textarea></label>
+        <details class="border-t border-slate-200">
+            <summary class="details-link">Settings{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</summary>
+            <p class="setting-help border-t border-slate-200 px-4 py-2">Used when the app does not say. Empty: the options of the model.</p>
+            <label class="setting"><span>Temperature<span class="setting-help">Low is steady, high is inventive.</span></span><input type="number" name="temperature" min="0" max="2" step="any" placeholder="Auto" class="field w-24"></label>
+            <label class="setting"><span>Longest answer (tokens)</span><input type="number" name="max_tokens" min="1" max="131072" placeholder="Auto" class="field w-24"></label>
+            <label class="setting"><span>Reasoning<span class="setting-help">Slower, and better on hard questions.</span></span><select name="reasoning" class="field"><option value="">Auto</option></select></label>
+        </details>
+        <button type="button" class="details-link text-rose-600 border-t border-slate-200" data-remove>Remove</button>
+    </fieldset>
+</template>
