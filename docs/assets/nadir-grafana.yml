@@ -1,5 +1,6 @@
 # Grafana and Tempo for the measures of Nadir. Only this Mac can reach them.
-# Put nadir-grafana-dashboard.json in the same folder, then: docker compose -f nadir-grafana.yml up -d
+# Put nadir-grafana-dashboard.json in the same folder, then:
+# docker compose -f nadir-grafana.yml up -d
 name: nadir-grafana
 services:
   tempo:
@@ -18,8 +19,10 @@ services:
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
     configs:
-      - {source: datasource, target: /etc/grafana/provisioning/datasources/nadir.yaml}
-      - {source: dashboards, target: /etc/grafana/provisioning/dashboards/nadir.yaml}
+      - source: datasource
+        target: /etc/grafana/provisioning/datasources/nadir.yaml
+      - source: dashboards
+        target: /etc/grafana/provisioning/dashboards/nadir.yaml
     volumes:
       - ./nadir-grafana-dashboard.json:/etc/nadir/dashboard.json:ro
       - grafana:/var/lib/grafana
@@ -35,12 +38,21 @@ configs:
       distributor: {receivers: {otlp: {protocols: {http: {endpoint: "0.0.0.0:4318"}}}}}
       # The longest period that a graph can show.
       query_frontend: {metrics: {max_duration: 336h}}
-      storage: {trace: {backend: local, wal: {path: /var/tempo/wal}, local: {path: /var/tempo/blocks}}}
+      storage:
+        trace:
+          backend: local
+          wal: {path: /var/tempo/wal}
+          local: {path: /var/tempo/blocks}
       usage_report: {reporting_enabled: false}
   datasource:
     content: |
       apiVersion: 1
-      datasources: [{name: Tempo, type: tempo, uid: nadir-tempo, url: "http://tempo:3200", isDefault: true}]
+      datasources:
+        - name: Tempo
+          type: tempo
+          uid: nadir-tempo
+          url: "http://tempo:3200"
+          isDefault: true
   dashboards:
     content: |
       apiVersion: 1
