@@ -162,7 +162,7 @@ The engine gives its token counts at the end of an answer. For an answer cut thi
 | edits / variations / inpainting | ⚠️ routes exist; upstream returns **501** Not Implemented |
 | Long generation timeout | ⚠️ `NADIR_GATEWAY_PROXY_TIMEOUT_SECONDS` (default 300s) |
 
-## TTS (Kokoro)
+## TTS (Kokoro / Qwen3-TTS)
 
 | Capability | Status |
 |------------|--------|
@@ -170,21 +170,23 @@ The engine gives its token counts at the end of an answer. For an answer cut thi
 | Formats **wav, mp3** | ✅ |
 | OpenAI formats **opus, aac, flac, pcm** | ✅ (opus/aac/flac/pcm; ffmpeg required except wav/pcm) |
 | **Audio streaming** | ✅ chunked relay (gateway + optional `stream: true` upstream) |
-| OpenAI voice → Kokoro remap | ✅ upstream |
+| OpenAI voice → voice of the model | ✅ upstream |
+| `speed` | ✅ Kokoro; ignored by Qwen3-TTS |
 | `instructions` (GPT-4o mini TTS) | ❌ |
 
-## STT (Whisper / Parakeet)
+## STT (Whisper / Parakeet / Qwen3-ASR / Voxtral Mini Realtime)
 
 | Capability | Status |
 |------------|--------|
-| `POST /v1/audio/transcriptions` multipart | ✅ Whisper + Parakeet |
-| `response_format`: json, text, verbose_json, **srt**, **vtt** | ✅ |
+| `POST /v1/audio/transcriptions` multipart | ✅ all four |
+| `response_format`: json, text, verbose_json, **srt**, **vtt** | ✅ (`srt` and `vtt`: 400 on Voxtral) |
 | Input **WAV / MP3** | ✅ |
 | **M4A, FLAC, OGG, Opus, WebM** | ✅ with ffmpeg (documented) |
-| **Streaming / realtime** | ❌ not supported in v1 (SSE partials: Whisper `generate_streaming` / Parakeet `stream=True`) |
-| `/v1/audio/translations` | ✅ Whisper only (400 on Parakeet) |
-| Segments + optional `word_timestamps` | ✅ Whisper; Parakeet returns text (+ sentences when available) |
-| `prompt`, `temperature` (Whisper) | ✅ forwarded to mlx-audio; ignored for Parakeet |
+| **Streaming / realtime** | ❌ not supported in v1 (SSE partials: Whisper `generate_streaming` / the others `stream=True`) |
+| `/v1/audio/translations` | ✅ Whisper only (400 on the others) |
+| Segments + optional `word_timestamps` | ✅ Whisper; Parakeet returns text (+ sentences when available); Qwen3-ASR one segment for each part of the sound; Voxtral text only |
+| `prompt` | ✅ Whisper, Qwen3-ASR; ignored for the others |
+| `temperature` | ✅ forwarded to mlx-audio; ignored for Parakeet |
 
 ## Streaming summary
 

@@ -45,11 +45,26 @@
         return { model: Number(id), special: name.join(':') };
     }
 
+    const ownVoices = () => model.selectedOptions[0]?.dataset.voices;
+    const voiceChoice = byId('chat-voice');
+    const voiceGroups = [...voiceChoice.querySelectorAll('optgroup')];
+
+    /** Only the voices of the chosen model. The speed is only for Kokoro. */
+    function showVoices() {
+        const chosen = voiceChoice.value;
+        const groups = voiceGroups.filter((group) => group.dataset.voices === ownVoices());
+        voiceChoice.replaceChildren(voiceChoice.options[0], ...groups);
+        voiceChoice.value = chosen;
+        if (voiceChoice.selectedIndex < 0) voiceChoice.value = '';
+        byId('chat-speed-row').hidden = ownVoices() !== undefined;
+    }
+
     function refresh() {
         const isWriting = stopping !== null;
         const sees = mode() === 'MULTIMODAL';
         for (const part of page.querySelectorAll('[data-for]')) part.hidden = !part.dataset.for.split(' ').includes(kind());
         text.placeholder = HINTS[kind()] ?? '';
+        if (kind() === 'speech') showVoices();
         byId('chat-send').textContent = kind() === 'transcription' ? 'Transcribe' : 'Send';
         byId('chat-add-image').hidden = !sees;
         byId('chat-stop').hidden = !isWriting;

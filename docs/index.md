@@ -56,8 +56,8 @@ flowchart TB
 | **EMBEDDING** | `POST /v1/embeddings` |
 | **RERANKER** | `POST /v1/rerank` |
 | **IMAGE** | `POST /v1/images/generations` |
-| **TTS** | `POST /v1/audio/speech` |
-| **STT** | `POST /v1/audio/transcriptions` (Whisper / Parakeet) |
+| **TTS** | `POST /v1/audio/speech` ([supported models](usage/voice-models.md)) |
+| **STT** | `POST /v1/audio/transcriptions` ([supported models](usage/voice-models.md)) |
 
 ## Quick links
 

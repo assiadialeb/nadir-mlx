@@ -33,6 +33,7 @@ from .server_config_schema import (
     text_mtp_preview_enabled,
     validate_and_normalize_server_config,
 )
+from .audio_models import refusal as audio_refusal
 from .model_utils import (
     is_model_complete,
     prepare_model_for_multimodal_inference,
@@ -629,6 +630,8 @@ def _prepare_model_for_launch(model_path: str, launch_mode: LaunchMode) -> None:
 
     if launch_mode == "MULTIMODAL":
         prepare_model_for_multimodal_inference(model_path)
+    if launch_mode in ("TTS", "STT") and (reason := audio_refusal(model_path)):
+        raise ValueError(reason)
 
 
 def _get_launch_env(

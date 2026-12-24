@@ -42,10 +42,6 @@ IMAGE_NAME_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
-TTS_NAME_PATTERN = re.compile(r"kokoro", re.IGNORECASE)
-
-STT_NAME_PATTERN = re.compile(r"whisper|parakeet", re.IGNORECASE)
-
 EMBEDDING_MODEL_TYPES = {
     "bert",
     "xlm_roberta",
@@ -447,36 +443,33 @@ def supports_image_mode(model_path: os.PathLike[str] | str) -> bool:
     return is_image_focused_model(model_path)
 
 
-def is_tts_focused_model(model_path: os.PathLike[str] | str) -> bool:
-    """Return True when the model should be launched as TTS, not chat."""
+def _is_audio_model(model_path: os.PathLike[str] | str, mode: str) -> bool:
+    from orchestrator.audio_models import read_audio_model
+
     path = coerce_model_path(model_path)
     if not is_model_complete(path):
         return False
-    if TTS_NAME_PATTERN.search(path.name):
-        return True
-    config = _read_model_config(path)
-    return config.get("model_type", "").lower() == "kokoro"
+    model = read_audio_model(path)
+    return model is not None and model.mode == mode
+
+
+def is_tts_focused_model(model_path: os.PathLike[str] | str) -> bool:
+    """Return True when the model should be launched as TTS, not chat."""
+    return _is_audio_model(model_path, "TTS")
 
 
 def supports_tts_mode(model_path: os.PathLike[str] | str) -> bool:
-    """Return True when the model can be served with mlx-audio Kokoro."""
+    """Return True for a voice model. ``audio_models.refusal`` says if Nadir can start it."""
     return is_tts_focused_model(model_path)
 
 
 def is_stt_focused_model(model_path: os.PathLike[str] | str) -> bool:
     """Return True when the model should be launched as STT, not chat."""
-    from orchestrator.stt_backends import detect_stt_backend
-
-    path = coerce_model_path(model_path)
-    if not is_model_complete(path):
-        return False
-    if STT_NAME_PATTERN.search(path.name):
-        return True
-    return detect_stt_backend(path) is not None
+    return _is_audio_model(model_path, "STT")
 
 
 def supports_stt_mode(model_path: os.PathLike[str] | str) -> bool:
-    """Return True when the model can be served with mlx-audio STT (Whisper/Parakeet)."""
+    """Return True for a transcription model. ``audio_models.refusal`` says if Nadir can start it."""
     from orchestrator.whisper_assets import is_stt_servable
 
     return is_stt_servable(str(coerce_model_path(model_path)))

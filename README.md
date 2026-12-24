@@ -72,8 +72,8 @@ Nadir MLX supports seven inference backends, each exposing standard HTTP APIs:
 | **EMBEDDING** | [mlx-embeddings](https://github.com/Blaizzy/mlx-embeddings) | `POST /v1/embeddings` |
 | **RERANKER** | local-reranker + custom Jina server | `POST /v1/rerank` |
 | **IMAGE** | [mflux](https://github.com/filipstrand/mflux) | `POST /v1/images/generations` |
-| **TTS** | [mlx-audio](https://github.com/Blaizzy/mlx-audio) (Kokoro) | `POST /v1/audio/speech` |
-| **STT** | [mlx-audio](https://github.com/Blaizzy/mlx-audio) (Whisper / Parakeet) | `POST /v1/audio/transcriptions` |
+| **TTS** | [mlx-audio](https://github.com/Blaizzy/mlx-audio) (Kokoro / Qwen3-TTS) | `POST /v1/audio/speech` |
+| **STT** | [mlx-audio](https://github.com/Blaizzy/mlx-audio) (Whisper / Parakeet / Qwen3-ASR / Voxtral Mini Realtime) | `POST /v1/audio/transcriptions` |
 
 Reranker routing is automatic:
 
@@ -180,8 +180,8 @@ nadir-mlx/
 │   ├── embedding_server.py   # OpenAI-compatible embeddings
 │   ├── reranker_server.py    # JinaForRanking rerank API
 │   ├── image_server.py       # OpenAI-compatible image generation (mflux)
-│   ├── tts_server.py         # OpenAI-compatible TTS (Kokoro / mlx-audio)
-│   ├── stt_server.py         # OpenAI-compatible STT (Whisper / Parakeet / mlx-audio)
+│   ├── tts_server.py         # OpenAI-compatible TTS (mlx-audio)
+│   ├── stt_server.py         # OpenAI-compatible STT (mlx-audio)
 │   ├── image_model_loader.py # mflux model routing & inference helpers
 │   ├── mlx_*_launcher.py     # Subprocess entrypoints
 │   ├── batch_services.py     # OpenAI batch jobs + file metadata

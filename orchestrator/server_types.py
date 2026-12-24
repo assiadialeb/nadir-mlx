@@ -57,7 +57,7 @@ SERVER_TYPES: tuple[ServerTypeSpec, ...] = (
     },
     {
         "id": "TTS",
-        "label": "TTS — mlx-audio (Kokoro)",
+        "label": "TTS — mlx-audio",
         "short_label": "TTS",
         "capability": "supports_tts",
         "backend": "mlx-audio",
@@ -65,7 +65,7 @@ SERVER_TYPES: tuple[ServerTypeSpec, ...] = (
     },
     {
         "id": "STT",
-        "label": "STT — mlx-audio (Whisper / Parakeet)",
+        "label": "STT — mlx-audio",
         "short_label": "STT",
         "capability": "supports_stt",
         "backend": "mlx-audio",
