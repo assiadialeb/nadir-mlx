@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from contextlib import aclosing
 from typing import Any, AsyncIterator, Callable
 
 from asgiref.sync import sync_to_async
@@ -222,14 +223,15 @@ async def _translate_chat_sse(
 ) -> AsyncIterator[bytes]:
     state = _OllamaStreamState(thinking_enabled=thinking_enabled)
     buffer = b""
-    async for chunk in chunks:
-        buffer += chunk
-        while b"\n" in buffer:
-            line, buffer = buffer.split(b"\n", 1)
-            for event in _events_for_ollama_line(line, client_model_alias, stream_chunk, state):
-                yield event
-            if state.failed:
-                return
+    async with aclosing(chunks):
+        async for chunk in chunks:
+            buffer += chunk
+            while b"\n" in buffer:
+                line, buffer = buffer.split(b"\n", 1)
+                for event in _events_for_ollama_line(line, client_model_alias, stream_chunk, state):
+                    yield event
+                if state.failed:
+                    return
     if buffer and not state.failed:
         for event in _events_for_ollama_line(buffer, client_model_alias, stream_chunk, state):
             yield event

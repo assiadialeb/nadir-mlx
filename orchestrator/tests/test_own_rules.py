@@ -333,7 +333,8 @@ def test_the_largest_rules_read_a_long_question_in_time(line, text: str) -> None
     rules = {f"own-{place}": own for place, own in enumerate(many(line))}
     text = text[:100_000]
     guard = QuestionGuard(Side(QUESTION, rules, set()), Values())
-    started = time.perf_counter()
+    # The work of this thread only: other tests run at the same time (MLX-233).
+    started = time.thread_time()
     guard.checked(text)
     # One second on the Mac of the product owner: the measure is in the pull request. Other Macs are slower.
-    assert time.perf_counter() - started < 4
+    assert time.thread_time() - started < 4
