@@ -63,16 +63,23 @@ def usage_file_view(request: HttpRequest) -> HttpResponse:
 @require_GET
 def prices_view(request: HttpRequest) -> HttpResponse:
     own, names = costs.current_prices(), costs.names_to_price()
-    rows = []
+    kinds: dict[tuple[str, ...], list[dict[str, Any]]] = {units: [] for units in costs.KINDS}
     for row in names:
         price = own.get(row.name.casefold())
         amounts = price.amounts() if price else {}
-        rows.append({"name": row.name, "model": "" if row.name == row.model else row.model, "units": [
-            {"name": unit, "label": costs.UNITS[unit].label, "per": costs.UNITS[unit].per, "value": _plain(amounts.get(unit))} for unit in row.units
+        kinds[row.units].append({"name": row.name, "model": "" if row.name == row.model else row.model, "prices": [
+            {"unit": unit, "label": costs.UNITS[unit].label, "value": _plain(amounts.get(unit))} for unit in row.units
         ]})
+    # The fields are numbered in the order of the page, like the names that come back.
+    groups = [
+        {"title": costs.KINDS[units], "per": costs.UNITS[units[0]].per, "columns": [costs.UNITS[unit].label for unit in units], "rows": rows}
+        for units, rows in kinds.items() if rows
+    ]
+    for number, row in enumerate(row for group in groups for row in group["rows"]):
+        row["number"] = number
     gone = sorted(own.keys() - {row.name.casefold() for row in names})
     return render(request, "orchestrator/prices.html", {
-        "rows": rows, "gone": gone, "currency": costs.currency(),
+        "groups": groups, "gone": gone, "currency": costs.currency(),
         "currencies": [(code, name) for code, (name, _symbol) in costs.CURRENCIES.items()],
     })
 

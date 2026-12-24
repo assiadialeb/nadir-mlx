@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -82,6 +83,40 @@ def test_the_page_saves_the_prices_that_changed(page) -> None:
     page.post("/usage/prices/save/", {"name": ["Qwen"]})
     assert "qwen" not in costs.current_prices()
     assert PeopleChange.objects.first().what == "Qwen: no price of its own."
+
+
+@pytest.mark.ticket("MLX-221")
+@pytest.mark.ac("MLX-221:AC1", "MLX-221:AC2")
+def test_the_prices_are_in_columns_for_each_kind_of_model(page) -> None:
+    """The unit is once in each group, and a screen reader hears it with each field."""
+    model("a-voice", "TTS")
+    model("b-chat", specialized=[{"name": "support", "system_prompt": "x"}])
+    model("c-index", "EMBEDDING")
+    model("d-sees", "MULTIMODAL")
+    shown = text(page.get("/usage/prices/"))
+    assert re.findall(r'<h2 class="group-title">(.+?)</h2>', shown) == ["Chat", "Embeddings and reranking", "Voice"]
+    assert shown.count("<span class=\"price-name\">EUR for 1 million tokens</span>") == 2
+    assert 'aria-label="From the cache, EUR for 1 million tokens"' in shown and 'aria-label="Text to say, EUR for 1 million characters"' in shown
+    names = re.findall(r'name="name" value="(.+?)"', shown)
+    assert names == ["b-chat", "support", "d-sees", "c-index", "a-voice"]
+    # What the page sends goes to the right model, whatever the group.
+    fields = re.findall(r'name="((?:read|cached|written|characters)-\d)"', shown)
+    assert fields == [f"{unit}-{row}" for row in range(3) for unit in ("read", "cached", "written")] + ["read-3", "characters-4"]
+    page.post("/usage/prices/save/", {"name": names, "read-2": "2", "read-3": "3", "characters-4": "4"})
+    saved = {name: {unit: int(value) for unit, value in row.amounts().items() if value is not None} for name, row in costs.current_prices().items()}
+    assert saved == {"d-sees": {"read": 2}, "c-index": {"read": 3}, "a-voice": {"characters": 4}}
+
+
+def test_each_kind_of_model_has_its_group() -> None:
+    assert {costs._TEXT, *costs._UNITS_OF_MODES.values()} == set(costs.KINDS)
+    assert all(len({costs.UNITS[unit].per for unit in units}) == 1 for units in costs.KINDS)
+
+
+@pytest.mark.ticket("MLX-221")
+@pytest.mark.ac("MLX-221:AC4")
+def test_the_people_page_leads_to_the_prices(page) -> None:
+    PeopleGroup.objects.create(name="Sales")
+    assert '<a href="/usage/prices/" class="underline">prices of the models</a>' in text(page.get("/people/"))
 
 
 @pytest.mark.parametrize("wrong", ["-1", "a lot", "0.00001", "2000000", "NaN", "Infinity"])

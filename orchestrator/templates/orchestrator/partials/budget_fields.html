@@ -12,4 +12,5 @@
             <option value="refuse"{% if owner.budget_refuses %} selected{% endif %}>Then refuse the requests</option>
         </select>
     </div>
+    <p class="text-xs text-slate-500">The costs follow the <a href="{% url 'prices' %}" class="underline">prices of the models</a>.</p>
 </fieldset>

@@ -43,6 +43,10 @@ _TEXT = ("read", "cached", "written")
 _UNITS_OF_MODES = {
     "EMBEDDING": ("read",), "RERANKER": ("read",), "IMAGE": ("image",), "TTS": ("characters",), "STT": ("hour",),
 }
+# The groups of the Prices page, in its order. The units of a group have the same "per".
+KINDS = {
+    _TEXT: "Chat", ("read",): "Embeddings and reranking", ("image",): "Images", ("characters",): "Voice", ("hour",): "Transcriptions",
+}
 
 
 def cost_of(price: ModelPrice | None, amounts: Mapping[str, int]) -> Decimal:

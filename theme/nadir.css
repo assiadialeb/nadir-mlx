@@ -474,6 +474,50 @@ label > .field {
     min-width: 200px;
 }
 
+/* A model and its prices: the columns start at the same place on every line, also from one group to the next. */
+.price-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) repeat(3, 104px);
+    align-items: center;
+    gap: 6px 12px;
+    padding: 10px 14px;
+    border-top: 1px solid rgb(var(--slate-200));
+    font-size: 0.8125rem;
+}
+
+.price-row:first-child {
+    border-top: 0;
+}
+
+.price-name {
+    grid-column: 1;
+    min-width: 0;
+}
+
+.price-cell {
+    width: 100%;
+    min-width: 0;
+}
+
+/* The only price of a line is under the last ones of the others. */
+.price-cell--alone {
+    grid-column: 4;
+}
+
+@media (max-width: 760px) {
+    .price-row {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .price-name {
+        grid-column: 1 / -1;
+    }
+
+    .price-cell--alone {
+        grid-column: 1;
+    }
+}
+
 /* Stays in view while there is something to save. */
 .save-bar {
     position: sticky;

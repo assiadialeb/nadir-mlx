@@ -25,24 +25,31 @@
         </div>
     </form>
 
-    {% if rows %}
-    <form method="post" action="{% url 'prices_save' %}" class="space-y-3">
+    {% if groups %}
+    <form method="post" action="{% url 'prices_save' %}" class="space-y-5">
         {% csrf_token %}
-        <div class="card">
-            {% for row in rows %}
-            <fieldset class="setting flex-wrap">
-                <legend class="sr-only">{{ row.name }}</legend>
-                <input type="hidden" name="name" value="{{ row.name }}">
-                <div class="setting-name break-words"><span>{{ row.name }}</span>
-                    {% if row.model %}<span class="setting-help">All empty: the prices of {{ row.model }}.</span>{% endif %}</div>
-                <div class="flex flex-wrap gap-2">{% with number=forloop.counter0 %}{% for unit in row.units %}
-                    <label class="space-y-1 text-xs"><span class="block">{{ unit.label }}</span>
-                        <input type="number" name="{{ unit.name }}-{{ number }}" value="{{ unit.value }}" min="0" max="1000000" step="0.0001" class="field w-24">
-                        <span class="block text-slate-500">{{ currency }} for {{ unit.per }}</span></label>
-                {% endfor %}{% endwith %}</div>
-            </fieldset>
-            {% endfor %}
-        </div>
+        {% for group in groups %}
+        <section aria-label="{{ group.title }}">
+            <h2 class="group-title">{{ group.title }}</h2>
+            <div class="card">
+                <div class="price-row text-xs text-slate-500" aria-hidden="true">
+                    <span class="price-name">{{ currency }} for {{ group.per }}</span>
+                    {% for column in group.columns %}<span class="price-cell{% if group.columns|length == 1 %} price-cell--alone{% endif %}">{{ column }}</span>{% endfor %}
+                </div>
+                {% for row in group.rows %}
+                <fieldset class="price-row">
+                    <legend class="sr-only">{{ row.name }}</legend>
+                    <input type="hidden" name="name" value="{{ row.name }}">
+                    <div class="price-name break-words"><span>{{ row.name }}</span>
+                        {% if row.model %}<span class="setting-help">All empty: the prices of {{ row.model }}.</span>{% endif %}</div>
+                    {% for price in row.prices %}
+                    <input type="number" name="{{ price.unit }}-{{ row.number }}" value="{{ price.value }}" min="0" max="1000000" step="0.0001" aria-label="{{ price.label }}, {{ currency }} for {{ group.per }}" class="field price-cell{% if group.columns|length == 1 %} price-cell--alone{% endif %}">
+                    {% endfor %}
+                </fieldset>
+                {% endfor %}
+            </div>
+        </section>
+        {% endfor %}
         <p class="text-xs text-slate-500">A new price is for the next requests. The past costs do not change. If you rename a model, write its price again.</p>
         {% if gone %}<p class="text-xs text-slate-500">No model has these names now, their prices are kept: {{ gone|join:", " }}.</p>{% endif %}
         <button type="submit" class="btn btn--main">Save</button>
