@@ -103,6 +103,7 @@ def _server_row(
         state = "Working…"
     return {
         "key": f"server-{instance.pk}",
+        "replacement": instance.replacements.first(),
         "name": instance.model_name,
         "model": model,
         "instance": instance,

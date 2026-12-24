@@ -16,6 +16,13 @@
         <a href="{% url 'view_logs' row.name server.port %}" class="btn w-full">Show Log</a>
     </div>
     {% endif %}
+    {% if row.replacement.state == 'WORKING' or row.replacement.state == 'FAILED' %}
+    <div class="card p-3 space-y-2 text-xs" role="status">
+        {% if row.replacement.state == 'WORKING' %}<p><strong>Replacing this model by {{ row.replacement.new_model }}…</strong></p>
+        {% else %}<p><strong>It could not be replaced by {{ row.replacement.new_model }}.</strong> {{ row.replacement.problem }}</p>{% endif %}
+        <a href="{% url 'replace_model' server.pk %}" class="btn w-full">Show</a>
+    </div>
+    {% endif %}
     {% if server.exposed_beyond_loopback %}
     <div class="card p-3 text-xs" role="note"><strong class="text-amber-700">LAN-exposed · no key.</strong> Every device of the network can use this model. To change it: Options, Port and network.</div>
     {% endif %}
@@ -87,6 +94,9 @@
         <button type="button" class="details-link" data-options="{{ row.name }}" data-mode="{{ row.mode }}"{% if row.memory_warning %} data-memory="{{ row.memory_warning }}" data-memory-name="{{ row.name }}"{% endif %}{% if server %} data-server="{{ server.pk }}" data-port="{{ server.port }}" data-url="{% url 'edit_instance' server.pk %}"{% if row.is_on %} data-on{% endif %}{% endif %}>Options…{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</button>
         {% if server and row.mode == 'TEXT' or server and row.mode == 'MULTIMODAL' %}
         <button type="button" class="details-link" data-specialized="{% url 'specialized' server.pk %}" data-name="{{ row.name }}">Specialized models…{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</button>
+        {% endif %}
+        {% if server %}
+        <a href="{% url 'replace_model' server.pk %}" class="details-link">Replace the model…{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</a>
         {% endif %}
         {% if row.can_try %}
         <a href="{% url 'playground' %}?model={{ server.pk }}" class="details-link">Try in Playground{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</a>

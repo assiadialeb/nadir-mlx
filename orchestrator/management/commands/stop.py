@@ -29,7 +29,7 @@ class Command(BaseCommand):
 
         stopped = 0
         failures: list[str] = []
-        for instance in InferenceInstance.objects.order_by("id"):
+        for instance in InferenceInstance.every.order_by("id"):
             if not instance_needs_stop(instance):
                 continue
             label = f"{instance.model_name} (port {instance.port})"

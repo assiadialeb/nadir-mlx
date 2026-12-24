@@ -267,7 +267,7 @@ def _switch(folder: Path) -> str:
 def _stop_model_servers() -> None:
     from orchestrator.server_manager import instance_needs_stop, stop_instance
 
-    for instance in InferenceInstance.objects.order_by("id"):
+    for instance in InferenceInstance.every.order_by("id"):
         if instance_needs_stop(instance):
             # No desired_state: always-on servers start again after the change.
             stop_instance(instance, timeout_seconds=_STOP_WAIT_SECONDS)

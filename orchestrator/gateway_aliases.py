@@ -168,7 +168,7 @@ def find_instance_by_gateway_alias(alias: str) -> InferenceInstance | None:
         return None
     alias_key = normalized.casefold()
 
-    for instance in InferenceInstance.objects.all().order_by("-created_at"):
+    for instance in InferenceInstance.answering().order_by("-created_at"):
         for existing_alias in instance_gateway_aliases(instance):
             if existing_alias.casefold() == alias_key:
                 return instance

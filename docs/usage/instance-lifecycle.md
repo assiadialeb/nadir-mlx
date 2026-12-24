@@ -198,3 +198,25 @@ Clients only need the **gateway alias** in `model` and `api_base` `http://<host>
 
 - [Coverage matrix](nadir-gateway-coverage-matrix.md)
 - [Nadir Gateway](nadir-gateway.md)
+
+## Replace the model behind a name
+
+When a better model comes out, change the real model and keep everything else: in **Models**, select the model, then **Replace the model…**. Your apps keep the same names and the same keys.
+
+1. Download the new model first. Nadir only offers the models of the same kind: chat for chat, voice for voice.
+2. Compare. The page shows what stays, what changes, and what the new model can no longer do.
+3. **Replace**. When the memory holds both models, the former one answers until the new one is ready, and finishes its requests. Otherwise the page says before the change that the names will not answer for a moment.
+
+| Stays | Set again for the new model |
+|---|---|
+| Names, specialized models, protection rules | Engine, reasoning, fast generation (MTP) |
+| Keys, groups, prices, budgets, usage | Style of the answers, longest answer, memory for the conversation |
+| Port, direct access, what happens when it is not used | Permission to run the code of the model |
+
+If the new model does not start, or does not answer, the former one comes back with all its settings, and the page says why. For voice, transcription and image models, Nadir checks that the model is loaded, not what it makes: try it yourself.
+
+**Go back to…** brings the former model back later, with its own settings, as long as its files are there. Nadir never deletes them. The page also lists the dates of the past changes.
+
+After a change of embedding model, your apps must index their documents again.
+
+An assistant connected with MCP cannot replace a model.

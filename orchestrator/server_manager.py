@@ -73,6 +73,9 @@ logger = logging.getLogger(__name__)
 START_CANCELLED_STOP_REQUESTED_MSG = "Start cancelled: a stop was requested."
 
 
+NO_ANSWER = "The model started, but it did not answer."
+
+
 class InstanceStartCancelled(RuntimeError):
     """A stop was requested while the instance was loading."""
 
@@ -697,7 +700,7 @@ def _find_reusable_instance(model_name: str, port: int) -> InferenceInstance | N
 
 def _ensure_port_not_owned_by_other_instance(port: int, instance_id: int | None) -> None:
     """Refuse to launch over another live instance (start would kill its process)."""
-    others = InferenceInstance.objects.filter(
+    others = InferenceInstance.every.filter(
         port=port,
         status__in=_ACTIVE_INSTANCE_STATUSES,
     ).exclude(pk=instance_id)
@@ -841,7 +844,7 @@ def launch_prepared_instance(
         blocking=wait_for_slot,
         timeout_seconds=slot_timeout_seconds,
     ):
-        instance = InferenceInstance.objects.get(pk=plan.instance_id)
+        instance = InferenceInstance.every.get(pk=plan.instance_id)
         if instance.status in _ACTIVE_INSTANCE_STATUSES and is_instance_process(
             instance.pid, plan.port
         ):
@@ -877,6 +880,24 @@ def start_instance(
     )
 
 
+def launch_stand_in(
+    instance: InferenceInstance, model_name: str, launch_mode: LaunchMode, server_config: dict[str, Any]
+) -> InferenceInstance:
+    """Start another model for the names of this row, beside it. It takes the requests once it answers."""
+    model_path = _validated_model_path(model_name, launch_mode)
+    stand_in = InferenceInstance.every.create(
+        stand_in_for=instance, model_name=model_name, port=get_free_port(), launch_mode=launch_mode,
+        server_config={**server_config, "host": "127.0.0.1"},
+    )
+    try:
+        return launch_prepared_instance(
+            InstanceLaunchPlan(stand_in.pk, stand_in.port, model_path, launch_mode, requested_model_name=model_name)
+        )
+    except Exception:
+        stand_in.delete()
+        raise
+
+
 def _launch_locked(instance: InferenceInstance, plan: InstanceLaunchPlan) -> InferenceInstance:
     _ensure_port_not_owned_by_other_instance(plan.port, instance.pk)
     _terminate_launchers_on_port(plan.port)
@@ -896,9 +917,12 @@ def _launch_locked(instance: InferenceInstance, plan: InstanceLaunchPlan) -> Inf
         with open(log_file_path, "a", encoding="utf-8") as log_file:
             process = _spawn_instance_process(instance, plan, log_file)
         _wait_until_healthy(instance, process, str(log_file_path))
+        from orchestrator.instance_health import probe_generation_health
         from orchestrator.instance_warmup import maybe_run_load_warmup
 
         maybe_run_load_warmup(instance)
+        if instance.stand_in_for_id and not probe_generation_health(instance):
+            raise RuntimeError(NO_ANSWER)
         if _stop_requested(instance.pk):
             raise InstanceStartCancelled(START_CANCELLED_STOP_REQUESTED_MSG)
         _mark_instance_running(instance)

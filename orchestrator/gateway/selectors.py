@@ -203,7 +203,7 @@ def build_route_snapshot_from_db() -> RouteCacheSnapshot:
     seen_model_aliases: set[str] = set()
     created_at = int(time.time())
 
-    instances = list(InferenceInstance.objects.all())
+    instances = list(InferenceInstance.answering())
     for instance in sorted(instances, key=lambda row: row.created_at, reverse=True):
         _record_alias_status(alias_status, instance)
         _register_running_aliases(running_targets, instance)

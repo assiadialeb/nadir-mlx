@@ -341,7 +341,7 @@ def test_the_start_of_the_page_asks_for_a_check() -> None:
         patch("orchestrator.instance_background.prepare_instance_launch", return_value=MagicMock(already_active=False)),
         patch("orchestrator.instance_background.launch_prepared_instance", return_value="started"),
         patch("orchestrator.instance_background.ask_after_start", side_effect=asked.append),
-        patch("orchestrator.instance_background._run_with_handoff", side_effect=lambda handoff, work, name: work()),
+        patch("orchestrator.instance_background.run_with_handoff", side_effect=lambda handoff, work, name: work()),
     ):
         start_instance_in_background("Chat-4B", 11440, "TEXT", {})
     assert asked == ["started"]

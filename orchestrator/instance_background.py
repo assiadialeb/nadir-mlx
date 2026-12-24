@@ -22,7 +22,7 @@ from orchestrator.security_utils import validated_launch_port
 logger = logging.getLogger(__name__)
 
 
-def _run_with_handoff(handoff: SlotLockHandoff, work: Callable[[], Any], *, name: str) -> None:
+def run_with_handoff(handoff: SlotLockHandoff, work: Callable[[], Any], *, name: str) -> None:
     def _worker() -> None:
         from django.db import close_old_connections
 
@@ -61,7 +61,7 @@ def start_instance_in_background(
     if plan.already_active:
         handoff.release()
         return plan
-    _run_with_handoff(
+    run_with_handoff(
         handoff,
         lambda: ask_after_start(launch_prepared_instance(plan)),
         name=f"nadir-start-{resolved_port}",
@@ -76,7 +76,7 @@ def restart_instance_in_background(instance: InferenceInstance) -> None:
         InstanceSlotBusy: another start/stop is in progress on this port.
     """
     handoff = SlotLockHandoff(instance.port, timeout_seconds=USER_ACTION_SLOT_WAIT_SECONDS)
-    _run_with_handoff(
+    run_with_handoff(
         handoff,
         lambda: restart_instance(instance),
         name=f"nadir-restart-{instance.port}",
