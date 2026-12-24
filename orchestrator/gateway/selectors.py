@@ -61,6 +61,12 @@ def _instance_decode_concurrency(instance: InferenceInstance) -> int | None:
     return int(raw)
 
 
+def _has_accelerator(instance: InferenceInstance) -> bool:
+    """Only mlx-vlm refuses a JSON format with a draft model: mlx-lm ignores the format."""
+    advanced = (instance.server_config or {}).get("advanced") or {}
+    return instance.launch_mode == "MULTIMODAL" and bool(advanced.get("draft_model"))
+
+
 def _gateway_target_from_instance(instance: InferenceInstance) -> GatewayTarget:
     resolved_alias = instance_gateway_alias(instance)
     api_path = LAUNCH_MODE_API_PATH.get(instance.launch_mode)
@@ -82,6 +88,7 @@ def _gateway_target_from_instance(instance: InferenceInstance) -> GatewayTarget:
         decode_concurrency=_instance_decode_concurrency(instance),
         reasoning_levels=reasoning_levels(instance.model_name) if instance.launch_mode == "MULTIMODAL" else (),
         reasoning_level=str((instance.server_config or {}).get("reasoning_effort") or ""),
+        has_accelerator=_has_accelerator(instance),
     )
 
 

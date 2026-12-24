@@ -8,7 +8,12 @@ from starlette.responses import Response
 
 from orchestrator.gateway.chat_extensions import prepare_chat_upstream_body
 from orchestrator.gateway.request_timing import reset_request_timing, start_request_timing
-from orchestrator.gateway.router import CHAT_COMPLETIONS_PATH, COMPLETIONS_PATH
+from orchestrator.gateway.router import (
+    CHAT_COMPLETIONS_PATH,
+    COMPLETIONS_PATH,
+    GatewayRouteError,
+    GatewayTarget,
+)
 from orchestrator.gateway.services.http_proxy import (
     forward_request_headers,
     proxy_json_post,
@@ -22,6 +27,26 @@ from orchestrator.reasoning_levels import level_for
 
 CHAT_LAUNCH_MODES = frozenset({"TEXT", "MULTIMODAL"})
 TEXT_ONLY_LAUNCH_MODES = frozenset({"TEXT"})
+
+
+def validate_chat_target(target: GatewayTarget, body: dict[str, Any], endpoint_label: str) -> None:
+    """Refuse what the model of this chat request cannot do, before the engine fails on it."""
+    validate_target_launch_mode(target, CHAT_LAUNCH_MODES, endpoint_label)
+    response_format = body.get("response_format")
+    if not target.has_accelerator or not isinstance(response_format, dict):
+        return
+    if response_format.get("type") in (None, "text"):
+        return
+    raise GatewayRouteError(
+        status_code=400,
+        code="invalid_request",
+        message=(
+            f"'{target.alias}' uses fast generation (MTP), which cannot impose a JSON format. "
+            "Turn fast generation off in the options of this model, or send the request without "
+            "the format and ask for JSON in the message."
+        ),
+        param="response_format",
+    )
 
 
 def _force_usage_for_telemetry() -> bool:
@@ -57,7 +82,7 @@ async def proxy_chat_completions(body: dict[str, Any], headers: Any) -> Response
     collector = start_request_timing(endpoint=CHAT_COMPLETIONS_PATH, stream=stream)
     try:
         target = await resolve_target_from_body(body)
-        validate_target_launch_mode(target, CHAT_LAUNCH_MODES, "chat completions")
+        validate_chat_target(target, body, "chat completions")
         force_usage = _configure_openai_stream_telemetry(collector, body)
         upstream_body = prepare_chat_upstream_body(
             body,
