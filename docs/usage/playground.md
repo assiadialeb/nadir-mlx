@@ -10,6 +10,7 @@ The menu lists the Text, Vision, Images, Voice and Transcription models that are
 - **Stop** an answer. What is already written stays in the conversation.
 - **New Conversation** starts from nothing.
 - Change the model during a conversation: the new one reads what was said before. A Text model does not see the pictures.
+- Ask for the date or the time: Nadir adds them to each message you send, in your time zone. The page does not show it. Your own apps must give them to the model themselves.
 - **Enter** sends the message, **Shift + Enter** starts a new line.
 
 ## Create images
@@ -91,6 +92,7 @@ With **Nadir**, a model can look at your models and manage them. For example: "W
 - Each action and its result stay in the conversation: click one to read it.
 - **Stop** ends the exchange. An action that has started still ends.
 - For one message, a model can do 10 actions. Then it stops: click **Continue** to give it 10 more, or write another message.
+- After 3 failures in a row, a tool is off until your next question, and the model is asked to answer without it. **Continue** does not turn it on again.
 - A model cannot stop or restart itself with these tools, nor start one that does not fit in the free memory.
 - To let it change the options of the models, turn on **Let it change their options** in **Settings > Advanced**.
 

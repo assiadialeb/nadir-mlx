@@ -401,3 +401,73 @@ def test_the_choices_are_kept_for_each_user_and_shown(page, talker) -> None:
     # Before the page is first drawn, or the choices would not be seen.
     assert "    restoreOptions();\n    refresh();\n    showSkills();\n" in script
     assert "`nadir-playground-${page.dataset.user}`" in script
+
+
+# --- A tool that keeps failing (MLX-212) ---
+
+
+GET, MEMORY = "nadir_options_get", "nadir_memory_get"
+
+
+def step(name: str = GET, *, failed: bool = True, text: str = "not found") -> list[dict]:
+    call = {"id": "c", "name": name, "arguments": "{}"}
+    return [
+        {"role": "assistant", "text": "", "calls": [call]},
+        {"role": "tool", "id": "c", "name": name, "text": text, "failed": failed},
+    ]
+
+
+def asked_with(page, talker, *steps, answer=None) -> tuple[dict, list[dict]]:
+    """The request that the model gets after these steps, and the events of the page."""
+    items = HELLO + [item for one in steps for item in one]
+    with one_answer(answer or asks_for()) as asked:
+        _, events = send(page, talker, messages=items, servers=["nadir"])
+    return json.loads(asked[0].content), events
+
+
+def offered(request: dict) -> set[str]:
+    return {tool["function"]["name"] for tool in request.get("tools", [])}
+
+
+CONTINUE = [{"role": "user", "text": "Continue.", "goes_on": True}]
+NEXT = [{"role": "user", "text": "Another question"}]
+
+
+@pytest.mark.ticket("MLX-212")
+@pytest.mark.ac("MLX-212:AC1")
+@pytest.mark.ac("MLX-212:AC3")
+@pytest.mark.ac("MLX-212:AC4")
+@pytest.mark.parametrize(("steps", "is_there"), [
+    ([step()] * 2, True),
+    ([step()] * 3, False),
+    ([step()] * 5, False),
+    ([step(), step(), step(failed=False), step(), step()], True),
+    ([step(), step(MEMORY), step(), step(MEMORY, failed=False), step()], False),
+    ([step()] * 3 + [CONTINUE], False),
+    ([step()] * 3 + [NEXT], True),
+    ([step(text="The user refused this action.", failed=False)] * 4, True),
+])
+def test_a_tool_that_fails_three_times_is_off_until_the_next_question(page, talker, steps, is_there) -> None:
+    request, _ = asked_with(page, talker, *steps)
+    assert (GET in offered(request)) is is_there
+    assert MEMORY in offered(request)
+
+
+@pytest.mark.ticket("MLX-212")
+@pytest.mark.ac("MLX-212:AC2")
+@pytest.mark.ac("MLX-212:AC6")
+def test_the_model_is_told_once_and_the_words_stay(page, talker) -> None:
+    request, _ = asked_with(page, talker, *[step()] * 4, NEXT)
+    results = [message["content"] for message in request["messages"] if message["role"] == "tool"]
+    assert [text == "not found" for text in results] == [True, True, False, True]
+    assert "say what you cannot do" in results[2]
+    before, _ = asked_with(page, talker, *[step()] * 4)
+    assert request["messages"][:len(before["messages"])] == before["messages"]
+
+
+@pytest.mark.ticket("MLX-212")
+@pytest.mark.ac("MLX-212:AC1")
+def test_the_page_does_not_run_a_tool_that_is_off(page, talker) -> None:
+    calls = asks_for((GET, "{}"), (MEMORY, "{}"), ("unknown", "{}"))
+    _, events = asked_with(page, talker, *[step()] * 3, answer=calls)
+    assert [call.get("is_off") for call in events[-1]["calls"]] == [True, None, None]

@@ -464,7 +464,7 @@
 
     // --- Tools ---
 
-    // Do what the model asks, once the user agrees. Gives what the model must know of it.
+    // Do what the model asks, once the user agrees. Gives what the model must know of it, and if it failed.
     async function act(parent, call, turn, signal) {
         const box = add(parent, 'details', 'chat-call');
         const summary = add(box, 'summary');
@@ -479,11 +479,12 @@
             box.open = isWrong;
             add(box, 'pre', '', shown(text));
             goToBottom();
-            return text;
+            return { text, failed: isWrong };
         }
         const stopped = () => end('Stopped', 'The user stopped before the end of this action.');
 
         if (signal.aborted) return stopped();
+        if (call.is_off) return end('Not done: it failed too often', 'This tool is off until the next question of the user. Answer now without it.', true);
         if (call.asks) {
             box.open = true;
             state.textContent = 'Waiting for you';
@@ -551,6 +552,13 @@
     }
 
     // --- The exchange with Nadir-MLX ---
+
+    // The date and the time where the user is: a model has no clock.
+    function now() {
+        const date = new Date();
+        const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+        return { at: local.toISOString().slice(0, 16), zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+    }
 
     const number = (id) => (byId(id).value === '' ? null : byId(id).valueAsNumber);
 
@@ -625,7 +633,7 @@
         button.addEventListener('click', () => {
             if (stopping || !canGoOn(turn)) return;
             box.remove();
-            const message = { role: 'user', text: 'Continue.', images: [] };
+            const message = { role: 'user', text: 'Continue.', images: [], goes_on: true, ...now() };
             const next = { kind: turn.kind, model: model.value, text: message.text, start: messages.length };
             messages.push(message);
             showQuestion(message);
@@ -676,7 +684,7 @@
         }
         if (view.answer.text || calls.length) conversation.push({ role: 'assistant', text: view.answer.text, calls });
         for (const call of calls) {
-            conversation.push({ role: 'tool', id: call.id, name: call.name, text: await act(view.node, call, turn, signal) });
+            conversation.push({ role: 'tool', id: call.id, name: call.name, ...await act(view.node, call, turn, signal) });
         }
         if (isLast && !signal.aborted) {
             pause(view.node, turn);
@@ -725,7 +733,7 @@
         }
         const words = file ? file.name : text.value.trim();
         if (stopping || !model.value || (!words && !pictures.length) || !optionsAreValid()) return;
-        const message = { role: 'user', text: words, images: pictures, sound: file?.url };
+        const message = { role: 'user', text: words, images: pictures, sound: file?.url, ...now() };
         const turn = { kind: kind(), model: model.value, text: words, sound: file?.url };
         addQuestion(message, turn);
         images = [];
