@@ -132,6 +132,17 @@ class GatewayRequestMetric(models.Model):
         return f"GatewayTiming {self.request_id} alias={self.alias}"
 
     @property
+    def summary_note(self) -> str:
+        """What the gateway did with a long conversation, for the user (MLX-213)."""
+        found = next((note.split(":")[1:] for note in self.protection.split(",") if note.startswith("summary:")), None)
+        if found is None:
+            return ""
+        what, *numbers = found
+        if what == "written" and len(numbers) == 3:
+            return "Written: {} tokens read, {} written, {} s".format(*numbers)
+        return what.capitalize()
+
+    @property
     def protection_notes(self) -> list[str]:
         """What the protection rules did, for the user."""
         return [

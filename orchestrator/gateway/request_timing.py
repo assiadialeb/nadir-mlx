@@ -193,6 +193,12 @@ class RequestTimingCollector:
     def set_error(self, code: str) -> None:
         self.error_code = code
 
+    def note_summary(self, what: str, *numbers: int) -> None:
+        """What was done to a long conversation: kept with the rules that acted, and shown apart (MLX-213)."""
+        # The same set: the rules add to it until the end of the answer.
+        self.protection.difference_update([note for note in self.protection if note.startswith("summary:")])
+        self.protection.add(":".join(["summary", what, *map(str, numbers)]))
+
     def snapshot(self) -> RequestTimingSnapshot:
         end = self.stream_end_mono or time.perf_counter()
         queue_ms = _delta_ms(self.queue_enter_mono, self.queue_acquired_mono)
@@ -253,6 +259,11 @@ def start_request_timing(*, endpoint: str, stream: bool) -> RequestTimingCollect
 
 def get_active_collector() -> RequestTimingCollector | None:
     return _active_collector.get()
+
+
+def stop_request_timing() -> None:
+    """What this task does from here is not measured."""
+    _active_collector.set(None)
 
 
 def reset_request_timing(collector: RequestTimingCollector | None) -> None:

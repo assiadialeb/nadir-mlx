@@ -30,6 +30,8 @@ class SpecializedModel:
     reasoning: str = ""
     # The protection rules that this name follows (MLX-186).
     protection: tuple[str, ...] = ()
+    # A summary replaces the start of a long conversation (MLX-213).
+    summarize: bool = False
 
 
 def specialized_models(server_config: dict[str, Any] | None) -> list[SpecializedModel]:
@@ -58,7 +60,10 @@ def checked_specialized(items: Any, used_names: list[str]) -> list[dict[str, Any
         if model.name.casefold() in taken:
             raise ValueError(f"The name '{model.name}' is already used by this model.")
         taken.add(model.name.casefold())
-        checked.append({key: value for key, value in asdict(model).items() if value not in (None, "", ())})
+        # 0 is a temperature, and equals False.
+        checked.append({
+            key: value for key, value in asdict(model).items() if value is not False and value not in (None, "", ())
+        })
     return checked
 
 
@@ -81,6 +86,7 @@ def _checked(item: dict[str, Any]) -> SpecializedModel:
         max_tokens=None if longest is None else int(longest),
         reasoning=reasoning,
         protection=tuple(checked_names(item.get("protection") or [])),
+        summarize=item.get("summarize") is True,
     )
     if model == SpecializedModel(name=name):
         raise ValueError(f"{name}: write its instructions, or choose a setting.")

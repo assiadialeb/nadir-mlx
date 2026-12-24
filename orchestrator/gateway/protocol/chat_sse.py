@@ -6,6 +6,14 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
+# What Nadir sends while the answer waits for a summary. The apps ignore a comment.
+KEEP_ALIVE = b": the gateway writes a summary\n\n"
+
+
+def is_keep_alive(line: bytes) -> bool:
+    """Not the comments of the engines, which stay out of the other APIs."""
+    return line == KEEP_ALIVE.strip()
+
 
 @dataclass
 class ChatSseEvent:

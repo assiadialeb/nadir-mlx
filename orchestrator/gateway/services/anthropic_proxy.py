@@ -23,6 +23,7 @@ from orchestrator.gateway.protocol.anthropic_translate import (
     anthropic_stream_message_delta,
     anthropic_stream_message_start,
     anthropic_stream_message_stop,
+    anthropic_stream_ping,
     anthropic_stream_text_delta,
     anthropic_stream_thinking_block_start,
     anthropic_stream_thinking_delta,
@@ -34,7 +35,7 @@ from orchestrator.gateway.protocol.anthropic_translate import (
     openai_finish_to_anthropic_stop,
     readable_request,
 )
-from orchestrator.gateway.protocol.chat_sse import ToolCallAccumulator, parse_chat_sse_line
+from orchestrator.gateway.protocol.chat_sse import ToolCallAccumulator, is_keep_alive, parse_chat_sse_line
 from orchestrator.gateway.route_cache import get_route_snapshot
 from orchestrator.gateway.router import GatewayTarget
 from orchestrator.gateway.services.chat_proxy import validate_chat_target
@@ -193,6 +194,8 @@ def _drain_chat_sse_line(
     """Translate one chat SSE line; empty list if stream already failed."""
     if state.failed:
         return []
+    if is_keep_alive(line):
+        return [anthropic_stream_ping()]
     return _events_for_chat_line(line, state)
 
 

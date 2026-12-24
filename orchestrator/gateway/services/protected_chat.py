@@ -21,6 +21,7 @@ from orchestrator.gateway.request_timing import get_active_collector
 from orchestrator.gateway.router import CHAT_COMPLETIONS_PATH, GatewayRouteError, GatewayTarget
 from orchestrator.gateway.services.chat_request import request_for_engine, with_instructions
 from orchestrator.gateway.services.chat_stop import first_choice, send_chat, sse_data, sse_lines
+from orchestrator.gateway.services.chat_summary import ask_with_summary
 from orchestrator.gateway.services.http_proxy import forward_request_headers, gateway_error, upstream_url_for_path
 from orchestrator.gateway.text_guard import (
     ANSWER,
@@ -61,14 +62,19 @@ async def ask_model(
         chat = guard.question(chat)
     except (Blocked, ProtectionError) as error:
         return gateway_error(*_refusal(error))
-    body = request_for_engine(target, chat, asked, thinking=thinking, include_usage=include_usage)
-    url = upstream_url_for_path(target, CHAT_COMPLETIONS_PATH)
-    response = await send_chat(target, url, body, forward_request_headers(headers), name_the_stop=name_the_stop)
-    if response.status_code >= 400 or not guard.reads_the_answer:
-        return response
-    if isinstance(response, StreamingResponse):
-        return StreamingResponse(guard.stream(response.body_iterator), media_type="text/event-stream")
-    return guard.whole(response)
+
+    async def send(chat: dict[str, Any]) -> Response:
+        body = request_for_engine(target, chat, asked, thinking=thinking, include_usage=include_usage)
+        url = upstream_url_for_path(target, CHAT_COMPLETIONS_PATH)
+        response = await send_chat(target, url, body, forward_request_headers(headers), name_the_stop=name_the_stop)
+        if response.status_code >= 400 or not guard.reads_the_answer:
+            return response
+        if isinstance(response, StreamingResponse):
+            return StreamingResponse(guard.stream(response.body_iterator), media_type="text/event-stream")
+        return guard.whole(response)
+
+    # After the rules: a summary never holds what they hide.
+    return await (ask_with_summary(target, chat, send) if target.summarizes else send(chat))
 
 
 def refuse_unprotected(target: GatewayTarget) -> None:

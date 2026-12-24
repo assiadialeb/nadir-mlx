@@ -106,6 +106,36 @@ The default name is the one of the model folder. If the name that you chose cont
 
 This does not apply to `/v1/completions`, nor to a model called on its own port.
 
+### 6. Long conversations { #long-conversations }
+
+An app sends the whole conversation at each message. Near the limit of the model, the next request fails. Nadir can put a summary in place of the first messages, so that the conversation goes on. It is off by default, and you choose it for each name of a model:
+
+- For one name only, for example `qwen-long`: create a [specialized model](specialized-models.md) and turn on **Summarize long conversations** in its **Settings**. It works at the next request. `qwen` does not change.
+- For the model itself and its **Other names**: the same choice is in the **Options** of the model.
+
+At 75% of the limit, the model writes the summary before it answers. The instructions of your app and the last exchanges stay as they are: 4 exchanges, or fewer when they are long. A call of a tool always stays with its result. The next messages use the same summary, and Nadir makes another one only when the limit is near again. It is the same with the OpenAI, Responses, Anthropic and Ollama chat APIs, streamed or not.
+
+!!! warning "A summary loses details and takes time"
+    A small model can forget a fact, or write it wrong, and your app cannot correct the summary. The request that needs a summary waits for it: a few seconds with a small model, a minute or more with a large one and a long conversation. The model then reads the conversation again, without its [prompt cache](#prompt-cache-prefix-kv-ttft).
+
+    Leave it off for the apps that already do it themselves, such as Claude Code: they know better what to keep.
+
+How to know that it happened:
+
+- The answer has the header `X-Nadir-Summary`: `written` (a new summary), `reused` (the one of a former message), `failed` (the conversation was sent whole) or `started` (a streamed answer began before the summary was ready). Without this header, nothing was summarized.
+- **Activity** shows it for each request, with the tokens and the time of the summary, never its text. The count of tokens in the answer is the one of the shortened conversation.
+
+Good to know:
+
+- If the summary fails, the request goes on without it. If the conversation is too long, your app gets the error of the model.
+- A streamed answer that waits more than 10 seconds starts, and gives a sign of life every 10 seconds. An error then comes in the stream, not as an HTTP status.
+- The [protection rules](protection-rules.md) of the name act before the summary. The instructions of a specialized model are never in it.
+- Nadir recognizes a conversation by its former messages. A summary is only used for the same person and the same name of a model. Summaries stay in memory, 200 at most: they are forgotten after one hour without use, or when Nadir stops. The next request then makes a new one.
+- Nadir only cuts before a message of the user. When a tool works for a long time after a single question, there is nothing to summarize.
+- The limit is the option **Memory for the conversation** of the model, or its own length, the smaller one. If Nadir does not know it, it does not summarize.
+- If your app asks for a very long answer, a model with a short limit can refuse the request before 75%.
+- It does not apply to `/v1/completions`, nor to a model called on its own port. The [Playground](playground.md#long-conversations) makes its own summary, that you can read and correct.
+
 ## Gateway routes by launch mode
 
 | Launch mode | Gateway route | Notes |
