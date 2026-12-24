@@ -1,0 +1,171 @@
+{% extends 'orchestrator/base.html' %}
+{% load static %}
+
+{% block title %}People — Nadir MLX{% endblock %}
+
+{% block page %}
+<header class="flex flex-wrap items-center gap-2 px-6 py-3 border-b border-slate-200">
+    <div class="flex-1 min-w-[180px]">
+        <h1 class="text-lg font-bold">People</h1>
+        <p class="text-xs text-slate-500">Give a key to each person and each app, and choose their models with groups.</p>
+    </div>
+    {% if has_key %}
+    <button type="button" class="btn" data-sheet="group-sheet">Add a Group</button>
+    <button type="button" class="btn btn--main" data-sheet="person-sheet">Add a Person</button>
+    {% endif %}
+</header>
+
+<div class="max-w-3xl mx-auto px-6 py-6 space-y-6">
+    {% include 'orchestrator/partials/messages.html' %}
+
+    {% if not has_key %}
+    <div class="card flex flex-wrap items-center gap-3 px-4 py-3 text-sm" role="alert">
+        <div class="flex-1 min-w-[220px]">
+            <p class="font-semibold">First, create the key for your apps.</p>
+            <p class="text-xs text-slate-500">{% if people %}Without it, the gateway refuses every request, because it could not tell people apart.{% else %}Without it, every program of this Mac can use every model. This key stays yours, the administrator's: it opens every model.{% endif %}</p>
+        </div>
+        <a href="{% url 'settings' %}" class="btn btn--main">Settings</a>
+    </div>
+    {% endif %}
+
+    {% if new_key %}
+    <section class="card p-4 space-y-2" aria-labelledby="new-key-title" data-new-key="{% url 'people' %}">
+        <h2 class="text-sm font-semibold" id="new-key-title">The key “{{ new_key.name }}” of {{ new_key.person }}</h2>
+        <p class="text-xs text-amber-700">Copy it now: Nadir does not keep it, and cannot show it again.</p>
+        <div class="flex flex-wrap items-center gap-2">
+            <code class="text-xs break-all select-all">{{ new_key.key }}</code>
+            <button type="button" class="btn" data-copy="{{ new_key.key }}">{% include 'orchestrator/partials/icon.html' with name='copy' size=13 %}<span>Copy</span></button>
+        </div>
+    </section>
+    {% endif %}
+
+    <section aria-labelledby="people-title">
+        <h2 class="group-title" id="people-title">People and apps</h2>
+        {% if people %}
+        <div class="card">
+            {% for row in people %}{% with person=row.person %}
+            <div class="setting flex-wrap" id="{{ row.place }}">
+                <div class="setting-name">
+                    <span>{{ person.name }}</span>{% if not person.is_active %} <span class="text-rose-600">Suspended</span>{% endif %}
+                    <span class="setting-help">{% if person.is_app %}App{% else %}Person{% endif %} · {{ person.main_group.name|default:"no group: no model" }} · {{ row.keys|length }} key{{ row.keys|length|pluralize }}</span>
+                </div>
+                <details class="-mx-3.5 basis-[calc(100%+28px)]"{% if open == row.place %} open{% endif %}>
+                    <summary class="details-link">Groups and keys<span class="sr-only"> of {{ person.name }}</span>{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</summary>
+                    <div class="space-y-4 px-3.5 pt-2">
+                        <div class="space-y-2 text-sm">
+                            <h3 class="font-semibold">Keys</h3>
+                            {% for key in row.keys %}
+                            <form method="post" action="{% url 'person_key_remove' key.pk %}" class="flex items-center gap-2" data-confirm="It is refused from the next request. The other keys do not change." data-title="Remove the key “{{ key.name }}”?" data-button="Remove">
+                                {% csrf_token %}
+                                <span class="flex-1 break-words">{{ key.name }} <span class="text-xs text-slate-500">created on {{ key.created_at|date:"j F Y" }}</span></span>
+                                <button type="submit" class="btn btn--remove" aria-label="Remove the key {{ key.name }}">Remove…</button>
+                            </form>
+                            {% endfor %}
+                            <form method="post" action="{% url 'person_key_add' person.pk %}" class="flex items-center gap-2">
+                                {% csrf_token %}
+                                <input type="text" name="name" maxlength="{{ longest_name }}" required placeholder="Name of the key, for example Laptop" aria-label="Name of the new key" autocomplete="off" class="field flex-1">
+                                <button type="submit" class="btn">Create a Key</button>
+                            </form>
+                        </div>
+                        <form method="post" action="{% url 'person_change' person.pk %}" class="space-y-3">
+                            {% csrf_token %}
+                            {% include 'orchestrator/partials/person_fields.html' with groups=row.groups %}
+                            <button type="submit" class="btn btn--main">Save</button>
+                        </form>
+                        <div class="flex flex-wrap gap-2">
+                            <form method="post" action="{% url 'person_suspend' person.pk %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="is_active" value="{% if person.is_active %}false{% else %}true{% endif %}">
+                                <button type="submit" class="btn">{% if person.is_active %}Suspend{% else %}Give Access Back{% endif %}</button>
+                            </form>
+                            <form method="post" action="{% url 'person_remove' person.pk %}" data-confirm="The keys stop working at once. The files and the overnight jobs sent with them are deleted. To stop the access for a while, use Suspend." data-title="Remove {{ person.name }}?" data-button="Remove">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn--remove">Remove…</button>
+                            </form>
+                        </div>
+                    </div>
+                </details>
+            </div>
+            {% endwith %}{% endfor %}
+        </div>
+        {% else %}
+        <p class="card p-4 text-sm text-slate-500">Nobody yet. Your own key keeps every model, with or without people here.</p>
+        {% endif %}
+    </section>
+
+    <section aria-labelledby="groups-title">
+        <h2 class="group-title" id="groups-title">Groups</h2>
+        {% if groups %}
+        <div class="card">
+            {% for row in groups %}{% with group=row.group %}
+            <div class="setting flex-wrap" id="{{ row.place }}">
+                <div class="setting-name">
+                    <span>{{ group.name }}</span>
+                    <span class="setting-help">{{ row.count }} model{{ row.count|pluralize }} · {% for person in row.people %}{{ person.name }}{% if not forloop.last %}, {% endif %}{% empty %}nobody{% endfor %}</span>
+                </div>
+                <details class="-mx-3.5 basis-[calc(100%+28px)]"{% if open == row.place %} open{% endif %}>
+                    <summary class="details-link">Models<span class="sr-only"> of {{ group.name }}</span>{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</summary>
+                    <div class="space-y-4 px-3.5 pt-2">
+                        <form method="post" action="{% url 'group_change' group.pk %}" class="space-y-3">
+                            {% csrf_token %}
+                            {% include 'orchestrator/partials/group_fields.html' with models=row.models %}
+                            <button type="submit" class="btn btn--main">Save</button>
+                        </form>
+                        <form method="post" action="{% url 'group_remove' group.pk %}" data-confirm="Its people lose the models that they have only with this group." data-title="Remove the group {{ group.name }}?" data-button="Remove">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn--remove">Remove…</button>
+                        </form>
+                    </div>
+                </details>
+            </div>
+            {% endwith %}{% endfor %}
+        </div>
+        <p class="mt-2 text-xs text-slate-500">Each name of a model is a choice of its own. If you rename a model, choose its new name here.</p>
+        {% else %}
+        <p class="card p-4 text-sm text-slate-500">No group yet. A group gives models to its people: without a group, a person can use none.</p>
+        {% endif %}
+    </section>
+
+    {% if changes %}
+    <details class="card">
+        <summary class="details-link">Changes{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</summary>
+        <div class="overflow-x-auto">
+            <table class="data-table">
+                <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What</th></tr></thead>
+                <tbody>{% for change in changes %}<tr><td class="whitespace-nowrap">{{ change.at|date:"j M Y, H:i" }}</td><td>{{ change.who }}</td><td>{{ change.what }}</td></tr>{% endfor %}</tbody>
+            </table>
+        </div>
+        <p class="px-4 py-3 text-xs text-slate-500">The last {{ changes_shown }} changes.</p>
+    </details>
+    {% endif %}
+</div>
+
+{% if has_key %}
+<dialog class="sheet" id="person-sheet" aria-labelledby="person-sheet-title">
+    <form method="post" action="{% url 'person_add' %}" class="space-y-4">
+        {% csrf_token %}
+        <h2 id="person-sheet-title" class="text-base font-bold">Add a person or an app</h2>
+        {% include 'orchestrator/partials/person_fields.html' with groups=new_groups person=None %}
+        <div class="flex justify-end gap-2">
+            <button type="button" class="btn" data-close>Cancel</button>
+            <button type="submit" class="btn btn--main">Add</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog class="sheet" id="group-sheet" aria-labelledby="group-sheet-title">
+    <form method="post" action="{% url 'group_add' %}" class="space-y-4">
+        {% csrf_token %}
+        <h2 id="group-sheet-title" class="text-base font-bold">Add a group</h2>
+        {% include 'orchestrator/partials/group_fields.html' with models=new_models group=None %}
+        <div class="flex justify-end gap-2">
+            <button type="button" class="btn" data-close>Cancel</button>
+            <button type="submit" class="btn btn--main">Add</button>
+        </div>
+    </form>
+</dialog>
+{% endif %}
+{% include 'orchestrator/partials/confirm_sheet.html' %}
+<script src="{% static 'orchestrator/js/sheets.js' %}" defer></script>
+<script src="{% static 'orchestrator/js/people.js' %}" defer></script>
+{% endblock %}
