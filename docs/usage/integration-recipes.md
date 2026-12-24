@@ -1,80 +1,218 @@
 # Integration recipes
 
-Copy-paste configs for common clients against **Nadir Gateway**.
+Settings to copy, to use your models from other apps.
 
-!!! note "Prerequisites"
-    1. Control plane on `:8000` and gateway on `:11380` — see [Nadir Gateway](nadir-gateway.md).
-    2. At least one instance with a known **gateway alias** (`GET http://127.0.0.1:11380/v1/models`).
-    3. For `on_demand` aliases, client timeouts ≥ `NADIR_GATEWAY_WAKE_TIMEOUT_SECONDS` (default **300s**).
+## The “Connect an app” window
 
-## Shared settings
+Nadir writes the settings for you. Open **Models**, select a chat model, then click **Connect an App…**. Each specialized name has its own **Connect…** button.
 
-| Setting | Value |
-|---------|--------|
-| OpenAI **base URL** | `http://127.0.0.1:11380/v1` |
-| Ollama **base URL** | `http://127.0.0.1:11380` (no `/v1`) |
-| Anthropic **base URL** | `http://127.0.0.1:11380` (routes under `/v1/messages`) |
-| **Model** | Gateway alias (exact string from the UI / `/v1/models`) |
-| **API key** | Omit on loopback if unset; otherwise `Authorization: Bearer <NADIR_GATEWAY_API_KEY>` or `X-API-Key` |
-| Docker on macOS | Use `http://host.docker.internal:11380/v1` instead of `127.0.0.1` |
+1. Choose the app.
+2. Say where it runs. The address follows.
+3. Copy the settings, and paste them where the window says.
+
+Nadir only shows the settings. It never writes in the files of your apps.
+
+| Where the app runs | Address |
+|---|---|
+| On this Mac | `http://127.0.0.1:11380` |
+| In Docker on this Mac | `http://host.docker.internal:11380` (tried with Docker Desktop). Nadir does not need to be open to the network |
+| On another computer | One of the **Addresses of this Mac**, in Settings. Nadir must answer the **Devices on my network** |
+| Through another address | The one you type, for example the proxy of your company. It is not saved |
+
+**The key** is never in the window. When Nadir has a key, the settings contain `YOUR-NADIR-KEY`: replace it with the key from **Settings**, **Key for your apps**. Without a key, they contain `no-key`: keep it, because some apps refuse an empty key.
+
+**For a colleague**, choose **On another computer**, then **Copy for a Colleague**. The text has the address, the model and where to paste. Send the key separately. The address starts with `http`: nothing is encrypted, so use a network that you trust.
+
+**The window warns you**, and never blocks you, when:
+
+- a coding app gets a model that cannot use tools;
+- a coding app gets a model that reads less than 32,000 tokens;
+- the model is asleep (the first answer takes longer) or off.
+
+!!! tip "A proxy in front of Nadir"
+    If requests fail with `Invalid host header`, the proxy passes its own name on to Nadir. Add this name to **Addresses of this Mac**.
+
+## What was tried
+
+Each app of the window answered through Nadir on 24 December 2026, with the settings below and a small model (Qwen3-VL-4B). A larger model does better work in a coding app.
+
+| App | Version | What was tried | From |
+|---|---|---|---|
+| OpenCode | 2.6.7 | Read and create a file | This Mac, and another computer (`http`) |
+| Cline | 4.1.30, in VS Code 1.151.1 | Read and create a file | This Mac |
+| Continue | 2.0.0, in VS Code 1.151.1 | Read a file and propose a change | This Mac |
+| Claude Code | 2.1.352 | Read, change and create a file | This Mac, and another computer (`http`) |
+| Open WebUI | 0.14.3, official Docker image | A chat | Docker on this Mac |
+| Other | `curl` | One question to each of the three addresses | This Mac |
+
+The “other computer” was a virtual Mac on this Mac, where OpenCode and Claude Code created a file. The examples below are for a model named `qwen-code`, on this Mac, with a key.
+
+---
+
+## OpenCode
+
+Paste this in the file `~/.config/opencode/opencode.json` of your home folder. If the file already has content, keep it and add only the `nadir` part, inside `providers`. Then start OpenCode again, and choose the model with `/models`.
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "nadir/qwen-code",
+  "providers": {
+    "nadir": {
+      "name": "Nadir",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "http://127.0.0.1:11380/v1",
+        "apiKey": "YOUR-NADIR-KEY"
+      },
+      "models": {
+        "qwen-code": {
+          "name": "qwen-code",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 262144,
+            "output": 8192
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+This is the format of OpenCode 2. Without `limit`, OpenCode supposes that the model reads 200,000 tokens.
+
+---
+
+## Cline
+
+In VS Code, open Cline, then its **Settings** (the gear). Fill in these fields under **API Configuration**. The last ones are under **Model Configuration**. Then click **Done**.
+
+| Field | Value |
+|---|---|
+| API Provider | `OpenAI Compatible` |
+| Base URL | `http://127.0.0.1:11380/v1` |
+| OpenAI Compatible API Key | `YOUR-NADIR-KEY` |
+| Model ID | `qwen-code` |
+| Supports Images | `Yes` |
+| Context Window Size | `262144` |
+| Max Output Tokens | `8192` |
+
+When Cline reaches Nadir, **Model ID** becomes a list of your models.
+
+---
+
+## Continue
+
+Paste this in the file `~/.continue/config.yaml` of your home folder. If the file already lists models, keep it and add only the part that starts with `- name`, under `models`.
+
+```yaml
+name: Nadir
+version: 1.0.0
+schema: v1
+models:
+  - name: "qwen-code"
+    provider: openai
+    model: "qwen-code"
+    apiBase: "http://127.0.0.1:11380/v1"
+    apiKey: "YOUR-NADIR-KEY"
+    roles:
+      - chat
+      - edit
+      - apply
+    capabilities:
+      - tool_use
+      - image_input
+    defaultCompletionOptions:
+      contextLength: 262144
+      maxTokens: 8192
+```
+
+!!! note "Continue has stopped"
+    Its authors made a last version, 2.0.0, in June 2026, and no longer maintain it.
+
+---
+
+## Claude Code
+
+Paste this in the file `~/.claude/settings.json` of your home folder. Claude Code then uses this model instead of your Claude account. If the file already has content, keep it and add only the `env` part.
+
+```json
+{
+  "env": {
+    "ANTHROPIC_BASE_URL": "http://127.0.0.1:11380",
+    "ANTHROPIC_AUTH_TOKEN": "YOUR-NADIR-KEY",
+    "ANTHROPIC_MODEL": "qwen-code",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "qwen-code",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "qwen-code",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "qwen-code",
+    "ANTHROPIC_DEFAULT_FABLE_MODEL": "qwen-code",
+    "CLAUDE_CODE_MAX_CONTEXT_TOKENS": "262144",
+    "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "8192"
+  }
+}
+```
+
+To do it for one project only, use the file `.claude/settings.local.json` of this project. On a computer where Claude Code was never signed in, use the file of the home folder: with the other one, it asks for a Claude account first.
+
+The address has no `/v1`. Each size of Claude model leads to your model, because Claude Code uses a second one for small tasks.
+
+!!! note "Not supported by Anthropic"
+    Anthropic [does not support](https://code.claude.com/docs/en/llm-gateway) Claude Code with models other than Claude. It works, but a next version may change it.
+
+---
+
+## Open WebUI
+
+With an administrator account, open **Settings**, then **Connections**. Click **+**, choose **OpenAI-Compatible (Chat Completions)**, fill in the address and the key, then **Save**. The model is then in the list of a new chat.
+
+| Field | Value |
+|---|---|
+| API Base URL | `http://host.docker.internal:11380/v1` |
+| API Key | `YOUR-NADIR-KEY` |
+| API Type | `Chat Completions` |
+| Model | `qwen-code` |
+
+This is the address for Open WebUI in Docker. All the models of Nadir appear in the list, not only this one.
+
+---
+
+## Other apps
+
+Look for a “base URL”, a “server address” or a “custom provider” in the settings of your app. Use the address of the kind that your app knows: OpenAI is the most common.
+
+| Field | Value |
+|---|---|
+| OpenAI address | `http://127.0.0.1:11380/v1` |
+| Anthropic address | `http://127.0.0.1:11380` |
+| Ollama address | `http://127.0.0.1:11380` |
+| Model | `qwen-code` |
+| Key | `YOUR-NADIR-KEY` |
+| Context size (tokens) | `262144` |
+| Tools | `Yes` |
+
+The first answer of a model that sleeps can take minutes. If your app has a time limit, choose 300 seconds or more.
+
+The recipes below were not tried again for this page.
 
 !!! tip "Team LAN: keys, quotas, metrics"
     Nadir keeps a **single** optional gateway API key. For multi-key auth, per-user quotas, usage dashboards, and Prometheus scrapes, put **[LiteLLM](#litellm)** (or another proxy) **in front** of Nadir. Do not expect those features inside the Nadir UI.
 
 ---
 
-## Open WebUI
-
-Two options: OpenAI-compatible connection (recommended) or Ollama façade.
-
-### OpenAI connection
-
-1. **Admin** → **Settings** → **Connections** → add **OpenAI**
-2. **API Base URL:** `http://host.docker.internal:11380/v1` (Open WebUI in Docker) or `http://127.0.0.1:11380/v1` (native)
-3. **API Key:** `sk-local` (or your `NADIR_GATEWAY_API_KEY`)
-4. Save, then pick the gateway alias as the model in chat
-
-### Ollama connection
-
-1. **Connections** → **Ollama**
-2. **URL:** `http://host.docker.internal:11380` (no `/v1`)
-3. Models come from `GET /api/tags` on the gateway
-
-!!! warning "Timeouts"
-    Raise Open WebUI request timeouts for cold starts (large VLMs often need 180–300s).
-
----
-
-## Continue
-
-Edit `~/.continue/config.yaml` (or the workspace config):
-
-```yaml
-name: Local Nadir
-version: 1.0.0
-schema: v1
-models:
-  - name: Nadir chat
-    provider: openai
-    model: <gateway-alias>
-    apiBase: http://127.0.0.1:11380/v1
-    apiKey: sk-local
-  - name: Nadir embed
-    provider: openai
-    model: <embedding-alias>
-    apiBase: http://127.0.0.1:11380/v1
-    apiKey: sk-local
-    roles:
-      - embed
-```
-
-Replace aliases with values from `GET /v1/models`. The embedding model must be an **EMBEDDING** launch-mode instance.
-
-Alternative: set `provider: ollama` with `apiBase: http://127.0.0.1:11380` (no `/v1`) if you prefer the Ollama façade.
-
----
-
 ## Cursor
+
+!!! warning "Not tried"
+    Nobody has checked this recipe with Nadir yet. Cursor is not in the **Connect an app** window for this reason.
 
 1. **Cursor Settings** → **Models**
 2. Enable **OpenAI API Key** / override base URL (wording varies by Cursor version)
@@ -86,35 +224,6 @@ For Agent / tools flows, use a TEXT alias with tool support configured — see [
 
 !!! note "Cursor + Anthropic-shaped clients"
     If a Cursor feature expects Anthropic Messages, point it at the gateway host (`http://127.0.0.1:11380`) and use `/v1/messages` (already exposed). Prefer the OpenAI path when available.
-
----
-
-## Claude Code
-
-Claude Code speaks the **Anthropic Messages** API. Nadir exposes that façade on the gateway.
-
-```bash
-export ANTHROPIC_BASE_URL=http://127.0.0.1:11380
-export ANTHROPIC_API_KEY=sk-local   # or NADIR_GATEWAY_API_KEY
-# Select / pass the gateway alias as the model name in Claude Code settings
-```
-
-Smoke test without Claude Code:
-
-```bash
-curl -s http://127.0.0.1:11380/v1/messages \
-  -H "Content-Type: application/json" \
-  -H "x-api-key: sk-local" \
-  -H "anthropic-version: 2023-06-01" \
-  -d '{
-    "model": "<gateway-alias>",
-    "max_tokens": 64,
-    "messages": [{"role": "user", "content": "ping"}]
-  }'
-```
-
-!!! tip "Thinking / tools"
-    Gateway maps Anthropic `thinking` and `tool_use` from upstream reasoning / tools when the TEXT model supports them. See the [API coverage matrix](nadir-gateway-coverage-matrix.md).
 
 ---
 

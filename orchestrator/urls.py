@@ -1,6 +1,6 @@
 from django.urls import path
 from django.shortcuts import redirect
-from . import app_access_views, app_menu_views, mcp_servers_views, monitoring_views, people_views, playground_views, protection_views, settings_views, skills_views, specialized_views, usage_views, views
+from . import app_access_views, app_connection_views, app_menu_views, mcp_servers_views, monitoring_views, people_views, playground_views, protection_views, settings_views, skills_views, specialized_views, usage_views, views
 
 def root_redirect(request):
     if request.user.is_authenticated:
@@ -17,6 +17,7 @@ urlpatterns = [
     path('app/menu/<int:instance_id>/', app_menu_views.switch_model_view, name='app_menu_switch'),
     path('servers/', views.servers_view, name='servers'),
     path('servers/state/', views.servers_state_view, name='servers_state'),
+    path('servers/connect/', app_connection_views.connect_view, name='connect_app'),
     path('playground/', playground_views.playground_view, name='playground'),
     path('playground/chat/', playground_views.chat_view, name='playground_chat'),
     path('playground/tools/run/', playground_views.run_tool_view, name='playground_tool'),

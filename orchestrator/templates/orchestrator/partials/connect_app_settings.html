@@ -1,0 +1,39 @@
+<div class="space-y-4" data-hosts="{{ hosts|join:',' }}">
+{% if problem %}
+<div class="card p-3 space-y-2 text-xs" role="alert">
+    <p>{{ problem }}</p>
+    {% if place == 'network' %}<a href="{% url 'settings' %}" class="btn">Open Settings</a>{% endif %}
+</div>
+{% else %}
+{% if warnings %}
+<div class="card p-3 space-y-2 text-xs" role="status">{% for warning in warnings %}<p class="text-amber-700">{{ warning }}</p>{% endfor %}</div>
+{% endif %}
+<p class="text-sm">{{ app.where }}</p>
+{% if fields %}
+<div class="card">
+    {% for label, value in fields %}
+    <div class="setting"><span class="min-w-0">{{ label }}<code class="block text-xs break-all select-all">{{ value }}</code></span>{% if value != key %}<button type="button" class="btn" data-copy="{{ value }}" aria-label="Copy {{ label }}"><span>Copy</span></button>{% endif %}</div>
+    {% endfor %}
+</div>
+{% else %}
+<button type="button" class="btn btn--main" data-copy="{{ text }}">{% include 'orchestrator/partials/icon.html' with name='copy' size=13 %}<span>Copy Settings</span></button>
+<pre class="card p-3 overflow-x-auto text-xs select-all" tabindex="0" aria-label="Settings for {{ app.name }}">{{ text }}</pre>
+{% endif %}
+{% if needs_key %}
+<p class="text-xs text-slate-500">Replace <code>{{ key }}</code> with your key. To copy it: <a href="{% url 'settings' %}" class="text-indigo-600">Settings</a>, “Key for your apps”.</p>
+{% else %}
+<p class="text-xs text-slate-500">Nadir needs no key. Keep <code>{{ key }}</code>, because some apps refuse an empty key.</p>
+{% endif %}
+{% if place == 'typed' %}
+<p class="text-xs text-slate-500">If Nadir refuses the requests of a proxy (“Invalid host header”), add the name of the proxy to “Addresses of this Mac”, in Settings.</p>
+{% elif place == 'network' %}
+<p class="text-xs text-slate-500">Nothing is encrypted on the way (http): use a network that you trust.</p>
+{% endif %}
+{% if colleague_text %}
+<div class="space-y-2">
+    <button type="button" class="btn" data-copy="{{ colleague_text }}">{% include 'orchestrator/partials/icon.html' with name='copy' size=13 %}<span>Copy for a Colleague</span></button>
+    <p class="text-xs text-slate-500">The address, the model and where to paste, in one text. The key is not in it: send it separately.</p>
+</div>
+{% endif %}
+{% endif %}
+</div>
