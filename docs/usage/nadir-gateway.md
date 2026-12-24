@@ -127,7 +127,7 @@ If you call a route with an alias whose launch mode does not match (e.g. chat on
 | Setting | Value |
 |---------|--------|
 | **API Base** | `http://127.0.0.1:11380/v1` (host) or `http://host.docker.internal:11380/v1` (client in Docker on macOS) |
-| **API Key** | Optional on loopback; required when `NADIR_GATEWAY_API_KEY` is set (`Authorization: Bearer` or `X-API-Key`). Placeholders like `sk-local` work only if no key is configured. |
+| **API Key** | Optional on loopback; required when `NADIR_GATEWAY_API_KEY` is set (`Authorization: Bearer` or `X-API-Key`). Placeholders like `sk-local` work only if no key is configured. To give each person their own key: [People, groups and keys](people-and-keys.md). |
 | **Model** | Gateway alias exactly as shown in the UI or `GET /v1/models` |
 
 Copy-paste setups for Open WebUI, Continue, Cursor, Claude Code, n8n, and LiteLLM (team keys / metrics): **[Integration recipes](integration-recipes.md)**.
@@ -365,7 +365,7 @@ The gateway is designed for **local-first** use. Browser CSRF and DNS-rebinding 
 | **API key** | Optional on loopback. **Required** when `NADIR_GATEWAY_HOST` is not loopback — startup refuses to bind otherwise. |
 | **Body size** | Requests with `Content-Length` above `NADIR_GATEWAY_MAX_BODY_MB` (default 50) → **413**. |
 | **OpenAPI `/docs`** | Exposed only when the gateway binds to loopback. |
-| **Image files** | `GET /v1/images/files/{uuid}` is public (unguessable ids) so `<img src>` works without an API key. |
+| **Image files** | `GET /v1/images/files/{uuid}` is public (unguessable ids) so `<img src>` works without an API key. An image made with the key of a person needs a key of this person ([details](people-and-keys.md#files-overnight-jobs-and-images)). |
 
 !!! warning "LAN exposure"
     Prefer `NADIR_GATEWAY_HOST=127.0.0.1`. If you bind to a LAN address, set `NADIR_GATEWAY_API_KEY` and add the host to `NADIR_GATEWAY_ALLOWED_HOSTS`. mlx-lm / mlx-vlm still have **no auth** — keep instance bind on `127.0.0.1` and expose clients only through the gateway.
@@ -477,7 +477,7 @@ Upstream MLX errors are forwarded when possible (`type` may be `upstream_error`)
 |------|-----------------|------|
 | 400 | `invalid_request` | Malformed JSON body (not an object or parse error) |
 | 400 | — | Invalid `Host` (TrustedHostMiddleware / DNS-rebinding guard) |
-| 401 | `invalid_api_key` | Missing/invalid API key when `NADIR_GATEWAY_API_KEY` is set |
+| 401 | `invalid_api_key` | Missing/invalid API key when `NADIR_GATEWAY_API_KEY` is set, or key of a [suspended person](people-and-keys.md#stop-the-access-of-a-person) |
 | 403 | `forbidden` | `Origin` present but not in `NADIR_GATEWAY_CORS_ORIGINS` |
 | 413 | `payload_too_large` | `Content-Length` exceeds `NADIR_GATEWAY_MAX_BODY_MB` |
 | 415 | `unsupported_media_type` | JSON route with non-JSON Content-Type (e.g. `text/plain`) |
