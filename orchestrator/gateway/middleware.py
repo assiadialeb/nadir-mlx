@@ -24,7 +24,7 @@ from orchestrator.gateway.gpu_scheduler import (
     parse_request_priority,
     set_request_priority,
 )
-from orchestrator.gateway.request_monitoring import MonitoringMiddleware
+from orchestrator.gateway.request_monitoring import TRACE_HEADER, MonitoringMiddleware
 from orchestrator.security_utils import is_loopback_bind_host
 
 REQUEST_ID_HEADER = "x-request-id"
@@ -185,5 +185,5 @@ def install_gateway_middleware(
             allow_credentials=cors_allow_credentials(origins),
             allow_methods=["*"],
             allow_headers=["*"],
-            expose_headers=[REQUEST_ID_HEADER],
+            expose_headers=[REQUEST_ID_HEADER, TRACE_HEADER],
         )

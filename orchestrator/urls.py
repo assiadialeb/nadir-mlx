@@ -46,6 +46,7 @@ urlpatterns = [
     path('settings/monitoring/save/', monitoring_views.save_view, name='settings_monitoring_save'),
     path('settings/monitoring/test/', monitoring_views.test_view, name='settings_monitoring_test'),
     path('settings/monitoring/turn/', monitoring_views.turn_view, name='settings_monitoring_turn'),
+    path('settings/monitoring/texts/<int:instance_id>/', monitoring_views.texts_view, name='settings_monitoring_texts'),
     path('settings/monitoring/forget/', monitoring_views.forget_view, name='settings_monitoring_forget'),
     path('settings/keys/<slug:slug>/generate/', settings_views.generate_key_view, name='settings_key_generate'),
     path('settings/keys/<slug:slug>/remove/', settings_views.remove_key_view, name='settings_key_remove'),

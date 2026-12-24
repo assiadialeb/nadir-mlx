@@ -13,7 +13,7 @@ import re
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
-from typing import Any
+from typing import Any, Generic, TypeVar
 from urllib.parse import urlsplit
 
 from django.conf import settings
@@ -24,6 +24,8 @@ from orchestrator.instance_locks import runtime_state_dir
 from orchestrator.security_utils import is_loopback_bind_host
 
 logger = logging.getLogger(__name__)
+
+Content = TypeVar("Content")
 
 # The keys of the tool, in the order of its fields, with ":" between them.
 KEYS_NAME = "NADIR_MONITORING_KEYS"
@@ -226,39 +228,44 @@ def _file() -> Path:
     return Path(settings.NADIR_HOME) / "data" / "monitoring.json"
 
 
-@dataclass
-class _Kept:
-    """The last file read, so that a request does not read it again."""
+class KeptFile(Generic[Content]):
+    """A file of settings, read again only when it changed: each request needs it."""
 
-    stamp: tuple[str, int, int] | None = None
-    connection: Connection | None = None
+    def __init__(self, file: Callable[[], Path], read: Callable[[Path], Content]) -> None:
+        self._file, self._read = file, read
+        self._stamp: tuple[str, int, int] | None = None
+        self._content: Content | None = None
+
+    def value(self) -> Content | None:
+        """None when there is no file, or when it cannot be read."""
+        path = self._file()
+        try:
+            state = path.stat()
+        except FileNotFoundError:
+            return None
+        stamp = (str(path), state.st_mtime_ns, state.st_ino)
+        if self._stamp != stamp:
+            try:
+                self._content = self._read(path)
+            except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
+                logger.error("%s cannot be read (%s): it is ignored.", path.name, type(error).__name__)
+                self._content = None
+            self._stamp = stamp
+        return self._content
 
 
-_kept = _Kept()
+def _read(path: Path) -> Connection:
+    stored = json.loads(path.read_text(encoding="utf-8"))
+    checked = checked_connection({**stored, **stored["options"]})
+    return Connection(checked.tool, checked.address, checked.options, stored["is_on"] is True)
+
+
+_kept: KeptFile[Connection] = KeptFile(_file, _read)
 
 
 def saved_connection() -> Connection | None:
     """The choice of the user, on or off. None when there is none, or when it cannot be read."""
-    path = _file()
-    try:
-        state = path.stat()
-        stamp = (str(path), state.st_mtime_ns, state.st_ino)
-        if _kept.stamp != stamp:
-            _kept.connection, _kept.stamp = _read(path), stamp
-        return _kept.connection
-    except FileNotFoundError:
-        return None
-
-
-def _read(path: Path) -> Connection | None:
-    try:
-        stored = json.loads(path.read_text(encoding="utf-8"))
-        given = {**stored, **stored["options"]}
-        checked = checked_connection(given)
-        return Connection(checked.tool, checked.address, checked.options, stored["is_on"] is True)
-    except (OSError, ValueError, TypeError, KeyError) as error:
-        logger.error("The settings of the monitoring tool cannot be read (%s): nothing is sent.", type(error).__name__)
-        return None
+    return _kept.value()
 
 
 def active_connection() -> Connection | None:

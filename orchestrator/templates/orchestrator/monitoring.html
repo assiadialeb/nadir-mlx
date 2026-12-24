@@ -7,7 +7,7 @@
 <header class="px-6 py-3 border-b border-slate-200">
     <p class="text-xs"><a href="{% url 'settings' %}" class="text-slate-500">Settings</a></p>
     <h1 class="text-lg font-bold">Monitoring tool</h1>
-    <p class="text-xs text-slate-500">Follow your models in the tool that you already use. Nadir sends it measures, never the questions or the answers.</p>
+    <p class="text-xs text-slate-500">Follow your models in the tool that you already use. Nadir sends it measures, and the texts only for the models that you choose.</p>
 </header>
 
 <div class="max-w-3xl mx-auto px-6 py-6 space-y-6">
@@ -18,14 +18,14 @@
         <h2 class="group-title" id="state-title">{{ saved.kind.label }}</h2>
         <div class="card">
             <div class="setting">
-                <span>Send the measures<span class="setting-help break-all">To {{ saved.url }}</span></span>
+                <span>Send to this tool<span class="setting-help break-all">To {{ saved.url }}</span></span>
                 <form method="post" action="{% url 'settings_monitoring_turn' %}" data-auto-submit>
                     {% csrf_token %}
-                    <input type="checkbox" role="switch" class="switch" name="is_on" value="true" aria-label="Send the measures to {{ saved.kind.label }}"{% if saved.is_on %} checked{% endif %}>
+                    <input type="checkbox" role="switch" class="switch" name="is_on" value="true" aria-label="Send to {{ saved.kind.label }}"{% if saved.is_on %} checked{% endif %}>
                 </form>
             </div>
             {% if saved.is_exposed %}
-            <p class="px-4 py-3 border-t border-slate-200 text-sm text-amber-700">This address is not on this Mac, and it is not encrypted (http). Anyone on the way can read the key and the measures. Use https if you can.</p>
+            <p class="px-4 py-3 border-t border-slate-200 text-sm text-amber-700">This address is not on this Mac, and it is not encrypted (http). Anyone on the way can read the key and all that Nadir sends. Use https if you can.</p>
             {% endif %}
             {% if saved.is_on %}
             <div class="px-4 py-3 border-t border-slate-200 text-sm space-y-1" role="status">
@@ -52,7 +52,7 @@
                 <input type="hidden" name="tool" value="{{ tool.slug }}">
                 <label class="block px-4 py-3 space-y-2 border-t border-slate-200 text-sm"><span>Address<span class="setting-help">{{ tool.help }}</span></span>
                     <input type="url" name="address" value="{{ address }}" required maxlength="500" spellcheck="false" autocapitalize="off" class="field w-full"></label>
-                <p id="exposed" class="px-4 pb-3 text-sm text-amber-700" role="status" hidden>This address is not on this Mac, and it is not encrypted (http). Anyone on the way can read the key and the measures. Use https if you can.</p>
+                <p id="exposed" class="px-4 pb-3 text-sm text-amber-700" role="status" hidden>This address is not on this Mac, and it is not encrypted (http). Anyone on the way can read the key and all that Nadir sends. Use https if you can.</p>
                 {% if locked_by %}
                 <p class="px-4 py-3 border-t border-slate-200 text-sm text-amber-700">The keys are set by {{ locked_by }}. Change them there.</p>
                 {% elif not keychain %}
@@ -78,16 +78,49 @@
         <p class="mt-2 text-xs text-slate-500">The test sends an empty message with your key: no measure leaves this Mac.</p>
     </section>
 
+    {% if saved %}
+    <section aria-labelledby="models-title">
+        <h2 class="group-title" id="models-title">What each model sends</h2>
+        {% if models %}
+        <div class="card">
+            <div class="px-4 py-3 text-sm space-y-2">
+                <p><strong>Measures only</strong> is the choice of every new name. With <strong>Measures and texts</strong>, these leave this Mac for <span class="break-words">{{ saved.url }}</span>:</p>
+                <ul class="list-disc pl-5 space-y-1">
+                    <li>the questions, the instructions of the app, the earlier messages, what tools received and answered;</li>
+                    <li>the answers of the model.</li>
+                </ul>
+                <p class="text-slate-500">Personal data and secrets are hidden first, even without a protection rule, but no rule finds everything. Images, sounds and files stay here: only their kind and size leave. The reasoning and the instructions of a specialized model stay here too.</p>
+            </div>
+            {% for model in models %}
+            <div class="setting border-t border-slate-200">
+                <span class="break-all">{% if model.special %}<span class="text-slate-500" aria-hidden="true">↳ </span>{% endif %}{{ model.name }}<span class="setting-help{% if model.has_texts %} text-amber-700{% endif %}">{% if model.has_texts %}Measures and texts{% else %}Measures only{% endif %}</span></span>
+                <form method="post" action="{% url 'settings_monitoring_texts' model.id %}" class="shrink-0"{% if not model.has_texts %} data-title="Send the texts of {{ model.name }}?" data-button="Send the Texts" data-confirm="The questions and the answers of {{ model.name }} will leave this Mac for {{ saved.url }}. Personal data and secrets are hidden first, but no rule finds everything."{% endif %}>
+                    {% csrf_token %}
+                    <input type="hidden" name="special" value="{{ model.special }}">
+                    <input type="hidden" name="url" value="{{ saved.url }}">
+                    <input type="hidden" name="is_on" value="{% if model.has_texts %}false{% else %}true{% endif %}">
+                    <button type="submit" class="btn">{% if model.has_texts %}Send Measures Only<span class="sr-only"> for {{ model.name }}</span>{% else %}Send the Texts…<span class="sr-only"> of {{ model.name }}</span>{% endif %}</button>
+                </form>
+            </div>
+            {% endfor %}
+        </div>
+        <p class="mt-2 text-xs text-slate-500">If a tool grades the answers with a model of Nadir, leave this model on Measures only: its own requests would be graded too.</p>
+        {% else %}
+        <p class="card p-4 text-sm text-slate-500">No chat model yet. Until you choose otherwise, a model sends its measures only.</p>
+        {% endif %}
+    </section>
+    {% endif %}
+
     <section aria-labelledby="content-title">
-        <h2 class="group-title" id="content-title">What Nadir sends</h2>
+        <h2 class="group-title" id="content-title">Measures</h2>
         <div class="card px-4 py-3 text-sm space-y-2">
             <p>For each request: the name of the model that the app asked for, the kind of request, the tokens read, written and reused, the time before the first word, the total time, and the result or the type of the error.</p>
-            <p class="text-slate-500">Never: questions, answers, instructions, what tools say or names of files. The name is the one of Models: choose another one there if it must not leave this Mac.</p>
+            <p class="text-slate-500">The name is the one of Models: choose another one there if it must not leave this Mac.</p>
         </div>
     </section>
 
     {% if saved %}
-    <form method="post" action="{% url 'settings_monitoring_forget' %}" data-confirm="Nadir stops sending measures, and forgets the address and the keys. What the tool already has stays there." data-title="Remove this tool?" data-button="Remove" class="flex justify-end">
+    <form method="post" action="{% url 'settings_monitoring_forget' %}" data-confirm="Nadir stops sending, and forgets the address and the keys. What the tool already has stays there." data-title="Remove this tool?" data-button="Remove" class="flex justify-end">
         {% csrf_token %}
         <button type="submit" class="btn btn--remove">Remove {{ saved.kind.label }}…</button>
     </form>

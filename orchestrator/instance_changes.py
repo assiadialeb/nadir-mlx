@@ -11,6 +11,7 @@ from orchestrator.gateway_aliases import validate_instance_gateway_aliases
 from orchestrator.instance_background import restart_instance_in_background
 from orchestrator.instance_locks import USER_ACTION_SLOT_WAIT_SECONDS, instance_slot_lock
 from orchestrator.models import InferenceInstance
+from orchestrator.monitoring_names import forget_former_names
 from orchestrator.protection import checked_names, keep_names, keep_protection
 from orchestrator.server_config_schema import validate_and_normalize_server_config
 from orchestrator.server_manager import LaunchMode, stop_instance, update_stopped_instance
@@ -124,4 +125,5 @@ def _change_while_running(
         validate_instance_gateway_aliases(config, instance.model_name, exclude_instance_id=instance.pk)
         instance.server_config = config
         instance.save(update_fields=["server_config"])
+        forget_former_names(instance.pk, config)
     clear_gateway_route_cache()

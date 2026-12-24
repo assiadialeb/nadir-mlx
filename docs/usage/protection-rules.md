@@ -56,6 +56,8 @@ Most apps send the whole conversation with each question. A blocked question tha
 
 If a rule fails, or if its settings cannot be read, the request is refused too, with status 500. Nothing passes without being checked.
 
+If you connect a [monitoring tool](monitoring-tools.md) and choose to send it texts, personal data and secrets are always hidden there, with or without these rules.
+
 ## What is not read
 
 - images, sound and files that are not text;

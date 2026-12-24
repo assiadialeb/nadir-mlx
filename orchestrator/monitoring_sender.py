@@ -23,6 +23,8 @@ logger = logging.getLogger(__name__)
 
 MOST_WAITING = 1000
 _MOST_TOGETHER = 100
+# In characters: a tool refuses a message that is too big.
+_LARGEST_MESSAGE = 1_000_000
 _TIMEOUT_SECONDS = 10.0
 # Requests that end together leave together.
 _GATHER_SECONDS = 1.0
@@ -66,12 +68,27 @@ def test_connection(connection: Connection, keys: str) -> str:
     return send(connection, keys, [])
 
 
-@dataclass(frozen=True)
 class _Item:
-    """The measures of one request. ``span`` is called by the thread, never during the request."""
+    """The measures of one request. ``span`` is called once by the thread, never during the request."""
 
-    span: Callable[[], Span]
-    url: str
+    def __init__(self, make: Callable[[], Span], url: str) -> None:
+        self._make: Callable[[], Span] | None = make
+        self._span: Span | None = None
+        self.url = url
+
+    @property
+    def span(self) -> Span:
+        """What leaves. What was needed to make it, the original texts included, is then forgotten."""
+        if self._span is None:
+            make, self._make = self._make, None
+            if make is None:
+                raise RuntimeError("These measures could not be made.")
+            self._span = make()
+        return self._span
+
+    @property
+    def size(self) -> int:
+        return sum(len(value) for value in self.span.attributes.values() if isinstance(value, str))
 
 
 class Sender:
@@ -99,28 +116,45 @@ class Sender:
         self._status = replace(self._status, waiting=len(self._waiting), lost=self._status.lost + lost)
 
     def _run(self) -> None:
-        failures = 0
+        failures, next_time = 0, 0.0
         while True:
             with self._changed:
                 self._changed.wait_for(lambda: self._waiting)
-            time.sleep(_GATHER_SECONDS if not failures else min(_LONGEST_PAUSE_SECONDS, 2.0 ** failures))
+            time.sleep(_GATHER_SECONDS)
             try:
+                # At once, even when the tool is down: the original texts do not wait in memory.
+                self.prepare()
+                if time.monotonic() < next_time:
+                    continue
                 failures = 0 if self.send_waiting() else failures + 1
             except Exception as error:  # The next ones must still leave. Its text could hold those of a request.
                 logger.error("The measures cannot be sent to the monitoring tool (%s).", type(error).__name__)
                 failures += 1
+            next_time = time.monotonic() + (min(_LONGEST_PAUSE_SECONDS, 2.0 ** failures) if failures else 0)
+
+    def prepare(self) -> None:
+        """Make what leaves for each item, and forget those that cannot be made."""
+        with self._changed:
+            items = list(self._waiting)
+        broken = {id(item) for item in items if not _is_made(item)}
+        if broken:
+            with self._changed:
+                self._keep([item for item in self._waiting if id(item) not in broken])
+                self._status = replace(self._status, lost=self._status.lost + len(broken))
 
     def send_waiting(self) -> bool:
         """Send the oldest ones. False when they must be sent again later."""
+        self.prepare()
         connection = monitoring.active_connection()
         with self._changed:
             # What was measured for another tool, or before the user turned this off, does not leave.
             kept = [item for item in self._waiting if connection is not None and item.url == connection.url]
-            batch, rest = kept[:_MOST_TOGETHER], kept[_MOST_TOGETHER:]
+            count = _count_together(kept)
+            batch, rest = kept[:count], kept[count:]
             self._keep(rest)
         problem = ""
         if batch:
-            problem = send(connection, secret_store.secret_value(monitoring.KEYS_NAME), [item.span() for item in batch])
+            problem = send(connection, secret_store.secret_value(monitoring.KEYS_NAME), [item.span for item in batch])
         with self._changed:
             if problem == REFUSED:
                 # The same ones would be refused again, and the next ones would wait behind them.
@@ -133,6 +167,24 @@ class Sender:
             status = self._status
         monitoring.write_status(status)
         return not problem
+
+
+def _is_made(item: _Item) -> bool:
+    try:
+        return item.span is not None
+    except Exception as error:  # Its text could hold that of a request.
+        logger.error("The measures of a request cannot be made (%s).", type(error).__name__)
+        return False
+
+
+def _count_together(items: Sequence[_Item]) -> int:
+    """How many can leave in one message. Always one at least."""
+    size = 0
+    for count, item in enumerate(items[:_MOST_TOGETHER]):
+        size += item.size
+        if count and size > _LARGEST_MESSAGE:
+            return count
+    return min(len(items), _MOST_TOGETHER)
 
 
 _sender = Sender()

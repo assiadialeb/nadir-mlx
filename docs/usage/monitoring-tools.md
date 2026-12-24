@@ -1,6 +1,6 @@
 # Monitoring tool
 
-Follow your models in the monitoring tool that you already use: how many requests, how long they take, how many tokens, which errors. Nadir sends **measures**, never the questions or the answers.
+Follow your models in the monitoring tool that you already use: how many requests, how long they take, how many tokens, which errors. Nadir sends **measures**. It sends the questions and the answers only for the models that you choose.
 
 It is off until you turn it on. Nadir does not install the tool, and sends to one tool at a time.
 
@@ -17,14 +17,14 @@ It is off until you turn it on. Nadir does not install the tool, and sends to on
 1. Open **Settings > Other tools > Monitoring tool**.
 2. Choose your tool, then give its address and its keys.
 3. Click **Test the Connection**. Nadir says what is wrong: the address, the key, or no answer. The test sends an empty message, without any measure.
-4. Click **Save**, then turn on **Send the measures**. The next request is sent.
+4. Click **Save**, then turn on **Send to this tool**. The next request is sent.
 
 The keys go to the macOS Keychain, under "Nadir MLX". Nadir never shows them again. If you change the tool or the address, Nadir forgets the keys and asks for them again: a key never goes to another address.
 
 !!! warning "An address that starts with http://"
-    Without `https://`, anyone on the way can read the key and the measures. The page warns you when the address is not on this Mac.
+    Without `https://`, anyone on the way can read the key and all that Nadir sends. The page warns you when the address is not on this Mac.
 
-## What Nadir sends
+## The measures
 
 For each request that a model receives:
 
@@ -37,9 +37,50 @@ For each request that a model receives:
 | Total time | start and end of the request |
 | Result, and type of the error | `http.response.status_code`, `error.type` |
 
-Nadir never sends questions, answers, instructions, what tools say or names of files.
-
 The name is the one of the **Models** page. If you did not choose one, it is the name of the folder of the model: choose another one if it must not leave this Mac. A name that Nadir does not know is not sent, because it is a text of the app. A request without the right gateway key is not sent either.
+
+## The texts
+
+To follow if the answers are good, your tool needs to read them. Each name of a chat model has its own choice, in **What each model sends**:
+
+- **Measures only**: the choice of every new name.
+- **Measures and texts**: the conversation and the answer leave your Mac too. The page shows to which address before you accept. If the address changes, all the names go back to **Measures only**.
+
+A [specialized model](specialized-models.md) can send its texts while its model does not. The **Other names** of a model follow its choice. Embeddings, reranking, images, speech and the old `/v1/completions` route send measures only.
+
+!!! warning "No rule finds everything"
+    Nadir hides what it knows how to find. A name, a postal address or a secret written in an unusual way leaves with the text. Choose a tool that you trust with your conversations.
+
+| What | What leaves |
+|---|---|
+| Personal data and secrets | A mark such as `[EMAIL_1]`, always, even if the model has no [protection rule](protection-rules.md). Your exceptions do not count here |
+| The other rules of the model | They apply to the copy too |
+| A request that a rule refused | No text, its measures only |
+| Rules that fail or cannot be read | No text, its measures only |
+| Instructions of a specialized model | Nothing. If the model repeats them word for word, they are hidden. In its own words, Nadir cannot see it |
+| Reasoning of the model, descriptions of the tools | Nothing |
+| Images, sounds, files, text documents | Their kind and their size |
+| Instructions of the app, earlier messages, what tools receive and answer | Sent, with the private data hidden |
+
+The request itself does not change: the model and your app see the same thing as before.
+
+An answer sent word by word leaves once, after its end. The conversation and the answer have 32,000 characters each at most. Above that, Nadir keeps the last messages, cuts the text, and says it in its place.
+
+## Follow a conversation, and give an opinion
+
+An app can add the identifier of its conversation to its requests. The tool then groups the messages. Nadir sends it with the texts only, and never if it holds personal data. It has 200 characters at most.
+
+Each answer has the identifier of its trace, with or without the texts. With it, the app can send the opinion of its user to the tool itself.
+
+```bash
+curl -i http://127.0.0.1:11380/v1/chat/completions \
+  -H "Authorization: Bearer $NADIR_GATEWAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "X-Nadir-Conversation-Id: support-42" \
+  -d '{"model": "qwen-support", "messages": [{"role": "user", "content": "Hello"}]}'
+```
+
+The answer holds a line such as `x-nadir-trace-id: a3a87d5c0f8c4d0682ebe2f91c5ab32d`.
 
 ## When the tool does not answer
 
@@ -117,6 +158,30 @@ LANGFUSE_LLM_CONNECTION_WHITELISTED_HOST=host.docker.internal
 2. Give the address above as the **Base URL**, and the key of the gateway.
 3. Add the Nadir name of your model.
 4. Choose this provider and this model in your evaluator.
+
+### Example: grade the answers of a model
+
+Here, Langfuse runs in Docker on this Mac. The specialized model `qwen-support` answers your customers, and another model of Nadir, named `judge`, grades its answers.
+
+1. In Nadir, connect Langfuse, then click **Send the Texts** for `qwen-support`. Leave `judge` on **Measures only**: if not, its own requests would be graded in turn, without end.
+2. Allow `host.docker.internal` in Nadir and in Langfuse, and add the LLM connection, as above, with the custom model `judge`.
+3. In Langfuse, create an evaluator of type **LLM as a judge**. Choose the connection and `judge`, a grade from 0 to 1, and this prompt:
+
+    ```text
+    Conversation: {{question}}
+    Answer: {{answer}}
+    Give a grade from 0 (bad) to 1 (good) to the answer, and why.
+    ```
+
+4. Link `question` to the **input** and `answer` to the **output**.
+5. Add a rule that runs it on the new requests whose model is `qwen-support`.
+
+Ask something to `qwen-support`. Its request appears in Langfuse, then its grade, after less than a minute in our trial.
+
+!!! warning "A model that grades can be wrong"
+    It can give a good grade to a wrong answer, or the reverse. In our trial, one gave a good grade to an empty answer. Read some grades yourself before you trust them, and do not decide anything important on them alone.
+
+With Phoenix, create an evaluator on the project in the same way, with the filter `llm.model_name == 'qwen-support'`, and link the fields to `input` and `output`.
 
 ### From another tool
 

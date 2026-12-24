@@ -54,7 +54,7 @@
         <h2 class="group-title">Other tools</h2>
         <div class="card">
             <div class="setting">
-                <span class="setting-name">Monitoring tool<span class="setting-help">Follow your models in Langfuse, LangSmith, Phoenix, Opik or another tool. Nadir sends measures, not texts.</span></span>
+                <span class="setting-name">Monitoring tool<span class="setting-help">Follow your models in Langfuse, LangSmith, Phoenix, Opik or another tool. It is off until you turn it on.</span></span>
                 <span class="flex flex-wrap items-center justify-end gap-2">
                     <span class="text-slate-500">{% if not monitoring %}Not set{% elif monitoring.is_on %}{{ monitoring.kind.label }}{% else %}{{ monitoring.kind.label }}, off{% endif %}</span>
                     <a href="{% url 'settings_monitoring' %}" class="btn">{% if monitoring %}Change…{% else %}Connect…{% endif %}</a>
