@@ -9,7 +9,13 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.responses import Response
 
 from orchestrator.gateway.request_timing import reset_request_timing, start_request_timing
-from orchestrator.gateway.protocol.chat_sse import AccumulatedToolCall, ToolCallAccumulator, parse_chat_sse_line
+from orchestrator.gateway.protocol.chat_sse import (
+    KEEP_ALIVE,
+    AccumulatedToolCall,
+    ToolCallAccumulator,
+    is_keep_alive,
+    parse_chat_sse_line,
+)
 from orchestrator.gateway.protocol.responses_translate import (
     build_response_stream_events,
     chat_completion_to_response,
@@ -429,6 +435,8 @@ def _failed_event(meta: dict[str, Any], client_model_alias: str) -> bytes:
 
 
 def _map_chat_sse_line(line: bytes, meta: dict[str, Any]) -> list[bytes]:
+    if is_keep_alive(line):
+        return [KEEP_ALIVE]
     parsed = parse_chat_sse_line(line)
     if parsed is None or parsed.done:
         return []

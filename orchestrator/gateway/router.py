@@ -86,6 +86,8 @@ class GatewayTarget:
     special: SpecializedModel | None = field(default=None, repr=False)
     # The protection rules of the model. A specialized name has its own: see ``rules``.
     protection: tuple[str, ...] = ()
+    # Summarize the long conversations. A specialized name has its own choice: see ``summarizes``.
+    summarize: bool = False
     # Who the model says that it is. Only for a model that chats.
     identity: Identity | None = None
 
@@ -93,6 +95,11 @@ class GatewayTarget:
     def rules(self) -> tuple[str, ...]:
         """The names of the protection rules that the requests for this name follow."""
         return tuple(self.special.protection) if self.special else self.protection
+
+    @property
+    def summarizes(self) -> bool:
+        """Whether a summary replaces the start of the long conversations of this name (MLX-213)."""
+        return self.special.summarize if self.special else self.summarize
 
     @property
     def base_url(self) -> str:

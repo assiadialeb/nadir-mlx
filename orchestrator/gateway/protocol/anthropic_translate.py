@@ -588,6 +588,10 @@ def anthropic_stream_message_stop() -> bytes:
     return anthropic_sse_event("message_stop", {"type": "message_stop"})
 
 
+def anthropic_stream_ping() -> bytes:
+    return anthropic_sse_event("ping", {"type": "ping"})
+
+
 def anthropic_stream_error(message: str) -> bytes:
     return anthropic_sse_event(
         "error",
