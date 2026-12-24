@@ -92,7 +92,7 @@ def test_the_details_keep_what_the_former_cards_showed(found, page) -> None:
     assert facts == {
         "This Mac": "Fits this Mac", "Download": "About 3.7 GB", "Can be used as": "Text",
         "Good for": "Text Generation", "Parameters": "8B", "Compression": "4-bit",
-        "Several experts (MoE)": "No", "Downloads": "71,285", "Likes": "47",
+        "Support": "Support not known", "Several experts (MoE)": "No", "Downloads": "71,285", "Likes": "47",
     }
 
 

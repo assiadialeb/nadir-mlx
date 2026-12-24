@@ -98,6 +98,8 @@ def _isolate_runtime_dirs(tmp_path):
     from django.test import override_settings
 
     overrides = {"NADIR_RUNTIME_STATE_DIR": tmp_path / "runtime"}
+    if Path(settings.NADIR_HOME) == Path(settings.BASE_DIR):
+        overrides["NADIR_HOME"] = tmp_path / "nadir-home"
     # Respect class-level LOGS_DIR overrides; only redirect the default repo path.
     if Path(settings.LOGS_DIR) == Path(settings.BASE_DIR) / "logs":
         overrides["LOGS_DIR"] = tmp_path / "logs"

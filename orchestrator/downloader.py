@@ -8,12 +8,14 @@ from .first_model import start_if_first
 from .huggingface_client import download_error, huggingface_key
 from .models import ModelDownload
 from .models_folder import assert_available
+from .model_support import refuse_unknown_architecture
 from .model_utils import (
     get_folder_name,
     get_model_path,
     is_model_complete,
     validate_hf_repo_id,
 )
+from .ui_selectors import infer_hf_model_capabilities, main_mode
 
 
 def _download_thread(repo_id: str, download_id: int) -> None:
@@ -89,6 +91,8 @@ def start_model_download(repo_id: str) -> ModelDownload:
             },
         )
         return record
+
+    refuse_unknown_architecture(repo_id, main_mode(infer_hf_model_capabilities(folder_name)))
 
     record = ModelDownload.objects.filter(repo_id=repo_id).first()
     if record:

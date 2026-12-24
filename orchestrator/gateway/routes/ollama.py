@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
 from orchestrator.gateway.auth import identify_caller
+from orchestrator.gateway.request_timing import note_error
 from orchestrator.gateway.router import GatewayRouteError
 from orchestrator.gateway.routes.common import parse_json_body
 from orchestrator.gateway.services.ollama_proxy import (
@@ -26,6 +27,7 @@ router = APIRouter(dependencies=[Depends(identify_caller)])
 
 def _ollama_error(exc: GatewayRouteError) -> JSONResponse:
     """Ollama gives the reason of an error as a text."""
+    note_error(exc.code)
     return JSONResponse(status_code=exc.status_code, content={"error": exc.message}, headers=exc.headers)
 
 

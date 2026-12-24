@@ -1,5 +1,5 @@
 <div class="model-row" data-row="{{ row.key }}"{% if row.dot == 'busy' or row.instance.transition_in_progress %} data-instance-transition="1"{% endif %}>
-    <span class="tile {{ row.tile_class }}">{% include 'orchestrator/partials/icon.html' with name=row.mode size=20 %}</span>
+    <span class="tile {{ row.tile_class }}">{% include 'orchestrator/partials/icon.html' with name=row.icon size=20 %}</span>
     <button type="button" class="flex-1 min-w-0 text-left" data-select="{{ row.key }}">
         <span class="block text-sm font-semibold truncate" title="{{ row.name }}">{{ row.name }}</span>
         <span class="block text-xs text-slate-500 truncate">{{ row.kind }}{% if row.model %} · {{ row.model.disk_size_label }}{% else %} · files not found{% endif %}{% if row.alias != row.name %} · {{ row.alias }}{% endif %}</span>

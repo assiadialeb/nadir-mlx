@@ -80,6 +80,8 @@ class GatewayTarget:
     reasoning_level: str = ""
     # Fast generation with a draft model: the engine then refuses to impose a JSON format.
     has_accelerator: bool = False
+    # False for a text model that runs with the engine of the image models: it would ignore an image.
+    reads_images: bool = True
     # The instructions and settings of the name that the app asked for, when it has some.
     special: SpecializedModel | None = field(default=None, repr=False)
     # The protection rules of the model. A specialized name has its own: see ``rules``.

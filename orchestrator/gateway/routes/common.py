@@ -8,10 +8,12 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 
 from orchestrator.gateway.errors import openai_error_envelope
+from orchestrator.gateway.request_timing import note_error
 from orchestrator.gateway.router import GatewayRouteError
 
 
 def route_error_response(exc: GatewayRouteError) -> JSONResponse:
+    note_error(exc.code)
     return JSONResponse(status_code=exc.status_code, content=exc.to_openai_error(), headers=exc.headers)
 
 

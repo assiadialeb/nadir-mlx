@@ -13,7 +13,7 @@ from orchestrator.instance_changes import change_options, change_specialized
 from orchestrator.lifecycle_services import ensure_instance_ready
 from orchestrator.models import GatewayRequestMetric, InferenceInstance
 from orchestrator.playground import _reason
-from orchestrator.protection import RULES, keep_names, save_rule
+from orchestrator.protection import RULES, add_rule, forget_rule, keep_names, save_rule
 from orchestrator.server_config_schema import validate_and_normalize_server_config
 from orchestrator.specialized_models import SpecializedModel
 from orchestrator.tests import fake_engine
@@ -412,3 +412,153 @@ def test_a_new_start_of_a_stopped_server_keeps_the_rules() -> None:
 
 def test_a_specialized_model_does_not_show_its_rules_as_instructions() -> None:
     assert SpecializedModel("a", protection=("size",)).system_prompt == ""
+
+
+# The rules that the user wrote (MLX-209)
+
+CUSTOMER = "CUST-1234"
+own_rules = pytest.mark.ticket("MLX-209")
+
+
+@pytest.fixture()
+def own(engine) -> str:
+    """A rule of the user, for a model that follows no other one."""
+    name = add_rule({"title": "Customer number", "formats": ["CUST-####"], "words": ["Aurora"]})
+    engine.target = replace(TEXT, protection=(name,))
+    return name
+
+
+def ask_customer(api: str, text: str, **more):
+    """The question of ``ask``, with another text."""
+    path, body = APIS[api]
+    changed = json.loads(json.dumps(body).replace(QUESTION, text))
+    return gateway().post(f"http://testserver{path}", json={"model": "demo", **changed, **more})
+
+
+@own_rules
+@pytest.mark.ac("MLX-209:AC4")
+@pytest.mark.ac("MLX-209:AC7")
+@each_api
+@streamed_or_not
+def test_an_own_value_is_hidden_and_put_back(engine, own, notes, api: str, stream: bool) -> None:
+    engine.pieces = ("About [CUSTOMER", "_NUM", "BER_1", "] and [CUSTOMER_NUMBER_2", "], done.")
+    answer = ask_customer(api, f"Compare {CUSTOMER} and AURORA", stream=stream)
+    assert engine.sent["messages"][-1]["content"] == "Compare [CUSTOMER_NUMBER_1] and [CUSTOMER_NUMBER_2]"
+    assert CUSTOMER not in json.dumps(engine.sent)
+    assert said(answer) == f"About {CUSTOMER} and AURORA, done."
+    assert notes[-1].protection == (f"{own}:mask:question",)
+
+
+@own_rules
+@pytest.mark.ac("MLX-209:AC7")
+@each_api
+@streamed_or_not
+def test_an_own_value_of_the_answer_is_hidden_even_cut_in_two(engine, own, notes, api: str, stream: bool) -> None:
+    save_rule(own, {"title": "Customer number", "formats": ["CUST-####"], "words": ["projet été"], "question": "off", "answer": "mask"})
+    engine.pieces = ("Call CU", "ST-12", "34", " about projet", " ét", "é", " or CUST-12", " now")
+    answer = ask_customer(api, CUSTOMER, stream=stream)
+    assert said(answer) == "Call [CUSTOMER_NUMBER] about [CUSTOMER_NUMBER] or CUST-12 now"
+    assert CUSTOMER not in answer.text
+    assert notes[-1].protection == (f"{own}:mask:answer",)
+
+
+@own_rules
+@pytest.mark.ac("MLX-209:AC1")
+@pytest.mark.ac("MLX-209:AC7")
+@each_api
+@streamed_or_not
+def test_an_own_rule_refuses_the_question(engine, own, api: str, stream: bool) -> None:
+    save_rule(own, {"title": "Customer number", "formats": ["CUST-####"], "question": "block"})
+    answer = ask_customer(api, CUSTOMER, stream=stream)
+    assert answer.status_code == 400
+    assert reason(answer, api) == (
+        "Blocked by a protection rule of Nadir: the question holds a value of the rule 'Customer number'.")
+    assert engine.requests == []
+
+
+@own_rules
+@pytest.mark.ac("MLX-209:AC1")
+@pytest.mark.ac("MLX-209:AC7")
+@each_api
+@streamed_or_not
+def test_an_own_rule_refuses_the_answer(engine, own, api: str, stream: bool) -> None:
+    save_rule(own, {"title": "Customer number", "formats": ["CUST-####"], "answer": "block", "message": "Not here."})
+    engine.pieces = ("Call CUST", "-1234", " now")
+    answer = ask_customer(api, "Who?", stream=stream)
+    assert "Not here." in answer.text
+    assert "CUST" not in answer.text
+    assert "now" not in answer.text
+
+
+@own_rules
+@pytest.mark.ac("MLX-209:AC7")
+@pytest.mark.parametrize("api", [api for api in APIS if api != "ollama generate"])
+@streamed_or_not
+def test_a_tool_never_gets_an_own_value(engine, own, api: str, stream: bool) -> None:
+    save_rule(own, {"title": "Cust", "formats": ["CUST*"], "answer": "mask"})
+    call = {"index": 0, "id": "c1", "type": "function", "function": {"name": "find", "arguments": '{"a": "[CUST_1]", "b": "CUST-99"}'}}
+    engine.finish, engine.pieces = "tool_calls", ()
+    if stream:
+        engine.deltas = [{"tool_calls": [call]}]
+    else:
+        engine.message = {"content": None, "tool_calls": [call]}
+    answer = ask_customer(api, CUSTOMER, stream=stream)
+    assert "[CUST_1]" in answer.text
+    assert "[CUST]" in answer.text
+    assert CUSTOMER not in answer.text
+    assert "CUST-99" not in answer.text
+
+
+@own_rules
+@pytest.mark.ac("MLX-209:AC5")
+@pytest.mark.parametrize("action", ["warn", "mask", "block"])
+def test_an_own_value_is_never_in_the_logs(engine, own, caplog, notes, action: str) -> None:
+    caplog.set_level(logging.DEBUG)
+    save_rule(own, {"title": "Customer number", "formats": ["CUST-####"], "question": action, "answer": action})
+    engine.pieces = ("It is CUST-5678",)
+    for stream in (False, True):
+        ask_customer("chat", CUSTOMER, stream=stream)
+    assert own in caplog.text
+    assert "CUST-" not in caplog.text
+    assert "CUST-" not in str(notes)
+
+
+@own_rules
+@pytest.mark.django_db
+@pytest.mark.ac("MLX-209:AC5")
+def test_activity_shows_the_present_name_of_the_rule(engine, own, notes, home) -> None:
+    from orchestrator.gateway_telemetry_services import record_gateway_request_timing
+
+    ask_customer("chat", CUSTOMER)
+    record_gateway_request_timing(replace(notes[-1], instance_id=None))
+    row = GatewayRequestMetric.objects.get()
+    assert row.protection_notes == ["Customer number hidden in the question"]
+    save_rule(own, {"title": "Client", "formats": ["CUST-####"]})
+    assert row.protection_notes == ["Client hidden in the question"]
+    (home / "data" / "protection.json").write_text("{")
+    assert row.protection_notes == ["Your own rule hidden in the question"]
+    (home / "data" / "protection.json").write_text("{}")
+    assert row.protection_notes == ["Deleted rule hidden in the question"]
+
+
+@own_rules
+@pytest.mark.django_db
+@pytest.mark.ac("MLX-209:AC5")
+def test_activity_says_when_there_are_more_rules(engine, notes) -> None:
+    from orchestrator.gateway_telemetry_services import record_gateway_request_timing
+
+    ask("chat")
+    many = tuple(f"own-{number:06x}:mask:question" for number in range(20))
+    record_gateway_request_timing(replace(notes[-1], instance_id=None, protection=many))
+    row = GatewayRequestMetric.objects.get()
+    assert len(row.protection) <= 255
+    assert row.protection_notes == ["Deleted rule hidden in the question"] * 10 + ["And other rules"]
+
+
+@own_rules
+@pytest.mark.ac("MLX-209:AC6")
+def test_a_rule_that_is_gone_refuses_rather_than_let_through(engine, own) -> None:
+    forget_rule(own)
+    answer = ask_customer("chat", CUSTOMER)
+    assert (answer.status_code, answer.json()["error"]["code"]) == (500, "protection_failed")
+    assert engine.requests == []
