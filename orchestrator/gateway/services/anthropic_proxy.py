@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+from contextlib import aclosing
 from typing import Any, AsyncIterator
 
 import httpx
@@ -213,14 +214,15 @@ async def _translate_chat_sse_to_anthropic(
     )
 
     buffer = b""
-    async for chunk in chunks:
-        buffer += chunk
-        while b"\n" in buffer:
-            line, buffer = buffer.split(b"\n", 1)
-            for event in _drain_chat_sse_line(line, state):
-                yield event
-            if state.failed:
-                return
+    async with aclosing(chunks):
+        async for chunk in chunks:
+            buffer += chunk
+            while b"\n" in buffer:
+                line, buffer = buffer.split(b"\n", 1)
+                for event in _drain_chat_sse_line(line, state):
+                    yield event
+                if state.failed:
+                    return
     if buffer:
         for event in _drain_chat_sse_line(buffer, state):
             yield event

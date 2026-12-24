@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from contextlib import aclosing
 from typing import Any, AsyncIterator
 
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -115,14 +116,15 @@ async def _translate_chat_sse_to_responses(
     )
 
     buffer = b""
-    async for chunk in chunks:
-        buffer += chunk
-        events, buffer, failed = _drain_sse_buffer(buffer, meta)
-        for event in events:
-            yield event
-        if failed:
-            yield _failed_event(meta, client_model_alias)
-            return
+    async with aclosing(chunks):
+        async for chunk in chunks:
+            buffer += chunk
+            events, buffer, failed = _drain_sse_buffer(buffer, meta)
+            for event in events:
+                yield event
+            if failed:
+                yield _failed_event(meta, client_model_alias)
+                return
 
     if buffer and not meta.get("failed"):
         for event in _map_chat_sse_line(buffer, meta):
