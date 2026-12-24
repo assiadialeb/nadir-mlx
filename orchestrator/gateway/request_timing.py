@@ -284,16 +284,12 @@ def follow_request() -> RequestTimingCollector:
 
 
 def stop_following() -> None:
+    """What this task does from here is not measured."""
     _active_collector.set(None)
 
 
 def get_active_collector() -> RequestTimingCollector | None:
     return _active_collector.get()
-
-
-def stop_request_timing() -> None:
-    """What this task does from here is not measured."""
-    _active_collector.set(None)
 
 
 def note_error(code: str) -> None:

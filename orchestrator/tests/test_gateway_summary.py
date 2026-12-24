@@ -25,11 +25,14 @@ from orchestrator.gateway.services import chat_summary
 from orchestrator.gateway.services.chat_summary import _Memory, ruler
 from orchestrator.instance_changes import change_specialized
 from orchestrator.models import GatewayRequestMetric, InferenceInstance
+from orchestrator.monitoring import saved_connection
+from orchestrator.monitoring_names import choose_texts
 from orchestrator.protection import save_rule
 from orchestrator.server_config_schema import validate_and_normalize_server_config
 from orchestrator.specialized_models import SpecializedModel, checked_specialized
 from orchestrator.tests import fake_engine
 from orchestrator.tests.fake_engine import TEXT
+from orchestrator.tests.monitoring_tool import attributes, connect, install_tool
 
 pytestmark = pytest.mark.ticket("MLX-213")
 
@@ -659,3 +662,28 @@ def test_the_ruler_is_the_one_of_the_server(server, monkeypatch) -> None:
     count, limit = ruler(server.pk)
     assert limit == 114_000
     assert count("12345678") == 2
+
+
+# With the monitoring tool (MLX-202)
+
+
+@pytest.mark.django_db
+@streamed_or_not
+@pytest.mark.parametrize("wait", [chat_summary.KEEP_ALIVE_SECONDS, 0.01], ids=["in time", "kept alive"])
+def test_the_monitoring_tool_gets_the_conversation_of_the_app(
+    engine, server, monkeypatch, settings, tmp_path, stream, wait,
+) -> None:
+    tool = install_tool(monkeypatch, settings, tmp_path)
+    connect()
+    choose_texts(server, "", saved_connection().url, is_on=True)
+    engine.target = replace(ON, instance_id=server.pk)
+    engine.seconds = 0.05
+    monkeypatch.setattr(chat_summary, "KEEP_ALIVE_SECONDS", wait)
+    assert "Hello" in ask(stream=stream).text
+    assert len(engine.questions) == 1
+    # One request, as the app wrote it, whatever the summary did.
+    (span,) = tool.spans
+    known = attributes(span)
+    assert "question0" in known["gen_ai.input.messages"]
+    assert SUMMARY not in known["gen_ai.input.messages"]
+    assert "Hello" in known["gen_ai.output.messages"]

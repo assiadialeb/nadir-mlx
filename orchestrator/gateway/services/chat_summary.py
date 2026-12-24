@@ -47,7 +47,7 @@ from orchestrator.gateway.request_timing import (
     RequestTimingCollector,
     get_active_collector,
     reset_request_timing,
-    stop_request_timing,
+    stop_following,
 )
 from orchestrator.gateway.router import CHAT_COMPLETIONS_PATH, GatewayRouteError, GatewayTarget
 from orchestrator.gateway.services.chat_request import request_for_engine
@@ -139,7 +139,7 @@ class _Long:
 async def _shortened(target: GatewayTarget, chat: Chat, collector: RequestTimingCollector | None) -> Chat:
     """The chat to send: with a summary, or the same when it is short or when the summary fails."""
     # The tokens and the times of the summary are not those of the request of the app.
-    stop_request_timing()
+    stop_following()
 
     def note(what: str, *numbers: int) -> None:
         say_summary(what)
