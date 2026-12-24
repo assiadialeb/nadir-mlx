@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import json
 import time
 import uuid
 from typing import Any
 
-from orchestrator.gateway.protocol.stable_json import (
-    stable_json_dumps,
-    stable_tool_arguments,
-    stabilize_chat_tools,
+from orchestrator.gateway.protocol.request_checks import refuse, warn_ignored
+from orchestrator.gateway.protocol.responses_input import (
+    input_items_to_messages,
+    read_response_tools,
+    read_tool_choice,
 )
+from orchestrator.gateway.protocol.stable_json import stable_tool_arguments, stabilize_chat_tools
 from orchestrator.gateway.router import GatewayRouteError
 
 # Fields that Nadir cannot follow, with the values that ask for nothing. null never asks for anything.
@@ -24,7 +27,6 @@ UNSUPPORTED_RESPONSE_FIELDS: dict[str, tuple[object, ...]] = {
 }
 
 PASSTHROUGH_CHAT_FIELDS = frozenset(
-
     {
         "temperature",
         "top_p",
@@ -38,6 +40,14 @@ PASSTHROUGH_CHAT_FIELDS = frozenset(
         "logit_bias",
     }
 )
+
+
+_READ_FIELDS = PASSTHROUGH_CHAT_FIELDS | UNSUPPORTED_RESPONSE_FIELDS.keys() | {
+    "model", "input", "instructions", "max_output_tokens", "text", "tools", "tool_choice", "reasoning",
+    "reasoning_effort",
+}
+# What an app can send without a loss: the usual value, or something that the answer does not show.
+_NEUTRAL_VALUES: dict[str, object] = {"store": False, "parallel_tool_calls": True, "service_tier": "auto"}
 
 
 def _new_id(prefix: str) -> str:
@@ -57,7 +67,15 @@ def responses_request_to_chat(body: dict[str, Any]) -> dict[str, Any]:
     for key in PASSTHROUGH_CHAT_FIELDS:
         if key in body:
             chat[key] = body[key]
+    for key, value in body.items():
+        if key not in _READ_FIELDS and value is not None and value != _NEUTRAL_VALUES.get(key):
+            warn_ignored(str(key))
     return chat
+
+
+def custom_tool_names(body: dict[str, Any]) -> frozenset[str]:
+    """The tools of the request that take a free text: their calls have another shape."""
+    return read_response_tools(body.get("tools"))[1]
 
 
 def _reject_unsupported_responses_fields(body: dict[str, Any]) -> None:
@@ -95,23 +113,22 @@ def _copy_responses_sampling_fields(chat: dict[str, Any], body: dict[str, Any]) 
     text = body.get("text")
     if not isinstance(text, dict):
         return
+    if text.get("verbosity"):
+        warn_ignored("text.verbosity")
     fmt = text.get("format")
-    if isinstance(fmt, dict) and fmt.get("type") in {"json_object", "json_schema"}:
-        chat["response_format"] = _responses_format_to_chat(fmt)
+    if fmt is None or fmt == {"type": "text"}:
+        return
+    if not isinstance(fmt, dict) or fmt.get("type") not in ("json_object", "json_schema"):
+        raise refuse("text.format", "must have the type text, json_object or json_schema.")
+    chat["response_format"] = _responses_format_to_chat(fmt)
 
 
 def _copy_responses_tools(chat: dict[str, Any], body: dict[str, Any]) -> None:
-    tools = body.get("tools")
-    if isinstance(tools, list) and tools:
-        chat_tools = [
-            _responses_tool_to_chat(tool)
-            for tool in tools
-            if isinstance(tool, dict) and _is_function_tool(tool)
-        ]
-        if chat_tools:
-            chat["tools"] = stabilize_chat_tools(chat_tools)
-    if "tool_choice" in body:
-        chat["tool_choice"] = _responses_tool_choice_to_chat(body.get("tool_choice"))
+    tools, _custom = read_response_tools(body.get("tools"))
+    if body.get("tool_choice") is not None:
+        chat["tool_choice"], tools = read_tool_choice(body["tool_choice"], tools)
+    if tools:
+        chat["tools"] = stabilize_chat_tools(tools)
 
 
 def _responses_format_to_chat(fmt: dict[str, Any]) -> dict[str, Any]:
@@ -130,48 +147,11 @@ def _responses_format_to_chat(fmt: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _is_function_tool(tool: dict[str, Any]) -> bool:
-    tool_type = tool.get("type")
-    if tool_type not in (None, "function"):
-        return False
-    if isinstance(tool.get("function"), dict) and tool["function"].get("name"):
-        return True
-    name = tool.get("name")
-    return isinstance(name, str) and bool(name)
-
-
-def _responses_tool_to_chat(tool: dict[str, Any]) -> dict[str, Any]:
-    if tool.get("type") == "function" and isinstance(tool.get("function"), dict):
-        fn = dict(tool["function"])
-        out = dict(tool)
-        out["function"] = fn
-        return out
-    name = tool.get("name")
-    parameters = tool.get("parameters") if isinstance(tool.get("parameters"), dict) else {}
-    return {
-        "type": "function",
-        "function": {
-            "name": name,
-            "description": tool.get("description") or "",
-            "parameters": parameters,
-        },
-    }
-
-
-def _responses_tool_choice_to_chat(tool_choice: Any) -> Any:
-    if isinstance(tool_choice, str):
-        return tool_choice
-    if isinstance(tool_choice, dict) and tool_choice.get("type") == "function":
-        name = tool_choice.get("name")
-        if isinstance(tool_choice.get("function"), dict):
-            return tool_choice
-        return {"type": "function", "function": {"name": name}}
-    return tool_choice
-
-
 def _input_to_messages(input_value: Any, instructions: Any) -> list[dict[str, Any]]:
     messages: list[dict[str, Any]] = []
-    if isinstance(instructions, str) and instructions.strip():
+    if instructions is not None and not isinstance(instructions, str):
+        raise refuse("instructions", "must be a text.")
+    if instructions and instructions.strip():
         messages.append({"role": "system", "content": instructions})
 
     if input_value is None:
@@ -192,40 +172,9 @@ def _input_to_messages(input_value: Any, instructions: Any) -> list[dict[str, An
             param="input",
         )
 
-    _append_input_list_messages(messages, input_value)
+    messages.extend(input_items_to_messages(input_value))
     _ensure_non_system_message(messages)
     return messages
-
-
-def _append_input_list_messages(
-    messages: list[dict[str, Any]],
-    input_value: list[Any],
-) -> None:
-    pending_tool_calls: list[dict[str, Any]] = []
-
-    def flush_tool_calls() -> None:
-        if not pending_tool_calls:
-            return
-        messages.append(
-            {
-                "role": "assistant",
-                "content": None,
-                "tool_calls": list(pending_tool_calls),
-            }
-        )
-        pending_tool_calls.clear()
-
-    for item in input_value:
-        if isinstance(item, dict) and item.get("type") == "function_call":
-            call = _function_call_to_tool_call(item)
-            if call is not None:
-                pending_tool_calls.append(call)
-            continue
-        flush_tool_calls()
-        message = _coerce_input_item(item)
-        if message is not None:
-            messages.append(message)
-    flush_tool_calls()
 
 
 def _ensure_non_system_message(messages: list[dict[str, Any]]) -> None:
@@ -239,89 +188,11 @@ def _ensure_non_system_message(messages: list[dict[str, Any]]) -> None:
     )
 
 
-def _normalize_role(role: str) -> str:
-    if role == "developer":
-        return "system"
-    return role
-
-
-def _coerce_input_item(item: Any) -> dict[str, Any] | None:
-    if not isinstance(item, dict):
-        return None
-    item_type = item.get("type")
-    if item_type == "function_call_output":
-        return _function_call_output_to_tool_message(item)
-    if item_type in {None, "message"} and "role" in item:
-        role = _normalize_role(str(item.get("role") or "user"))
-        content = item.get("content", "")
-        return {"role": role, "content": _flatten_content(content)}
-    if "role" in item and "content" in item:
-        return {
-            "role": _normalize_role(str(item["role"])),
-            "content": _flatten_content(item.get("content")),
-        }
-    return None
-
-
-def _function_call_to_tool_call(item: dict[str, Any]) -> dict[str, Any] | None:
-    name = str(item.get("name") or "")
-    if not name:
-        return None
-    call_id = str(item.get("call_id") or item.get("id") or _new_id("call"))
-    arguments = stable_tool_arguments(item.get("arguments"))
-    return {
-        "id": call_id,
-        "type": "function",
-        "function": {"name": name, "arguments": arguments},
-    }
-
-
-def _function_call_output_to_tool_message(item: dict[str, Any]) -> dict[str, Any]:
-    call_id = str(item.get("call_id") or "")
-    output = item.get("output")
-    if not isinstance(output, str):
-        output = stable_json_dumps(output) if output is not None else ""
-    return {"role": "tool", "tool_call_id": call_id, "content": output}
-
-
-def _flatten_content(content: Any) -> Any:
-    if isinstance(content, str):
-        return content
-    if not isinstance(content, list):
-        return content
-    texts: list[str] = []
-    parts: list[dict[str, Any]] = []
-    for part in content:
-        if not isinstance(part, dict):
-            continue
-        part_type = part.get("type")
-        if part_type in {"input_text", "output_text", "text"} and "text" in part:
-            texts.append(str(part["text"]))
-            continue
-        if part_type in {"input_image", "image_url"}:
-            parts.append(_normalize_image_part(part))
-            continue
-        parts.append(part)
-    if parts:
-        converted: list[dict[str, Any]] = [{"type": "text", "text": text} for text in texts]
-        converted.extend(parts)
-        return converted
-    return "".join(texts)
-
-
-def _normalize_image_part(part: dict[str, Any]) -> dict[str, Any]:
-    image_url = part.get("image_url")
-    if isinstance(image_url, str):
-        return {"type": "image_url", "image_url": {"url": image_url}}
-    if isinstance(image_url, dict) and "url" in image_url:
-        return {"type": "image_url", "image_url": image_url}
-    return part
-
-
 def chat_completion_to_response(
     chat_payload: dict[str, Any],
     *,
     client_model_alias: str,
+    custom_tools: frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
     """Translate a chat.completion JSON body into a Responses object."""
     message_id = _new_id("msg")
@@ -332,12 +203,15 @@ def chat_completion_to_response(
     )
     created = int(chat_payload.get("created") or time.time())
     usage = chat_payload.get("usage") if isinstance(chat_payload.get("usage"), dict) else {}
-    output = _output_items_from_chat(chat_payload, message_id=message_id)
+    ending = response_ending(_finish_reason(chat_payload))
+    output = _output_items_from_chat(
+        chat_payload, message_id=message_id, custom_tools=custom_tools, status=ending["status"],
+    )
     return {
         "id": response_id,
         "object": "response",
         "created_at": created,
-        "status": "completed",
+        **ending,
         "model": client_model_alias,
         "output": output,
         "usage": {
@@ -348,7 +222,48 @@ def chat_completion_to_response(
     }
 
 
-def _output_items_from_chat(chat_payload: dict[str, Any], *, message_id: str) -> list[dict[str, Any]]:
+def _finish_reason(chat_payload: dict[str, Any]) -> Any:
+    choices = chat_payload.get("choices")
+    first = choices[0] if isinstance(choices, list) and choices else None
+    return first.get("finish_reason") if isinstance(first, dict) else None
+
+
+def response_ending(finish_reason: Any) -> dict[str, Any]:
+    """A cut answer is not ``completed``: the app would take it for the whole answer."""
+    if finish_reason == "length":
+        return {"status": "incomplete", "incomplete_details": {"reason": "max_output_tokens"}}
+    return {"status": "completed"}
+
+
+def tool_call_item(
+    item_id: str, call: dict[str, Any], custom_tools: frozenset[str], status: str = "completed",
+) -> dict[str, Any]:
+    """One tool call of the model, in the shape of its tool."""
+    name, arguments = call["function"]["name"], call["function"]["arguments"]
+    if name in custom_tools:
+        return {
+            "id": item_id, "type": "custom_tool_call", "call_id": call["id"], "name": name,
+            "input": _custom_input(arguments), "status": status,
+        }
+    return {
+        "id": item_id, "type": "function_call", "call_id": call["id"], "name": name,
+        "arguments": arguments, "status": status,
+    }
+
+
+def _custom_input(arguments: str) -> str:
+    """The free text of the call. A model that did not follow the shape gives what it wrote."""
+    try:
+        parsed = json.loads(arguments)
+    except json.JSONDecodeError:
+        return arguments
+    text = parsed.get("input") if isinstance(parsed, dict) else None
+    return text if isinstance(text, str) else arguments
+
+
+def _output_items_from_chat(
+    chat_payload: dict[str, Any], *, message_id: str, custom_tools: frozenset[str], status: str,
+) -> list[dict[str, Any]]:
     choices = chat_payload.get("choices")
     if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
         return [_text_message_item(message_id, "")]
@@ -358,12 +273,12 @@ def _output_items_from_chat(chat_payload: dict[str, Any], *, message_id: str) ->
 
     items: list[dict[str, Any]] = []
     items.extend(_reasoning_output_items(message, message_id=message_id))
-    items.extend(_tool_call_output_items(message))
+    items.extend(_tool_call_output_items(message, custom_tools, status))
     text = message.get("content")
     if isinstance(text, str) and text:
-        items.append(_text_message_item(message_id, text))
+        items.append(_text_message_item(message_id, text, status))
     elif not items:
-        items.append(_text_message_item(message_id, _assistant_text_from_chat(chat_payload)))
+        items.append(_text_message_item(message_id, _assistant_text_from_chat(chat_payload), status))
     return items
 
 
@@ -384,42 +299,40 @@ def _reasoning_output_items(message: dict[str, Any], *, message_id: str) -> list
     ]
 
 
-def _tool_call_output_items(message: dict[str, Any]) -> list[dict[str, Any]]:
+def _tool_call_output_items(
+    message: dict[str, Any], custom_tools: frozenset[str], status: str,
+) -> list[dict[str, Any]]:
     tool_calls = message.get("tool_calls")
     if not isinstance(tool_calls, list):
         return []
     items: list[dict[str, Any]] = []
     for call in tool_calls:
-        converted = _tool_call_to_function_call_item(call)
+        converted = _tool_call_to_item(call, custom_tools, status)
         if converted is not None:
             items.append(converted)
     return items
 
 
-def _tool_call_to_function_call_item(call: Any) -> dict[str, Any] | None:
+def _tool_call_to_item(call: Any, custom_tools: frozenset[str], status: str) -> dict[str, Any] | None:
     if not isinstance(call, dict):
         return None
     function = call.get("function") if isinstance(call.get("function"), dict) else {}
     name = function.get("name")
     if not isinstance(name, str) or not name:
         return None
+    call_id = str(call.get("id") or _new_id("call"))
     arguments = stable_tool_arguments(function.get("arguments"))
-    return {
-        "id": str(call.get("id") or _new_id("fc")),
-        "type": "function_call",
-        "call_id": str(call.get("id") or _new_id("call")),
-        "name": name,
-        "arguments": arguments,
-        "status": "completed",
-    }
+    return tool_call_item(
+        call_id, {"id": call_id, "function": {"name": name, "arguments": arguments}}, custom_tools, status,
+    )
 
 
-def _text_message_item(message_id: str, text: str) -> dict[str, Any]:
+def _text_message_item(message_id: str, text: str, status: str = "completed") -> dict[str, Any]:
     return {
         "id": message_id,
         "type": "message",
         "role": "assistant",
-        "status": "completed",
+        "status": status,
         "content": [{"type": "output_text", "text": text}],
     }
 

@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from orchestrator.gateway.protocol.anthropic_content import warn_ignored
+from orchestrator.gateway.protocol.request_checks import warn_ignored
 from orchestrator.gateway.services.chat_stop import StopCutter
 from orchestrator.tests import fake_engine
 from orchestrator.tests.fake_engine import MULTIMODAL, TEXT, USAGE, gateway
