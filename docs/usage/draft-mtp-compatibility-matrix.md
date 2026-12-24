@@ -54,6 +54,17 @@ The accelerator is inside the original version, and the model is its own `draft_
 
 **In the app:** the profile **Fast generation (MTP), one request at a time** appears only for a version that includes it. It is slower when several requests arrive together. See the [Mistral 5 runbook](gateway-runbooks/mistral5.md).
 
+## Is it useful for you?
+
+Fast generation helps one request at a time, and slows some models down when several arrive together. Nadir looks at the real use of each server over the last 7 days. When the setting does not fit this use, the details of the model in **Models** say so, with one button:
+
+- **Turn Off**, when several requests usually run together on a model that this slows down.
+- **Turn On**, when requests come one at a time and the version includes the accelerator.
+
+Nothing changes by itself. A model that runs restarts when you click, and the button says it. **Hide** removes this advice for this server.
+
+The advice needs at least 50 requests with an answer. Nadir keeps the last 100 requests of all the models together (`NADIR_GATEWAY_TELEMETRY_RETAIN`): a busy Nadir therefore judges on less than 7 days, and the message says since when. It appears only for the families that were measured.
+
 ## Other families (draft / speculative)
 
 | Family | TEXT `draft_model` | MULTIMODAL `draft_kind` | Verified in Nadir |

@@ -19,6 +19,19 @@
     <form method="POST" action="{% url 'restart_instance' server.pk %}"{% if row.memory_warning %} data-memory="{{ row.memory_warning }}" data-memory-name="{{ row.name }}"{% endif %}>{% csrf_token %}<button type="submit" class="btn w-full">{% if row.is_on %}Restart{% elif row.dot == 'asleep' %}Wake Up{% else %}Try Again{% endif %}</button></form>
     {% endif %}
 
+    {% with advice=row.mtp_advice %}{% if advice %}
+    <form method="POST" action="{% url 'fast_generation' server.pk %}" class="card p-3 space-y-2 text-xs" role="note">
+        {% csrf_token %}
+        <p><strong>{% if advice.turn == 'off' %}Fast generation (MTP) slows this model down.{% else %}Fast generation (MTP) could speed this model up.{% endif %}</strong>
+        It helps one request at a time, and slows several at once. While this model works, it answers {{ advice.use.at_once }} request{{ advice.use.at_once|pluralize }} at the same time on average, {{ advice.use.most }} at most.</p>
+        <p class="text-slate-500">{{ advice.use.requests }} requests since {{ advice.use.since|date:"M j, H:i" }}{% if advice.use.is_shorter %}. Nadir keeps no older measure{% endif %}.{% if row.is_on %} The change restarts the model.{% endif %}</p>
+        <div class="flex gap-2">
+            <button type="submit" name="choice" value="{{ advice.turn }}" class="btn btn--main">{% if advice.turn == 'off' %}Turn Off{% else %}Turn On{% endif %}{% if row.is_on %} and Restart{% endif %}</button>
+            <button type="submit" name="choice" value="hide" class="btn">Hide</button>
+        </div>
+    </form>
+    {% endif %}{% endwith %}
+
     <section>
         <h3 class="group-title">Use in your apps</h3>
         <div class="card mb-2">

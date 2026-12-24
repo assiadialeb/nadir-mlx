@@ -55,6 +55,7 @@ urlpatterns = [
     path('edit/<int:instance_id>/', views.edit_instance_view, name='edit_instance'),
     path('restart/<int:instance_id>/', views.restart_instance_view, name='restart_instance'),
     path('lifecycle/<int:instance_id>/', views.lifecycle_view, name='lifecycle'),
+    path('models/<int:instance_id>/fast-generation/', views.fast_generation_view, name='fast_generation'),
     path('activity/', views.activity_view, name='activity'),
     path('delete/<int:instance_id>/', views.delete_instance_view, name='delete_instance'),
     path('logs/<str:model_name>/<int:port>/', views.logs_view, name='view_logs'),
