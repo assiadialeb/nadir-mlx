@@ -18,14 +18,13 @@ from orchestrator.gateway.protocol.responses_translate import (
     responses_request_to_chat,
 )
 from orchestrator.gateway.router import CHAT_COMPLETIONS_PATH
-from orchestrator.gateway.services.chat_proxy import CHAT_LAUNCH_MODES
+from orchestrator.gateway.services.chat_proxy import validate_chat_target
 from orchestrator.gateway.services.http_proxy import (
     forward_request_headers,
     proxy_json_post,
     proxy_sse_post,
     resolve_target_from_body,
     upstream_url_for_path,
-    validate_target_launch_mode,
 )
 from orchestrator.reasoning_levels import level_for
 
@@ -40,7 +39,7 @@ async def proxy_responses_create(body: dict[str, Any], headers: Any) -> Response
     collector = start_request_timing(endpoint="/v1/responses", stream=stream)
     try:
         target = await resolve_target_from_body(chat_body)
-        validate_target_launch_mode(target, CHAT_LAUNCH_MODES, "responses")
+        validate_chat_target(target, chat_body, "responses")
         request_headers = forward_request_headers(headers)
         url = upstream_url_for_path(target, CHAT_COMPLETIONS_PATH)
         from orchestrator.gateway.thinking_control import kwargs_from_responses

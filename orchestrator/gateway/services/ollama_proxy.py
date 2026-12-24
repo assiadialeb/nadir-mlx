@@ -34,7 +34,7 @@ from orchestrator.gateway.protocol.ollama_translate import (
 from orchestrator.gateway.router import CHAT_COMPLETIONS_PATH, EMBEDDINGS_PATH, GatewayRouteError
 from orchestrator.gateway.route_cache import get_route_snapshot
 from orchestrator.gateway.selectors import get_gateway_model, list_running_gateway_models
-from orchestrator.gateway.services.chat_proxy import CHAT_LAUNCH_MODES
+from orchestrator.gateway.services.chat_proxy import validate_chat_target
 from orchestrator.gateway.services.http_proxy import (
     forward_request_headers,
     prepare_upstream_body,
@@ -167,7 +167,7 @@ async def _proxy_chat_like(
     try:
         thinking_enabled = _ollama_thinking_enabled(body)
         target = await resolve_target_from_body(chat_body)
-        validate_target_launch_mode(target, CHAT_LAUNCH_MODES, route_label)
+        validate_chat_target(target, chat_body, route_label)
         request_headers = forward_request_headers(headers)
         url = upstream_url_for_path(target, CHAT_COMPLETIONS_PATH)
         from orchestrator.gateway.thinking_control import kwargs_from_ollama

@@ -27,8 +27,8 @@ Last updated: November 2026 — batch v2 (MLX-133), Anthropic cache usage (MLX-1
 | `X-Request-Id` on responses | ✅ |
 | CORS | ⚠️ opt-in via `NADIR_GATEWAY_CORS_ORIGINS` (no credentials; `*` collapsed safely) |
 | Shared upstream httpx client | ✅ |
-| `POST /v1/responses` (stateless façade) | ✅ tools/`tool_choice`, stream lifecycle events; no `previous_response_id` / store |
-| `POST /v1/messages` (Anthropic) | ✅ JSON + SSE stream; tools / `tool_use`; thinking from `reasoning`; Anthropic error envelope |
+| `POST /v1/responses` (stateless façade) | ✅ tools/`tool_choice`, stream lifecycle events; no `previous_response_id` / store. A field that asks for nothing (`background: false`, `truncation: "disabled"`, `null`) is accepted |
+| `POST /v1/messages` (Anthropic) | ✅ JSON + SSE stream; tools / `tool_use`; `tool_choice` `auto`, `any`, `none` and `tool` (`disable_parallel_tool_use` is ignored); thinking from `reasoning`; Anthropic error envelope |
 | `POST /v1/messages/count_tokens` | ✅ best-effort estimate (no tokenizer load) |
 | Ollama façade | ✅ `/`, `/api/version`, `/api/tags`, `/api/ps`, `/api/show`, `/api/chat`, `/api/generate`, `/api/embed` + legacy `/api/embeddings` |
 | Multi-worker uvicorn | ❌ single process by default |

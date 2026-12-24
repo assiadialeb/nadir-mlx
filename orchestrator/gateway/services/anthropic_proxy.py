@@ -30,14 +30,13 @@ from orchestrator.gateway.protocol.anthropic_translate import (
 )
 from orchestrator.gateway.protocol.chat_sse import ToolCallAccumulator, parse_chat_sse_line
 from orchestrator.gateway.router import CHAT_COMPLETIONS_PATH
-from orchestrator.gateway.services.chat_proxy import CHAT_LAUNCH_MODES
+from orchestrator.gateway.services.chat_proxy import validate_chat_target
 from orchestrator.gateway.services.http_proxy import (
     forward_request_headers,
     proxy_json_post,
     proxy_sse_post,
     resolve_target_from_body,
     upstream_url_for_path,
-    validate_target_launch_mode,
 )
 from orchestrator.gateway.thinking_control import kwargs_from_anthropic
 from orchestrator.reasoning_levels import level_for
@@ -51,7 +50,7 @@ async def proxy_anthropic_messages(body: dict[str, Any], headers: Any) -> Respon
     try:
         thinking_enabled = _anthropic_thinking_enabled(body)
         target = await resolve_target_from_body(chat_body)
-        validate_target_launch_mode(target, CHAT_LAUNCH_MODES, "anthropic messages")
+        validate_chat_target(target, chat_body, "anthropic messages")
         request_headers = forward_request_headers(headers)
         url = upstream_url_for_path(target, CHAT_COMPLETIONS_PATH)
         upstream_body = prepare_chat_upstream_body(

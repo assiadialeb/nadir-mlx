@@ -50,6 +50,8 @@ Last updated: June 2026.
 | `response_format.type: json_object` | Relayed; **not enforced** by server |
 | `response_format.type: json_schema` | Relayed; **no schema validation** |
 
+With **mlx-vlm** (Multimodal mode), the format is imposed on the model. The one exception is a model with fast generation (MTP) or another draft model: Nadir answers 400 and says what to change.
+
 **Workaround:** instruct the model explicitly (“respond with valid JSON only”) and validate client-side.
 
 ## How to check tool support on a running instance

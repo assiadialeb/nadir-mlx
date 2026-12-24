@@ -13,16 +13,15 @@ from orchestrator.gateway.protocol.stable_json import (
 )
 from orchestrator.gateway.router import GatewayRouteError
 
-UNSUPPORTED_RESPONSE_FIELDS = frozenset(
-    {
-        "previous_response_id",
-        "conversation",
-        "background",
-        "prompt",
-        "truncation",
-        "max_tool_calls",
-    }
-)
+# Fields that Nadir cannot follow, with the values that ask for nothing. null never asks for anything.
+UNSUPPORTED_RESPONSE_FIELDS: dict[str, tuple[object, ...]] = {
+    "background": (False,),
+    "conversation": (),
+    "max_tool_calls": (),
+    "previous_response_id": (),
+    "prompt": (),
+    "truncation": ("disabled",),
+}
 
 PASSTHROUGH_CHAT_FIELDS = frozenset(
 
@@ -62,16 +61,17 @@ def responses_request_to_chat(body: dict[str, Any]) -> dict[str, Any]:
 
 
 def _reject_unsupported_responses_fields(body: dict[str, Any]) -> None:
-    unsupported = sorted(UNSUPPORTED_RESPONSE_FIELDS.intersection(body))
+    unsupported = [
+        field
+        for field, neutral in UNSUPPORTED_RESPONSE_FIELDS.items()
+        if body.get(field) is not None and body[field] not in neutral
+    ]
     if not unsupported:
         return
     raise GatewayRouteError(
         status_code=400,
         code="invalid_request",
-        message=(
-            "Unsupported Responses fields for Nadir MVP: "
-            + ", ".join(unsupported)
-        ),
+        message=f"Nadir cannot follow these fields of the Responses API: {', '.join(unsupported)}. Remove them.",
         param=unsupported[0],
     )
 

@@ -260,8 +260,8 @@ def _copy_tools(chat: dict[str, Any], body: dict[str, Any]) -> None:
         chat["tools"] = stabilize_chat_tools(
             [_anthropic_tool_to_openai(tool) for tool in tools if isinstance(tool, dict)]
         )
-    if "tool_choice" in body:
-        chat["tool_choice"] = _anthropic_tool_choice_to_openai(body.get("tool_choice"))
+    if body.get("tool_choice") is not None:
+        chat["tool_choice"] = _anthropic_tool_choice_to_openai(body["tool_choice"])
 
 
 def _anthropic_tool_to_openai(tool: dict[str, Any]) -> dict[str, Any]:
@@ -281,13 +281,20 @@ def _anthropic_tool_to_openai(tool: dict[str, Any]) -> dict[str, Any]:
 
 
 def _anthropic_tool_choice_to_openai(tool_choice: Any) -> Any:
-    if tool_choice == "any":
-        return "required"
-    if isinstance(tool_choice, dict) and tool_choice.get("type") == "tool":
-        return {"type": "function", "function": {"name": tool_choice.get("name")}}
-    if tool_choice in {"auto", "none"}:
-        return tool_choice
-    return tool_choice
+    """``disable_parallel_tool_use`` is left out: the engines have no such setting."""
+    choice = tool_choice if isinstance(tool_choice, dict) else {"type": tool_choice}
+    kind, name = choice.get("type"), choice.get("name")
+    if kind == "tool" and isinstance(name, str) and name:
+        return {"type": "function", "function": {"name": name}}
+    for anthropic, openai in (("auto", "auto"), ("any", "required"), ("none", "none")):
+        if kind == anthropic:
+            return openai
+    raise GatewayRouteError(
+        status_code=400,
+        code="invalid_request",
+        message="tool_choice must have the type auto, any or none, or the type tool with a name.",
+        param="tool_choice",
+    )
 
 
 def _anthropic_message_to_chat(item: Any) -> dict[str, Any] | list[dict[str, Any]] | None:

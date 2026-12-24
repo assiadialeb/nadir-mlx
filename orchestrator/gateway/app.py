@@ -17,6 +17,10 @@ from orchestrator.gateway.middleware import (
     install_gateway_middleware,
     parse_cors_origins,
 )
+from orchestrator.gateway.protocol.anthropic_translate import (
+    anthropic_error_envelope,
+    anthropic_error_type_for_code,
+)
 from orchestrator.gateway.router import GatewayRouteError
 from orchestrator.gateway.routes.anthropic import router as anthropic_router
 from orchestrator.gateway.routes.chat import router as chat_router
@@ -37,28 +41,31 @@ def _validation_param(errors: list[dict]) -> str | None:
     return ".".join(parts) if parts else None
 
 
+def _error_in_the_shape_of(request: Request, exc: GatewayRouteError) -> JSONResponse:
+    """Answer as the API that was called: Anthropic or OpenAI."""
+    content = exc.to_openai_error()
+    if request.url.path.startswith("/v1/messages"):
+        content = anthropic_error_envelope(exc.message, anthropic_error_type_for_code(exc.code))
+    return JSONResponse(status_code=exc.status_code, content=content)
+
+
 def register_exception_handlers(app: FastAPI) -> None:
-    """Map framework exceptions to OpenAI-compatible JSON errors."""
+    """Map framework exceptions to JSON errors that the clients can read."""
 
     @app.exception_handler(GatewayRouteError)
     async def handle_gateway_route_error(
         request: Request,
         exc: GatewayRouteError,
     ) -> JSONResponse:
-        if request.url.path.startswith("/v1/messages"):
-            from orchestrator.gateway.protocol.anthropic_translate import (
-                anthropic_error_envelope,
-                anthropic_error_type_for_code,
-            )
+        return _error_in_the_shape_of(request, exc)
 
-            return JSONResponse(
-                status_code=exc.status_code,
-                content=anthropic_error_envelope(
-                    exc.message,
-                    anthropic_error_type_for_code(exc.code),
-                ),
-            )
-        return JSONResponse(status_code=exc.status_code, content=exc.to_openai_error())
+    @app.exception_handler(Exception)
+    async def handle_unexpected_error(request: Request, _exc: Exception) -> JSONResponse:
+        """The server still writes the error in its log: the client gets no detail."""
+        return _error_in_the_shape_of(
+            request,
+            GatewayRouteError(500, "gateway_error", "Nadir failed on this request. The gateway log says why."),
+        )
 
     @app.exception_handler(RequestValidationError)
     async def handle_validation_error(

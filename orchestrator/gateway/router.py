@@ -74,6 +74,8 @@ class GatewayTarget:
     # Only for a model that always thinks: its levels, and the one chosen in the options.
     reasoning_levels: tuple[str, ...] = ()
     reasoning_level: str = ""
+    # Fast generation with a draft model: the engine then refuses to impose a JSON format.
+    has_accelerator: bool = False
 
     @property
     def base_url(self) -> str:
