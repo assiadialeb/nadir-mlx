@@ -35,6 +35,10 @@ class OrchestratorConfig(AppConfig):
 
             start_idle_watcher_if_needed()
 
+        from orchestrator.model_check_runner import start_model_checks_if_needed
+
+        start_model_checks_if_needed()
+
         if getattr(settings, "NADIR_GATEWAY_BATCH_WORKER_ENABLED", True):
             from orchestrator.gateway_batch_worker import start_gateway_batch_worker_if_needed
 
