@@ -17,6 +17,7 @@ from django.utils import timezone
 from orchestrator import model_replacement, replacement_choice, server_manager
 from orchestrator.gateway.router import GatewayRouteError
 from orchestrator.gateway.selectors import list_running_gateway_models, resolve_gateway_target
+from orchestrator.instance_health import why_no_answer
 from orchestrator.lifecycle_services import ensure_instance_ready
 from orchestrator.models import BenchmarkRun, GroupModel, InferenceInstance, ModelPrice, ModelReplacement, PeopleGroup
 from orchestrator.server_manager import get_free_port, restart_instance, stop_instance
@@ -41,8 +42,13 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.answer(200, {"status": "ok"})
     def do_POST(self):
-        self.rfile.read(int(self.headers["Content-Length"]))
-        self.answer(500 if says == "mute" else 200, {"says": says})
+        asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if "model" not in asked:
+            self.answer(422, {"detail": "Field required"})
+        elif says == "mute":  # As mlx-vlm does: it loads the model at the first question.
+            self.answer(400, {"detail": "Failed to load model"})
+        else:
+            self.answer(200, {"says": says})
     def log_message(self, *_args):
         pass
 HTTPServer(("127.0.0.1", int(sys.argv[sys.argv.index("--port") + 1])), Handler).serve_forever()
@@ -120,7 +126,7 @@ def server(model) -> InferenceInstance:
 def ask(name: str = "acme-large") -> str:
     """What the server behind this name says."""
     target = resolve_gateway_target(name)
-    return httpx.post(f"http://127.0.0.1:{target.port}/v1/chat/completions", json={}).json()["says"]
+    return httpx.post(f"http://127.0.0.1:{target.port}/v1/chat/completions", json={"model": name}).json()["says"]
 
 
 def replace(instance: InferenceInstance, name: str) -> ModelReplacement:
@@ -236,7 +242,7 @@ def test_the_former_model_comes_back(server, model, monkeypatch, client, admin_u
     before = server.server_config
     change = replace(server, model("New", says))
     assert change.state == "FAILED"
-    assert ("did not answer" if says == "mute" else "failed") in change.problem
+    assert ("did not answer: {\"detail\": \"Failed to load model\"}" if says == "mute" else "failed") in change.problem
     assert (server.model_name, server.server_config, server.status) == ("Former", before, "RUNNING")
     assert ask() == "Former"
     assert not InferenceInstance.every.filter(stand_in_for__isnull=False).exists()
@@ -311,7 +317,7 @@ def test_a_request_that_waited_gets_the_new_model(server, model, monkeypatch) ->
 
     monkeypatch.setattr(InferenceInstance, "refresh_from_db", change_after_first_read)
     target = ensure_instance_ready("acme-large")
-    assert httpx.post(f"http://127.0.0.1:{target.port}/", json={}).json()["says"] == "New"
+    assert httpx.post(f"http://127.0.0.1:{target.port}/", json={"model": "m"}).json()["says"] == "New"
 
 
 # --- The choice ---
@@ -453,3 +459,9 @@ def test_a_stand_in_is_hidden_until_it_answers(server) -> None:
     with pytest.raises(GatewayRouteError):
         resolve_gateway_target("New")
 
+
+
+@pytest.mark.ac("MLX-223:AC5")
+def test_a_model_that_cannot_be_asked_or_reached(server) -> None:
+    assert why_no_answer(InferenceInstance(port=11476, launch_mode="TTS")) == ""
+    assert "did not answer (ConnectError)" in why_no_answer(InferenceInstance(port=11476, model_name="New", server_config={}))

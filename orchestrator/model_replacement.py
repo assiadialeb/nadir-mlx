@@ -19,13 +19,12 @@ from orchestrator.gateway_aliases import instance_gateway_alias
 from orchestrator.gpu_memory import gpu_room_bytes
 from orchestrator.instance_background import run_with_handoff
 from orchestrator.instance_eviction import eviction_grace_seconds
-from orchestrator.instance_health import probe_generation_health
+from orchestrator.instance_health import why_no_answer
 from orchestrator.instance_locks import USER_ACTION_SLOT_WAIT_SECONDS, SlotLockHandoff
 from orchestrator.memory_pressure import estimate_instance_footprint_bytes, host_available_bytes
 from orchestrator.models import BenchmarkRun, InferenceInstance, ModelReplacement
 from orchestrator.replacement_choice import Choice, former_model
 from orchestrator.server_manager import (
-    NO_ANSWER,
     delete_instance,
     launch_stand_in,
     restart_instance,
@@ -108,8 +107,8 @@ def _change_model(instance: InferenceInstance, change: ModelReplacement, choice:
         _put(instance, choice)
         restart_instance(instance)
         instance.refresh_from_db()
-        if not probe_generation_health(instance):
-            raise RuntimeError(NO_ANSWER)
+        if problem := why_no_answer(instance):
+            raise RuntimeError(problem)
     except Exception:
         stop_instance(instance)
         _put(instance, former_model(change))

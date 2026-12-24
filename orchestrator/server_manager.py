@@ -73,9 +73,6 @@ logger = logging.getLogger(__name__)
 START_CANCELLED_STOP_REQUESTED_MSG = "Start cancelled: a stop was requested."
 
 
-NO_ANSWER = "The model started, but it did not answer."
-
-
 class InstanceStartCancelled(RuntimeError):
     """A stop was requested while the instance was loading."""
 
@@ -917,12 +914,12 @@ def _launch_locked(instance: InferenceInstance, plan: InstanceLaunchPlan) -> Inf
         with open(log_file_path, "a", encoding="utf-8") as log_file:
             process = _spawn_instance_process(instance, plan, log_file)
         _wait_until_healthy(instance, process, str(log_file_path))
-        from orchestrator.instance_health import probe_generation_health
+        from orchestrator.instance_health import why_no_answer
         from orchestrator.instance_warmup import maybe_run_load_warmup
 
         maybe_run_load_warmup(instance)
-        if instance.stand_in_for_id and not probe_generation_health(instance):
-            raise RuntimeError(NO_ANSWER)
+        if instance.stand_in_for_id and (problem := why_no_answer(instance)):
+            raise RuntimeError(problem)
         if _stop_requested(instance.pk):
             raise InstanceStartCancelled(START_CANCELLED_STOP_REQUESTED_MSG)
         _mark_instance_running(instance)
