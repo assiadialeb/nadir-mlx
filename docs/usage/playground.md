@@ -59,9 +59,33 @@ The menu also has the [specialized models](specialized-models.md), under the mod
 | Skills | Instructions kept in Nadir, see below |
 | Tools | What the model can use to act: Nadir, or your MCP servers, see below |
 | Temperature | From 0 (steady) to 2 (inventive). Empty: the options of the server, then the author of the model |
-| Maximum length | Of one answer, in tokens. The reasoning counts too. Empty: 2048, or the choice of the specialized model |
+| Maximum length | Of one answer, in tokens. The reasoning counts too. Empty: 2048, or a quarter of the limit of the model when that is less, or the choice of the specialized model |
+| Summarize long conversations | Make room by itself when the conversation comes close to the limit of the model, see below |
 
 They apply to the next message, and are kept on this Mac for your next visits. They only concern the Playground: the options of the model for your apps do not change.
+
+## Long conversations
+
+A model can only read a certain number of tokens. A conversation that reaches this limit cannot go on. Nadir can put a summary in place of the former messages, to make room.
+
+- **Summarize**, at the top of the page, does it when you want.
+- At 75% of the limit, Nadir does it by itself before your next question, and says so. To turn it off, open **Options** and turn off **Summarize long conversations**.
+
+The model of the conversation writes the summary, in the language of the conversation. Nothing leaves your Mac, and the [protection rules](protection-rules.md) of this model apply. Your instructions, the skills and the last exchanges stay as they are: 4 exchanges, or fewer when they are long.
+
+!!! warning "A summary loses details"
+    A small model can forget a fact, or write it wrong. Read the summary, and correct it with **Edit Summary**: the model then reads your text. Even with a good summary, a very small model does not always find the answer in it.
+
+Good to know:
+
+- The former messages stay on the page, under **Summarized messages**. The model no longer reads them, nor their pictures.
+- **Stop** ends the summary. If you stop it, if it fails or if it is not shorter, the conversation does not change and the page says so. Nadir then does not try again by itself in this conversation: use **Summarize**.
+- When you stop a summary that Nadir started by itself, your question is not sent. **Try Again** sends it.
+- If the messages are too long to be read at once, the longest ones are cut in their middle, and the page says so.
+- The first answer after a summary is slower: the model reads the conversation again.
+- The limit is the option **Memory for the conversation** of the model, or its own length, the smaller one. If Nadir does not know it, only the button is there.
+- A summary is made between two questions, not during the actions of a tool.
+- If you choose a long **Maximum length** with a short limit, the model can refuse a question before 75%: use **Summarize**, or a shorter length.
 
 ## Skills
 
