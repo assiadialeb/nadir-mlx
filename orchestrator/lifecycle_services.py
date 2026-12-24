@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from django.conf import settings
@@ -232,6 +231,8 @@ def instance_activity_at(instance: InferenceInstance) -> datetime:
 
 def ensure_instance_ready(alias: str) -> GatewayTarget:
     """Wake on_demand instances when needed and return a routable gateway target."""
+    from orchestrator.gateway.selectors import target_for_name
+
     cleaned = normalize_gateway_alias(alias)
     if not cleaned:
         raise GatewayRouteError(
@@ -251,7 +252,7 @@ def ensure_instance_ready(alias: str) -> GatewayTarget:
         with _wake_lock_for_alias(cleaned):
             target = _ensure_under_wake_lock(instance, cleaned)
     special = find_specialized(instance.server_config, cleaned)
-    return replace(target, alias=special.name, special=special) if special else target
+    return target_for_name(target, instance, special.name) if special else target
 
 
 def _wants_speculative_wake(instance: InferenceInstance) -> bool:

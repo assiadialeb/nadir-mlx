@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Literal
 
+from orchestrator.gateway.identity import Identity
 from orchestrator.specialized_models import SpecializedModel
 
 LaunchMode = Literal[
@@ -82,6 +83,8 @@ class GatewayTarget:
     special: SpecializedModel | None = field(default=None, repr=False)
     # The protection rules of the model. A specialized name has its own: see ``rules``.
     protection: tuple[str, ...] = ()
+    # Who the model says that it is. Only for a model that chats.
+    identity: Identity | None = None
 
     @property
     def rules(self) -> tuple[str, ...]:

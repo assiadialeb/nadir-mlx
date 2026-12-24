@@ -123,6 +123,10 @@ It works with the OpenAI chat and Responses APIs, the Anthropic API and the Olla
 
 Many apps always send a temperature. If yours seems to have no effect, look for this setting in the app.
 
+## Its name
+
+Ask a specialized model who it is: it gives its own name, never the one of the real model. A character in your instructions ("You are Alice") replaces it. See [the name that a model gives](nadir-gateway.md#the-name-that-a-model-gives).
+
 ## Long instructions
 
 Nadir can keep the beginning of a request in memory and use it again. Long instructions are then read in full the first time only. In our test with a small Gemma model, 3,586 of 3,619 tokens were used again at the second question. See [Prompt cache](nadir-gateway.md#prompt-cache-prefix-kv-ttft).

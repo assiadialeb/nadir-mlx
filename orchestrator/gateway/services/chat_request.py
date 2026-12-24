@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from orchestrator.gateway.chat_extensions import prepare_chat_upstream_body
+from orchestrator.gateway.identity import Identity
 from orchestrator.gateway.router import GatewayTarget
 from orchestrator.gateway.thinking_control import merge_chat_template_kwargs
 from orchestrator.reasoning_levels import level_for
@@ -33,7 +34,20 @@ def request_for_engine(
         chat_template_kwargs=thinking,
         reasoning_effort=level_for(target.reasoning_levels, level, asked),
     )
-    return _specialized(request, special, asked) if special else request
+    if special:
+        request = _specialized(request, special, asked)
+    if target.identity:
+        request["messages"] = _presented(request.get("messages"), target.identity)
+    return request
+
+
+def _presented(messages: Any, identity: Identity) -> Any:
+    """Who the model is comes before all the other instructions, so that they can add a character."""
+    if identity.has_system_role or not isinstance(messages, list):
+        return with_instructions(messages, identity.instructions)
+    if messages and isinstance(messages[0], dict) and messages[0].get("role") == "user":
+        return [_before(messages[0], identity.instructions), *messages[1:]]
+    return messages  # With a message that this model refuses anyway.
 
 
 def _specialized(request: dict[str, Any], special: SpecializedModel, asked: dict[str, Any]) -> dict[str, Any]:
@@ -56,12 +70,16 @@ def with_instructions(messages: Any, instructions: str) -> Any:
     first = messages[0] if messages else None
     if not isinstance(first, dict) or first.get("role") not in _SYSTEM_ROLES:
         return [{"role": "system", "content": instructions}, *messages]
-    content = first.get("content")
+    return [_before(first, instructions), *messages[1:]]
+
+
+def _before(message: dict[str, Any], instructions: str) -> dict[str, Any]:
+    content = message.get("content")
     if isinstance(content, list):
         content = [{"type": "text", "text": f"{instructions}\n\n"}, *content]
     else:
         content = f"{instructions}\n\n{content}" if content else instructions
-    return [{**first, "content": content}, *messages[1:]]
+    return {**message, "content": content}
 
 
 def _says_reasoning(asked: dict[str, Any]) -> bool:

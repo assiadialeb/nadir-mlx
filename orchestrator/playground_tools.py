@@ -10,7 +10,6 @@ import json
 import re
 from dataclasses import dataclass
 from functools import lru_cache
-from pathlib import Path
 from typing import Any
 
 from asgiref.sync import async_to_sync
@@ -23,7 +22,7 @@ from orchestrator.mcp.server import mcp
 from orchestrator.mcp_servers import Server, ServerError, all_servers, run_tool
 from orchestrator.gpu_memory import gpu_room_bytes
 from orchestrator.memory_pressure import estimate_instance_footprint_bytes, host_available_bytes
-from orchestrator.model_utils import resolve_model_dir
+from orchestrator.model_utils import chat_template as _chat_template, resolve_model_dir
 from orchestrator.models import InferenceInstance
 
 NADIR = "nadir"
@@ -50,22 +49,6 @@ def can_use_tools(model_name: str) -> bool:
         return _CALL_MARKS.search(_chat_template(str(resolve_model_dir(model_name)))) is not None
     except ValueError:
         return False
-
-
-@lru_cache(maxsize=64)
-def _chat_template(folder: str) -> str:
-    try:
-        return (Path(folder) / "chat_template.jinja").read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
-        pass
-    for name in ("chat_template.json", "tokenizer_config.json"):
-        try:
-            template = json.loads((Path(folder) / name).read_text(encoding="utf-8")).get("chat_template")
-        except (OSError, ValueError, AttributeError):
-            continue
-        if template:
-            return template if isinstance(template, str) else json.dumps(template, ensure_ascii=False)
-    return ""
 
 
 @lru_cache(maxsize=1)

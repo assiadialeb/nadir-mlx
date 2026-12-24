@@ -2,6 +2,7 @@ import json
 import os
 import re
 import shutil
+from functools import lru_cache
 from importlib.util import find_spec
 from pathlib import Path
 from typing import Any, Literal, Optional
@@ -309,6 +310,23 @@ def get_model_type(model_path: os.PathLike[str] | str) -> Optional[str]:
     """Read the native model_type from the model config."""
     config = _read_model_config(coerce_model_path(model_path))
     return config.get("model_type")
+
+
+@lru_cache(maxsize=64)
+def chat_template(folder: str) -> str:
+    """How the messages are written for the model in this folder; empty when it does not say."""
+    try:
+        return (Path(folder) / "chat_template.jinja").read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        pass
+    for name in ("chat_template.json", "tokenizer_config.json"):
+        try:
+            template = json.loads((Path(folder) / name).read_text(encoding="utf-8")).get("chat_template")
+        except (OSError, ValueError, AttributeError):
+            continue
+        if template:
+            return template if isinstance(template, str) else json.dumps(template, ensure_ascii=False)
+    return ""
 
 
 def _is_multimodal_model(path: Path, config: dict[str, Any]) -> bool:

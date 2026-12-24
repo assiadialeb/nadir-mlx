@@ -5,13 +5,19 @@ from __future__ import annotations
 import time
 from dataclasses import replace
 
+from orchestrator.answer_defaults import CHAT_MODES
+from orchestrator.gateway.identity import Identity, identity_of
 from orchestrator.gateway.router import (
     LAUNCH_MODE_API_PATH,
     GatewayRouteError,
     GatewayTarget,
 )
 from orchestrator.gateway.route_cache import RouteCacheSnapshot, get_route_snapshot
-from orchestrator.gateway_aliases import instance_gateway_alias, instance_gateway_aliases
+from orchestrator.gateway_aliases import (
+    instance_gateway_alias,
+    instance_gateway_aliases,
+    normalize_gateway_aliases_list,
+)
 from orchestrator.reasoning_levels import reasoning_levels
 from orchestrator.lifecycle_selectors import (
     get_idle_minutes,
@@ -68,6 +74,20 @@ def _has_accelerator(instance: InferenceInstance) -> bool:
     return instance.launch_mode in ("MULTIMODAL", "TEXT") and bool(advanced.get("draft_model"))
 
 
+def _identity(instance: InferenceInstance, name: str) -> Identity | None:
+    if instance.launch_mode not in CHAT_MODES:
+        return None
+    others = normalize_gateway_aliases_list((instance.server_config or {}).get("gateway_aliases"), primary_alias=name)
+    return identity_of(instance.model_name, name, tuple(others))
+
+
+def target_for_name(target: GatewayTarget, instance: InferenceInstance, name: str) -> GatewayTarget:
+    """The same model under another of its names."""
+    special = find_specialized(instance.server_config, name)
+    identity = target.identity.specialized(special.name) if special and target.identity else target.identity
+    return replace(target, alias=name, special=special, identity=identity)
+
+
 def _gateway_target_from_instance(instance: InferenceInstance) -> GatewayTarget:
     resolved_alias = instance_gateway_alias(instance)
     api_path = LAUNCH_MODE_API_PATH.get(instance.launch_mode)
@@ -91,6 +111,7 @@ def _gateway_target_from_instance(instance: InferenceInstance) -> GatewayTarget:
         reasoning_level=str((instance.server_config or {}).get("reasoning_effort") or ""),
         has_accelerator=_has_accelerator(instance),
         protection=tuple((instance.server_config or {}).get("protection") or ()),
+        identity=_identity(instance, resolved_alias),
     )
 
 
@@ -134,9 +155,7 @@ def _register_running_aliases(
         alias_key = alias.casefold()
         if alias_key in running_targets:
             continue
-        running_targets[alias_key] = replace(
-            base_target, alias=alias, special=find_specialized(instance.server_config, alias)
-        )
+        running_targets[alias_key] = target_for_name(base_target, instance, alias)
 
 
 def _append_model_entry(
