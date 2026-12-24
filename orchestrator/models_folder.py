@@ -246,7 +246,7 @@ def _run_change(folder: Path, move: bool) -> None:
     from orchestrator.startup_reconcile import reconcile_instances_on_startup
 
     try:
-        _stop_model_servers()
+        stop_model_servers()
         note = _move_models(folder) if move else _switch(folder)
     except Exception as exc:
         logger.exception("The models folder could not be changed")
@@ -264,7 +264,7 @@ def _switch(folder: Path) -> str:
     return ""
 
 
-def _stop_model_servers() -> None:
+def stop_model_servers() -> None:
     from orchestrator.server_manager import instance_needs_stop, stop_instance
 
     for instance in InferenceInstance.objects.order_by("id"):
@@ -387,12 +387,12 @@ def _delete_sources(source: Path, names: list[str]) -> list[str]:
     return kept
 
 
-def _with_moved_paths(value: Any, roots: set[str], target: Path) -> Any:
+def with_moved_paths(value: Any, roots: set[str], target: Path) -> Any:
     """Return the value with each path inside a former root pointing into the target."""
     if isinstance(value, dict):
-        return {key: _with_moved_paths(item, roots, target) for key, item in value.items()}
+        return {key: with_moved_paths(item, roots, target) for key, item in value.items()}
     if isinstance(value, list):
-        return [_with_moved_paths(item, roots, target) for item in value]
+        return [with_moved_paths(item, roots, target) for item in value]
     if isinstance(value, str):
         root = next((root for root in roots if value.startswith(f"{root}/")), None)
         return value if root is None else f"{target}{value[len(root):]}"
@@ -404,12 +404,12 @@ def _record_move(source: Path, target: Path) -> None:
     roots = {str(source), str(current_folder())}
     with transaction.atomic():
         for download in ModelDownload.objects.all():
-            path = _with_moved_paths(download.local_path, roots, target)
+            path = with_moved_paths(download.local_path, roots, target)
             if path != download.local_path:
                 download.local_path = path
                 download.save(update_fields=["local_path"])
         for instance in InferenceInstance.objects.select_for_update():
-            config = _with_moved_paths(instance.server_config, roots, target)
+            config = with_moved_paths(instance.server_config, roots, target)
             if config != instance.server_config:
                 instance.server_config = config
                 instance.save(update_fields=["server_config"])

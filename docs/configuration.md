@@ -65,7 +65,7 @@ Choose the tool in **Settings > Other tools**: see [Monitoring tool](usage/monit
 
 SQLite is used when no PostgreSQL host is configured. It is enough for one Mac: a model is the limit long before the database.
 
-Nadir uses SQLite's WAL journal, so the interface stays responsive while the gateway writes. Two files, `db.sqlite3-wal` and `db.sqlite3-shm`, can appear next to `db.sqlite3`. They are part of the database: do not delete them, and do not copy `db.sqlite3` alone while Nadir runs. To back up, even while Nadir runs:
+Nadir uses SQLite's WAL journal, so the interface stays responsive while the gateway writes. Two files, `db.sqlite3-wal` and `db.sqlite3-shm`, can appear next to `db.sqlite3`. They are part of the database: do not delete them, and do not copy `db.sqlite3` alone while Nadir runs. [Backups](usage/backups.md) saves everything on a schedule. To copy only the database, even while Nadir runs:
 
 ```bash
 sqlite3 db.sqlite3 ".backup 'nadir-backup.sqlite3'"

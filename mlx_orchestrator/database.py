@@ -117,6 +117,19 @@ def enable_sqlite_wal(connection: Any, *, timeout_seconds: float = 5.0) -> bool:
     return mode == "wal"
 
 
+def copy_database(connection: Any, target: Path) -> None:
+    """Copy an open SQLite database, while other processes use it.
+
+    Raises:
+        OSError, sqlite3.Error: the copy is not complete.
+    """
+    # Only this user can read it: it holds the same data as the database.
+    os.close(os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+    connection.ensure_connection()
+    with closing(sqlite3.connect(target)) as copy:
+        connection.connection.backup(copy)
+
+
 def back_up_before_migrations(connection: Any) -> Path | None:
     """Copy the SQLite database when an update is about to change its tables.
 
@@ -137,11 +150,7 @@ def back_up_before_migrations(connection: Any) -> Path | None:
     unfinished = copy.with_name(copy.name + ".tmp")
     try:
         unfinished.unlink(missing_ok=True)
-        # Only this user can read it: it holds the same data as the database.
-        os.close(os.open(unfinished, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
-        connection.ensure_connection()
-        with closing(sqlite3.connect(unfinished)) as target:
-            connection.connection.backup(target)
+        copy_database(connection, unfinished)
         unfinished.replace(copy)
     except (OSError, sqlite3.Error) as exc:
         logger.warning("The database was not copied before its update: %s", exc)
