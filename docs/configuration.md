@@ -6,7 +6,7 @@ For a server or a scripted installation, environment variables are loaded from `
 
 ## Settings page
 
-For administrators (staff users). It covers the gateway API key, the models folder, the Hugging Face key, network access, memory to keep free, idle models, simultaneous requests, image retention, fastest downloads, ports, the MCP server and the [monitoring tool](usage/monitoring-tools.md).
+For administrators (staff users). It covers the gateway API key, the models folder, the Hugging Face key, network access, memory to keep free, idle models, the [check of new models](usage/model-checks.md), simultaneous requests, image retention, fastest downloads, ports, the MCP server and the [monitoring tool](usage/monitoring-tools.md).
 
 - **Priority:** the environment, then `.env`, then the Settings page, then the default. A value set in the environment or `.env` is shown as locked, with its origin.
 - **Storage:** `data/settings.json` (mode 600). API keys are in the macOS Keychain, under "Nadir MLX", never in this file. On a system without a Keychain, set them in `.env`.

@@ -16,6 +16,7 @@ from starlette.responses import Response
 
 from orchestrator.env_utils import env_float
 
+from orchestrator.gateway.caller import check_may_use
 from orchestrator.gateway.http_client import get_http_client
 from orchestrator.gateway.response_normalize import normalize_client_chat_payload
 from orchestrator.gateway.router import GatewayRouteError, GatewayTarget
@@ -223,6 +224,7 @@ async def resolve_target_from_model(model: object) -> GatewayTarget:
             code="invalid_model",
             message="The model field is required.",
         )
+    check_may_use(model)
     collector = get_active_collector()
     wake_started = time.perf_counter()
     try:

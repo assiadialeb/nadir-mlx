@@ -13,6 +13,10 @@ kill -9 <PID>
 
 The UI verifies port release before marking an instance as stopped. During a manual stop, the health watchdog pauses for that instance to avoid races with auto-restart.
 
+## A model does not start
+
+Open the model on the **Models** page: it shows the reason, the line of the log and what to do. See [When a model does not start](usage/model-checks.md#when-a-model-does-not-start).
+
 ## Gateway returns 404 / Not Found
 
 | Symptom | Fix |

@@ -23,6 +23,7 @@ from .gpu_memory import limit_summary
 from .huggingface_client import save_huggingface_key
 from .mcp.relay import claude_configuration
 from .model_utils import get_model_folder_size_bytes
+from .people import people_exist
 from .serve_supervisor import request_stack_restart, supervising_serve_pid
 from .server_manager import get_downloaded_models
 from .ui_selectors import format_disk_size
@@ -163,6 +164,8 @@ def remove_key_view(request, slug: str):
         messages.error(request, f"{label}: change it where it is set.")
     elif slug == "gateway" and app_settings.gateway_is_open_to_network():
         messages.error(request, "Choose “This Mac only” and restart before removing the key.")
+    elif slug == "gateway" and people_exist():
+        messages.error(request, "Remove the people first. Without this key, Nadir could not tell them apart.")
     else:
         secret_store.remove_secret(name)
         messages.success(request, f"{label} removed.")

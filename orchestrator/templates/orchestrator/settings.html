@@ -32,6 +32,10 @@
         <div class="card">
             {% for row in access_fields %}{% include 'orchestrator/partials/settings_field.html' %}{% endfor %}
             {% include 'orchestrator/partials/settings_key.html' with key=gateway_key %}
+            <div class="setting">
+                <span>Several people<span class="setting-help">Give each person and each app their own key, and choose their models.</span></span>
+                <a href="{% url 'people' %}" class="btn">People</a>
+            </div>
         </div>
     </section>
 

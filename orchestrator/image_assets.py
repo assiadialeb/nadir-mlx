@@ -7,6 +7,7 @@ import os
 import re
 import time
 import uuid
+from collections.abc import Iterable
 from pathlib import Path
 
 from mlx_orchestrator.paths import nadir_home
@@ -78,7 +79,7 @@ def purge_expired_image_assets() -> None:
     """Delete PNG assets older than the configured TTL."""
     output_dir = image_output_dir()
     cutoff = time.time() - image_output_ttl_seconds()
-    for path in output_dir.glob("*.png"):
+    for path in [*output_dir.glob("*.png"), *output_dir.glob("*.owner")]:
         try:
             if path.stat().st_mtime < cutoff:
                 path.unlink(missing_ok=True)
@@ -106,6 +107,27 @@ def resolve_image_png_path(file_id: str) -> Path | None:
     if not path.is_file():
         return None
     return path
+
+
+def _owner_path(file_id: str) -> Path:
+    """Beside the image, and deleted with it. Without this file, the image is the administrator's."""
+    return image_output_dir() / f"{file_id}.owner"
+
+
+def record_image_owner(file_ids: Iterable[str], person_id: int) -> None:
+    for file_id in file_ids:
+        if is_valid_image_file_id(file_id):
+            _owner_path(file_id).write_text(str(person_id), encoding="ascii")
+
+
+def image_owner(file_id: str) -> str:
+    """The number of the person who made this image. Empty for the administrator."""
+    if not is_valid_image_file_id(file_id):
+        return ""
+    try:
+        return _owner_path(file_id).read_text(encoding="ascii") or "unknown"
+    except FileNotFoundError:
+        return ""
 
 
 def build_public_image_url(file_id: str) -> str:

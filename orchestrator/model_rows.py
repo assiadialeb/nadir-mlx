@@ -13,9 +13,12 @@ from orchestrator.instance_locks import is_slot_lock_held_elsewhere
 from orchestrator.lifecycle_selectors import enrich_instance_lifecycle_ui
 from orchestrator.mac_model_fit import load_mac_hardware_profile
 from orchestrator.memory_pressure import host_available_bytes
+from orchestrator.model_check import check_summary, checks_stamp, read_checks
+from orchestrator.model_utils import resolve_log_file_path
 from orchestrator.models import InferenceInstance, ModelDownload
 from orchestrator.playground import can_try
 from orchestrator.server_types import SERVER_TYPES
+from orchestrator.start_failure import Failure, explain
 from orchestrator.ui_selectors import LAUNCH_MODE_CAPABILITY_KEYS, apply_installed_models_filters, format_disk_size
 
 # Plain names of what a model does: (kind, use).
@@ -66,7 +69,17 @@ def model_modes(model: dict[str, Any]) -> list[str]:
     return [mode for mode, key in LAUNCH_MODE_CAPABILITY_KEYS.items() if model.get(key)]
 
 
-def _server_row(instance: InferenceInstance, model: dict[str, Any] | None) -> dict[str, Any]:
+def _failure(instance: InferenceInstance) -> Failure | None:
+    """Why the model did not start, from its log."""
+    try:
+        return explain(resolve_log_file_path(instance.model_name, instance.port))
+    except ValueError:
+        return None
+
+
+def _server_row(
+    instance: InferenceInstance, model: dict[str, Any] | None, checks: dict[str, dict[str, Any]]
+) -> dict[str, Any]:
     enrich_instance_lifecycle_ui(instance)
     state, dot = _STATES.get(instance.status_badge_variant, _STATES["stopped"])
     if instance.transition_in_progress and instance.status != "LOADING":
@@ -85,6 +98,8 @@ def _server_row(instance: InferenceInstance, model: dict[str, Any] | None) -> di
         "is_enabled": instance.status in ("RUNNING", "LOADING") or dot == "asleep",
         "is_available": dot in ("ready", "busy", "asleep"),
         "can_try": can_try(instance),
+        "failure": _failure(instance) if dot == "failed" else None,
+        "check": check_summary(instance, checks),
         "can_test": instance.status == "RUNNING" and instance.launch_mode in ("TEXT", "MULTIMODAL"),
         **model_kind(instance.launch_mode),
     }
@@ -117,7 +132,7 @@ def list_state() -> str:
         )
     ]
     downloads = list(ModelDownload.objects.filter(status="DOWNLOADING").order_by("pk").values_list("pk", flat=True))
-    return hashlib.sha256(json.dumps([servers, downloads], sort_keys=True).encode()).hexdigest()[:16]
+    return hashlib.sha256(json.dumps([servers, downloads, checks_stamp()], sort_keys=True).encode()).hexdigest()[:16]
 
 
 def download_progress() -> dict[str, dict[int, str]]:
@@ -163,6 +178,7 @@ def build_rows(
         for name, servers in by_model.items()
         if name not in known
     ]
+    checks = read_checks()
     lists: dict[str, list[dict[str, Any]]] = {"available": [], "off": [], "unsupported": []}
     for model in apply_installed_models_filters(
         [*models, *orphans], query=query, capability=capability, sort=sort
@@ -171,7 +187,7 @@ def build_rows(
         if not servers:
             lists["off" if model["has_launch_mode"] else "unsupported"].append(_model_row(model))
         for server in servers:
-            row = _server_row(server, None if model.get("is_missing") else model)
+            row = _server_row(server, None if model.get("is_missing") else model, checks)
             lists["available" if row["is_available"] else "off"].append(row)
     _add_memory_warnings([*lists["available"], *lists["off"]], instances)
     return lists
