@@ -71,6 +71,11 @@ FIELDS = (
         "switch", "true", section="memory",
     ),
     Field(
+        "NADIR_FIRST_CHECK_ENABLED", "Check what a new model can do",
+        "After its first start, Nadir asks it a few short questions: tools, JSON, reasoning, images.",
+        "switch", "true", section="memory",
+    ),
+    Field(
         "NADIR_GATEWAY_MAX_CONCURRENT_GLOBAL", "Simultaneous requests",
         "Further requests wait for their turn.",
         "number", "8", section="advanced", minimum="1", maximum="128",

@@ -31,8 +31,8 @@ from orchestrator.env_utils import env_float
 from orchestrator.gateway.gpu_scheduler import PRIORITY_HEADER, PRIORITY_BATCH
 from orchestrator.gateway.router import CHAT_COMPLETIONS_PATH
 from orchestrator.gateway.upstream_concurrency import batch_line_parallelism
-from orchestrator.gateway_client_auth import gateway_api_key
-from orchestrator.models import GatewayBatchFile, GatewayBatchJob
+from orchestrator.gateway_client_auth import PERSON_HEADER, gateway_api_key
+from orchestrator.models import GatewayBatchFile, GatewayBatchJob, Person
 from orchestrator.security_utils import build_validated_http_url, public_error_message, validated_launch_port
 
 logger = logging.getLogger(__name__)
@@ -50,7 +50,9 @@ class BatchServiceError:
     status_code: int = 400
 
 
-def create_batch_file(*, purpose: str, filename: str, data: bytes) -> GatewayBatchFile | BatchServiceError:
+def create_batch_file(
+    *, purpose: str, filename: str, data: bytes, person_id: int | None = None,
+) -> GatewayBatchFile | BatchServiceError:
     if purpose not in ALLOWED_FILE_PURPOSES:
         return BatchServiceError(
             f"Unsupported purpose '{purpose}'. Only 'batch' is supported.",
@@ -69,6 +71,7 @@ def create_batch_file(*, purpose: str, filename: str, data: bytes) -> GatewayBat
         filename=filename or "upload.jsonl",
         bytes=len(data),
         storage_name=storage_name,
+        person_id=person_id,
     )
     return record
 
@@ -78,6 +81,7 @@ def create_batch_file_from_stream(
     purpose: str,
     filename: str,
     readable: BinaryIO,
+    person_id: int | None = None,
 ) -> GatewayBatchFile | BatchServiceError:
     if purpose not in ALLOWED_FILE_PURPOSES:
         return BatchServiceError(
@@ -102,22 +106,24 @@ def create_batch_file_from_stream(
         filename=filename or "upload.jsonl",
         bytes=total,
         storage_name=storage_name,
+        person_id=person_id,
     )
 
 
-def get_batch_file(file_id: str) -> GatewayBatchFile | None:
+def get_batch_file(file_id: str, *, person_id: int | None = None) -> GatewayBatchFile | None:
+    """A file of this person. None: of the administrator, who does not see those of the others."""
     if not is_valid_batch_file_id(file_id):
         return None
-    return GatewayBatchFile.objects.filter(file_id=file_id).first()
+    return GatewayBatchFile.objects.filter(file_id=file_id, person_id=person_id).first()
 
 
-def list_batch_files(*, limit: int = 100) -> list[GatewayBatchFile]:
+def list_batch_files(*, limit: int = 100, person_id: int | None = None) -> list[GatewayBatchFile]:
     cap = max(1, min(limit, 500))
-    return list(GatewayBatchFile.objects.all()[:cap])
+    return list(GatewayBatchFile.objects.filter(person_id=person_id)[:cap])
 
 
-def delete_batch_file(file_id: str) -> BatchServiceError | None:
-    record = get_batch_file(file_id)
+def delete_batch_file(file_id: str, *, person_id: int | None = None) -> BatchServiceError | None:
+    record = get_batch_file(file_id, person_id=person_id)
     if record is None:
         return BatchServiceError("No such file object.", status_code=404)
     if GatewayBatchJob.objects.filter(input_file=record).exists():
@@ -136,13 +142,14 @@ def create_batch_job(
     input_file_id: str,
     endpoint: str,
     completion_window: str = "24h",
+    person_id: int | None = None,
 ) -> GatewayBatchJob | BatchServiceError:
     if endpoint not in ALLOWED_BATCH_ENDPOINTS:
         return BatchServiceError(
             f"Unsupported batch endpoint '{endpoint}'.",
             status_code=400,
         )
-    input_file = get_batch_file(input_file_id)
+    input_file = get_batch_file(input_file_id, person_id=person_id)
     if input_file is None:
         return BatchServiceError("Invalid input_file_id.", status_code=400)
     if input_file.purpose != "batch":
@@ -154,22 +161,22 @@ def create_batch_job(
         endpoint=endpoint,
         completion_window=completion_window or "24h",
         status=GatewayBatchJob.STATUS_VALIDATING,
+        person_id=person_id,
     )
 
 
-def get_batch_job(batch_id: str) -> GatewayBatchJob | None:
-    return GatewayBatchJob.objects.filter(batch_id=batch_id).select_related(
+def get_batch_job(batch_id: str, *, person_id: int | None = None) -> GatewayBatchJob | None:
+    return GatewayBatchJob.objects.filter(batch_id=batch_id, person_id=person_id).select_related(
         "input_file",
         "output_file",
         "error_file",
     ).first()
 
 
-def list_batch_jobs(*, limit: int = 100) -> list[GatewayBatchJob]:
+def list_batch_jobs(*, limit: int = 100, person_id: int | None = None) -> list[GatewayBatchJob]:
     cap = max(1, min(limit, 500))
-    return list(
-        GatewayBatchJob.objects.select_related("input_file", "output_file", "error_file").all()[:cap]
-    )
+    jobs = GatewayBatchJob.objects.filter(person_id=person_id)
+    return list(jobs.select_related("input_file", "output_file", "error_file")[:cap])
 
 
 _FINISHED_STATUSES = frozenset(
@@ -196,15 +203,15 @@ def _request_cancellation(job: GatewayBatchJob) -> bool:
     )
 
 
-def cancel_batch_job(batch_id: str) -> GatewayBatchJob | BatchServiceError:
-    job = get_batch_job(batch_id)
+def cancel_batch_job(batch_id: str, *, person_id: int | None = None) -> GatewayBatchJob | BatchServiceError:
+    job = get_batch_job(batch_id, person_id=person_id)
     if job is None:
         return BatchServiceError("No such batch.", status_code=404)
     if job.status == GatewayBatchJob.STATUS_CANCELLING:
         return job
     if job.status not in _FINISHED_STATUSES:
         if _request_cancellation(job):
-            return get_batch_job(batch_id) or job
+            return get_batch_job(batch_id, person_id=person_id) or job
         # The worker changed the status in between.
         job.refresh_from_db()
     if job.status in _FINISHED_STATUSES:
@@ -303,6 +310,8 @@ def _run_claimed_batch_job(job_pk: int) -> None:
         counts = {"total": len(lines), "completed": 0, "failed": 0}
         GatewayBatchJob.objects.filter(pk=job.pk).update(request_counts=counts)
         _, counts, cancelled = _execute_batch_lines(job.pk, lines, counts)
+        if not GatewayBatchJob.objects.filter(pk=job.pk).exists():
+            return  # Its person was removed, and the job with them.
         if cancelled:
             _cancel_job(job, counts)
             return
@@ -319,12 +328,13 @@ def _run_batch_line_task(
     line: dict[str, Any],
     *,
     cancel_event: threading.Event,
+    person_id: int | None = None,
 ) -> tuple[int, dict[str, Any] | None]:
     if cancel_event.is_set():
         return index, None
     custom_id = str(line.get("custom_id") or f"line-{index + 1}")
     try:
-        return index, _process_batch_line(line, line_no=index + 1)
+        return index, _process_batch_line(line, line_no=index + 1, person_id=person_id)
     except Exception as exc:
         logger.exception("Batch line %s failed", custom_id)
         return index, {"custom_id": custom_id, "error": {"message": str(exc)}}
@@ -367,10 +377,11 @@ def _execute_batch_lines(
     results: list[dict[str, Any] | None] = [None] * len(lines)
     cancelled = False
     cancel_event = threading.Event()
+    person_id = GatewayBatchJob.objects.filter(pk=job_pk).values_list("person_id", flat=True).first()
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futures = [
-            pool.submit(_run_batch_line_task, idx, line, cancel_event=cancel_event)
+            pool.submit(_run_batch_line_task, idx, line, cancel_event=cancel_event, person_id=person_id)
             for idx, line in enumerate(lines)
         ]
         for future in _completed_in_order(futures):
@@ -396,10 +407,9 @@ def _execute_batch_lines(
 
 
 def _batch_cancel_requested(job_pk: int) -> bool:
-    return GatewayBatchJob.objects.filter(
-        pk=job_pk,
-        status=GatewayBatchJob.STATUS_CANCELLING,
-    ).exists()
+    """True too when the job is gone: its person was removed."""
+    status = GatewayBatchJob.objects.filter(pk=job_pk).values_list("status", flat=True).first()
+    return status in (None, GatewayBatchJob.STATUS_CANCELLING)
 
 
 def _parse_jsonl_lines(raw: bytes) -> list[dict[str, Any]]:
@@ -421,7 +431,7 @@ def _parse_jsonl_lines(raw: bytes) -> list[dict[str, Any]]:
     return lines
 
 
-def _process_batch_line(line: dict[str, Any], *, line_no: int) -> dict[str, Any]:
+def _process_batch_line(line: dict[str, Any], *, line_no: int, person_id: int | None = None) -> dict[str, Any]:
     custom_id = str(line.get("custom_id") or f"line-{line_no}")
     body = line.get("body")
     if not isinstance(body, dict):
@@ -432,7 +442,7 @@ def _process_batch_line(line: dict[str, Any], *, line_no: int) -> dict[str, Any]
             "custom_id": custom_id,
             "error": {"message": f"Unsupported url '{url}'."},
         }
-    return _post_chat_completion(custom_id, body)
+    return _post_chat_completion(custom_id, body, person_id)
 
 
 def local_gateway_url(path: str) -> str:
@@ -443,7 +453,7 @@ def local_gateway_url(path: str) -> str:
     return build_validated_http_url(host, validated_launch_port(int(settings.NADIR_GATEWAY_PORT)), path)
 
 
-def _post_chat_completion(custom_id: str, body: dict[str, Any]) -> dict[str, Any]:
+def _post_chat_completion(custom_id: str, body: dict[str, Any], person_id: int | None = None) -> dict[str, Any]:
     timeout = env_float("NADIR_BATCH_LINE_TIMEOUT_SECONDS", 600.0)
     url = local_gateway_url(CHAT_COMPLETIONS_PATH)
     headers = {"Content-Type": "application/json", PRIORITY_HEADER: PRIORITY_BATCH}
@@ -451,6 +461,8 @@ def _post_chat_completion(custom_id: str, body: dict[str, Any]) -> dict[str, Any
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
         headers["X-API-Key"] = api_key
+    if person_id is not None:
+        headers[PERSON_HEADER] = str(person_id)  # With the models that this person can use now.
     try:
         response = httpx.post(url, json=body, headers=headers, timeout=timeout)
     except httpx.HTTPError as exc:
@@ -559,6 +571,7 @@ def _get_or_create_side_file(job: GatewayBatchJob, *, side: str) -> GatewayBatch
         filename=filename,
         bytes=0,
         storage_name=storage_name,
+        person_id=job.person_id,
     )
     if side == "output":
         job.output_file = record
@@ -621,6 +634,14 @@ def _purge_one_expired_batch_job(job: GatewayBatchJob) -> bool:
     except Exception:
         logger.exception("Failed to purge expired batch job %s", job.batch_id)
         return False
+
+
+def delete_work_of(person: Person) -> None:
+    """Delete the files and the jobs of a person. The texts leave the disk once the removal is certain."""
+    storage_names = list(person.batch_files.values_list("storage_name", flat=True))
+    person.batch_jobs.all().delete()
+    person.batch_files.all().delete()
+    transaction.on_commit(lambda: [delete_storage_blob(name) for name in storage_names])
 
 
 def purge_expired_batch_jobs() -> int:

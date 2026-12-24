@@ -9,7 +9,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from django.conf import settings
 
-from orchestrator.gateway.auth import verify_gateway_api_key
+from orchestrator.gateway.auth import identify_caller
+from orchestrator.gateway.caller import NobodyFirstMiddleware
 from orchestrator.gateway.errors import openai_error_envelope
 from orchestrator.gateway.http_client import gateway_lifespan
 from orchestrator.gateway.middleware import (
@@ -124,6 +125,7 @@ def create_app() -> FastAPI:
         app,
         cors_origins=parse_cors_origins(getattr(settings, "NADIR_GATEWAY_CORS_ORIGINS", "")),
     )
+    app.add_middleware(NobodyFirstMiddleware)
     register_exception_handlers(app)
 
     @app.get("/health")
@@ -137,14 +139,14 @@ def create_app() -> FastAPI:
             payload["docs"] = "/docs"
         return payload
 
-    app.include_router(models_router, dependencies=[Depends(verify_gateway_api_key)])
-    # Image file ids are unguessable uuid4 values; allow <img src> without API key.
+    app.include_router(models_router, dependencies=[Depends(identify_caller)])
+    # Image file ids are unguessable uuid4 values: <img src> works without a key for those of the administrator.
     app.include_router(image_files_router)
-    app.include_router(chat_router, dependencies=[Depends(verify_gateway_api_key)])
-    app.include_router(modes_router, dependencies=[Depends(verify_gateway_api_key)])
-    app.include_router(responses_router, dependencies=[Depends(verify_gateway_api_key)])
-    app.include_router(anthropic_router, dependencies=[Depends(verify_gateway_api_key)])
+    app.include_router(chat_router, dependencies=[Depends(identify_caller)])
+    app.include_router(modes_router, dependencies=[Depends(identify_caller)])
+    app.include_router(responses_router, dependencies=[Depends(identify_caller)])
+    app.include_router(anthropic_router, dependencies=[Depends(identify_caller)])
     app.include_router(ollama_public_router)
-    app.include_router(ollama_router, dependencies=[Depends(verify_gateway_api_key)])
-    app.include_router(openai_batch_router, dependencies=[Depends(verify_gateway_api_key)])
+    app.include_router(ollama_router, dependencies=[Depends(identify_caller)])
+    app.include_router(openai_batch_router, dependencies=[Depends(identify_caller)])
     return app
