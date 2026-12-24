@@ -104,7 +104,9 @@ async def count_anthropic_tokens(body: dict[str, Any], headers: Any) -> Response
     target = snapshot.running_targets.get(guess["model"].casefold())
     if target is not None and target.special and target.special.system_prompt:
         body = _with_instructions(body, target.special.system_prompt)
-        guess = estimate_anthropic_token_count(body)
+    if target is not None and target.identity:
+        body = _with_instructions(body, target.identity.instructions)
+    guess = estimate_anthropic_token_count(body)
     # With protection rules, the model must not read a text that they did not check, even to count.
     if target is not None and target.launch_mode == "MULTIMODAL" and not target.rules:
         counted = await _count_with_the_model(target, body, headers)

@@ -1,4 +1,4 @@
-"""A chat with a model, whatever the API of the app, through its protection rules (MLX-186).
+"""A chat with a model, whatever the API of the app, through its protection rules (MLX-186) and its name (MLX-210).
 
 The four APIs come here: a rule cannot be forgotten in one of them. The question is checked before the
 instructions of the user of Nadir join it, and the answer before it is written in the shape of the API.
@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.responses import Response
 
 from orchestrator.gateway.errors import openai_error_envelope
+from orchestrator.gateway.identity import Identity, NameGuard
 from orchestrator.gateway.protocol.chat_sse import ToolCallAccumulator
 from orchestrator.gateway.request_timing import get_active_collector
 from orchestrator.gateway.router import CHAT_COMPLETIONS_PATH, GatewayRouteError, GatewayTarget
@@ -56,15 +57,14 @@ async def ask_model(
 ) -> Response:
     """Send a chat to the engine. ``chat`` and ``asked``: see ``request_for_engine``."""
     try:
-        guard = _Guard(target, chat) if target.rules else None
-        if guard is not None:
-            chat = guard.question(chat)
+        guard = _Guard(target, chat)
+        chat = guard.question(chat)
     except (Blocked, ProtectionError) as error:
         return gateway_error(*_refusal(error))
     body = request_for_engine(target, chat, asked, thinking=thinking, include_usage=include_usage)
     url = upstream_url_for_path(target, CHAT_COMPLETIONS_PATH)
     response = await send_chat(target, url, body, forward_request_headers(headers), name_the_stop=name_the_stop)
-    if guard is None or response.status_code >= 400 or not guard.reads_the_answer:
+    if response.status_code >= 400 or not guard.reads_the_answer:
         return response
     if isinstance(response, StreamingResponse):
         return StreamingResponse(guard.stream(response.body_iterator), media_type="text/event-stream")
@@ -96,12 +96,14 @@ class _Guard:
     """The rules of one request, from the question to the end of the answer."""
 
     def __init__(self, target: GatewayTarget, chat: dict[str, Any]) -> None:
-        known = protection_rules()
+        # Without a rule, a problem in their settings does not stop the model.
+        known = protection_rules() if target.rules else {}
         if set(target.rules) - set(known):
             raise ProtectionError("The model asks for a rule that does not exist.")
         rules = {name: known[name] for name in target.rules}
         collector = get_active_collector()
         self._used: set[str] = collector.protection if collector is not None else set()
+        self._identity = target.identity
         self._size = next((rule for rule in rules.values() if isinstance(rule, SizeRule)), None)
         self._values = Values()
         self._question = Side(QUESTION, rules, self._used)
@@ -112,9 +114,11 @@ class _Guard:
 
     @property
     def reads_the_answer(self) -> bool:
-        return bool(self._answer.active or self._values.by_mark)
+        return bool(self._answer.active or self._values.by_mark or (self._identity and self._identity.words))
 
     def question(self, chat: dict[str, Any]) -> dict[str, Any]:
+        if not self._question.rules:
+            return chat
         guard = QuestionGuard(self._question, self._values)
         messages = guard.checked(chat.get("messages"))
         self._check_size(guard.size)
@@ -132,8 +136,8 @@ class _Guard:
                 f"Blocked by a protection rule of Nadir: the request has {size} characters, {rule.limit} at most."
             )
 
-    def _reader(self) -> AnswerGuard:
-        return AnswerGuard(self._answer, self._values, in_json=self._in_json)
+    def _reader(self) -> _Reader:
+        return _Reader(AnswerGuard(self._answer, self._values, in_json=self._in_json), self._identity, self._in_json)
 
     def _calls(self, calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
         return [
@@ -185,7 +189,10 @@ class _Guard:
             return [*rest, line + b"\n"]
         pieces.latest = payload
         ends = bool(choice.get("finish_reason"))
-        shown = [self._delta(choice.get("delta") or {}, pieces, ends=ends)]
+        delta = choice.get("delta") or {}
+        shown = [self._delta(delta, pieces, ends=ends)]
+        if _says_the_same(delta, shown[0]) and not pieces.calls.has_calls():
+            return [line + b"\n"]
         if not ends:
             return [_chunk(payload, {**choice, "delta": shown[0]})]
         if pieces.calls.has_calls():
@@ -195,14 +202,17 @@ class _Guard:
         return [*lines, _chunk(payload, {**choice, "delta": {}})]
 
     def _delta(self, delta: dict[str, Any], pieces: _Pieces, *, ends: bool) -> dict[str, Any]:
-        """A piece of the answer. The calls of tools wait for the end: they are read whole."""
+        """A piece of the answer. When a rule reads the calls of tools, they wait for the end, to be read whole."""
         said, calls = delta.get("content") or "", delta.get("tool_calls") or []
-        pieces.calls.ingest(calls)
+        if self._answer.active:
+            pieces.calls.ingest(calls)
         # The same thoughts can come under two names, for the apps that know only one.
         names = [name for name in _THOUGHTS if delta.get(name)]
         pieces.thought_names = names or pieces.thought_names
         thought = pieces.thoughts.feed(delta[names[0]] if names else "", last=bool(ends or said or calls))
-        others = {key: value for key, value in delta.items() if key not in ("content", "tool_calls", *_THOUGHTS)}
+        others = {key: value for key, value in delta.items() if key not in ("content", *_THOUGHTS)}
+        if self._answer.active:
+            others.pop("tool_calls", None)
         return {**others, **pieces.as_thoughts(thought), "content": pieces.words.feed(said, last=bool(ends or calls))}
 
     def _rest(self, pieces: _Pieces) -> list[bytes]:
@@ -215,10 +225,21 @@ class _Guard:
         return [_chunk(pieces.latest, {"index": 0, "delta": delta, "finish_reason": None})] if delta else []
 
 
+class _Reader:
+    """Reads a text of the answer: the protection rules first, then the name of the model."""
+
+    def __init__(self, rules: AnswerGuard, identity: Identity | None, in_json: bool) -> None:
+        self._rules, self._names = rules, NameGuard(identity, in_json=in_json) if identity else None
+
+    def feed(self, piece: str, *, last: bool = False) -> str:
+        text = self._rules.feed(piece, last=last)
+        return self._names.feed(text, last=last) if self._names else text
+
+
 class _Pieces:
     """What a streamed answer has said so far."""
 
-    def __init__(self, words: AnswerGuard, thoughts: AnswerGuard) -> None:
+    def __init__(self, words: _Reader, thoughts: _Reader) -> None:
         self.words, self.thoughts, self.calls = words, thoughts, ToolCallAccumulator()
         self.thought_names = [_THOUGHTS[0]]
         self.latest: dict[str, Any] = {}
@@ -233,3 +254,8 @@ class _Pieces:
 
 def _chunk(payload: dict[str, Any], choice: dict[str, Any]) -> bytes:
     return sse_data({**payload, "choices": [choice]}) + b"\n"
+
+
+def _says_the_same(before: dict[str, Any], after: dict[str, Any]) -> bool:
+    """Nothing was hidden and nothing waits: the piece can go as the engine wrote it."""
+    return {key: value for key, value in before.items() if value} == {key: value for key, value in after.items() if value}

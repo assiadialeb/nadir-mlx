@@ -90,6 +90,22 @@ One loaded model can answer under several names, each with its own instructions:
 
 How to create them, with examples to copy: **[Specialized models](specialized-models.md)**.
 
+### 5. The name that a model gives { #the-name-that-a-model-gives }
+
+Ask a model who it is: through the gateway, it answers with its **Name in your apps**, not with the name of the real model or of its maker. It can add its **Other names**. A specialized model gives its own name only. This is always on, for every chat model and the four chat APIs.
+
+- Nadir adds a short instruction before those of your app, about 100 tokens. The [benchmarks](quality-benchmarks.md) go through the gateway, so they include it.
+- If the model still says "I am Qwen, made by Alibaba", Nadir replaces this part before your app receives it. A sentence that starts with "I am" can wait a moment for this. From there, these names are replaced to the end of the answer.
+- If your app gives a character ("You are Alice"), the model is Alice.
+- The model can still translate, compare or explain texts about other models. A sentence such as "I am Qwen", to translate for example, is replaced too.
+
+The default name is the one of the model folder. If the name that you chose contains "Qwen", the model says it: change it in the options of the model.
+
+!!! note "Not an absolute guarantee"
+    In our tests, two small models (Qwen3-VL-4B and gemma-4-e2b) never gave their real name in 144 answers to trick questions. A user who insists, or a language that Nadir does not check, can still get it. Nadir checks the answers in English, French, Spanish, Portuguese, German, Italian and Chinese.
+
+This does not apply to `/v1/completions`, nor to a model called on its own port.
+
 ## Gateway routes by launch mode
 
 | Launch mode | Gateway route | Notes |

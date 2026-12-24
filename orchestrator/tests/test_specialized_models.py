@@ -291,6 +291,9 @@ def test_the_old_text_route_says_where_to_go(engine) -> None:
 
 @pytest.mark.ac("MLX-185:AC5")
 def test_the_count_of_tokens_includes_the_instructions(server, monkeypatch) -> None:
+    # Only the original name says its other names (MLX-210).
+    server.server_config.pop("gateway_aliases")
+    server.save(update_fields=["server_config"])
     fake_engine.install(monkeypatch)
     get_route_snapshot(force_refresh=True)
 
