@@ -6,16 +6,19 @@ import os
 import sys
 import uuid
 from collections.abc import Sequence
+from contextvars import ContextVar
 from urllib.parse import urlparse
 
 from django.conf import settings
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
+from starlette.datastructures import MutableHeaders
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from orchestrator.env_utils import env_float, env_str
 from orchestrator.gateway.errors import openai_error_envelope
@@ -28,6 +31,7 @@ from orchestrator.gateway.request_monitoring import TRACE_HEADER, MonitoringMidd
 from orchestrator.security_utils import is_loopback_bind_host
 
 REQUEST_ID_HEADER = "x-request-id"
+SUMMARY_HEADER = "x-nadir-summary"
 _DEFAULT_MAX_BODY_MB = 50.0
 # How a container calls the Mac that runs it. Reserved: nobody can buy this name to trick a browser.
 DOCKER_HOST = "host.docker.internal"
@@ -43,6 +47,35 @@ class RequestIdMiddleware(BaseHTTPMiddleware):
         response = await call_next(request)
         response.headers[REQUEST_ID_HEADER] = request_id
         return response
+
+
+_summary: ContextVar[dict[str, str] | None] = ContextVar("nadir_gateway_summary", default=None)
+
+
+def say_summary(what: str) -> None:
+    """Tell the app that a summary replaces the start of its conversation (MLX-213)."""
+    said = _summary.get()
+    if said is not None:
+        said[SUMMARY_HEADER] = what
+
+
+class SummaryHeaderMiddleware:
+    """Adds ``X-Nadir-Summary``, whatever the API that wrote the answer."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        # The same dictionary for the tasks that this request starts.
+        said: dict[str, str] = {}
+        _summary.set(said)
+
+        async def send_with_header(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message).update(said)
+            await send(message)
+
+        await self.app(scope, receive, send_with_header)
 
 
 class RequestPriorityMiddleware(BaseHTTPMiddleware):
@@ -173,6 +206,7 @@ def install_gateway_middleware(
 
     # Last added runs first on the request path. CORS must be outermost so
     # preflight OPTIONS can short-circuit before TrustedHost / body limits.
+    app.add_middleware(SummaryHeaderMiddleware)
     app.add_middleware(MonitoringMiddleware)
     app.add_middleware(RequestPriorityMiddleware)
     app.add_middleware(RequestIdMiddleware)
@@ -187,5 +221,5 @@ def install_gateway_middleware(
             allow_credentials=cors_allow_credentials(origins),
             allow_methods=["*"],
             allow_headers=["*"],
-            expose_headers=[REQUEST_ID_HEADER, TRACE_HEADER],
+            expose_headers=[REQUEST_ID_HEADER, SUMMARY_HEADER, TRACE_HEADER],
         )

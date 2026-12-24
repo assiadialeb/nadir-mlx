@@ -74,9 +74,11 @@ These are **not** part of `advanced`; use the main form.
 
 ### Specialized models
 
-`specialized` is a list, for chat models only: `name`, `system_prompt`, `temperature`, `max_tokens`, `reasoning` (`off`, `on`, or `low`, `high`, `max` for the models that always think). It has its own window, not the form. Only the gateway reads it. See [Specialized models](specialized-models.md).
+`specialized` is a list, for chat models only: `name`, `system_prompt`, `temperature`, `max_tokens`, `reasoning` (`off`, `on`, or `low`, `high`, `max` for the models that always think), `summarize` (`true` to summarize long conversations). It has its own window, not the form. Only the gateway reads it. See [Specialized models](specialized-models.md).
 
 `protection` is the list of the [protection rules](protection-rules.md) of the model: `personal`, `secrets`, `words`, `size`, and a name such as `own-1a2b3c` for each rule that you added. Each specialized model has its own. It is set on the **Protection** page, not in the form.
+
+`summarize` (`false` by default, chat models only) is the option **Summarize long conversations** of the model itself. Only the gateway reads it. See [Long conversations](nadir-gateway.md#long-conversations).
 
 ### TEXT & MULTIMODAL
 

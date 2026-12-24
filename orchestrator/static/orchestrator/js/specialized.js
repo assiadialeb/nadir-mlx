@@ -24,7 +24,8 @@
             reasoning.append(new Option(LABELS[level] ?? level, level));
         }
         for (const field of FIELDS) box.querySelector(`[name=${field}]`).value = item[field] ?? '';
-        box.querySelector('details').open = ['temperature', 'max_tokens', 'reasoning'].some((field) => item[field] != null);
+        box.querySelector('[name=summarize]').checked = item.summarize === true;
+        box.querySelector('details').open = ['temperature', 'max_tokens', 'reasoning', 'summarize'].some((field) => item[field] != null);
         // A renamed model keeps its protection rules.
         box.dataset.was = item.name ?? '';
         list.append(box);
@@ -34,6 +35,7 @@
 
     const read = (box) => ({
         ...Object.fromEntries(FIELDS.map((field) => [field, box.querySelector(`[name=${field}]`).value])),
+        summarize: box.querySelector('[name=summarize]').checked,
         was: box.dataset.was,
     });
 

@@ -181,6 +181,18 @@ MODE_FIELDS: tuple[ConfigFieldSpec, ...] = (
             "The next answers start sooner. Uses more memory; nothing is written on the disk."
         ),
     ),
+    # Only the gateway reads it (MLX-213).
+    ConfigFieldSpec(
+        name="summarize",
+        label="Summarize long conversations",
+        widget="checkbox",
+        modes=("TEXT", "MULTIMODAL"),
+        default=False,
+        help_text=(
+            "For the requests of your apps. Near the limit of the model, a summary replaces the first messages. "
+            "It loses details and takes time."
+        ),
+    ),
     ConfigFieldSpec(
         name="trust_remote_code",
         label="Allow the code of the model",
