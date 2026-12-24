@@ -31,6 +31,8 @@ Content = TypeVar("Content")
 # The keys of the tool, in the order of its fields, with ":" between them.
 KEYS_NAME = "NADIR_MONITORING_KEYS"
 FIRST, MOST_TOOLS = "1", 5
+# What a tool receives on who uses the models: nothing, the groups with the number of each person, or the names too.
+NOBODY, NUMBERS, NAMES = "", "numbers", "names"
 _LONGEST, _LONGEST_NAME = 500, 60
 _TRACES = "/v1/traces"
 _HEADER = re.compile(r"[A-Za-z0-9-]{1,100}")
@@ -155,6 +157,7 @@ class Connection:
     is_on: bool = False
     id: str = FIRST
     name: str = ""
+    who: str = NOBODY
 
     @property
     def label(self) -> str:
@@ -294,9 +297,14 @@ def _read(path: Path) -> tuple[Connection, ...]:
     # Before MLX-218, the file held one tool, without a list.
     tools = stored["tools"] if "tools" in stored else [{"id": FIRST, **stored}]
     return tuple(
-        replace(checked_connection({**tool, **tool["options"]}, str(int(tool["id"]))), is_on=tool["is_on"] is True)
+        replace(checked_connection({**tool, **tool["options"]}, str(int(tool["id"]))), is_on=tool["is_on"] is True, who=_known(tool.get("who")))
         for tool in tools
     )
+
+
+def _known(who: Any) -> str:
+    """Nobody for a file of a former version, or for a word that this version does not know."""
+    return who if who in (NUMBERS, NAMES) else NOBODY
 
 
 _kept: KeptFile[tuple[Connection, ...]] = KeptFile(_file, _read)
@@ -392,7 +400,8 @@ def save_connection(given: Mapping[str, Any], tool_id: str = FIRST) -> Connectio
         write_status(Status(), tool_id)
     if new_keys:
         secret_store.store_secret(connection.keys_name, new_keys)
-    connection = replace(connection, is_on=is_same and before.is_on)
+    if is_same:
+        connection = replace(connection, is_on=before.is_on, who=before.who)
     _write(tool_id, connection)
     return connection
 
@@ -406,6 +415,20 @@ def turn(is_on: bool, tool_id: str = FIRST) -> None:
     if connection is None:
         raise ValueError("Choose your tool and save it first.")
     _write(tool_id, replace(connection, is_on=is_on))
+
+
+def choose_who(who: str, url: str, tool_id: str = FIRST) -> Connection:
+    """Send who uses the models to this tool, or stop. The user agrees for the address that the page showed.
+
+    Raises:
+        ValueError: with a message for the user.
+    """
+    connection = saved_connection(tool_id)
+    if connection is None or who != _known(who) or (who and url != connection.url):
+        raise ValueError("The tool or its address changed. Read the page again, then choose.")
+    connection = replace(connection, who=who)
+    _write(tool_id, connection)
+    return connection
 
 
 def forget_connection(tool_id: str = FIRST) -> None:

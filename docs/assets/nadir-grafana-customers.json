@@ -1,0 +1,1050 @@
+{
+  "title": "Nadir: customers",
+  "uid": "nadir-customers",
+  "tags": [
+    "nadir"
+  ],
+  "schemaVersion": 39,
+  "editable": true,
+  "refresh": "",
+  "time": {
+    "from": "now/M",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "tempo",
+        "label": "Tempo",
+        "type": "datasource",
+        "query": "tempo"
+      },
+      {
+        "name": "group",
+        "label": "Group",
+        "type": "textbox",
+        "query": ".*",
+        "current": {
+          "text": ".*",
+          "value": ".*"
+        }
+      },
+      {
+        "name": "person",
+        "label": "Person",
+        "type": "textbox",
+        "query": ".*",
+        "current": {
+          "text": ".*",
+          "value": ".*"
+        }
+      },
+      {
+        "name": "model",
+        "label": "Model",
+        "type": "textbox",
+        "query": ".*",
+        "current": {
+          "text": ".*",
+          "value": ".*"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Cost",
+      "description": "One amount for each currency.",
+      "datasource": {
+        "type": "tempo",
+        "uid": "${tempo}"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{ resource.service.name = \"nadir\" && span.nadir.group =~ \"$group\" && span.nadir.person =~ \"$person\" && span.gen_ai.request.model =~ \"$model\" && span.nadir.cost != nil } | sum_over_time(span.nadir.cost) by (span.nadir.currency) with (exemplars=false)"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "sum"
+          ]
+        },
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value_and_name"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 2,
+          "displayName": "${__field.labels[\"span.nadir.currency\"]}"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Requests",
+      "description": "",
+      "datasource": {
+        "type": "tempo",
+        "uid": "${tempo}"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 6,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{ resource.service.name = \"nadir\" && span.nadir.group =~ \"$group\" && span.nadir.person =~ \"$person\" && span.gen_ai.request.model =~ \"$model\" && span.nadir.usage.requests != nil } | sum_over_time(span.nadir.usage.requests) with (exemplars=false)"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "sum"
+          ]
+        },
+        "graphMode": "none",
+        "colorMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Tokens read",
+      "description": "",
+      "datasource": {
+        "type": "tempo",
+        "uid": "${tempo}"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 12,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{ resource.service.name = \"nadir\" && span.nadir.group =~ \"$group\" && span.nadir.person =~ \"$person\" && span.gen_ai.request.model =~ \"$model\" && span.nadir.usage.tokens_read != nil } | sum_over_time(span.nadir.usage.tokens_read) with (exemplars=false)"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "sum"
+          ]
+        },
+        "graphMode": "none",
+        "colorMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Tokens written",
+      "description": "",
+      "datasource": {
+        "type": "tempo",
+        "uid": "${tempo}"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{ resource.service.name = \"nadir\" && span.nadir.group =~ \"$group\" && span.nadir.person =~ \"$person\" && span.gen_ai.request.model =~ \"$model\" && span.nadir.usage.tokens_written != nil } | sum_over_time(span.nadir.usage.tokens_written) with (exemplars=false)"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "sum"
+          ]
+        },
+        "graphMode": "none",
+        "colorMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "Groups",
+      "description": "The group that is charged. A request without a price has no cost.",
+      "datasource": {
+        "type": "tempo",
+        "uid": "${tempo}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{ resource.service.name = \"nadir\" && span.nadir.group =~ \"$group\" && span.nadir.person =~ \"$person\" && span.gen_ai.request.model =~ \"$model\" && span.nadir.cost != nil } | sum_over_time(span.nadir.cost) by (span.nadir.group) with (exemplars=false)",
+          "hide": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{ resource.service.name = \"nadir\" && span.nadir.group =~ \"$group\" && span.nadir.person =~ \"$person\" && span.gen_ai.request.model =~ \"$model\" && span.nadir.usage.requests != nil } | sum_over_time(span.nadir.usage.requests) by (span.nadir.group) with (exemplars=false)",
+          "hide": true
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{ resource.service.name = \"nadir\" && span.nadir.group =~ \"$group\" && span.nadir.person =~ \"$person\" && span.gen_ai.request.model =~ \"$model\" && span.nadir.usage.tokens_read != nil } | sum_over_time(span.nadir.usage.tokens_read) by (span.nadir.group) with (exemplars=false)",
+          "hide": true
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{ resource.service.name = \"nadir\" && span.nadir.group =~ \"$group\" && span.nadir.person =~ \"$person\" && span.gen_ai.request.model =~ \"$model\" && span.nadir.usage.tokens_cached != nil } | sum_over_time(span.nadir.usage.tokens_cached) by (span.nadir.group) with (exemplars=false)",
+          "hide": true
+        },
+        {
+          "refId": "E",
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{ resource.service.name = \"nadir\" && span.nadir.group =~ \"$group\" && span.nadir.person =~ \"$person\" && span.gen_ai.request.model =~ \"$model\" && span.nadir.usage.tokens_written != nil } | sum_over_time(span.nadir.usage.tokens_written) by (span.nadir.group) with (exemplars=false)",
+          "hide": true
+        },
+        {
+          "refId": "F",
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{ resource.service.name = \"nadir\" && span.nadir.group =~ \"$group\" && span.nadir.person =~ \"$person\" && span.gen_ai.request.model =~ \"$model\" && span.nadir.usage.requests != nil } | sum_over_time(duration) by (span.nadir.group) with (exemplars=false)",
+          "hide": true
+        },
+        {
+          "refId": "Cost",
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "type": "reduce",
+          "reducer": "sum",
+          "expression": "A"
+        },
+        {
+          "refId": "Requests",
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "type": "reduce",
+          "reducer": "sum",
+          "expression": "B"
+        },
+        {
+          "refId": "Tokens read",
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "type": "reduce",
+          "reducer": "sum",
+          "expression": "C"
+        },
+        {
+          "refId": "Tokens reused",
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "type": "reduce",
+          "reducer": "sum",
+          "expression": "D"
+        },
+        {
+          "refId": "Tokens written",
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "type": "reduce",
+          "reducer": "sum",
+          "expression": "E"
+        },
+        {
+          "refId": "Total time",
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "type": "reduce",
+          "reducer": "sum",
+          "expression": "F"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "labelsToFields",
+          "options": {
+            "mode": "columns"
+          }
+        },
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "span.nadir.group": 0,
+              "Cost": 10,
+              "Requests": 11,
+              "Tokens read": 12,
+              "Tokens reused": 13,
+              "Tokens written": 14,
+              "Total time": 15
+            },
+            "renameByName": {
+              "span.nadir.group": "Group"
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Cost",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ],
+      "options": {
+        "footer": {
+          "show": true,
+          "reducer": [
+            "sum"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "mappings": [
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^\"(.*)\"$",
+                "result": {
+                  "text": "$1"
+                }
+              }
+            }
+          ],
+          "custom": {
+            "filterable": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Cost"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 4
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Total time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 6,
+      "type": "table",
+      "title": "People",
+      "description": "",
+      "datasource": {
+        "type": "tempo",
+        "uid": "${tempo}"
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{ resource.service.name = \"nadir\" && span.nadir.group =~ \"$group\" && span.nadir.person =~ \"$person\" && span.gen_ai.request.model =~ \"$model\" && span.nadir.cost != nil } | sum_over_time(span.nadir.cost) by (span.nadir.group, span.nadir.person) with (exemplars=false)",
+          "hide": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{ resource.service.name = \"nadir\" && span.nadir.group =~ \"$group\" && span.nadir.person =~ \"$person\" && span.gen_ai.request.model =~ \"$model\" && span.nadir.usage.requests != nil } | sum_over_time(span.nadir.usage.requests) by (span.nadir.group, span.nadir.person) with (exemplars=false)",
+          "hide": true
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{ resource.service.name = \"nadir\" && span.nadir.group =~ \"$group\" && span.nadir.person =~ \"$person\" && span.gen_ai.request.model =~ \"$model\" && span.nadir.usage.tokens_read != nil } | sum_over_time(span.nadir.usage.tokens_read) by (span.nadir.group, span.nadir.person) with (exemplars=false)",
+          "hide": true
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{ resource.service.name = \"nadir\" && span.nadir.group =~ \"$group\" && span.nadir.person =~ \"$person\" && span.gen_ai.request.model =~ \"$model\" && span.nadir.usage.tokens_cached != nil } | sum_over_time(span.nadir.usage.tokens_cached) by (span.nadir.group, span.nadir.person) with (exemplars=false)",
+          "hide": true
+        },
+        {
+          "refId": "E",
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{ resource.service.name = \"nadir\" && span.nadir.group =~ \"$group\" && span.nadir.person =~ \"$person\" && span.gen_ai.request.model =~ \"$model\" && span.nadir.usage.tokens_written != nil } | sum_over_time(span.nadir.usage.tokens_written) by (span.nadir.group, span.nadir.person) with (exemplars=false)",
+          "hide": true
+        },
+        {
+          "refId": "F",
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{ resource.service.name = \"nadir\" && span.nadir.group =~ \"$group\" && span.nadir.person =~ \"$person\" && span.gen_ai.request.model =~ \"$model\" && span.nadir.usage.requests != nil } | sum_over_time(duration) by (span.nadir.group, span.nadir.person) with (exemplars=false)",
+          "hide": true
+        },
+        {
+          "refId": "Cost",
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "type": "reduce",
+          "reducer": "sum",
+          "expression": "A"
+        },
+        {
+          "refId": "Requests",
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "type": "reduce",
+          "reducer": "sum",
+          "expression": "B"
+        },
+        {
+          "refId": "Tokens read",
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "type": "reduce",
+          "reducer": "sum",
+          "expression": "C"
+        },
+        {
+          "refId": "Tokens reused",
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "type": "reduce",
+          "reducer": "sum",
+          "expression": "D"
+        },
+        {
+          "refId": "Tokens written",
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "type": "reduce",
+          "reducer": "sum",
+          "expression": "E"
+        },
+        {
+          "refId": "Total time",
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "type": "reduce",
+          "reducer": "sum",
+          "expression": "F"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "labelsToFields",
+          "options": {
+            "mode": "columns"
+          }
+        },
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "span.nadir.group": 0,
+              "span.nadir.person": 1,
+              "Cost": 10,
+              "Requests": 11,
+              "Tokens read": 12,
+              "Tokens reused": 13,
+              "Tokens written": 14,
+              "Total time": 15
+            },
+            "renameByName": {
+              "span.nadir.group": "Group",
+              "span.nadir.person": "Person"
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Cost",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ],
+      "options": {
+        "footer": {
+          "show": true,
+          "reducer": [
+            "sum"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "mappings": [
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^\"(.*)\"$",
+                "result": {
+                  "text": "$1"
+                }
+              }
+            }
+          ],
+          "custom": {
+            "filterable": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Cost"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 4
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Total time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "Models",
+      "description": "",
+      "datasource": {
+        "type": "tempo",
+        "uid": "${tempo}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 22
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{ resource.service.name = \"nadir\" && span.nadir.group =~ \"$group\" && span.nadir.person =~ \"$person\" && span.gen_ai.request.model =~ \"$model\" && span.nadir.cost != nil } | sum_over_time(span.nadir.cost) by (span.gen_ai.request.model) with (exemplars=false)",
+          "hide": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{ resource.service.name = \"nadir\" && span.nadir.group =~ \"$group\" && span.nadir.person =~ \"$person\" && span.gen_ai.request.model =~ \"$model\" && span.nadir.usage.requests != nil } | sum_over_time(span.nadir.usage.requests) by (span.gen_ai.request.model) with (exemplars=false)",
+          "hide": true
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{ resource.service.name = \"nadir\" && span.nadir.group =~ \"$group\" && span.nadir.person =~ \"$person\" && span.gen_ai.request.model =~ \"$model\" && span.nadir.usage.tokens_read != nil } | sum_over_time(span.nadir.usage.tokens_read) by (span.gen_ai.request.model) with (exemplars=false)",
+          "hide": true
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{ resource.service.name = \"nadir\" && span.nadir.group =~ \"$group\" && span.nadir.person =~ \"$person\" && span.gen_ai.request.model =~ \"$model\" && span.nadir.usage.tokens_cached != nil } | sum_over_time(span.nadir.usage.tokens_cached) by (span.gen_ai.request.model) with (exemplars=false)",
+          "hide": true
+        },
+        {
+          "refId": "E",
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{ resource.service.name = \"nadir\" && span.nadir.group =~ \"$group\" && span.nadir.person =~ \"$person\" && span.gen_ai.request.model =~ \"$model\" && span.nadir.usage.tokens_written != nil } | sum_over_time(span.nadir.usage.tokens_written) by (span.gen_ai.request.model) with (exemplars=false)",
+          "hide": true
+        },
+        {
+          "refId": "G",
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{ resource.service.name = \"nadir\" && span.nadir.group =~ \"$group\" && span.nadir.person =~ \"$person\" && span.gen_ai.request.model =~ \"$model\" && span.nadir.usage.images != nil } | sum_over_time(span.nadir.usage.images) by (span.gen_ai.request.model) with (exemplars=false)",
+          "hide": true
+        },
+        {
+          "refId": "H",
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{ resource.service.name = \"nadir\" && span.nadir.group =~ \"$group\" && span.nadir.person =~ \"$person\" && span.gen_ai.request.model =~ \"$model\" && span.nadir.usage.characters != nil } | sum_over_time(span.nadir.usage.characters) by (span.gen_ai.request.model) with (exemplars=false)",
+          "hide": true
+        },
+        {
+          "refId": "I",
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{ resource.service.name = \"nadir\" && span.nadir.group =~ \"$group\" && span.nadir.person =~ \"$person\" && span.gen_ai.request.model =~ \"$model\" && span.nadir.usage.seconds != nil } | sum_over_time(span.nadir.usage.seconds) by (span.gen_ai.request.model) with (exemplars=false)",
+          "hide": true
+        },
+        {
+          "refId": "F",
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{ resource.service.name = \"nadir\" && span.nadir.group =~ \"$group\" && span.nadir.person =~ \"$person\" && span.gen_ai.request.model =~ \"$model\" && span.nadir.usage.requests != nil } | sum_over_time(duration) by (span.gen_ai.request.model) with (exemplars=false)",
+          "hide": true
+        },
+        {
+          "refId": "Cost",
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "type": "reduce",
+          "reducer": "sum",
+          "expression": "A"
+        },
+        {
+          "refId": "Requests",
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "type": "reduce",
+          "reducer": "sum",
+          "expression": "B"
+        },
+        {
+          "refId": "Tokens read",
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "type": "reduce",
+          "reducer": "sum",
+          "expression": "C"
+        },
+        {
+          "refId": "Tokens reused",
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "type": "reduce",
+          "reducer": "sum",
+          "expression": "D"
+        },
+        {
+          "refId": "Tokens written",
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "type": "reduce",
+          "reducer": "sum",
+          "expression": "E"
+        },
+        {
+          "refId": "Images",
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "type": "reduce",
+          "reducer": "sum",
+          "expression": "G"
+        },
+        {
+          "refId": "Characters",
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "type": "reduce",
+          "reducer": "sum",
+          "expression": "H"
+        },
+        {
+          "refId": "Seconds of recording",
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "type": "reduce",
+          "reducer": "sum",
+          "expression": "I"
+        },
+        {
+          "refId": "Total time",
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "type": "reduce",
+          "reducer": "sum",
+          "expression": "F"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "labelsToFields",
+          "options": {
+            "mode": "columns"
+          }
+        },
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "span.gen_ai.request.model": 0,
+              "Cost": 10,
+              "Requests": 11,
+              "Tokens read": 12,
+              "Tokens reused": 13,
+              "Tokens written": 14,
+              "Images": 15,
+              "Characters": 16,
+              "Seconds of recording": 17,
+              "Total time": 18
+            },
+            "renameByName": {
+              "span.gen_ai.request.model": "Model"
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Cost",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ],
+      "options": {
+        "footer": {
+          "show": true,
+          "reducer": [
+            "sum"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "mappings": [
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^\"(.*)\"$",
+                "result": {
+                  "text": "$1"
+                }
+              }
+            }
+          ],
+          "custom": {
+            "filterable": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Cost"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 4
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Total time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

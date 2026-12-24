@@ -51,6 +51,29 @@ For each request that a model receives:
 
 The name is the one of the **Models** page. If you did not choose one, it is the name of the folder of the model: choose another one if it must not leave this Mac. A name that Nadir does not know is not sent, because it is a text of the app. A request without the right gateway key is not sent either.
 
+## Who uses the models
+
+To follow what each customer uses, a tool can also receive who asked and what it costs. In **Who uses the models**, each tool has its own choice:
+
+- **Nothing**: the choice of every new tool, and after an update.
+- **Groups by name, people by number**: enough to follow the bill of each group. The number is the one of the person in Nadir.
+- **Groups and people by name**: the name of a person is personal data. Tell the people before you send it to another tool.
+
+The page shows to which address before you accept. If the address of the tool changes, the choice goes back to **Nothing**. The keys of the people never leave.
+
+| What leaves | Name in the message |
+|---|---|
+| Group that is charged, person | `nadir.group`, `nadir.person`, `nadir.person.id` |
+| Cost and currency, only when the model has a [price](prices-and-budgets.md) | `nadir.cost`, `nadir.currency` |
+| Tokens read, reused and written | `nadir.usage.tokens_read`, `nadir.usage.tokens_cached`, `nadir.usage.tokens_written` |
+| Images, characters spoken, seconds of recording | `nadir.usage.images`, `nadir.usage.characters`, `nadir.usage.seconds` |
+| Requests counted, and whether Nadir guessed the tokens | `nadir.usage.requests`, `nadir.usage.is_estimate` |
+
+These are the numbers of the [Usage page](usage.md). What the administrator uses has the person `Administrator` and the group `No group`. A person or a group that you rename has two names in the tool: the former one before the change, the new one after.
+
+!!! warning "For an invoice, use the Usage page"
+    The **Usage** page and its CSV file are the reference. A monitoring tool can miss requests: Nadir keeps 1,000 at most while the tool does not answer, in memory only. It also forgets them after some time: 62 days with the file for Grafana below.
+
 ## The texts
 
 To follow if the answers are good, your tool needs to read them. Each name of a chat model has its own choice, in **What each model sends**:
@@ -121,22 +144,28 @@ Grafana shows what other programs keep. Nadir sends **traces**, one for each req
 
 ### Install Grafana on this Mac
 
-With Docker, download [nadir-grafana.yml](../assets/nadir-grafana.yml) and [nadir-grafana-dashboard.json](../assets/nadir-grafana-dashboard.json) in the same folder, then:
+With Docker, download [nadir-grafana.yml](../assets/nadir-grafana.yml), [nadir-grafana-dashboard.json](../assets/nadir-grafana-dashboard.json) and [nadir-grafana-customers.json](../assets/nadir-grafana-customers.json) in the same folder, then:
 
 ```bash
 docker compose -f nadir-grafana.yml up -d
 ```
 
-The dashboard is at `http://localhost:3030/d/nadir-models`. Only this Mac can open it, without a password. Tempo keeps the requests for 14 days.
+The dashboards are at `http://localhost:3030/d/nadir-models` and `http://localhost:3030/d/nadir-customers`. Only this Mac can open them, without a password. Tempo keeps the requests for 62 days.
 
-Your company already has Grafana and Tempo? In Grafana, open **Dashboards > New > Import**, give `nadir-grafana-dashboard.json`, and choose your Tempo at the top of the dashboard.
+Your company already has Grafana and Tempo? In Grafana, open **Dashboards > New > Import**, give the file of a dashboard, and choose your Tempo at the top of the dashboard.
 
 !!! note "Longer than one day"
-    By default, Tempo refuses a graph of more than 24 hours. The file above allows 14 days. On another server, change `query_frontend.metrics.max_duration` in the settings of Tempo.
+    By default, Tempo refuses a graph of more than 24 hours. The file above allows 62 days, and keeps the requests as long. On another server, change `query_frontend.metrics.max_duration` and `overrides.defaults.compaction.block_retention` in the settings of Tempo.
 
 ### What the dashboard shows
 
 For each model: requests, errors, total time, time before the first word, tokens read, written and reused, and requests refused by the [protection rules](protection-rules.md). It works with **Measures only** and never needs the texts. The last minute appears when it is complete.
+
+### What each customer uses
+
+The dashboard **Nadir: customers** shows, for each group, person and model: cost, requests, tokens read, reused and written, and total time. It opens on the current month. It stays empty until you choose what to send in [Who uses the models](#who-uses-the-models), and it does not show what was used before.
+
+To see one customer, write the name of the group at the top, in **Group**. `.*` means all of them. If you changed the currency, look at the periods before and after apart: the tables add up both.
 
 ### Example of an alert
 

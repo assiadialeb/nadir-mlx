@@ -13,11 +13,15 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
+from django.db import close_old_connections
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from orchestrator import monitoring, monitoring_sender
+from orchestrator.gateway.metering import follow_usage
 from orchestrator.gateway.request_timing import RequestTimingCollector, follow_request, stop_following
+from orchestrator.models import UsageLine
 from orchestrator.monitoring_names import Agreement
+from orchestrator.monitoring_usage import usage_attributes
 from orchestrator.otlp import Span, Value
 
 logger = logging.getLogger(__name__)
@@ -58,6 +62,8 @@ class Exchange:
 
     kind: str
     measures: RequestTimingCollector
+    # What the Usage page counts for it. None when no tool wants to know who asked.
+    lines: list[UsageLine] | None = None
     trace_id: bytes = field(default_factory=lambda: secrets.token_bytes(16))
     # The date for the tool, and a clock that never goes back for the durations.
     started_at: int = field(default_factory=time.time_ns)
@@ -106,6 +112,18 @@ class Exchange:
             logger.warning("The texts of a request are not sent to the monitoring tool (%s).", type(error).__name__)
             return {}
 
+    def _usage(self) -> dict[str, Value]:
+        """Who asked and what it costs. Whatever goes wrong, the measures still leave."""
+        if not self.lines:
+            return {}
+        try:
+            return usage_attributes(self.lines)
+        except Exception:
+            logger.exception("Who sent a request is not said to the monitoring tools")
+            return {}
+        finally:
+            close_old_connections()
+
     def span(self) -> Span:
         measures = self.measures
         first = self._first_token_seconds()
@@ -129,6 +147,7 @@ class Exchange:
             end=self.started_at + int(self.seconds * 1e9),
             attributes={name: value for name, value in known.items() if value is not None},
             texts=self._texts(),
+            usage=self._usage(),
             error=self.error,
         )
 
@@ -153,7 +172,8 @@ class MonitoringMiddleware:
         if kind is None or not connections:
             await self.app(scope, receive, send)
             return
-        exchange = Exchange(kind, follow_request())
+        lines = follow_usage() if any(connection.who for connection in connections) else None
+        exchange = Exchange(kind, follow_request(), lines)
 
         async def note_and_receive() -> Message:
             message = await receive()

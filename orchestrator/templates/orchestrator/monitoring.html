@@ -96,6 +96,35 @@
     </section>
 
     {% if saved %}
+    <section aria-labelledby="who-title">
+        <h2 class="group-title" id="who-title">Who uses the models</h2>
+        <div class="card">
+            <div class="px-4 py-3 text-sm space-y-2">
+                <p>To follow what each customer uses. Nothing leaves until you choose it for {{ saved.label }}. Then, for each request, these leave this Mac for <span class="break-words">{{ saved.url }}</span>:</p>
+                <ul class="list-disc pl-5 space-y-1">
+                    <li>the name of the group that is charged;</li>
+                    <li>the person: their number in Nadir, or their name;</li>
+                    <li>the cost and its currency, the tokens, images, characters or seconds that the Usage page counts.</li>
+                </ul>
+                <p class="text-slate-500">The keys never leave. For an invoice, trust the Usage page: a monitoring tool can miss requests.</p>
+            </div>
+            <div class="setting border-t border-slate-200">
+                <span>Now<span class="setting-help{% if who.is_on %} text-amber-700{% endif %}">{{ who.label }}</span></span>
+                <span class="flex flex-wrap justify-end gap-2">
+                {% for choice in who.others %}
+                <form method="post" action="{% url 'settings_monitoring_who' %}"{% if choice.value %} data-title="{{ choice.label }}?" data-button="Send" data-confirm="For each request, the group, the person and the cost will leave this Mac for {{ saved.url }}.{% if choice.value == 'names' %} The names of people are personal data: tell them.{% endif %}"{% endif %}>
+                    {% csrf_token %}
+                    <input type="hidden" name="id" value="{{ tool_id }}">
+                    <input type="hidden" name="url" value="{{ saved.url }}">
+                    <input type="hidden" name="who" value="{{ choice.value }}">
+                    <button type="submit" class="btn">{{ choice.button }}</button>
+                </form>
+                {% endfor %}
+                </span>
+            </div>
+        </div>
+    </section>
+
     <section aria-labelledby="models-title">
         <h2 class="group-title" id="models-title">What each model sends</h2>
         {% if models %}
