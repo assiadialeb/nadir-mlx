@@ -26,7 +26,7 @@ from orchestrator.answer_defaults import CHAT_MODES
 from orchestrator.env_utils import env_bool
 from orchestrator.gateway.route_cache import clear_gateway_route_cache
 from orchestrator.instance_locks import runtime_state_dir
-from orchestrator.model_utils import _read_model_config, resolve_model_dir
+from orchestrator.model_utils import _read_model_config, instance_reads_images, resolve_model_dir
 from orchestrator.models import InferenceInstance
 
 logger = logging.getLogger(__name__)
@@ -190,10 +190,6 @@ def save_check(key: str, results: dict[str, bool | None], *, spent: float, is_do
 # --- For the page and the apps ---
 
 
-def reads_images(instance: InferenceInstance) -> bool:
-    return instance.launch_mode == "MULTIMODAL"
-
-
 def check_summary(instance: InferenceInstance, checks: dict[str, dict[str, Any]]) -> dict[str, Any] | None:
     """What the page shows; None for a model that does not chat."""
     if instance.launch_mode not in CHAT_MODES:
@@ -206,7 +202,7 @@ def check_summary(instance: InferenceInstance, checks: dict[str, dict[str, Any]]
         "rows": [
             {"label": label, "word": words.get(results.get(name), "Not checked"), "result": results.get(name)}
             for name, label in LABELS.items()
-            if name != IMAGES or reads_images(instance)
+            if name != IMAGES or instance_reads_images(instance)
         ],
         "at": datetime.fromisoformat(check["at"]) if results else None,
         "is_waiting": waiting == {"server": instance.pk, "pid": instance.pid} and instance.status == "RUNNING",
@@ -223,5 +219,5 @@ def capabilities(instance: InferenceInstance, checks: dict[str, dict[str, Any]])
         "tools": results.get(TOOLS),
         "json": results.get(JSON),
         "reasoning": results.get(THINKS),
-        "images": results.get(IMAGES) if reads_images(instance) else False,
+        "images": results.get(IMAGES) if instance_reads_images(instance) else False,
     }

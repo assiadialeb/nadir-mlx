@@ -18,6 +18,7 @@ from orchestrator.batch_services import local_gateway_url
 from orchestrator.gateway_client_auth import gateway_auth_headers
 from orchestrator.gateway.protocol.chat_sse import ToolCallAccumulator
 from orchestrator.lifecycle_selectors import is_on_demand_lifecycle
+from orchestrator.model_utils import instance_reads_images
 from orchestrator.models import InferenceInstance
 from orchestrator.playground_tools import (
     MOST_CALLS,
@@ -30,6 +31,7 @@ from orchestrator.playground_tools import (
 )
 from orchestrator.skills import skills_text
 from orchestrator.specialized_models import SpecializedModel, find_specialized, specialized_models
+from orchestrator.ui_selectors import shown_mode
 
 # Kinds of models, in the order of the menu.
 MODES = ("TEXT", "MULTIMODAL", "IMAGE", "TTS", "STT")
@@ -92,7 +94,7 @@ def _choices(instance: InferenceInstance) -> list[dict[str, Any]]:
         "key": str(instance.pk),
         "name": instance.model_name,
         "folder": instance.model_name,
-        "mode": instance.launch_mode,
+        "mode": shown_mode(instance.launch_mode, reads_images=instance_reads_images(instance)),
         "is_asleep": is_asleep(instance),
         "is_waking": is_waking(instance),
     }
@@ -114,7 +116,7 @@ def chat_request(data: dict[str, Any], instance: InferenceInstance) -> dict[str,
     servers = chosen_servers(data, instance)
     messages = _messages(
         data.get("messages"),
-        sees_images=instance.launch_mode == "MULTIMODAL",
+        sees_images=instance_reads_images(instance),
         knows_tools=can_use_tools(instance.model_name),
     )
     # At the limit, the model has to answer with what it has.

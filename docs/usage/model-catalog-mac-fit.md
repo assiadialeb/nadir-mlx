@@ -10,6 +10,31 @@ The **Discover** page compares each checkpoint against your local Mac profile (u
 
 Local folders are named after the repo without its publisher, so Nadir refuses to download a model whose folder already holds another publisher's model. Delete the first one, then download the other.
 
+## Will it run? The three levels of support { #support-levels }
+
+**Discover** and **Models** say how well Nadir supports each model.
+
+| Level | Meaning |
+|-------|---------|
+| **Tuned for Nadir** | Nadir has settings made for this family, and the family was tried in Nadir |
+| **Works with safe settings** | An engine of Nadir knows this architecture. Nadir starts the model with general settings. This model was not tried one by one |
+| **Not supported** | No engine of Nadir knows this architecture. Discover gives its name, and does not download the model. A new version of Nadir may know it |
+
+**Support not known** is not a level: Hugging Face does not tell the architecture, or the model is not made for MLX. You can download it, but it may not run.
+
+The families tuned today: Gemma 4, Qwen4, Mistral 5, Flux.1 lite, Whisper, Parakeet and Kokoro.
+
+A level is not a promise for each task. After its first start, Nadir checks what a chat model really does: see [What a model can do](model-checks.md).
+
+!!! note "Requests to Hugging Face"
+    The architecture comes with the search, in the same request. For a model that was not in a search, Nadir asks once, and keeps the answer until it restarts.
+
+### Text models and the two engines
+
+Nadir has two engines for chat: mlx-lm, and mlx-vlm for the models that read images. Some new text models are only known by mlx-vlm. Nadir then uses it by itself: there is nothing to choose. When both know a text model, Nadir uses mlx-lm.
+
+Such a model is shown as **Text**. It does not read images: a request with an image gets an error that says it, on the four chat APIs. In `/v1/models`, its `launch_mode` is `MULTIMODAL`, the name of the engine, and `metadata.nadir.reads_images` is `false`.
+
 ## Footprint estimate (MLX-127)
 
 Catalog badges use the same **planned TEXT footprint** as LRU eviction planning:
