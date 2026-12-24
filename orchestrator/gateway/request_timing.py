@@ -8,9 +8,12 @@ import uuid
 from contextvars import ContextVar, Token
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from orchestrator.gateway.protocol.chat_sse import parse_chat_sse_line
+
+if TYPE_CHECKING:
+    from orchestrator.gateway.text_copy import TextCopy
 
 logger = logging.getLogger(__name__)
 
@@ -128,6 +131,8 @@ class RequestTimingCollector:
     strip_usage_only: bool = False
     # Written in the history of Nadir. False when only the monitoring tool of the user wants the measures.
     is_kept: bool = True
+    # The copy of the texts for this tool, when the user chose it for this name.
+    texts: TextCopy | None = field(default=None, repr=False)
     _finalized: bool = False
 
     def mark_queue_enter(self) -> None:

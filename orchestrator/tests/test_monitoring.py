@@ -458,10 +458,19 @@ def test_the_thread_sends_and_survives_a_failure(tool, monkeypatch, caplog) -> N
     def fail() -> Span:
         raise RuntimeError(QUESTION)
 
+    def wait_for(text: str) -> None:
+        limit = time.monotonic() + 5
+        while text not in caplog.text and time.monotonic() < limit:
+            time.sleep(0.01)
+        assert text in caplog.text
+
     sender.add(monitoring.active_connection(), fail)
+    wait_for("cannot be made (RuntimeError)")
+    monkeypatch.setattr(monitoring_sender, "send", lambda *_args: fail())
+    sender.add(monitoring.active_connection(), lambda: SPAN)
+    wait_for("cannot be sent to the monitoring tool (RuntimeError)")
+    monkeypatch.setattr(monitoring_sender, "send", lambda *_args: "")
     limit = time.monotonic() + 5
-    while "cannot be sent" not in caplog.text and time.monotonic() < limit:
-        time.sleep(0.01)
     sender.add(monitoring.active_connection(), lambda: SPAN)
     while monitoring.read_status().sent == 0 and time.monotonic() < limit:
         time.sleep(0.01)
@@ -496,7 +505,7 @@ def test_an_address_that_is_not_encrypted(address: str, is_exposed: bool) -> Non
 @pytest.mark.ac("MLX-201:AC9")
 @pytest.mark.django_db
 def test_the_page_warns(page) -> None:
-    warning = "Anyone on the way can read the key and the measures"
+    warning = "Anyone on the way can read the key and all that Nadir sends"
     assert page.post("/settings/monitoring/save/", LANGFUSE, follow=True).content.decode().count(warning) == 1  # Hidden.
     exposed = page.post("/settings/monitoring/save/", {**LANGFUSE, "address": "http://tool.example.com"}, follow=True)
     assert exposed.content.decode().count(warning) == 2

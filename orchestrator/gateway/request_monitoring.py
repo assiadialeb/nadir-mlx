@@ -1,11 +1,13 @@
 """Measure each request for the monitoring tool of the user, whatever its route (MLX-201).
 
-Only measures: no question, answer, instruction, content of a tool or name of a file. The names of the attributes
-are those of OpenTelemetry for language models. They still change: they are all here.
+Only measures: no question, answer, instruction, content of a tool or name of a file. The texts, when the user chose
+to send them, come cleaned from ``text_copy``. The names of the attributes are those of OpenTelemetry for language
+models. They still change: they are here, and in ``text_copy`` for the texts.
 """
 
 from __future__ import annotations
 
+import logging
 import secrets
 import time
 from dataclasses import dataclass, field
@@ -15,8 +17,12 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from orchestrator import monitoring, monitoring_sender
 from orchestrator.gateway.request_timing import RequestTimingCollector, follow_request, stop_following
+from orchestrator.monitoring_names import Agreement
 from orchestrator.otlp import Span, Value
 
+logger = logging.getLogger(__name__)
+
+TRACE_HEADER = "x-nadir-trace-id"
 KIND = "gen_ai.operation.name"
 PROVIDER = "gen_ai.provider.name"
 MODEL = "gen_ai.request.model"
@@ -42,6 +48,8 @@ KINDS = {
 }
 _CANCELLED = "cancelled"
 _NOT_ALLOWED = (401, 403)
+# A request that a protection rule stopped: its texts stay here.
+_STOPPED = ("protection_blocked", "protection_failed")
 
 
 @dataclass
@@ -81,6 +89,23 @@ class Exchange:
             return str(self.status)
         return _CANCELLED if self.is_cancelled else ""
 
+    @property
+    def agreement(self) -> Agreement | None:
+        """For the texts of this request, when there are some."""
+        copy = self.measures.texts
+        return copy.agreement if copy is not None else None
+
+    def _texts(self) -> dict[str, Value]:
+        """The texts that can leave. Whatever goes wrong, only the measures do."""
+        copy = self.measures.texts
+        if copy is None or self.measures.error_code in _STOPPED or not copy.agreement.is_given():
+            return {}
+        try:
+            return dict(copy.attributes())
+        except Exception as error:  # Its message could hold a piece of the text.
+            logger.warning("The texts of a request are not sent to the monitoring tool (%s).", type(error).__name__)
+            return {}
+
     def span(self) -> Span:
         measures = self.measures
         first = self._first_token_seconds()
@@ -103,6 +128,7 @@ class Exchange:
             start=self.started_at,
             end=self.started_at + int(self.seconds * 1e9),
             attributes={name: value for name, value in known.items() if value is not None},
+            texts=self._texts(),
             error=self.error,
         )
 
@@ -135,6 +161,10 @@ class MonitoringMiddleware:
             return message
 
         async def note_and_send(message: Message) -> None:
+            if message["type"] == "http.response.start" and message["status"] not in _NOT_ALLOWED:
+                # So that the app can give the opinion of its user to the tool itself.
+                named = (TRACE_HEADER.encode(), exchange.trace_id.hex().encode())
+                message = {**message, "headers": [*message.get("headers", ()), named]}
             await send(message)
             exchange.note_sent(message)
 
@@ -144,4 +174,4 @@ class MonitoringMiddleware:
             exchange.close()
             stop_following()
             if exchange.status not in _NOT_ALLOWED:
-                monitoring_sender.add(connection, exchange.span)
+                monitoring_sender.add(connection, exchange.span, exchange.agreement)
