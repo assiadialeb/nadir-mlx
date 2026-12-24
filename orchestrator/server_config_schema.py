@@ -28,6 +28,7 @@ from orchestrator.gateway_aliases import (
 from orchestrator.answer_defaults import CHAT_MODES, SAMPLING_OPTIONS
 from orchestrator.model_registry import apply_registry_server_defaults
 from orchestrator.mtp_draft_validation import validate_mtp_draft_advanced
+from orchestrator.protection import checked_names
 from orchestrator.specialized_models import checked_specialized
 
 LaunchModeId = Literal["TEXT", "MULTIMODAL", "EMBEDDING", "RERANKER", "IMAGE", "TTS", "STT"]
@@ -844,6 +845,9 @@ def validate_and_normalize_server_config(
         primary_alias=str(normalized["model_id"]),
     )
 
+    # Kept for every kind of model: a change of kind and back must not leave a model without its rules.
+    if raw.get("protection"):
+        normalized["protection"] = checked_names(raw["protection"])
     if raw.get("specialized") and launch_mode in CHAT_MODES:
         normalized["specialized"] = checked_specialized(
             raw["specialized"], [str(normalized["model_id"]), *normalized["gateway_aliases"]]

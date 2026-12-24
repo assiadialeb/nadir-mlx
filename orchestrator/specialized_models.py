@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 from orchestrator.gateway_aliases import normalize_gateway_alias, validate_gateway_alias_format
+from orchestrator.protection import checked_names
 
 MOST = 20
 LONGEST_PROMPT = 50_000
@@ -27,6 +28,8 @@ class SpecializedModel:
     temperature: float | None = None
     max_tokens: int | None = None
     reasoning: str = ""
+    # The protection rules that this name follows (MLX-186).
+    protection: tuple[str, ...] = ()
 
 
 def specialized_models(server_config: dict[str, Any] | None) -> list[SpecializedModel]:
@@ -55,7 +58,7 @@ def checked_specialized(items: Any, used_names: list[str]) -> list[dict[str, Any
         if model.name.casefold() in taken:
             raise ValueError(f"The name '{model.name}' is already used by this model.")
         taken.add(model.name.casefold())
-        checked.append({key: value for key, value in asdict(model).items() if value not in (None, "")})
+        checked.append({key: value for key, value in asdict(model).items() if value not in (None, "", ())})
     return checked
 
 
@@ -77,6 +80,7 @@ def _checked(item: dict[str, Any]) -> SpecializedModel:
         temperature=_number(item.get("temperature"), f"{name}: the temperature", 0, 2),
         max_tokens=None if longest is None else int(longest),
         reasoning=reasoning,
+        protection=tuple(checked_names(item.get("protection") or [])),
     )
     if model == SpecializedModel(name=name):
         raise ValueError(f"{name}: write its instructions, or choose a setting.")

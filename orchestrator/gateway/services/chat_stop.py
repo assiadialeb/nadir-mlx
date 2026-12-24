@@ -129,8 +129,8 @@ async def _cut(
 ) -> AsyncIterator[bytes]:
     pieces = 0
     try:
-        async for line in _lines(chunks):
-            payload, choice = _choice(line)
+        async for line in sse_lines(chunks):
+            payload, choice = first_choice(line)
             if choice is None:
                 yield line + b"\n"
                 continue
@@ -140,15 +140,15 @@ async def _cut(
             shown = cutter.feed(delta.get("content") or "", last=last)
             choice["delta"] = {**delta, "content": shown}
             if cutter.matched is None:
-                yield _data(payload)
+                yield sse_data(payload)
                 continue
             # ``stop_reason`` in a choice: the same word as vLLM, for the apps that read it.
             choice.update(finish_reason="stop", stop_reason=cutter.matched)
-            yield _data(payload) + b"\n"
+            yield sse_data(payload) + b"\n"
             if collector is not None:
                 collector.apply_usage({"completion_tokens": pieces})
             if prompt_tokens is not None:
-                yield _data({**payload, "choices": [], "usage": {
+                yield sse_data({**payload, "choices": [], "usage": {
                     "prompt_tokens": prompt_tokens, "completion_tokens": pieces, "total_tokens": prompt_tokens + pieces,
                 }}) + b"\n"
             yield b"data: [DONE]\n\n"
@@ -160,7 +160,7 @@ async def _cut(
             await close()
 
 
-async def _lines(chunks: AsyncIterator[bytes]) -> AsyncIterator[bytes]:
+async def sse_lines(chunks: AsyncIterator[bytes]) -> AsyncIterator[bytes]:
     buffer = b""
     async for chunk in chunks:
         *lines, buffer = (buffer + chunk).split(b"\n")
@@ -170,7 +170,7 @@ async def _lines(chunks: AsyncIterator[bytes]) -> AsyncIterator[bytes]:
         yield buffer
 
 
-def _choice(line: bytes) -> tuple[dict[str, Any], dict[str, Any] | None]:
+def first_choice(line: bytes) -> tuple[dict[str, Any], dict[str, Any] | None]:
     try:
         payload = json.loads(line.removeprefix(b"data:")) if line.startswith(b"data:") else {}
     except json.JSONDecodeError:
@@ -181,7 +181,7 @@ def _choice(line: bytes) -> tuple[dict[str, Any], dict[str, Any] | None]:
     return {}, None
 
 
-def _data(payload: dict[str, Any]) -> bytes:
+def sse_data(payload: dict[str, Any]) -> bytes:
     return b"data: " + json.dumps(payload, separators=(",", ":")).encode() + b"\n"
 
 
@@ -201,7 +201,7 @@ async def _gather(lines: AsyncIterator[bytes], alias: str) -> Response:
         **({"reasoning_content": thoughts} if thoughts else {}),
         **({"tool_calls": calls.completed_calls()} if calls.has_calls() else {}),
     }
-    payload, last = next((_choice(line) for event, line in reversed(pieces) if event.finish_reason), ({}, {}))
+    payload, last = next((first_choice(line) for event, line in reversed(pieces) if event.finish_reason), ({}, {}))
     ending = {"finish_reason": "stop", **{key: last[key] for key in ("finish_reason", "stop_reason") if key in (last or {})}}
     usage = next((event.usage for event, _ in reversed(pieces) if event.usage), None)
     return JSONResponse(content={

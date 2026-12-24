@@ -84,6 +84,12 @@ class InferenceInstance(models.Model):
         return f"{self.model_name} on port {self.port} ({self.launch_mode}, PID: {self.pid})"
 
 
+PROTECTION_WORDS = {
+    "personal": "Personal data", "secrets": "Secret", "words": "Forbidden word", "size": "Too long",
+    "warn": "seen", "mask": "hidden", "block": "blocked",
+}
+
+
 class GatewayRequestMetric(models.Model):
     """Per-request gateway timing (TTFT, prefill, cache) for local diagnostics."""
 
@@ -113,6 +119,8 @@ class GatewayRequestMetric(models.Model):
     prefill_tokens_per_s = models.FloatField(null=True, blank=True)
     generation_tokens_per_s = models.FloatField(null=True, blank=True)
     error_code = models.CharField(max_length=64, blank=True, default="")
+    # The protection rules that acted: "rule:action:side", never what they found (MLX-186).
+    protection = models.CharField(max_length=255, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -120,6 +128,14 @@ class GatewayRequestMetric(models.Model):
 
     def __str__(self) -> str:
         return f"GatewayTiming {self.request_id} alias={self.alias}"
+
+    @property
+    def protection_notes(self) -> list[str]:
+        """What the protection rules did, for the user."""
+        return [
+            "{} {} in the {}".format(*(PROTECTION_WORDS.get(part, part) for part in note.split(":")))
+            for note in self.protection.split(",") if note.count(":") == 2
+        ]
 
 
 class GatewayBatchFile(models.Model):

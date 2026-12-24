@@ -90,6 +90,7 @@ def _gateway_target_from_instance(instance: InferenceInstance) -> GatewayTarget:
         reasoning_levels=reasoning_levels(instance.model_name) if instance.launch_mode == "MULTIMODAL" else (),
         reasoning_level=str((instance.server_config or {}).get("reasoning_effort") or ""),
         has_accelerator=_has_accelerator(instance),
+        protection=tuple((instance.server_config or {}).get("protection") or ()),
     )
 
 

@@ -11,6 +11,7 @@ from orchestrator.gateway_aliases import validate_instance_gateway_aliases
 from orchestrator.instance_background import restart_instance_in_background
 from orchestrator.instance_locks import USER_ACTION_SLOT_WAIT_SECONDS, instance_slot_lock
 from orchestrator.models import InferenceInstance
+from orchestrator.protection import keep_names, keep_protection
 from orchestrator.server_config_schema import validate_and_normalize_server_config
 from orchestrator.server_manager import LaunchMode, stop_instance, update_stopped_instance
 
@@ -29,8 +30,8 @@ def change_options(
         ValueError: refused options, or a running server without ``restart``.
         InstanceSlotBusy: another start or stop is in progress.
     """
-    # They have their own window: the options do not send them.
-    server_config = {"specialized": (instance.server_config or {}).get("specialized"), **server_config}
+    # They have their own window and page: the options do not send them.
+    server_config = keep_names(server_config, instance.server_config)
     was_active = instance.status in ("RUNNING", "LOADING")
     if was_active and restart:
         # The intent to run is kept: the server comes back even if the options are refused.
@@ -81,9 +82,12 @@ def edit_specialized(
     """Change the list that is stored at this moment. Same errors as ``change_specialized``."""
     if instance.launch_mode not in CHAT_MODES:
         raise ValueError("Only a model that chats can be specialized.")
-    _change_while_running(
-        instance, lambda config: {**config, "specialized": change(config.get("specialized") or [])}
-    )
+
+    def changed(config: dict[str, Any]) -> dict[str, Any]:
+        before = config.get("specialized") or []
+        return {**config, "specialized": keep_protection(change(before), before, config.get("protection") or [])}
+
+    _change_while_running(instance, changed)
 
 
 def _change_while_running(

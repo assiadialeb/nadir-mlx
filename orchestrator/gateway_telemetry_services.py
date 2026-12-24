@@ -90,6 +90,7 @@ def record_gateway_request_timing(snapshot: RequestTimingSnapshot) -> None:
         "prefill_tokens_per_s": snapshot.prefill_tokens_per_s,
         "generation_tokens_per_s": snapshot.generation_tokens_per_s,
         "error_code": (snapshot.error_code or "")[:64],
+        "protection": ",".join(snapshot.protection)[:255],
     }
     if snapshot.instance_id is not None:
         create_kwargs["instance_id"] = snapshot.instance_id

@@ -19,15 +19,9 @@ from orchestrator.gateway.protocol.responses_translate import (
     responses_request_to_chat,
     tool_call_item,
 )
-from orchestrator.gateway.router import CHAT_COMPLETIONS_PATH
 from orchestrator.gateway.services.chat_proxy import validate_chat_target
-from orchestrator.gateway.services.chat_request import request_for_engine
-from orchestrator.gateway.services.chat_stop import send_chat
-from orchestrator.gateway.services.http_proxy import (
-    forward_request_headers,
-    resolve_target_from_body,
-    upstream_url_for_path,
-)
+from orchestrator.gateway.services.http_proxy import resolve_target_from_body
+from orchestrator.gateway.services.protected_chat import ask_model
 
 EVENT_OUTPUT_ITEM_ADDED = "response.output_item.added"
 EVENT_OUTPUT_ITEM_DONE = "response.output_item.done"
@@ -42,14 +36,11 @@ async def proxy_responses_create(body: dict[str, Any], headers: Any) -> Response
     try:
         target = await resolve_target_from_body(chat_body)
         validate_chat_target(target, chat_body, "responses")
-        request_headers = forward_request_headers(headers)
-        url = upstream_url_for_path(target, CHAT_COMPLETIONS_PATH)
         from orchestrator.gateway.thinking_control import kwargs_from_responses
 
-        upstream_body = request_for_engine(target, chat_body, body, thinking=kwargs_from_responses(body))
+        upstream = await ask_model(target, chat_body, body, headers, thinking=kwargs_from_responses(body))
 
         if stream:
-            upstream = await send_chat(target, url, upstream_body, request_headers)
             if upstream.status_code >= 400:
                 reset_request_timing(collector)
                 return upstream
@@ -63,7 +54,6 @@ async def proxy_responses_create(body: dict[str, Any], headers: Any) -> Response
                 status_code=200,
             )
 
-        upstream = await send_chat(target, url, upstream_body, request_headers)
         if upstream.status_code >= 400:
             return upstream
         chat_payload = json.loads(upstream.body)

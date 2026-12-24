@@ -30,12 +30,10 @@ from orchestrator.gateway.protocol.ollama_translate import (
     openai_chat_to_ollama_generate,
     openai_embeddings_to_ollama,
 )
-from orchestrator.gateway.router import CHAT_COMPLETIONS_PATH, EMBEDDINGS_PATH, GatewayRouteError
+from orchestrator.gateway.router import EMBEDDINGS_PATH, GatewayRouteError
 from orchestrator.gateway.route_cache import get_route_snapshot
 from orchestrator.gateway.selectors import get_gateway_model, list_running_gateway_models
 from orchestrator.gateway.services.chat_proxy import validate_chat_target
-from orchestrator.gateway.services.chat_request import request_for_engine
-from orchestrator.gateway.services.chat_stop import send_chat
 from orchestrator.gateway.services.http_proxy import (
     forward_request_headers,
     prepare_upstream_body,
@@ -44,6 +42,7 @@ from orchestrator.gateway.services.http_proxy import (
     upstream_url_for_path,
     validate_target_launch_mode,
 )
+from orchestrator.gateway.services.protected_chat import ask_model
 
 EMBEDDING_MODES = frozenset({"EMBEDDING"})
 StreamChunkFn = Callable[..., bytes]
@@ -167,17 +166,14 @@ async def _proxy_chat_like(
         thinking_enabled = _ollama_thinking_enabled(body)
         target = await resolve_target_from_body(chat_body)
         validate_chat_target(target, chat_body, route_label)
-        request_headers = forward_request_headers(headers)
-        url = upstream_url_for_path(target, CHAT_COMPLETIONS_PATH)
         from orchestrator.gateway.thinking_control import kwargs_from_ollama
 
-        upstream_body = request_for_engine(target, chat_body, body, thinking=kwargs_from_ollama(body))
+        upstream = await ask_model(target, chat_body, body, headers, thinking=kwargs_from_ollama(body))
 
         if stream:
-            upstream = await send_chat(target, url, upstream_body, request_headers)
             if upstream.status_code >= 400:
                 reset_request_timing(collector)
-                return upstream
+                return _as_ollama_error(upstream)
             return StreamingResponse(
                 _translate_chat_sse(
                     upstream.body_iterator,
@@ -189,9 +185,8 @@ async def _proxy_chat_like(
                 status_code=200,
             )
 
-        upstream = await send_chat(target, url, upstream_body, request_headers)
         if upstream.status_code >= 400:
-            return upstream
+            return _as_ollama_error(upstream)
         kwargs: dict[str, Any] = {"client_model_alias": target.alias}
         if translate_response is openai_chat_to_ollama:
             kwargs["include_thinking"] = thinking_enabled
@@ -201,6 +196,16 @@ async def _proxy_chat_like(
     finally:
         if not stream:
             reset_request_timing(collector)
+
+
+def _as_ollama_error(upstream: Response) -> Response:
+    """Ollama gives the reason of an error as a text."""
+    try:
+        error = json.loads(upstream.body)["error"]
+        message = error["message"]
+    except (ValueError, LookupError, TypeError):
+        return upstream
+    return JSONResponse(status_code=upstream.status_code, content={"error": str(message)})
 
 
 async def _translate_chat_sse(

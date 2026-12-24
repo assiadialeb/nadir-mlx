@@ -10,6 +10,8 @@ OPENAI_TYPE_BY_CODE: dict[str, str] = {
     "unsupported_endpoint": "invalid_request_error",
     "invalid_request": "invalid_request_error",
     "not_implemented": "invalid_request_error",
+    "protection_blocked": "invalid_request_error",
+    "protection_failed": "server_error",
     "invalid_api_key": "authentication_error",
     "model_unavailable": "server_error",
     "upstream_queue_timeout": "server_error",

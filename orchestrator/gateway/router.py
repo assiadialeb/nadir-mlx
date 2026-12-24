@@ -80,6 +80,13 @@ class GatewayTarget:
     has_accelerator: bool = False
     # The instructions and settings of the name that the app asked for, when it has some.
     special: SpecializedModel | None = field(default=None, repr=False)
+    # The protection rules of the model. A specialized name has its own: see ``rules``.
+    protection: tuple[str, ...] = ()
+
+    @property
+    def rules(self) -> tuple[str, ...]:
+        """The names of the protection rules that the requests for this name follow."""
+        return tuple(self.special.protection) if self.special else self.protection
 
     @property
     def base_url(self) -> str:

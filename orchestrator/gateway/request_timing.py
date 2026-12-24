@@ -69,6 +69,7 @@ class RequestTimingSnapshot:
     prefill_tokens_per_s: float | None = None
     generation_tokens_per_s: float | None = None
     error_code: str | None = None
+    protection: tuple[str, ...] = ()
 
     def as_log_fields(self) -> dict[str, Any]:
         """Stable structured fields for logs / future Prometheus."""
@@ -92,6 +93,7 @@ class RequestTimingSnapshot:
             "prefill_tokens_per_s": self.prefill_tokens_per_s,
             "generation_tokens_per_s": self.generation_tokens_per_s,
             "error_code": self.error_code,
+            "protection": list(self.protection),
         }
 
 
@@ -118,6 +120,8 @@ class RequestTimingCollector:
     completion_tokens: int | None = None
     cached_prompt_tokens: int | None = None
     error_code: str | None = None
+    # The protection rules that acted, filled while the texts are read.
+    protection: set[str] = field(default_factory=set)
     # When True, strip mlx usage-only SSE chunks from the client stream (C1).
     strip_usage_only: bool = False
     _finalized: bool = False
@@ -220,6 +224,7 @@ class RequestTimingCollector:
             prefill_tokens_per_s=prefill_tps,
             generation_tokens_per_s=generation_tps,
             error_code=self.error_code,
+            protection=tuple(sorted(self.protection)),
         )
 
     def finalize(self) -> RequestTimingSnapshot | None:

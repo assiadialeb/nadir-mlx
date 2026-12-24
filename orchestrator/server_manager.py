@@ -17,6 +17,7 @@ from django.utils import timezone
 
 from mlx_orchestrator.paths import python_executable
 from orchestrator.gateway.route_cache import clear_gateway_route_cache
+from orchestrator.protection import keep_names
 
 from .answer_defaults import CHAT_MODES, launch_flags
 from .gateway_aliases import validate_instance_gateway_aliases
@@ -796,7 +797,8 @@ def prepare_instance_launch(
         )
         normalized_config = _resolve_server_config(
             launch_mode,
-            server_config,
+            # Without this, a new start of a stopped server would lose its specialized models and its rules.
+            keep_names(server_config or {}, reusable.server_config) if reusable else server_config,
             safe_model_name,
             exclude_instance_id=reusable.pk if reusable else None,
         )
