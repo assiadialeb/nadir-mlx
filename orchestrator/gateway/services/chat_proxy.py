@@ -6,7 +6,7 @@ from typing import Any
 
 from starlette.responses import Response
 
-from orchestrator.gateway.chat_extensions import prepare_chat_upstream_body
+from orchestrator.gateway.chat_extensions import has_vision_content, prepare_chat_upstream_body
 from orchestrator.gateway.request_timing import reset_request_timing, start_request_timing
 from orchestrator.gateway.router import (
     CHAT_COMPLETIONS_PATH,
@@ -34,6 +34,13 @@ def validate_chat_target(target: GatewayTarget, body: dict[str, Any], endpoint_l
     """Refuse what the model of this chat request cannot do, before the engine fails on it."""
     validate_target_launch_mode(target, CHAT_LAUNCH_MODES, endpoint_label)
     check_chat_options(body)
+    if not target.reads_images and has_vision_content(body.get("messages")):
+        raise GatewayRouteError(
+            status_code=400,
+            code="invalid_request",
+            message=f"'{target.alias}' only reads text. Send the request without the image, or choose a model that reads images.",
+            param="messages",
+        )
     response_format = body.get("response_format")
     if not target.has_accelerator or not isinstance(response_format, dict):
         return

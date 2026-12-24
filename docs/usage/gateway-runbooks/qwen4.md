@@ -2,7 +2,7 @@
 
 For **Qwen4-35B-A3B** and **Qwen3.8-Flash-Next**, which share the same engine.
 
-They always run as **Vision** in Nadir, also for text only. The Text engine (mlx-lm) does not know them, so Nadir does not offer it.
+They run as **Vision** in Nadir, also for text only: the Text engine (mlx-lm) does not know them, so Nadir does not offer it. A version without its image part is shown as **Text**, and Nadir runs it with the same engine: see [Text models and the two engines](../model-catalog-mac-fit.md#text-models-and-the-two-engines).
 
 ## 1. Choose a version
 
