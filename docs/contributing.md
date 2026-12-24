@@ -92,6 +92,9 @@ export NADIR_DEEP_INSTANCE_HEALTH=1
 export NADIR_DEEP_HEALTH_INTERVAL_SECONDS=300
 ```
 
+A model is healthy when it answers, or when it is only busy (429). Any other status makes it `DEGRADED`: for example
+400 or 422 (it refuses the request, or cannot load), 401 (it refuses the key of Nadir) and 503 (its model is not loaded).
+
 Smoke tests skip automatically when the required environment variables are unset (CI-safe).
 
 Contract suite scope is defined in `openapi/nadir-curated.yaml` (endpoints marked ✅ in the coverage matrix).

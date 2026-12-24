@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 from django.utils import timezone
 
-from orchestrator.instance_health import probe_generation_health
+from orchestrator.instance_health import why_no_answer
 from orchestrator.lifecycle_selectors import warmup_on_load_enabled
 
 if TYPE_CHECKING:
@@ -29,6 +29,8 @@ def _record_warmup_activity(instance: InferenceInstance) -> None:
 def maybe_run_load_warmup(instance: InferenceInstance) -> float | None:
     """Run a minimal generation after /health is up, before the row turns RUNNING.
 
+    Some engines load the model at this first question, so it can take as long as a start.
+
     Called once per launch from ``server_manager`` while the slot lock is held,
     so no other process can warm the same instance concurrently.
 
@@ -40,7 +42,7 @@ def maybe_run_load_warmup(instance: InferenceInstance) -> float | None:
 
     started = time.perf_counter()
     try:
-        success = probe_generation_health(instance)
+        problem = why_no_answer(instance)
     except Exception:
         logger.exception(
             "Warmup raised for %s on port %s",
@@ -50,12 +52,13 @@ def maybe_run_load_warmup(instance: InferenceInstance) -> float | None:
         return (time.perf_counter() - started) * 1000.0
 
     elapsed_ms = (time.perf_counter() - started) * 1000.0
-    if not success:
+    if problem:
         logger.warning(
-            "Warmup generation failed for %s on port %s after %.0f ms",
+            "Warmup generation failed for %s on port %s after %.0f ms: %s",
             instance.model_name,
             instance.port,
             elapsed_ms,
+            problem,
         )
         return elapsed_ms
     _record_warmup_activity(instance)
