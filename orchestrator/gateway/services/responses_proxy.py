@@ -19,10 +19,9 @@ from orchestrator.gateway.protocol.responses_translate import (
 )
 from orchestrator.gateway.router import CHAT_COMPLETIONS_PATH
 from orchestrator.gateway.services.chat_proxy import validate_chat_target
+from orchestrator.gateway.services.chat_stop import send_chat
 from orchestrator.gateway.services.http_proxy import (
     forward_request_headers,
-    proxy_json_post,
-    proxy_sse_post,
     resolve_target_from_body,
     upstream_url_for_path,
 )
@@ -53,7 +52,7 @@ async def proxy_responses_create(body: dict[str, Any], headers: Any) -> Response
         )
 
         if stream:
-            upstream = await proxy_sse_post(target, url, upstream_body, request_headers)
+            upstream = await send_chat(target, url, upstream_body, request_headers)
             if upstream.status_code >= 400:
                 reset_request_timing(collector)
                 return upstream
@@ -66,7 +65,7 @@ async def proxy_responses_create(body: dict[str, Any], headers: Any) -> Response
                 status_code=200,
             )
 
-        upstream = await proxy_json_post(target, url, upstream_body, request_headers)
+        upstream = await send_chat(target, url, upstream_body, request_headers)
         if upstream.status_code >= 400:
             return upstream
         chat_payload = json.loads(upstream.body)

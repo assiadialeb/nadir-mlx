@@ -35,11 +35,11 @@ from orchestrator.gateway.router import CHAT_COMPLETIONS_PATH, EMBEDDINGS_PATH, 
 from orchestrator.gateway.route_cache import get_route_snapshot
 from orchestrator.gateway.selectors import get_gateway_model, list_running_gateway_models
 from orchestrator.gateway.services.chat_proxy import validate_chat_target
+from orchestrator.gateway.services.chat_stop import send_chat
 from orchestrator.gateway.services.http_proxy import (
     forward_request_headers,
     prepare_upstream_body,
     proxy_json_post,
-    proxy_sse_post,
     resolve_target_from_body,
     upstream_url_for_path,
     validate_target_launch_mode,
@@ -181,7 +181,7 @@ async def _proxy_chat_like(
         )
 
         if stream:
-            upstream = await proxy_sse_post(target, url, upstream_body, request_headers)
+            upstream = await send_chat(target, url, upstream_body, request_headers)
             if upstream.status_code >= 400:
                 reset_request_timing(collector)
                 return upstream
@@ -196,7 +196,7 @@ async def _proxy_chat_like(
                 status_code=200,
             )
 
-        upstream = await proxy_json_post(target, url, upstream_body, request_headers)
+        upstream = await send_chat(target, url, upstream_body, request_headers)
         if upstream.status_code >= 400:
             return upstream
         kwargs: dict[str, Any] = {"client_model_alias": target.alias}

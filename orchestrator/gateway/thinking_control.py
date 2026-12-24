@@ -72,10 +72,8 @@ def kwargs_from_responses(body: dict[str, Any]) -> dict[str, Any]:
 
 
 def kwargs_from_anthropic(body: dict[str, Any]) -> dict[str, Any]:
-    """Anthropic Messages: ``thinking.type`` enabled/disabled/absent."""
+    """Anthropic Messages: ``thinking.type`` enabled/adaptive/disabled/absent."""
     thinking = body.get("thinking")
-    if thinking is None:
-        return {"enable_thinking": False}
     if not isinstance(thinking, dict):
         return {"enable_thinking": False}
     thinking_type = str(thinking.get("type") or "").strip().lower()
@@ -85,6 +83,11 @@ def kwargs_from_anthropic(body: dict[str, Any]) -> dict[str, Any]:
         if isinstance(budget, int) and budget > 0:
             result["thinking_budget"] = budget
         return result
+    if thinking_type == "adaptive":
+        # The model decides how much. ``output_config.effort`` says it, when it is there.
+        config = body.get("output_config")
+        effort = config.get("effort") if isinstance(config, dict) else None
+        return {**kwargs_from_reasoning_effort(effort), "enable_thinking": True}
     # disabled / absent type / unknown → off
     return {"enable_thinking": False}
 

@@ -149,7 +149,11 @@ class GatewayAnthropicProxyTests(SimpleTestCase):
         self.assertEqual(payload["type"], "error")
         self.assertEqual(payload["error"]["type"], "invalid_request_error")
 
-    def test_count_tokens_returns_estimate(self) -> None:
+    @patch(
+        "orchestrator.gateway.services.anthropic_proxy.get_route_snapshot",
+        return_value=MagicMock(running_targets={}),
+    )
+    def test_count_tokens_returns_estimate(self, _mock_snapshot: MagicMock) -> None:
         response = self.client.post(
             "/v1/messages/count_tokens",
             json={

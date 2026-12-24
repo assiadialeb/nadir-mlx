@@ -11,10 +11,9 @@ from orchestrator.gateway.auth import verify_gateway_api_key
 from orchestrator.gateway.protocol.anthropic_translate import (
     anthropic_error_envelope,
     anthropic_error_type_for_code,
-    estimate_anthropic_token_count,
 )
 from orchestrator.gateway.router import GatewayRouteError
-from orchestrator.gateway.services.anthropic_proxy import proxy_anthropic_messages
+from orchestrator.gateway.services.anthropic_proxy import count_anthropic_tokens, proxy_anthropic_messages
 
 router = APIRouter(dependencies=[Depends(verify_gateway_api_key)])
 
@@ -62,6 +61,6 @@ async def count_tokens(request: Request):
     if isinstance(body, JSONResponse):
         return body
     try:
-        return JSONResponse(content=estimate_anthropic_token_count(body))
+        return await count_anthropic_tokens(body, request.headers)
     except GatewayRouteError as exc:
         return _anthropic_route_error(exc)
