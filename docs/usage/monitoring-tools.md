@@ -1,8 +1,8 @@
-# Monitoring tool
+# Monitoring tools
 
 Follow your models in the monitoring tool that you already use: how many requests, how long they take, how many tokens, which errors. Nadir sends **measures**. It sends the questions and the answers only for the models that you choose.
 
-It is off until you turn it on. Nadir does not install the tool, and sends to one tool at a time.
+It is off until you turn it on. Nadir does not install the tool. It can send to [several tools](#several-tools) at the same time.
 
 | Tool | Tried with Nadir |
 |---|---|
@@ -14,7 +14,7 @@ It is off until you turn it on. Nadir does not install the tool, and sends to on
 
 ## Turn it on
 
-1. Open **Settings > Other tools > Monitoring tool**.
+1. Open **Settings > Other tools > Monitoring tools**.
 2. Choose your tool, then give its address and its keys.
 3. Click **Test the Connection**. Nadir says what is wrong: the address, the key, or no answer. The test sends an empty message, without any measure.
 4. Click **Save**, then turn on **Send to this tool**. The next request is sent.
@@ -23,6 +23,17 @@ The keys go to the macOS Keychain, under "Nadir MLX". Nadir never shows them aga
 
 !!! warning "An address that starts with http://"
     Without `https://`, anyone on the way can read the key and all that Nadir sends. The page warns you when the address is not on this Mac.
+
+## Several tools
+
+Two teams can need two tools. In **Your tools**, click **Add a tool…**: five at most, and the same kind twice if you give them names. Each tool has its own address, its own keys, its own switch and its own choice of texts. A new tool always starts with **Measures only**, whatever the choices of the others.
+
+For example, Langfuse for the developers, with the texts, and another tool for the operations team, with the measures only:
+
+1. Connect Langfuse, name it `Developers`, and turn it on. In **What each model sends**, click **Send the Texts** for `qwen-support`.
+2. Click **Add a tool…**, choose the tool of the operations team, name it `Operations`, and turn it on. Leave all the names on **Measures only**.
+
+A request has the same trace identifier in all the tools: the two teams can speak of the same one. The private data are hidden once, in the same way for all. A tool that does not answer delays neither the others nor your apps.
 
 ## The measures
 
@@ -44,7 +55,7 @@ The name is the one of the **Models** page. If you did not choose one, it is the
 To follow if the answers are good, your tool needs to read them. Each name of a chat model has its own choice, in **What each model sends**:
 
 - **Measures only**: the choice of every new name.
-- **Measures and texts**: the conversation and the answer leave your Mac too. The page shows to which address before you accept. If the address changes, all the names go back to **Measures only**. If you go back to **Measures only**, the texts that still wait are forgotten: only their measures leave.
+- **Measures and texts**: the conversation and the answer leave your Mac too. The page shows to which address before you accept. If the address of a tool changes, all the names go back to **Measures only** for this tool. If you go back to **Measures only**, the texts that still wait are forgotten: only their measures leave.
 
 A [specialized model](specialized-models.md) can send its texts while its model does not. The **Other names** of a model follow its choice. Embeddings, reranking, images, speech and the old `/v1/completions` route send measures only.
 
@@ -84,7 +95,7 @@ The answer holds a line such as `x-nadir-trace-id: a3a87d5c0f8c4d0682ebe2f91c5ab
 
 ## When the tool does not answer
 
-Your apps see no difference: Nadir sends the measures after the answer. It keeps up to 1,000 measures and tries again. After that, it drops the oldest ones. The page shows how many were sent, wait or are lost, and why. The measures that wait are in memory: they are lost if Nadir stops.
+Your apps see no difference: Nadir sends the measures after the answer. For each tool, it keeps up to 1,000 measures and tries again. After that, it drops the oldest ones. The page shows how many were sent, wait or are lost, and why. The measures that wait are in memory: they are lost if Nadir stops.
 
 ## Langfuse
 

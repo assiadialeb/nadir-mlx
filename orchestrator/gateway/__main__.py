@@ -14,8 +14,7 @@ def main() -> None:
     from orchestrator import monitoring
     from orchestrator.gateway.app import create_app
 
-    # What waited for the monitoring tool was in memory: it is gone.
-    monitoring.write_status(monitoring.Status())
+    monitoring.forget_statuses()
 
     uvicorn.run(
         create_app(),

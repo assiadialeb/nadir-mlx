@@ -305,7 +305,7 @@ def test_a_refusal_that_the_request_did_not_see_still_keeps_the_texts_here(engin
     """The app leaves before the end: the gateway did not read the whole answer, the copy does."""
     save_rule("words", {"question": "block", "answer": "block", "words": ["Aurora"]})
     ask(stream=True)
-    copy = tool.sender._waiting[0]._make.__self__.measures.texts
+    copy = tool.sender._waiting[0]._make._make.__self__.measures.texts
     copy.target = replace(copy.target, special=replace(copy.target.special, protection=("words",)))
     copy._pieces.append(" Aurora")
     assert not has_texts(tool)

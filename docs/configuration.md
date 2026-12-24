@@ -45,7 +45,7 @@ Most models need no account. Some ask you to accept conditions first, and others
 
 ## Monitoring tool
 
-Choose the tool in **Settings > Other tools**: see [Monitoring tool](usage/monitoring-tools.md). The choice is in `data/monitoring.json`, the names that send their texts in `data/monitoring-texts.json`, and the keys in the Keychain.
+Choose the tool in **Settings > Other tools**: see [Monitoring tools](usage/monitoring-tools.md). The choice is in `data/monitoring.json`, the names that send their texts in `data/monitoring-texts.json`, and the keys in the Keychain.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
