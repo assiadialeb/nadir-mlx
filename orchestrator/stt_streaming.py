@@ -14,6 +14,10 @@ SSE_MEDIA_TYPE = "text/event-stream"
 # chunk until the next one: chunks must be much shorter than the window to keep them.
 WHISPER_LIVE_MAX_CHUNK_SECONDS = 5.0
 
+# Voxtral writes 12.5 tokens for each second of sound, silence included, and stops at the end of
+# the sound. The limit of the engine (4096) would cut the text of a recording after 5 minutes.
+VOXTRAL_MAX_TOKENS = 1_000_000
+
 
 @dataclass(frozen=True)
 class TranscriptionOptions:
@@ -34,6 +38,19 @@ def encode_sse_event(event: str, payload: dict[str, Any]) -> bytes:
     return f"event: {event}\ndata: {body}\n\n".encode("utf-8")
 
 
+def _qwen3_asr_kwargs(options: TranscriptionOptions, *, stream: bool) -> dict[str, object]:
+    given = {
+        "language": options.language,
+        "system_prompt": options.prompt,
+        "temperature": options.temperature,
+    }
+    return {
+        "chunk_duration": options.chunk_duration,
+        "stream": stream,
+        **{name: value for name, value in given.items() if value not in (None, "")},
+    }
+
+
 def build_generate_kwargs(options: TranscriptionOptions, *, stream: bool) -> dict[str, object]:
     """Build mlx-audio generate() kwargs for the active STT backend."""
     if options.backend == "parakeet":
@@ -41,6 +58,15 @@ def build_generate_kwargs(options: TranscriptionOptions, *, stream: bool) -> dic
             "chunk_duration": options.chunk_duration,
             "stream": stream,
         }
+    if options.backend == "qwen3_asr":
+        return _qwen3_asr_kwargs(options, stream=stream)
+    if options.backend == "voxtral_realtime":
+        voxtral_kwargs: dict[str, object] = {"max_tokens": VOXTRAL_MAX_TOKENS, "stream": stream}
+        if options.temperature is not None:
+            voxtral_kwargs["temperature"] = options.temperature
+        return voxtral_kwargs
+    if options.backend == "other":
+        return {}
 
     if stream:
         # generate_streaming() has no prompt, temperature or timestamp options.
@@ -127,7 +153,7 @@ def _resolve_stream_chunks(
         if callable(stream_fn):
             return stream_fn(waveform, **generate_kwargs)
         return None
-    if backend == "parakeet":
+    if backend in ("parakeet", "qwen3_asr", "voxtral_realtime"):
         return stt_model.generate(waveform, **generate_kwargs)
     return None
 

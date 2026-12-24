@@ -73,7 +73,19 @@ WAV and MP3 work in memory. M4A, FLAC, OGG, Opus, and WebM require **ffmpeg** on
 brew install ffmpeg
 ```
 
-`/v1/audio/translations` is Whisper-only — a Parakeet STT alias returns **400**. Use `POST /v1/audio/transcriptions` for Parakeet.
+`/v1/audio/translations` is Whisper-only — any other STT alias returns **400**. Use `POST /v1/audio/transcriptions` for the others.
+
+## A voice or transcription model does not start
+
+Nadir says why when you press **Start**, or in the logs of the model:
+
+| Message | Meaning |
+|---------|---------|
+| This voice model has no voice of its own | It copies the voice of a recording, as Chatterbox does. Nadir does not do this. |
+| … run the code … | The files of the model ask for their own code. Nadir never runs it for a voice or transcription model. |
+| Nadir cannot load this model | A file may be missing. Nadir does not download it by itself. |
+
+See [Voice and transcription models](usage/voice-models.md).
 
 ## Batch jobs (`/v1/batches`)
 

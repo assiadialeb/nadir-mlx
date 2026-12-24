@@ -1,0 +1,60 @@
+"""Voices and options of a voice or transcription model, by family (MLX-196)."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from typing import TYPE_CHECKING
+
+from orchestrator import qwen3_tts_voices as qwen3
+from orchestrator.audio_models import KOKORO, OTHER, QWEN3_TTS, VOXTRAL, read_audio_model
+from orchestrator.model_utils import resolve_model_dir
+
+if TYPE_CHECKING:
+    from orchestrator.server_config_schema import ConfigFieldSpec
+
+# Options that a family does not have.
+_UNUSED_FIELDS = {
+    QWEN3_TTS: {"speaking_rate"},
+    VOXTRAL: {"language", "chunk_duration"},
+    OTHER: {"voice_id", "speaking_rate", "lang_code", "language", "chunk_duration"},
+}
+
+
+def family_of(model_name: str | None, launch_mode: str) -> str:
+    """The family of an installed model. Empty when its files do not give one of this kind."""
+    try:
+        model = read_audio_model(resolve_model_dir(model_name or ""))
+    except ValueError:
+        return ""
+    return model.family if model and model.mode == launch_mode else ""
+
+
+def own_voices(model_name: str) -> qwen3.Choices | None:
+    """The voices of a model that does not have those of Kokoro."""
+    family = family_of(model_name, "TTS")
+    if family in ("", KOKORO):
+        return None
+    return qwen3.voices_of(resolve_model_dir(model_name)) if family == QWEN3_TTS else ()
+
+
+def fields_of_family(
+    fields: list[ConfigFieldSpec], launch_mode: str, model_name: str | None
+) -> list[ConfigFieldSpec]:
+    """The options that this model has, with its own voices and languages."""
+    if launch_mode not in ("TTS", "STT"):
+        return fields
+    family = family_of(model_name, launch_mode)
+    kept = [field for field in fields if field.name not in _UNUSED_FIELDS.get(family, ())]
+    if family != QWEN3_TTS:
+        return kept
+    folder = resolve_model_dir(model_name or "")
+    voices, languages = qwen3.voices_of(folder), qwen3.languages_of(folder)
+    own = {
+        "voice_id": {"choices": voices, "default": qwen3.choose_voice(None, None, voices)},
+        "lang_code": {
+            "choices": languages,
+            "default": qwen3.choose_language(None, None, languages),
+            "help_text": "The language of the texts. It is read better when it is chosen here.",
+        },
+    }
+    return [replace(field, **own.get(field.name, {})) for field in kept]
