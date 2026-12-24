@@ -85,6 +85,7 @@ nav:
       - People, groups and keys: usage/people-and-keys.md
       - Usage: usage/usage.md
       - Prices and budgets: usage/prices-and-budgets.md
+      - Backups: usage/backups.md
       - Integration recipes: usage/integration-recipes.md
       - MCP server: usage/mcp.md
       - Instance lifecycle: usage/instance-lifecycle.md
