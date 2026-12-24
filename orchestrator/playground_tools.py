@@ -28,6 +28,12 @@ from orchestrator.models import InferenceInstance
 NADIR = "nadir"
 # For one message of the user: a model could go round in circles.
 MOST_CALLS = 10
+# In a row, by the same tool: some models ask the same thing again and again.
+MOST_FAILURES = 3
+_GIVE_UP = (
+    "\n\nNadir: this tool failed several times in a row. It is off until the next question of the user. "
+    "Answer now with what you know, or say what you cannot do."
+)
 _LONGEST_RESULT = 20_000
 _NUMBER = TypeAdapter(int)
 _UNEXPECTED = "The page sent an unexpected message. Reload it."
@@ -116,6 +122,27 @@ def tools_request(servers: list[str]) -> list[dict[str, Any]]:
         }}
         for name, usable in usable_tools(servers).items()
     ]
+
+
+def after_failures(items: list[Any]) -> tuple[list[Any], set[str]]:
+    """The conversation, where the model is told to give up a tool that keeps failing, and the tools that are off now.
+
+    The words stay in the later requests: the model does not have to read the conversation again.
+    """
+    told: list[Any] = []
+    failures: dict[str, int] = {}
+    for item in items:
+        role = item.get("role") if isinstance(item, dict) else None
+        if role == "user" and not item.get("goes_on"):
+            failures = {}
+        elif role == "tool":
+            name = str(item.get("name"))
+            failures[name] = failures.get(name, 0) + 1 if item.get("failed") is True else 0
+            if failures[name] == MOST_FAILURES:
+                told.append({**item, "text": f"{item.get('text') or ''}{_GIVE_UP}"})
+                continue
+        told.append(item)
+    return told, {name for name, count in failures.items() if count >= MOST_FAILURES}
 
 
 def tools_notice(instance: InferenceInstance, servers: list[str]) -> str:
