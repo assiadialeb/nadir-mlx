@@ -2,13 +2,9 @@
 
 from __future__ import annotations
 
-import logging
-from functools import lru_cache
 from typing import Any, Callable
 
-from orchestrator.gateway.router import GatewayRouteError
-
-logger = logging.getLogger(__name__)
+from orchestrator.gateway.protocol.request_checks import refuse, warn_ignored
 
 # The body fields that Nadir reads. ``metadata`` and ``cache_control`` ask nothing of the answer.
 _READ_FIELDS = frozenset({
@@ -18,17 +14,6 @@ _READ_FIELDS = frozenset({
 })
 # Done by the servers of Anthropic: without them the answer would miss what the app asked for.
 _ANTHROPIC_ONLY_FIELDS = ("mcp_servers", "container")
-
-
-def refuse(field: str, reason: str) -> GatewayRouteError:
-    """A 400 that names the field: the errors of Anthropic have no place for it but the message."""
-    return GatewayRouteError(status_code=400, code="invalid_request", message=f"{field}: {reason}", param=field)
-
-
-@lru_cache(maxsize=256)
-def warn_ignored(field: str) -> None:
-    """Say once, in the log, that an option does nothing here."""
-    logger.warning("Anthropic option without effect on a local model: %r", field[:80])
 
 
 def check_body_fields(body: dict[str, Any]) -> None:

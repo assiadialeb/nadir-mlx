@@ -13,12 +13,12 @@ from orchestrator.gateway.protocol.anthropic_content import (
     read_messages,
     read_stop_sequences,
     read_tools,
-    warn_ignored,
 )
 from orchestrator.gateway.protocol.chat_sse import (  # noqa: F401 — re-export
     chat_sse_delta_text,
     chat_sse_finish_reason,
 )
+from orchestrator.gateway.protocol.request_checks import warn_ignored
 from orchestrator.gateway.protocol.stable_json import (
     stable_json_dumps,
     stabilize_chat_tools,

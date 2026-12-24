@@ -5,7 +5,7 @@ Status of capabilities exposed via the gateway (`:11380/v1`) and gaps vs OpenAI 
 !!! note "Living document"
     Use this page when planning new gateway or upstream features. Update it when acceptance criteria change.
 
-Last updated: December 2026 — no part of an Anthropic request is dropped silently, stop sequences on every chat server (MLX-190).
+Last updated: December 2026 — no part of an Anthropic or Responses request is dropped silently, stop sequences on every chat server (MLX-190).
 
 ## Cross-cutting (all modes)
 
@@ -27,7 +27,7 @@ Last updated: December 2026 — no part of an Anthropic request is dropped silen
 | `X-Request-Id` on responses | ✅ |
 | CORS | ⚠️ opt-in via `NADIR_GATEWAY_CORS_ORIGINS` (no credentials; `*` collapsed safely) |
 | Shared upstream httpx client | ✅ |
-| `POST /v1/responses` (stateless façade) | ✅ tools/`tool_choice`, stream lifecycle events; no `previous_response_id` / store. A field that asks for nothing (`background: false`, `truncation: "disabled"`, `null`) is accepted |
+| `POST /v1/responses` (stateless façade) | ✅ JSON + stream lifecycle events; no `previous_response_id` / store; what is read, refused or ignored: [see below](#openai-responses-part-by-part). A field that asks for nothing (`background: false`, `truncation: "disabled"`, `null`) is accepted |
 | `POST /v1/messages` (Anthropic) | ✅ JSON + SSE stream; what is read, refused or ignored: [see below](#anthropic-messages-part-by-part) |
 | `POST /v1/messages/count_tokens` | ✅ exact when a Multimodal server runs: the model counts, with its tools and images. ⚠️ Otherwise a guess: 4 characters per token, tools included, 1000 per image. It never starts a model |
 | Ollama façade | ✅ `/`, `/api/version`, `/api/tags`, `/api/ps`, `/api/show`, `/api/chat`, `/api/generate`, `/api/embed` + legacy `/api/embeddings` |
@@ -59,6 +59,26 @@ A part that Nadir cannot follow gets a **400** whose message starts with the fie
 | `thinking` | ✅ `enabled`, `adaptive` and `disabled`. `display: omitted` hides the reasoning |
 | `stop_sequences` | ✅ the answer has `stop_reason: stop_sequence` and the sequence met |
 | `max_tokens` reached | ✅ `stop_reason: max_tokens` |
+
+## OpenAI Responses, part by part
+
+The same rule: a **400** with the field in `error.param`, or a line in the gateway log for an option that changes nothing.
+
+| Part of the request | What happens |
+|---------------------|--------------|
+| Text, images (base64 or web address), audio | ✅ in the order of the message. 400 for a `file_id` |
+| `input_file` | ✅ a text file in `file_data`. ❌ 400 for a PDF, a `file_id` or a `file_url` |
+| `function_call`, `custom_tool_call` and their results | ✅ images of a result are sent in the user message that follows |
+| `reasoning` items | ✅ given back to the model with the call or the answer that follows |
+| `item_reference` and other items | ❌ 400: Nadir stores nothing |
+| `function` tools | ✅ |
+| `custom` tools | ✅ given to the model as a function with one text, `input`; the app receives a `custom_tool_call`. A `grammar` is explained to the model, not imposed |
+| `web_search…`, `image_generation` | ⚠️ left out, written in the log, when the request has other tools. 400 when they are alone |
+| Other tools of OpenAI (`file_search`, `code_interpreter`, `mcp`, `computer…`, `shell`…) | ❌ 400 |
+| `tool_choice` | ✅ `auto`, `none`, `required`, one tool, `allowed_tools` |
+| `text.format` | ✅ on a Multimodal server. 400 with fast generation (MTP) |
+| `text.verbosity`, `parallel_tool_calls: false`, `include` and other unknown options | ⚠️ ignored, written in the log |
+| `max_output_tokens` reached | ✅ `status: incomplete`, reason `max_output_tokens`, event `response.incomplete` |
 
 ## Stop sequences
 
