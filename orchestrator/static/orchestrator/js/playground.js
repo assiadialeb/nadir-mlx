@@ -47,6 +47,13 @@
         return { model: Number(id), special: name.join(':') };
     }
 
+    function showSummaryChoices(isWriting) {
+        const hasLimit = 'limit' in (model.selectedOptions[0]?.dataset ?? {});
+        byId('chat-summarize').disabled = isWriting || !model.value || messages.length === 0;
+        byId('chat-auto-summary').disabled = !hasLimit;
+        byId('chat-no-limit').hidden = hasLimit || !model.value;
+    }
+
     function refresh() {
         const isWriting = stopping !== null;
         const sees = mode() === 'MULTIMODAL';
@@ -56,10 +63,7 @@
         byId('chat-add-image').hidden = !sees;
         byId('chat-stop').hidden = !isWriting;
         byId('chat-send').hidden = isWriting;
-        byId('chat-summarize').disabled = isWriting || !model.value || messages.length === 0;
-        const hasLimit = 'limit' in (model.selectedOptions[0]?.dataset ?? {});
-        byId('chat-auto-summary').disabled = !hasLimit;
-        byId('chat-no-limit').hidden = hasLimit || !model.value;
+        showSummaryChoices(isWriting);
         byId('chat-send').disabled = !model.value;
         byId('chat-model-gone').hidden = Boolean(model.value) || ![...model.options].some((option) => option.value);
         byId('chat-hint').hidden = list.children.length > 0 || !model.value;
@@ -663,7 +667,7 @@
 
     const AUTOMATIC = 'This conversation comes close to the limit of the model.';
 
-    async function writeSummary(turn, conversation, card, signal) {
+    async function writeSummary(turn, card, signal) {
         const response = await post({ ...asked(turn.model), ...chatRequest(turn), summarize: true }, signal);
         await check(response);
         let text = '';
@@ -684,7 +688,7 @@
         const card = globalThis.summaryCard(list, why);
         goToBottom();
         try {
-            const summary = await writeSummary(turn, conversation, card, signal);
+            const summary = await writeSummary(turn, card, signal);
             signal.throwIfAborted();
             const item = { role: 'summary', text: summary.text };
             conversation.splice(0, summary.count, item);
