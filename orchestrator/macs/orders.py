@@ -30,7 +30,7 @@ from orchestrator.mtp_draft_validation import resolve_draft_model_directory
 from orchestrator.protection import keep_protection
 from orchestrator.server_config_schema import validate_and_normalize_server_config
 from orchestrator.server_manager import LaunchMode, request_instance_stop
-from orchestrator.specialized_models import MOST, TOOL_FIELDS, checked_specialized, keep_tools, tools_of
+from orchestrator.specialized_models import MOST, checked_specialized, keep_tools, without_what_stays_here
 
 logger = logging.getLogger(__name__)
 
@@ -203,13 +203,18 @@ def ask_specialized(row: InferenceInstance, items: Any) -> None:
     config = {**config, "specialized": checked}
     validate_instance_gateway_aliases(config, row.model_name)
     # Before the answer: a renamed model is never seen without its rules.
-    row.elsewhere["renamed"] = [
-        {"name": item["name"], "protection": item.get("protection") or [], **tools_of(item)} for item in checked
-    ]
+    before = row.elsewhere
+    _write_elsewhere(row, {**before, "renamed": checked})
+    try:
+        _post_to_model(row, "specialized", {"items": list(map(without_what_stays_here, items))})
+    except Refused:
+        _write_elsewhere(row, before)
+        raise
+
+
+def _write_elsewhere(row: InferenceInstance, elsewhere: dict[str, Any]) -> None:
+    row.elsewhere = elsewhere
     row.save(update_fields=["elsewhere"])
-    here = {"protection", "summarize", *TOOL_FIELDS}
-    sent = [{name: value for name, value in item.items() if name not in here} for item in items]
-    _post_to_model(row, "specialized", {"items": sent})
 
 
 def tell(copy: InferenceInstance, leader: InferenceInstance) -> copies.Told | None:

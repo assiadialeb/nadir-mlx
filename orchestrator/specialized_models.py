@@ -134,6 +134,11 @@ def tools_of(item: dict[str, Any]) -> dict[str, Any]:
     return {key: item[key] for key in TOOL_FIELDS if item.get(key)}
 
 
+def without_what_stays_here(item: dict[str, Any]) -> dict[str, Any]:
+    """What a Mac says to another one about a specialized model: each has its own rules, tools and summaries."""
+    return {key: value for key, value in item.items() if key not in ("protection", "summarize", *TOOL_FIELDS)}
+
+
 def keep_tools(items: list[dict[str, Any]], before: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The same names, with the tools that each one had: a Mac never chooses those of another one."""
     known = {str(item["name"]).casefold(): tools_of(item) for item in before}

@@ -238,3 +238,56 @@ def test_ac4_the_helper_keeps_its_own_rules_and_summaries(helper):
 @pytest.mark.ac("AC5")
 def test_ac5_what_stays_there_is_said(managed, boss):
     assert "are on the page of Laptop." in page_text(boss)
+
+
+# --- Two names that change places (MLX-259) ---
+
+
+def _rules(row):
+    return {item["name"]: (item.get("protection"), item.get("servers")) for item in row.server_config["specialized"]}
+
+
+@pytest.fixture()
+def swapped(managed, boss, monkeypatch):
+    """The user gave each of two models the name of the other one. What the helper then announces."""
+    legal, sales = SPECIAL, {"name": "sales", "system_prompt": "You sell."}
+    row = announce(managed, specialized=[legal, sales])
+    for item, rule, server in zip(row.server_config["specialized"], ("secrets", "personal"), ("notes", "files"), strict=True):
+        item.update(protection=[rule], servers=[server])
+    row.save()
+    says(monkeypatch)
+    asked = [{**legal, "name": "sales", "was": "legal", "servers": ["notes"]}, {**sales, "name": "legal", "was": "sales", "servers": ["files"]}]
+    assert change(boss, row, asked).json() == {}
+    return [{**legal, "name": "sales"}, {**sales, "name": "legal"}]
+
+
+@pytest.mark.ticket("MLX-259")
+@pytest.mark.ac("MLX-259:AC1")
+@pytest.mark.ac("MLX-259:AC2")
+def test_two_names_that_change_places_keep_their_rules_and_tools(managed, swapped):
+    # Its Mac can still announce the names as they were before the change.
+    announce(managed, specialized=[SPECIAL, {"name": "sales", "system_prompt": "You sell."}])
+    for _ in range(2):
+        row = announce(managed, specialized=swapped)
+        assert "renamed" not in row.elsewhere
+        assert _rules(row) == {"sales": (["secrets"], ["notes"]), "legal": (["personal"], ["files"])}
+
+
+@pytest.mark.ticket("MLX-259")
+@pytest.mark.ac("MLX-259:AC2")
+def test_a_rule_changed_after_that_is_kept(managed, swapped):
+    row = announce(managed, specialized=swapped)
+    row.server_config["specialized"][0]["protection"] = ["secrets", "personal"]
+    row.save()
+    assert _rules(announce(managed, specialized=swapped))["sales"][0] == ["secrets", "personal"]
+
+
+@pytest.mark.ticket("MLX-259")
+@pytest.mark.ac("MLX-259:AC2")
+def test_a_change_that_its_mac_refuses_changes_no_rule(managed, boss, monkeypatch):
+    row = announce(managed, specialized=[SPECIAL])
+    row.server_config["specialized"][0].update(protection=["secrets"], servers=["notes"])
+    row.save()
+    says(monkeypatch, 409, detail="Busy.")
+    assert change(boss, row, [{**SPECIAL, "servers": ["files"]}]).json()["error"] == "Laptop: Busy."
+    assert _rules(announce(managed, specialized=[SPECIAL])) == {"legal": (["secrets"], ["notes"])}
