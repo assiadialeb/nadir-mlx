@@ -10,6 +10,7 @@ from typing import Any
 
 from orchestrator import engine_mtp, engine_sampling
 from orchestrator.model_utils import requires_relaxed_weight_loading
+from orchestrator.model_code import refuse_model_code
 from orchestrator.tokenizer_compat import install_auto_fix_mistral_regex
 
 
@@ -142,6 +143,7 @@ def _configure_prompt_cache(max_bytes: str | None) -> None:
 
 
 def main() -> None:
+    refuse_model_code(sys.argv)
     install_auto_fix_mistral_regex()
 
     argv = sys.argv[1:]

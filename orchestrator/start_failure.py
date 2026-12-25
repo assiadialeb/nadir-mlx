@@ -10,6 +10,7 @@ from pathlib import Path
 
 from django.conf import settings
 
+from orchestrator.model_code import REFUSAL
 from orchestrator.protection_finders import find_secrets
 
 # Written by Nadir itself in the log of a model, when the engine says nothing.
@@ -40,6 +41,11 @@ _REASONS = (
         "architecture", "Nadir does not know this kind of model yet.",
         "A new version of Nadir may know it. Or get another version of this model in Discover.",
         re.compile(r"model type .+ not supported|does not support model type|no module named 'mlx_(?:lm|vlm)\.models\.|unsupported image model folder", re.I),
+    ),
+    Reason(
+        "code", "This model needs to run its own code.",
+        "Choose another version of it in Discover. If you trust its author, a chat model has “Allow the code of the model” in Options….",
+        re.compile(rf"{re.escape(REFUSAL)}|requires a custom module|trust_remote_code=True", re.I),
     ),
     Reason(
         "files", "Some files of this model are missing or damaged.",

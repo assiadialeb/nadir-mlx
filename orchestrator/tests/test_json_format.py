@@ -234,6 +234,7 @@ def test_the_launchers_install_the_format(monkeypatch) -> None:
     monkeypatch.setitem(sys.modules, "mlx_lm.server", server)
     monkeypatch.setitem(sys.modules, "mlx_lm.tokenizer_utils", SimpleNamespace(_infer_thinking="thinking"))
     monkeypatch.setattr(mlx_launcher, "install_auto_fix_mistral_regex", lambda: None)
+    monkeypatch.setattr(mlx_launcher, "refuse_model_code", lambda _argv: None)
     monkeypatch.setattr(sys, "argv", ["launcher"])
     installed: list[tuple] = []
     monkeypatch.setattr(json_format, "install_in_mlx_lm", lambda *parts: installed.append(parts))
