@@ -49,6 +49,7 @@ from orchestrator.gateway.services.protected_chat import ask_model
 from orchestrator.gateway.thinking_control import kwargs_from_anthropic
 
 COUNT_TOKENS_PATH = "/v1/messages/count_tokens"
+_COUNTED_FIELDS = ("messages", "system", "tools", "tool_choice", "max_tokens")
 _COUNT_TIMEOUT_SECONDS = 10.0
 
 logger = logging.getLogger(__name__)
@@ -123,8 +124,24 @@ def _with_instructions(body: dict[str, Any], instructions: str) -> dict[str, Any
     return {**body, "system": [{"type": "text", "text": instructions}, *blocks]}
 
 
+def _has_image_address(content: Any) -> bool:
+    """Whether an image is given by its address, at any depth: a tool can give one too."""
+    if isinstance(content, list):
+        return any(map(_has_image_address, content))
+    if not isinstance(content, dict):
+        return False
+    if content.get("type") == "image":
+        return content["source"]["type"] != "base64"
+    return _has_image_address(content.get("content"))
+
+
 async def _count_with_the_model(target: GatewayTarget, body: dict[str, Any], headers: Any) -> int | None:
-    request = {**readable_request(body), "model": target.upstream_model}
+    readable = readable_request(body)
+    # The engine would open the address of an image itself (MLX-237): then the guess is enough.
+    if _has_image_address(readable["messages"]):
+        return None
+    request = {field: readable[field] for field in _COUNTED_FIELDS if readable.get(field) is not None}
+    request["model"] = target.upstream_model
     # Said as in a real request: without it, the engine would take its own setting.
     request["thinking"] = body.get("thinking") or {"type": "disabled"}
     try:

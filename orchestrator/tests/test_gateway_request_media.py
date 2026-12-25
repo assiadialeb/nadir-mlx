@@ -17,7 +17,7 @@ from orchestrator.gateway.services import request_media
 from orchestrator.gateway.services.request_media import is_public, with_media_inside
 from orchestrator.image_assets import record_image_owner, store_image_png
 from orchestrator.tests import fake_engine
-from orchestrator.tests.fake_engine import TEXT, gateway
+from orchestrator.tests.fake_engine import MULTIMODAL, TEXT, gateway
 
 pytestmark = [pytest.mark.ticket("MLX-237"), pytest.mark.django_db]
 
@@ -247,3 +247,25 @@ def test_ac6_a_search_model_that_reads_images_receives_a_text():
     assert received == {"images": None, "text": ["/etc/hosts"], "padding": True}
     plain = object()
     assert for_texts(plain) is plain
+
+
+@pytest.mark.ac("AC1")
+def test_ac1_counting_opens_nothing_either(engine, monkeypatch):
+    running = SimpleNamespace(running_targets={"demo": MULTIMODAL})
+    monkeypatch.setattr("orchestrator.gateway.services.anthropic_proxy.get_route_snapshot", lambda: running)
+    engine.counted = httpx.Response(200, json={"input_tokens": 321})
+
+    def count(source):
+        image = {"type": "image", "source": source}
+        call = {"type": "tool_use", "id": "a", "name": "look", "input": {}}
+        messages = [
+            {"role": "user", "content": "Look"}, {"role": "assistant", "content": [call]},
+            {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "a", "content": [image]}]},
+        ]
+        body = {"model": "demo", "messages": messages, "draft_model": "someone/else"}
+        return gateway().post("http://testserver/v1/messages/count_tokens", json=body).json()["input_tokens"]
+
+    assert count({"type": "url", "url": "http://127.0.0.1:11400/a.png"}) != 321
+    assert engine.requests == []
+    assert count({"type": "base64", "media_type": "image/png", "data": SOUND}) == 321
+    assert "draft_model" not in engine.sent
