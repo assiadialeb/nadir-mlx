@@ -18,10 +18,9 @@ from .pdf_pages import pages_of
 from .playground import MAX_TOKENS_LIMIT, MOST_IMAGES, chat_request, chosen_model, playground_models, stream_answer
 from .playground_images import QUALITIES, SIZES, image_request, make_image
 from .playground_summary import needs_summary, summarize
-from .playground_tools import MOST_CALLS, can_use_tools, run_call
+from .playground_tools import MOST_CALLS, run_call
 from .playground_voice import DESCRIPTIONS, LANGUAGES, MOST_SOUND_BYTES, VOICES, sound_request, speak, speech_request, transcribe
 from .skills import all_skills
-from .voice_options import is_described, own_voices
 
 # Thirty scanned pages (33 MB) and a long conversation. Or a sound file.
 _MOST_BYTES = 40 * 1024 * 1024
@@ -33,14 +32,8 @@ _TOOLS_REFUSED = "Only an administrator can let a model use tools."
 @require_GET
 def playground_view(request: HttpRequest) -> HttpResponse:
     models = [
-        {
-            **model,
-            "kind": model_kind(model["mode"])["kind"],
-            "can_use_tools": model["mode"] in ("TEXT", "MULTIMODAL") and can_use_tools(model["folder"]),
-        }
-        for model in playground_models()
+        {**model, "kind": model_kind(model["mode"])["kind"]} for model in playground_models()
     ]
-    own = {model["folder"]: own_voices(model["folder"]) for model in models if model["mode"] == "TTS"}
     chosen = request.GET.get("model", "")
     return render(request, "orchestrator/playground.html", {
         "models": models,
@@ -53,8 +46,8 @@ def playground_view(request: HttpRequest) -> HttpResponse:
         "sizes": SIZES,
         "qualities": QUALITIES,
         "voices": VOICES,
-        "own_voices": {folder: voices for folder, voices in own.items() if voices is not None},
-        "described": [folder for folder in own if is_described(folder)],
+        "own_voices": {model["folder"]: model["voices"] for model in models if model["voices"] is not None},
+        "described": [model["folder"] for model in models if model["is_described"]],
         "descriptions": DESCRIPTIONS,
         "longest_description": LONGEST_DESCRIPTION,
         "languages": LANGUAGES,

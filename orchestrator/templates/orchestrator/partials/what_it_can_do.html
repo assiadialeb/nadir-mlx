@@ -1,0 +1,10 @@
+<section>
+    <h3 class="group-title">What it can do</h3>
+    <div class="card mb-2">
+        {% for item in row.check.rows %}<div class="setting"><span>{{ item.label }}</span><span class="text-right {% if item.result is None %}text-slate-500{% elif not item.result %}text-amber-700{% endif %}">{{ item.word }}</span></div>{% endfor %}
+    </div>
+    <p class="text-xs text-slate-500 mb-2">{% if row.check.is_waiting %}Nadir checks it when nobody uses it for 10 seconds. It takes one minute at most.{% elif row.check.at %}Checked on {{ row.check.at|date:"M j, H:i" }} with a few short questions. This is only information: it blocks nothing.{% elif row.check.can_ask %}Not checked yet.{% else %}Not checked yet. Turn the model on to check it.{% endif %}</p>
+    {% if can_change and row.check.can_ask and not row.check.is_waiting %}
+    <form method="POST" action="{{ check_url }}">{% csrf_token %}<button type="submit" class="btn w-full">{% if row.check.at %}Check Again{% else %}Check Now{% endif %}</button></form>
+    {% endif %}
+</section>

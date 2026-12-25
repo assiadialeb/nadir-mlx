@@ -14,19 +14,23 @@ from typing import Any
 import httpx
 from django.db import connection
 from django.db.models import F
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
+from orchestrator.gateway_aliases import validate_instance_gateway_aliases
 from orchestrator.instance_background import restart_instance_in_background
-from orchestrator.instance_changes import change_lifecycle, change_options, change_when_not_in_use
+from orchestrator.instance_changes import change_lifecycle, change_options, change_when_not_in_use, edit_specialized
 from orchestrator.lifecycle_selectors import LIFECYCLE_MODE_MANUAL, is_on_demand_lifecycle
 from orchestrator.macs import copies, links
 from orchestrator.macs.identity import LinkError
+from orchestrator.model_check import ask_check
 from orchestrator.model_lifecycle import delete_installed_model
 from orchestrator.model_utils import get_folder_name
 from orchestrator.models import InferenceInstance, MacLink
 from orchestrator.mtp_draft_validation import resolve_draft_model_directory
+from orchestrator.protection import keep_protection
 from orchestrator.server_config_schema import validate_and_normalize_server_config
 from orchestrator.server_manager import LaunchMode, request_instance_stop
+from orchestrator.specialized_models import MOST, checked_specialized
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +48,11 @@ class Order(StrEnum):
     START = "start"
     STOP = "stop"
     DELETE = "delete"
+    CHECK = "check"
+
+
+class Specialized(BaseModel):
+    items: list[dict[str, Any]] = Field(max_length=MOST)
 
 
 class Settings(BaseModel):
@@ -71,6 +80,9 @@ def obey(number: int, order: Order) -> None:
         delete_installed_model(row.model_name)
     elif order == Order.START:
         _start(row)
+    elif order == Order.CHECK:
+        if not ask_check(row):
+            raise ValueError("Turn this model on first. Only a model that chats can be checked.")
     else:
         _stop(row)
 
@@ -88,6 +100,21 @@ def change(number: int, settings: Settings) -> None:
         change_when_not_in_use(row, config.get("ops") or {})
         return
     change_options(row, port=None, launch_mode=settings.mode, server_config=config, restart=settings.restart)
+
+
+def specialize(number: int, asked: Specialized) -> None:
+    """Same errors as ``obey``. The rules for its own apps and the summaries stay those of this Mac."""
+    row = _row(number)
+    logger.info("The main Mac asks: specialized models %s", row.model_name)
+
+    def change(before: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        summarized = {item["name"].casefold() for item in before if item.get("summarize")}
+        return [
+            {**item, "summarize": str(item.get("was") or item.get("name") or "").casefold() in summarized}
+            for item in asked.items
+        ]
+
+    edit_specialized(row, change)
 
 
 def _needs_restart(config: dict[str, Any], stored: dict[str, Any]) -> bool:
@@ -153,6 +180,33 @@ def ask(row: InferenceInstance, order: Order) -> None:
 def ask_settings(row: InferenceInstance, settings: Settings) -> None:
     """Same errors as ``ask``."""
     _post_to_model(row, "settings", settings.model_dump())
+
+
+def ask_lifecycle(row: InferenceInstance, mode: str, idle_minutes: str) -> None:
+    """What the model does when it is not used. Nothing restarts. Same errors as ``ask``."""
+    config = {name: value for name, value in row.server_config.items() if name not in KEPT}
+    config["ops"] = {**(config.get("ops") or {}), "lifecycle_mode": mode, **({"idle_minutes": idle_minutes} if idle_minutes else {})}
+    ask_settings(row, Settings(mode=row.launch_mode, config=config, restart=False))
+
+
+def ask_specialized(row: InferenceInstance, items: Any) -> None:
+    """Replace the specialized models of a model of another Mac.
+
+    Raises:
+        ValueError: refused here, with the reason for the user.
+        LinkError: refused there, or no answer.
+    """
+    config = row.server_config
+    names = [config.get("model_id") or row.model_name, *(config.get("gateway_aliases") or [])]
+    kept = keep_protection(items, config.get("specialized") or [], config.get("protection") or [])
+    checked = [{**item, "summarize": False} for item in checked_specialized(kept, names)]
+    config = {**config, "specialized": checked}
+    validate_instance_gateway_aliases(config, row.model_name)
+    # Before the answer: a renamed model is never seen without its rules.
+    row.elsewhere["renamed"] = [{"name": item["name"], "protection": item.get("protection") or []} for item in checked]
+    row.save(update_fields=["elsewhere"])
+    sent = [{name: value for name, value in item.items() if name not in ("protection", "summarize")} for item in items]
+    _post_to_model(row, "specialized", {"items": sent})
 
 
 def tell(copy: InferenceInstance, leader: InferenceInstance) -> copies.Told | None:

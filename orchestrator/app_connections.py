@@ -18,7 +18,7 @@ from orchestrator.gateway.middleware import DOCKER_HOST
 from orchestrator.lifecycle_selectors import is_on_demand_lifecycle
 from orchestrator.model_utils import instance_reads_images
 from orchestrator.models import InferenceInstance
-from orchestrator.playground_tools import can_use_tools
+from orchestrator.playground_tools import uses_tools
 from orchestrator.secret_store import GATEWAY_KEY_NAME, is_configured
 from orchestrator.security_utils import is_loopback_bind_host
 from orchestrator.skills import context_tokens
@@ -305,7 +305,7 @@ def connection_for(instance: InferenceInstance, name: str, address: str) -> Conn
         key=KEY_PLACEHOLDER if is_configured(GATEWAY_KEY_NAME) else NO_KEY,
         longest_answer=longest or values_in_use(instance.model_name, instance.server_config)["max_tokens"]["value"],
         context=context_tokens(instance),
-        has_tools=can_use_tools(instance.model_name),
+        has_tools=uses_tools(instance),
         sees_images=instance_reads_images(instance),
     )
 

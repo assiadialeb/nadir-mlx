@@ -29,7 +29,7 @@
             <label class="setting"><span>Temperature<span class="setting-help">Low is steady, high is inventive.</span></span><input type="number" name="temperature" min="0" max="2" step="any" placeholder="Auto" class="field w-24"></label>
             <label class="setting"><span>Longest answer (tokens)</span><input type="number" name="max_tokens" min="1" max="131072" placeholder="Auto" class="field w-24"></label>
             <label class="setting"><span>Reasoning<span class="setting-help">Slower, and better on hard questions.</span></span><select name="reasoning" class="field"><option value="">Auto</option></select></label>
-            <label class="setting"><span>Summarize long conversations<span class="setting-help">Near the limit of the model, a summary replaces the first messages. It loses details and takes time.</span></span><input type="checkbox" role="switch" class="switch" name="summarize"></label>
+            <label class="setting" data-only-here><span>Summarize long conversations<span class="setting-help">Near the limit of the model, a summary replaces the first messages. It loses details and takes time.</span></span><input type="checkbox" role="switch" class="switch" name="summarize"></label>
         </details>
         <button type="button" class="details-link text-rose-600 border-t border-slate-200" data-remove>Remove</button>
     </fieldset>

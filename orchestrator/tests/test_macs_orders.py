@@ -82,7 +82,7 @@ def test_ac8_nothing_is_done_without_the_permission(helper, done):
     assert helper.get("/state").json()["may_manage"] is True
     MacLink.objects.update(may_manage=False)  # Taken back while the port is open.
     assert helper.get("/state").json()["may_manage"] is False
-    assert [helper.post(f"/models/{row.pk}/{order}").status_code for order in orders.Order] == [403] * 3
+    assert [helper.post(f"/models/{row.pk}/{order}").status_code for order in orders.Order] == [403] * len(orders.Order)
     assert helper.post(f"/models/{row.pk}/settings", json=asked()).status_code == 403
     assert done == []
 

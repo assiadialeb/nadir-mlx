@@ -6,12 +6,14 @@ import json
 from typing import Any
 
 from orchestrator.gateway_aliases import instance_gateway_aliases
-from orchestrator.lifecycle_selectors import is_on_demand_lifecycle
+from orchestrator.lifecycle_selectors import enrich_instance_lifecycle_ui, is_on_demand_lifecycle
 from orchestrator.macs import copies
 from orchestrator.macs.engines import has_same_files, what_differs
 from orchestrator.macs.orders import KEPT
+from orchestrator.model_check import check_summary
 from orchestrator.model_rows import STATES, model_kind
 from orchestrator.models import InferenceInstance, MacLink
+from orchestrator.playground import can_try
 from orchestrator.server_config_schema import ALL_FIELD_SPECS, OPS_FIELDS
 
 Row = dict[str, Any]
@@ -85,6 +87,7 @@ def _options(model: InferenceInstance, kept: list[str]) -> Row:
 
 def _row(model: InferenceInstance) -> Row:
     state, dot = _state(model)
+    enrich_instance_lifecycle_ui(model)
     names = instance_gateway_aliases(model)
     return {
         "key": f"mac-{model.pk}",
@@ -98,6 +101,8 @@ def _row(model: InferenceInstance) -> Row:
         "dot": dot,
         "is_on": dot in ("ready", "busy"),
         "can_manage": _can_manage(model),
+        "check": check_summary(model, {}),
+        "can_try": can_try(model),
         **model_kind(model.launch_mode, reads_images=model.facts["reads_images"]),
     }
 

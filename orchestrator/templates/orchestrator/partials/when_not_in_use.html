@@ -1,0 +1,15 @@
+<form method="POST" action="{{ lifecycle_url }}" data-lifecycle-form>
+    {% csrf_token %}
+    <h3 class="group-title" id="idle-{{ row.key }}">When not in use</h3>
+    <div class="card" role="radiogroup" aria-labelledby="idle-{{ row.key }}">
+        {% for value, label, meaning in lifecycle_choices %}
+        <label class="setting">
+            <span>{{ label }}<span class="setting-help">{{ meaning }}</span></span>
+            <input type="radio" name="lifecycle_mode" value="{{ value }}"{% if server.lifecycle_mode == value %} checked{% endif %}{% if not can_change %} disabled{% endif %}>
+        </label>
+        {% endfor %}
+        {% if server.lifecycle_on_demand %}
+        <label class="setting"><span>Sleep after</span><span class="flex items-center gap-2"><input type="number" name="idle_minutes" min="5" max="1440" value="{{ server.idle_minutes_display }}" class="field w-20"{% if not can_change %} disabled{% endif %}><span class="text-slate-500">minutes</span></span></label>
+        {% endif %}
+    </div>
+</form>

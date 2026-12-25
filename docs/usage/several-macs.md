@@ -19,7 +19,7 @@ macOS can ask two questions: to accept incoming connections, and to find devices
 Nothing changes in your apps: same address, same keys. The models of the helpers join those of the main Mac, and the **Macs** page shows the state of each one.
 
 - **A model that only a helper has** is closed to all the groups. Open it for a group in **Settings**, then **People**, like any other. Its protection rules and its price are also chosen on the main Mac.
-- **Its names and its instructions** are written on the helper, with its settings. So are its specialized models.
+- **Its names and its instructions** are kept on the helper, with its settings. So are its specialized models. You can change them from the main Mac, with the permission of the helper.
 - **A model on several Macs** has one line in the list, and one group of settings: see [One model on several Macs](#one-model-on-several-macs).
 - **The same name for two different models**: the first Mac keeps it. The other model is not used, and the page says what differs. Rename it, or give both the same files and settings.
 
@@ -53,6 +53,10 @@ On the main Mac, **Models** shows the models of every Mac. Under the name, an ic
 To install a model on a helper, open **Discover** and choose the Mac in **Install on**. The page then says whether each model fits the memory and the free disk of this Mac. Choose **Get**: the helper downloads the model itself, with its own Hugging Face key if it needs one. **Models** shows the progress, and **Discover** shows why a download stopped. When it ends, the model is in the list, off. If another Mac already has this model, the new one takes its settings. Otherwise, choose its **Options…**. Then start it. Open it for your groups in **Settings**, then **People**.
 
 To change its settings, select it, then choose **Options…**. The helper checks them, and applies them. **Direct access**, **Allow the code of the model** and **Summarize long conversations** are only on the page of the helper.
+
+**When not in use** works like for a model of the main Mac: the change is made on the helper, and nothing restarts. **What it can do** shows the checks that the helper made, and **Check Now** asks it for new ones. **Try in Playground** and **Connect an App…** work too.
+
+**Specialized models…** changes their names and instructions on the helper. The protection rules that you chose on the main Mac stay, even with a new name. The log, the technical details, the speed tests and the network options are only on the page of the helper.
 
 To delete a model, select it, then choose **Delete…**. The window names the Mac: the files are deleted there.
 
@@ -110,6 +114,6 @@ Choose **End the Link** on either Mac. The helper closes its port, and the answe
 - Without a link nor a code, nothing listens. With a link, only the helper listens, on the port 11382. `NADIR_LINK_PORT` changes it.
 - The private key of a Mac is encrypted. Its password is in the Keychain.
 - An assistant connected with MCP cannot link Macs, nor let the main Mac manage a helper.
-- The main Mac changes nothing on a helper without its permission. With it, it can only install, start, stop, set and delete models: it sends no command and no path. Each Mac keeps its own Hugging Face key. It can never open a model to the network, nor allow the code of a model.
+- The main Mac changes nothing on a helper without its permission. With it, it can only install, start, stop, check, set and delete models, and change their specialized names: it sends no command and no path. Each Mac keeps its own Hugging Face key. It can never open a model to the network, nor allow the code of a model.
 
 A helper receives the questions of your users to answer them. Put it in the same place, and under the same responsibility, as the main Mac. The full reasons are in [ADR 010](https://github.com/assiadialeb/nadir-mlx/blob/main/adr/010-several-macs.md).
