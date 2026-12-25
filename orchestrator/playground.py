@@ -25,16 +25,17 @@ from orchestrator.models import InferenceInstance
 from orchestrator.playground_tools import (
     MOST_CALLS,
     after_failures,
-    can_use_tools,
     chosen_servers,
     describe_call,
     tools_notice,
     tools_request,
     usable_tools,
+    uses_tools,
 )
 from orchestrator.skills import context_tokens, skills_text
 from orchestrator.specialized_models import SpecializedModel, find_specialized, specialized_models
 from orchestrator.ui_selectors import shown_mode
+from orchestrator.voice_options import has_described_voice, voices_of
 
 # Kinds of models, in the order of the menu.
 MODES = ("TEXT", "MULTIMODAL", "IMAGE", "TTS", "STT")
@@ -73,6 +74,11 @@ def can_try(instance: InferenceInstance) -> bool:
     """A model that answers now, or that wakes up when it is asked. Not one that did not start."""
     if instance.launch_mode not in MODES:
         return False
+    here = [] if instance.mac_id else [instance]
+    return any(map(_can_answer, [*here, *instance.engines_of_helpers()]))
+
+
+def _can_answer(instance: InferenceInstance) -> bool:
     return instance.status == "RUNNING" or is_asleep(instance) or is_waking(instance)
 
 
@@ -87,7 +93,7 @@ def is_waking(instance: InferenceInstance) -> bool:
 
 def playground_models() -> list[dict[str, Any]]:
     """Models of the menu: by kind, then by name."""
-    instances = InferenceInstance.objects.filter(launch_mode__in=MODES).order_by("model_name", "port")
+    instances = InferenceInstance.named().filter(launch_mode__in=MODES).order_by("model_name", "port")
     return [
         choice
         for instance in sorted(instances, key=lambda instance: MODES.index(instance.launch_mode))
@@ -102,11 +108,15 @@ def _choices(instance: InferenceInstance) -> list[dict[str, Any]]:
         "id": instance.pk,
         "key": str(instance.pk),
         "name": instance.model_name,
-        "folder": instance.model_name,
+        # Two Macs can have different files under one name.
+        "folder": f"mac-{instance.pk}" if instance.mac_id else instance.model_name,
         "mode": shown_mode(instance.launch_mode, reads_images=instance_reads_images(instance)),
         "is_asleep": is_asleep(instance),
         "is_waking": is_waking(instance),
         "limit": context_tokens(instance),
+        "can_use_tools": instance.launch_mode in ("TEXT", "MULTIMODAL") and uses_tools(instance),
+        "voices": voices_of(instance) if instance.launch_mode == "TTS" else None,
+        "is_described": instance.launch_mode == "TTS" and has_described_voice(instance),
     }
     return [model, *(
         {**model, "key": f"{instance.pk}:{special.name}", "name": special.name}
@@ -131,7 +141,7 @@ def chat_request(data: dict[str, Any], instance: InferenceInstance) -> dict[str,
     messages = api_messages(
         items,
         sees_images=instance_reads_images(instance),
-        knows_tools=can_use_tools(instance.model_name),
+        knows_tools=uses_tools(instance),
     )
     # At the limit, the model has to answer with what it has.
     has_tools = bool(servers) and calls_left(messages) > 0
@@ -203,7 +213,7 @@ def chosen_model(data: Any) -> InferenceInstance:
         raise ValueError(_UNEXPECTED)
     model_id = data.get("model")
     if isinstance(model_id, int) and not isinstance(model_id, bool):
-        instance = InferenceInstance.objects.filter(pk=model_id, launch_mode__in=MODES).first()
+        instance = InferenceInstance.named().filter(pk=model_id, launch_mode__in=MODES).first()
         if instance is not None:
             return instance
     raise ValueError(_REASONS["model_not_found"])

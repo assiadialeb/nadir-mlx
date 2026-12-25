@@ -300,7 +300,8 @@ def skills_size(names: list[str], instance: InferenceInstance) -> dict[str, Any]
 
 def token_counter(instance: InferenceInstance) -> tuple[Callable[[str], int], bool]:
     """What counts the tokens of a text for this model, and whether it is exact."""
-    counter = _tokenizer(str(resolve_model_dir(instance.model_name) / "tokenizer.json"))
+    # The files of a model of another Mac are there.
+    counter = None if instance.mac_id else _tokenizer(str(resolve_model_dir(instance.model_name) / "tokenizer.json"))
     if counter is None:
         # About four characters for a token, when the model does not say.
         return lambda text: len(text) // 4, False
@@ -319,6 +320,8 @@ def _tokenizer(path: str) -> Any:
 
 def context_tokens(instance: InferenceInstance) -> int | None:
     """The longest conversation this server accepts, or None when it is unknown."""
+    if instance.mac_id:
+        return instance.facts.get("context")
     shape = load_transformer_shape(instance.model_name)
     limits = [(instance.server_config or {}).get("max_kv_size"), shape.max_position_embeddings if shape else None]
     return min((limit for limit in limits if isinstance(limit, int) and limit > 0), default=None)

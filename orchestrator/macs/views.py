@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import json
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from django.contrib import messages
 from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from orchestrator.app_settings import network_addresses
 from orchestrator.gateway.route_cache import clear_gateway_route_cache
@@ -19,6 +20,7 @@ from orchestrator.macs.identity import LinkError
 from orchestrator.macs.load import Load, load_of_this_mac
 from orchestrator.macs.rows import managed_rows
 from orchestrator.models import InferenceInstance, MacLink
+from orchestrator.reasoning_levels import reasoning_choices
 from orchestrator.server_config_schema import config_for_another_mac
 from orchestrator.server_manager import parse_launch_mode
 from orchestrator.settings_views import staff_only
@@ -90,13 +92,13 @@ def order_view(request: HttpRequest, row_id: int, order: str) -> HttpResponse:
     """Start, stop or delete a model of another Mac (MLX-242). That Mac says whether it accepts."""
     if order not in list(orders.Order):
         raise Http404
-    row = get_object_or_404(InferenceInstance.anywhere.select_related("mac"), pk=row_id, mac__isnull=False)
+    row = _model_there(row_id)
     try:
         orders.ask(row, orders.Order(order))
     except LinkError as error:
         messages.error(request, str(error))
     else:
-        done = {"start": "is starting", "stop": "is off", "delete": "is deleted"}[order]
+        done = {"start": "is starting", "stop": "is off", "delete": "is deleted", "check": "will be checked"}[order]
         messages.success(request, f"{row.model_name} {done} on {row.mac.name}.")
     return redirect("servers")
 
@@ -126,9 +128,42 @@ def follow_view(request: HttpRequest, row_id: int) -> HttpResponse:
 
 @staff_only
 @require_POST
+def lifecycle_view(request: HttpRequest, row_id: int) -> HttpResponse:
+    row = _model_there(row_id)
+    try:
+        orders.ask_lifecycle(row, request.POST.get("lifecycle_mode", ""), (request.POST.get("idle_minutes") or "").strip())
+    except LinkError as error:
+        messages.error(request, str(error))
+    return redirect("servers")
+
+
+@staff_only
+@require_http_methods(["GET", "POST"])
+def specialized_view(request: HttpRequest, row_id: int) -> JsonResponse:
+    """The window of the specialized models, for a model of another Mac (MLX-250)."""
+    row = _model_there(row_id)
+    if request.method == "GET":
+        return JsonResponse({
+            "items": row.server_config.get("specialized") or [], "reasoning": reasoning_choices(row), "isElsewhere": True,
+        })
+    try:
+        orders.ask_specialized(row, json.loads(request.body))
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "The page sent an unexpected message. Reload it."}, status=400)
+    except (LinkError, ValueError) as error:
+        return JsonResponse({"error": str(error)}, status=400)
+    return JsonResponse({})
+
+
+def _model_there(row_id: int) -> InferenceInstance:
+    return get_object_or_404(InferenceInstance.anywhere.select_related("mac"), pk=row_id, mac__isnull=False)
+
+
+@staff_only
+@require_POST
 def model_settings_view(request: HttpRequest, row_id: int) -> HttpResponse:
     """The options of a model of another Mac (MLX-242). That Mac checks them, and applies them."""
-    row = get_object_or_404(InferenceInstance.anywhere.select_related("mac"), pk=row_id, mac__isnull=False)
+    row = _model_there(row_id)
     try:
         leader = copies.leader_of(row)
         mode = parse_launch_mode(leader.launch_mode if leader else request.POST.get("launch_mode"))

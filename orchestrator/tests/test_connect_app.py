@@ -30,7 +30,7 @@ def nadir(monkeypatch, settings):
     settings.NADIR_GATEWAY_HOST = "127.0.0.1"
     settings.NADIR_GATEWAY_PORT = 11380
     settings.NADIR_GATEWAY_ALLOWED_HOSTS = ""
-    monkeypatch.setattr(app_connections, "can_use_tools", lambda name: True)
+    monkeypatch.setattr(app_connections, "uses_tools", lambda name: True)
     monkeypatch.setattr(app_connections, "context_tokens", lambda instance: 262_144)
     monkeypatch.setattr("orchestrator.answer_defaults.longest_answer", lambda name, config=None: 8192)
 
@@ -279,7 +279,7 @@ def test_the_window_says_when_no_key_is_needed(page, server, monkeypatch, settin
 @pytest.mark.ac("MLX-203:AC8")
 @pytest.mark.parametrize("app", APPS, ids=lambda app: app.key)
 def test_the_window_warns_and_does_not_block(page, server, monkeypatch, app) -> None:
-    monkeypatch.setattr(app_connections, "can_use_tools", lambda name: False)
+    monkeypatch.setattr(app_connections, "uses_tools", lambda name: False)
     monkeypatch.setattr(app_connections, "context_tokens", lambda instance: 31_999)
     html = ask(page, server, app=app.key)
     assert ("cannot use tools" in html) == (app.key in CODING_APPS)

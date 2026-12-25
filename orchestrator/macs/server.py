@@ -65,6 +65,10 @@ def create_app(link_id: int) -> FastAPI:
     def change(number: int, settings: orders.Settings) -> dict[str, bool]:
         return _done(orders.change, number, settings)
 
+    @app.post("/models/{number}/specialized", dependencies=[Depends(may_manage)])
+    def specialize(number: int, asked: orders.Specialized) -> dict[str, bool]:
+        return _done(orders.specialize, number, asked)
+
     @app.post("/models/{number}/{order}", dependencies=[Depends(may_manage)])
     def manage(number: int, order: orders.Order) -> dict[str, bool]:
         return _done(orders.obey, number, order)

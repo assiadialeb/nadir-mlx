@@ -10,6 +10,7 @@ from orchestrator.audio_models import KOKORO, OTHER, QWEN3_TTS, VOXTRAL, is_voic
 from orchestrator.model_utils import resolve_model_dir
 
 if TYPE_CHECKING:
+    from orchestrator.models import InferenceInstance
     from orchestrator.server_config_schema import ConfigFieldSpec
 
 # Options that a family does not have.
@@ -43,6 +44,18 @@ def is_described(model_name: str) -> bool:
         return is_voice_described(resolve_model_dir(model_name))
     except ValueError:
         return False
+
+
+def voices_of(instance: InferenceInstance) -> qwen3.Choices | None:
+    """``own_voices``, on every Mac."""
+    if not instance.mac_id:
+        return own_voices(instance.model_name)
+    voices = instance.facts.get("voices")
+    return None if voices is None else tuple((value, label) for value, label in voices)
+
+
+def has_described_voice(instance: InferenceInstance) -> bool:
+    return bool(instance.facts.get("is_described")) if instance.mac_id else is_described(instance.model_name)
 
 
 def fields_of_family(

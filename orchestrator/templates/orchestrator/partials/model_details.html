@@ -62,34 +62,13 @@
     {% include 'orchestrator/partials/where_it_runs.html' %}
 
     {% if server %}
-    <form method="POST" action="{% url 'lifecycle' server.pk %}" data-lifecycle-form>
-        {% csrf_token %}
-        <h3 class="group-title" id="idle-{{ row.key }}">When not in use</h3>
-        <div class="card" role="radiogroup" aria-labelledby="idle-{{ row.key }}">
-            {% for value, label, meaning in lifecycle_choices %}
-            <label class="setting">
-                <span>{{ label }}<span class="setting-help">{{ meaning }}</span></span>
-                <input type="radio" name="lifecycle_mode" value="{{ value }}"{% if server.lifecycle_mode == value %} checked{% endif %}>
-            </label>
-            {% endfor %}
-            {% if server.lifecycle_on_demand %}
-            <label class="setting"><span>Sleep after</span><span class="flex items-center gap-2"><input type="number" name="idle_minutes" min="5" max="1440" value="{{ server.idle_minutes_display }}" class="field w-20"><span class="text-slate-500">minutes</span></span></label>
-            {% endif %}
-        </div>
-    </form>
+    {% url 'lifecycle' server.pk as lifecycle_url %}
+    {% include 'orchestrator/partials/when_not_in_use.html' with can_change=True %}
     {% endif %}
 
     {% if row.check %}
-    <section>
-        <h3 class="group-title">What it can do</h3>
-        <div class="card mb-2">
-            {% for item in row.check.rows %}<div class="setting"><span>{{ item.label }}</span><span class="text-right {% if item.result is None %}text-slate-500{% elif not item.result %}text-amber-700{% endif %}">{{ item.word }}</span></div>{% endfor %}
-        </div>
-        <p class="text-xs text-slate-500 mb-2">{% if row.check.is_waiting %}Nadir checks it when nobody uses it for 10 seconds. It takes one minute at most.{% elif row.check.at %}Checked on {{ row.check.at|date:"M j, H:i" }} with a few short questions. This is only information: it blocks nothing.{% elif row.check.can_ask %}Not checked yet.{% else %}Not checked yet. Turn the model on to check it.{% endif %}</p>
-        {% if row.check.can_ask and not row.check.is_waiting %}
-        <form method="POST" action="{% url 'check_model' server.pk %}">{% csrf_token %}<button type="submit" class="btn w-full">{% if row.check.at %}Check Again{% else %}Check Now{% endif %}</button></form>
-        {% endif %}
-    </section>
+    {% url 'check_model' server.pk as check_url %}
+    {% include 'orchestrator/partials/what_it_can_do.html' with can_change=True %}
     {% endif %}
 
     <div class="card">

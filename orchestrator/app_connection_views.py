@@ -28,7 +28,7 @@ def _instance(request: HttpRequest) -> InferenceInstance:
     """The server of the model. A model that never ran has none yet: it will get these names."""
     server = request.POST.get("server", "")
     if server.isdigit():
-        return get_object_or_404(InferenceInstance, pk=int(server), launch_mode__in=CHAT_MODES)
+        return get_object_or_404(InferenceInstance.named(), pk=int(server), launch_mode__in=CHAT_MODES)
     model, mode = request.POST.get("model", ""), request.POST.get("mode", "")
     if mode not in CHAT_MODES or model not in get_downloaded_models():
         raise Http404

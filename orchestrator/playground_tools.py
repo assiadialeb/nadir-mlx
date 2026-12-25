@@ -57,6 +57,10 @@ def can_use_tools(model_name: str) -> bool:
         return False
 
 
+def uses_tools(instance: InferenceInstance) -> bool:
+    return bool(instance.facts.get("uses_tools")) if instance.mac_id else can_use_tools(instance.model_name)
+
+
 @lru_cache(maxsize=1)
 def _tools() -> dict[str, Tool]:
     return {tool.name: tool for tool in async_to_sync(mcp.list_tools)()}
@@ -109,7 +113,7 @@ def chosen_servers(data: dict[str, Any], instance: InferenceInstance) -> list[st
     missing = set(servers) - {NADIR} - {server.name for server in all_servers() if server.is_on}
     if missing:
         raise ValueError(f"The MCP server {min(missing)[:40]} is off, or no longer there. Reload the page.")
-    if servers and not can_use_tools(instance.model_name):
+    if servers and not uses_tools(instance):
         raise ValueError("This model cannot use tools. Turn them off in Options, or choose another model.")
     return servers
 

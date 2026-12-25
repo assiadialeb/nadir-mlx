@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Iterable
+from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, BinaryIO, Literal
@@ -16,18 +17,22 @@ from typing import Any, BinaryIO, Literal
 from django.db import transaction
 from pydantic import BaseModel, Field, field_validator
 
+from orchestrator.answer_defaults import CHAT_MODES
 from orchestrator.gateway.identity import identity_of
 from orchestrator.gateway.selectors import _gateway_target_from_instance
 from orchestrator.gateway.upstream_concurrency import global_max_concurrent_upstream, resolve_max_concurrent_upstream
 from orchestrator.gateway_aliases import instance_gateway_aliases, validate_gateway_alias_format
 from orchestrator.macs import copies
-from orchestrator.model_check import capabilities, read_checks
+from orchestrator.model_check import capabilities, check_of, read_checks
 from orchestrator.model_utils import instance_reads_images, resolve_model_dir
 from orchestrator.models import GroupModel, InferenceInstance, MacLink
+from orchestrator.playground_tools import uses_tools
 from orchestrator.protection import keep_protection
 from orchestrator.reasoning_levels import reasoning_levels
 from orchestrator.server_config_schema import own_fields_for_ui
+from orchestrator.skills import context_tokens
 from orchestrator.specialized_models import specialized_models
+from orchestrator.voice_options import has_described_voice, voices_of
 
 _MOST = 200
 # Settings that do not change an answer, or that the main Mac decides.
@@ -37,10 +42,20 @@ _FREE = (copies.OWN - {"adapter_path"}) | {
 }
 # Two rows that differ by one of these are two models, whatever their settings.
 _IDENTITY = {"files", "kind", "conversation template"}
+# What the main Mac decides for the model, on every Mac.
+RULES = ("protection", "specialized")
 _READ_WHOLE = ("config.json", "generation_config.json", "tokenizer.json", "tokenizer_config.json", "model_index.json")
 _TEMPLATES = ("chat_template.jinja", "chat_template.json")
 _WEIGHTS = (".safetensors", ".npz")
 _LONGEST_HEADER = 100 * 1024 * 1024
+
+
+class Check(BaseModel):
+    """What the model can really do, as its Mac tried it."""
+
+    results: dict[str, bool | None] = {}
+    at: datetime | None = None
+    is_waiting: bool = False
 
 
 class Facts(BaseModel):
@@ -55,6 +70,12 @@ class Facts(BaseModel):
     places: int | None = None
     # The options of an audio model that are not those of its kind (MLX-242).
     fields: list[dict[str, Any]] | None = None
+    # For the details and the Playground of the main Mac (MLX-250).
+    check: Check | None = None
+    context: int | None = None
+    uses_tools: bool = False
+    voices: tuple[tuple[str, str], ...] | None = None
+    is_described: bool = False
     files: str = ""
     template: str = ""
 
@@ -104,7 +125,16 @@ def _facts(row: InferenceInstance, checks: dict[str, dict[str, Any]]) -> Facts:
         capabilities=capabilities(row, checks), real_names=who.real, has_system_role=who.has_system_role,
         files=files, template=template, places=_places(row),
         fields=own_fields_for_ui([row.model_name]).get(row.launch_mode, {}).get(row.model_name),
+        check=check_of(row, checks), **_for_the_playground(row),
     )
+
+
+def _for_the_playground(row: InferenceInstance) -> dict[str, Any]:
+    if row.launch_mode in CHAT_MODES:
+        return {"context": context_tokens(row), "uses_tools": uses_tools(row)}
+    if row.launch_mode == "TTS":
+        return {"voices": voices_of(row), "is_described": has_described_voice(row)}
+    return {}
 
 
 def _places(row: InferenceInstance) -> int | None:
@@ -159,12 +189,18 @@ def keep_engines(link: MacLink, engines: Iterable[Engine]) -> bool:
         row = known.pop(engine.id, None) or InferenceInstance(mac=link, port=0, problem="Not compared yet.")
         changed |= _update(row, {
             "model_name": engine.folder, "launch_mode": engine.mode, "status": engine.status,
-            "server_config": _with_rules(engine.config, row.server_config if row.pk else engine.config),
+            "server_config": _with_rules(engine.config, _rules_of(row) if row.pk else engine.config),
             "elsewhere": {**row.elsewhere, "id": engine.id, "facts": engine.facts.model_dump(mode="json")},
         })
     for gone in known.values():
         gone.delete()
     return changed or bool(known)
+
+
+def _rules_of(row: InferenceInstance) -> dict[str, Any]:
+    """With those of the names that the user has just changed from this Mac (MLX-250)."""
+    config = row.server_config
+    return {**config, "specialized": [*row.elsewhere.get("renamed", []), *(config.get("specialized") or [])]}
 
 
 def _with_rules(config: dict[str, Any], rules_of: dict[str, Any]) -> dict[str, Any]:
@@ -195,11 +231,11 @@ def compare() -> bool:
     taken = {name.casefold(): row for row in InferenceInstance.objects.order_by("pk") for name in instance_gateway_aliases(row)}
     leaders = {row.pk: row for row in InferenceInstance.objects.all()}
     changed = False
-    for row in InferenceInstance.anywhere.filter(mac__isnull=False).select_related("mac").order_by("mac_id", "pk"):
+    helpers = InferenceInstance.anywhere.filter(mac__isnull=False).select_related("mac").order_by("mac_id", "pk")
+    for row in sorted(helpers, key=lambda row: not _leads(row)):
         names = [name.casefold() for name in instance_gateway_aliases(row)]
         others = list(dict.fromkeys(taken[name] for name in names if name in taken)) or _renamed(row, leaders)
-        problem = next(filter(None, (_difference(row, other) for other in others)), "")
-        same = others[0] if others and not problem else None
+        problem, same = _same_as(row, others)
         held = [] if problem else [name for name in names if not same or taken.get(name) == same]
         if not problem and not same:
             taken.update(dict.fromkeys(names, row))
@@ -211,6 +247,28 @@ def compare() -> bool:
             "server_config": _with_rules(row.server_config, same.server_config or {}) if same else row.server_config,
         })
     return changed
+
+
+def _same_as(row: InferenceInstance, others: list[InferenceInstance]) -> tuple[str, InferenceInstance | None]:
+    """Why this model cannot be used, or the one that it is a copy of."""
+    problem = next(filter(None, (_difference(row, other) for other in others)), "")
+    same = others[0] if others and not problem else None
+    if same and _leads(row):
+        _hand_over(row, same)
+    return problem, same
+
+
+def _leads(row: InferenceInstance) -> bool:
+    return not row.problem and not row.same_as_id
+
+
+def _hand_over(row: InferenceInstance, leader: InferenceInstance) -> None:
+    """This Mac has the model too from now on: it takes the rules and the specialized names that it did not have."""
+    config = leader.server_config or {}
+    given = {name: row.server_config[name] for name in RULES if row.server_config.get(name) and not config.get(name)}
+    if given:
+        leader.server_config = {**config, **given}
+        leader.save(update_fields=["server_config"])
 
 
 def has_same_files(folder: str, row: InferenceInstance) -> bool:

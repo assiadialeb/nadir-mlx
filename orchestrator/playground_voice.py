@@ -16,7 +16,7 @@ from orchestrator.kokoro_voices import KOKORO_LANG_CODES, KOKORO_VOICES
 from orchestrator.models import InferenceInstance
 from orchestrator.playground import model_alias, number_between
 from orchestrator.playground_work import do_work
-from orchestrator.voice_options import is_described, own_voices
+from orchestrator.voice_options import has_described_voice, voices_of
 
 # Languages of the voices, each with its (id, name).
 VOICES = [
@@ -55,10 +55,10 @@ def speech_request(data: dict[str, Any], instance: InferenceInstance) -> dict[st
         raise ValueError(f"This text is too long: {_LONGEST_TEXT} characters at most.")
     # Every browser plays WAV, and it needs no other program.
     request: dict[str, Any] = {"model": model_alias(instance), "input": text, "response_format": "wav"}
-    if is_described(instance.model_name):
+    if has_described_voice(instance):
         return {**request, **_description(data)}
     voice = data.get("voice") or ""
-    own = own_voices(instance.model_name)
+    own = voices_of(instance)
     if voice:
         if voice not in dict(KOKORO_VOICES if own is None else own):
             raise ValueError(_UNEXPECTED)

@@ -190,14 +190,26 @@ def save_check(key: str, results: dict[str, bool | None], *, spent: float, is_do
 # --- For the page and the apps ---
 
 
-def check_summary(instance: InferenceInstance, checks: dict[str, dict[str, Any]]) -> dict[str, Any] | None:
-    """What the page shows; None for a model that does not chat."""
+def check_of(instance: InferenceInstance, checks: dict[str, dict[str, Any]]) -> dict[str, Any] | None:
+    """The result of a model of this Mac; None for a model that does not chat."""
     if instance.launch_mode not in CHAT_MODES:
         return None
     check = checks.get(check_key(instance), {})
-    results = check.get("results") or {}
-    words = {True: "Works", False: "Does not work"}
     waiting = check.get("waiting") or {}
+    return {
+        "results": check.get("results") or {},
+        "at": check.get("at"),
+        "is_waiting": waiting == {"server": instance.pk, "pid": instance.pid} and instance.status == "RUNNING",
+    }
+
+
+def check_summary(instance: InferenceInstance, checks: dict[str, dict[str, Any]]) -> dict[str, Any] | None:
+    """What the page shows; None for a model that does not chat."""
+    check = instance.facts.get("check") if instance.mac_id else check_of(instance, checks)
+    if check is None:
+        return None
+    results = check["results"]
+    words = {True: "Works", False: "Does not work"}
     return {
         "rows": [
             {"label": label, "word": words.get(results.get(name), "Not checked"), "result": results.get(name)}
@@ -205,7 +217,7 @@ def check_summary(instance: InferenceInstance, checks: dict[str, dict[str, Any]]
             if name != IMAGES or instance_reads_images(instance)
         ],
         "at": datetime.fromisoformat(check["at"]) if results else None,
-        "is_waiting": waiting == {"server": instance.pk, "pid": instance.pid} and instance.status == "RUNNING",
+        "is_waiting": check["is_waiting"],
         "can_ask": instance.status == "RUNNING",
     }
 

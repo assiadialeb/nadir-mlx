@@ -30,7 +30,10 @@ def reasoning_levels(model_name: str) -> tuple[str, ...]:
 
 def reasoning_choices(instance: InferenceInstance) -> tuple[str, ...]:
     """What a specialized model can choose: a level, or a switch."""
-    levels = reasoning_levels(instance.model_name) if instance.launch_mode == "MULTIMODAL" else ()
+    if instance.mac_id:
+        levels = tuple(instance.facts["reasoning_levels"])
+    else:
+        levels = reasoning_levels(instance.model_name) if instance.launch_mode == "MULTIMODAL" else ()
     return levels or ("off", "on")
 
 

@@ -1,3 +1,4 @@
+{% with server=row.instance %}
 <div class="space-y-4" data-details="{{ row.key }}" hidden>
     <div class="flex flex-col items-center gap-2 text-center">
         <span class="tile tile--large {{ row.tile_class }}">{% include 'orchestrator/partials/icon.html' with name=row.icon size=32 %}</span>
@@ -14,13 +15,32 @@
             <div class="setting"><span>API</span><code class="text-xs text-slate-500 text-right">{{ row.api_path }}</code></div>
         </div>
         <button type="button" class="btn w-full" data-copy="{{ row.alias }}">{% include 'orchestrator/partials/icon.html' with name='copy' size=13 %}<span>Copy Name</span></button>
+        {% if row.check and not server.problem %}
+        <button type="button" class="btn w-full mt-2" data-connect="{{ row.alias }}" data-model="{{ row.name }}" data-mode="{{ row.mode }}" data-server="{{ server.pk }}">Connect an App…</button>
+        {% endif %}
     </section>
 
     {% include 'orchestrator/partials/where_it_runs.html' %}
 
-    {% if row.can_manage %}
-    <div class="card">
-        <button type="button" class="details-link" data-options="{{ row.name }}" data-mode="{{ row.mode }}" data-server="{{ row.instance.pk }}" data-url="{% url 'macs_model_settings' row.instance.pk %}"{% if row.is_on %} data-on{% endif %}>Options…{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</button>
-    </div>
+    {% url 'macs_lifecycle' server.pk as lifecycle_url %}
+    {% include 'orchestrator/partials/when_not_in_use.html' with can_change=row.can_manage %}
+
+    {% if row.check %}
+    {% url 'macs_order' server.pk 'check' as check_url %}
+    {% include 'orchestrator/partials/what_it_can_do.html' with can_change=row.can_manage %}
     {% endif %}
+
+    <div class="card">
+        {% if row.can_manage %}
+        <button type="button" class="details-link" data-options="{{ row.name }}" data-mode="{{ row.mode }}" data-server="{{ server.pk }}" data-url="{% url 'macs_model_settings' server.pk %}"{% if row.is_on %} data-on{% endif %}>Options…{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</button>
+        {% if row.check %}
+        <button type="button" class="details-link" data-specialized="{% url 'macs_specialized' server.pk %}" data-name="{{ row.name }}">Specialized models…{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</button>
+        {% endif %}
+        {% endif %}
+        {% if row.can_try %}
+        <a href="{% url 'playground' %}?model={{ server.pk }}" class="details-link">Try in Playground{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</a>
+        {% endif %}
+        <p class="p-3 text-xs text-slate-500">Its log, its technical details, its speed tests and its network options are on the page of {{ row.mac.name }}.</p>
+    </div>
 </div>
+{% endwith %}

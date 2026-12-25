@@ -98,7 +98,7 @@ A company wants to manage the models of all its Macs from one page (MLX-242). Ea
 
 - The permission is on the page of the helper, **off by default**. Only an administrator of the helper gives it and takes it back. The main Nadir cannot ask for it, nor MCP. It ends with the link.
 - The helper reads the permission at each order. Without it, the answer is 403 and nothing changes.
-- The orders are a fixed list: **start, stop, delete, set and install a model**. The main Nadir names a model by the number that the helper announced, or by its Hugging Face name to install it. It sends no path, no command and no address.
+- The orders are a fixed list: **start, stop, delete, check, set and install a model, and replace its specialized names**. The main Nadir names a model by the number that the helper announced, or by its Hugging Face name to install it. It sends no path, no command and no address.
 - The helper does the work with the functions of its own page, so with the same checks: settings, memory, disk and names of folders.
 - **A model that needs its own Python code** is never allowed from another Mac: this setting is refused in an order. Only the page of the helper can turn it on.
 - The same for the direct access from the network, for the folder of an adapter, and for the rules and names of its own apps. A model that speeds up another one must already be on the helper: a name of Hugging Face would start a download.

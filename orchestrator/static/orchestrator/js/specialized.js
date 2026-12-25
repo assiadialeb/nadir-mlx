@@ -8,6 +8,7 @@
     const LABELS = { on: 'On', off: 'Off', low: 'Low', high: 'High', max: 'Max' };
     let url = '';
     let levels = [];
+    let isElsewhere = false;
 
     function showError(message) {
         byId('specialized-error').textContent = message;
@@ -26,6 +27,8 @@
         for (const field of FIELDS) box.querySelector(`[name=${field}]`).value = item[field] ?? '';
         box.querySelector('[name=summarize]').checked = item.summarize === true;
         box.querySelector('details').open = ['temperature', 'max_tokens', 'reasoning', 'summarize'].some((field) => item[field] != null);
+        // The summaries need the files of the model.
+        box.querySelector('[data-only-here]').hidden = isElsewhere;
         // A renamed model keeps its protection rules.
         box.dataset.was = item.name ?? '';
         list.append(box);
@@ -59,8 +62,9 @@
         save.disabled = true;
         sheet.showModal();
         try {
-            const { items, reasoning } = await ask();
+            const { items, reasoning, isElsewhere: elsewhere = false } = await ask();
             levels = reasoning;
+            isElsewhere = elsewhere;
             for (const item of items) add(item);
             save.disabled = false;
         } catch (error) {
