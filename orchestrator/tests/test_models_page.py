@@ -336,3 +336,23 @@ def test_the_sidebar_gives_the_address_for_applications(page, settings, monkeypa
     settings.NADIR_GATEWAY_PORT = 11380
     monkeypatch.setattr("orchestrator.templatetags.models_folder.network_addresses", lambda: network)
     assert f'data-copy="{expected}"' in page()
+
+
+@pytest.mark.ticket("MLX-239")
+@pytest.mark.ac("MLX-239:AC1")
+@pytest.mark.ac("MLX-239:AC2")
+def test_a_model_that_reads_images_starts_as_vision(page) -> None:
+    model = _model("Qwen3-VL-4B", "TEXT", "MULTIMODAL", "EMBEDDING")
+
+    assert 'data-start="Qwen3-VL-4B" data-mode="MULTIMODAL"' in page(model)
+    assert model_rows.model_modes(model) == ["MULTIMODAL", "TEXT", "EMBEDDING"]
+
+
+@pytest.mark.ticket("MLX-239")
+@pytest.mark.ac("MLX-239:AC3")
+def test_one_kind_or_a_server_that_exists_do_not_change(page) -> None:
+    _server("Old-VL", launch_mode="TEXT")
+    html = page(_model("Only-text", "TEXT"), _model("Old-VL", "TEXT", "MULTIMODAL"))
+
+    assert 'data-start="Only-text" data-mode="TEXT"' in html
+    assert 'data-options="Old-VL" data-mode="TEXT"' in html
