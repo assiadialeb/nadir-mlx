@@ -12,7 +12,7 @@
             {% regroup models by kind as kinds %}
             {% if is_chosen_gone %}<option value="" selected disabled hidden>Choose a model</option>{% endif %}
             {% for kind in kinds %}<optgroup label="{{ kind.grouper }}">
-                {% for model in kind.list %}<option value="{{ model.key }}" data-mode="{{ model.mode }}" data-name="{{ model.name }}"{% if model.limit %} data-limit{% endif %}{% if model.can_use_tools %} data-tools{% endif %}{% if model.folder in own_voices %} data-voices="{{ model.folder }}"{% endif %}{% if model.is_asleep %} data-asleep{% elif model.is_waking %} data-waking{% endif %}{% if model.key == chosen %} selected{% endif %}>{{ model.name }}{% if model.is_asleep %} (asleep){% elif model.is_waking %} (starting…){% endif %}</option>
+                {% for model in kind.list %}<option value="{{ model.key }}" data-mode="{{ model.mode }}" data-name="{{ model.name }}"{% if model.limit %} data-limit{% endif %}{% if model.can_use_tools %} data-tools{% endif %}{% if model.folder in own_voices %} data-voices="{{ model.folder }}"{% endif %}{% if model.folder in described %} data-described{% endif %}{% if model.is_asleep %} data-asleep{% elif model.is_waking %} data-waking{% endif %}{% if model.key == chosen %} selected{% endif %}>{{ model.name }}{% if model.is_asleep %} (asleep){% elif model.is_waking %} (starting…){% endif %}</option>
                 {% endfor %}</optgroup>
             {% empty %}<option value="">No model</option>
             {% endfor %}
@@ -60,7 +60,14 @@
             </div>
         </div>
         <div class="chat-column card" data-for="speech" hidden>
-            <div class="setting">
+            <div class="setting" id="chat-description-row" hidden>
+                <label for="chat-description" class="setting-name">Description of the voice<span class="setting-help">Age, tone, pace, mood… Empty: the options of the model. The voice changes a little each time.</span></label>
+                <span class="flex-1 space-y-2">
+                    <textarea id="chat-description" rows="3" maxlength="{{ longest_description }}" class="field w-full" placeholder="{{ descriptions.0 }}"></textarea>
+                    <span class="flex flex-wrap gap-2" id="chat-descriptions">{% for text in descriptions %}<button type="button" class="btn text-left">{{ text }}</button>{% endfor %}</span>
+                </span>
+            </div>
+            <div class="setting" id="chat-voice-row">
                 <label for="chat-voice" class="setting-name">Voice<span class="setting-help">Choose one that speaks the language of your text.</span></label>
                 <select id="chat-voice" class="field"><option value="">Auto (the options of the model)</option>{% for language, names in voices %}<optgroup label="{{ language }}">{% for value, label in names %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</optgroup>{% endfor %}{% for folder, names in own_voices.items %}{% if names %}<optgroup label="Every language" data-voices="{{ folder }}">{% for value, label in names %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</optgroup>{% endif %}{% endfor %}</select>
             </div>

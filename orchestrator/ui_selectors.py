@@ -9,6 +9,7 @@ from urllib.parse import urlencode
 
 from django.db.models import Count
 
+from orchestrator.audio_models import refusal as audio_refusal
 from orchestrator.model_registry import (
     get_registry_family,
     load_model_registry,
@@ -392,7 +393,9 @@ def list_installed_models() -> list[dict[str, Any]]:
     for model_name in get_downloaded_models():
         disk_size_bytes = get_model_folder_size_bytes(model_name)
         capabilities = get_model_capabilities(model_name)
-        can_run = any(capabilities.values())
+        is_audio = capabilities["supports_tts"] or capabilities["supports_stt"]
+        refusal = audio_refusal(get_model_path(model_name)) if is_audio else ""
+        can_run = any(capabilities.values()) and not refusal
         models.append(
             {
                 "name": model_name,
@@ -401,6 +404,7 @@ def list_installed_models() -> list[dict[str, Any]]:
                 "disk_size_label": format_disk_size(disk_size_bytes),
                 **capabilities,
                 "has_launch_mode": can_run,
+                "refusal": refusal,
                 "reads_images": model_reads_images(model_name),
                 "support": installed_support(model_name, main_mode(capabilities), can_run=can_run),
                 "model_type": get_model_type(get_model_path(model_name)) or "",

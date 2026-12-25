@@ -6,7 +6,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from orchestrator import qwen3_tts_voices as qwen3
-from orchestrator.audio_models import KOKORO, OTHER, QWEN3_TTS, VOXTRAL, read_audio_model
+from orchestrator.audio_models import KOKORO, OTHER, QWEN3_TTS, VOXTRAL, is_voice_described, read_audio_model
 from orchestrator.model_utils import resolve_model_dir
 
 if TYPE_CHECKING:
@@ -37,6 +37,14 @@ def own_voices(model_name: str) -> qwen3.Choices | None:
     return qwen3.voices_of(resolve_model_dir(model_name)) if family == QWEN3_TTS else ()
 
 
+def is_described(model_name: str) -> bool:
+    """The user describes the voice of this model, in place of a choice in a list."""
+    try:
+        return is_voice_described(resolve_model_dir(model_name))
+    except ValueError:
+        return False
+
+
 def fields_of_family(
     fields: list[ConfigFieldSpec], launch_mode: str, model_name: str | None
 ) -> list[ConfigFieldSpec]:
@@ -44,7 +52,8 @@ def fields_of_family(
     if launch_mode not in ("TTS", "STT"):
         return fields
     family = family_of(model_name, launch_mode)
-    kept = [field for field in fields if field.name not in _UNUSED_FIELDS.get(family, ())]
+    unused = "voice_id" if is_described(model_name or "") else "voice_description"
+    kept = [field for field in fields if field.name != unused and field.name not in _UNUSED_FIELDS.get(family, ())]
     if family != QWEN3_TTS:
         return kept
     folder = resolve_model_dir(model_name or "")

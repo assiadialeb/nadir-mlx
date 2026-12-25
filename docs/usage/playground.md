@@ -29,6 +29,7 @@ If an image takes more than 5 minutes, Nadir gives up: choose a smaller size, or
 Choose a Voice model, write a text and press **Send**: the sound comes with a player.
 
 - **Options** gives the voices of the model, and the speed for Kokoro. A Kokoro voice speaks one language: choose one that speaks the language of your text. The voices of Qwen3-TTS speak every language of the model: the language is chosen in the options of the model, in **Models**.
+- With [Qwen3-TTS VoiceDesign](voice-models.md#qwen3-tts-voicedesign), **Options** has a **Description of the voice** in place of the list. The page keeps your last description.
 - **Save Sound** keeps it on your Mac as a WAV file.
 - A text can have 5,000 characters.
 

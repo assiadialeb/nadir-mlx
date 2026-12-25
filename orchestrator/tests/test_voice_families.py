@@ -146,7 +146,6 @@ def test_a_model_to_download_has_the_right_kind(name, family, capability) -> Non
     ({"model_type": "chatterbox"}, "copies the one of a recording"),
     ({"model_type": "chatterbox_turbo"}, "copies the one of a recording"),
     ({**QWEN_VOICE, "tts_model_type": "base"}, "copies the one of a recording"),
-    ({**QWEN_VOICE, "tts_model_type": "voice_design"}, "needs the description of a voice"),
     ({**QWEN_VOICE, "auto_map": {"AutoModel": "x.Y"}}, "run the code"),
 ])
 def test_a_voice_that_nadir_cannot_use_is_refused_with_the_reason(folder, config, reason) -> None:

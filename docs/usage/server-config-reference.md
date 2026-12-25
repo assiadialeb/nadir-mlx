@@ -129,6 +129,7 @@ A server that already has a value keeps it. Servers created before this change o
 | Field | Type | Description |
 |-------|------|-------------|
 | `voice_id` | string | Default voice when the client omits `voice`. The choices are the voices of the model. |
+| `voice_description` | string | Only for [Qwen3-TTS VoiceDesign](voice-models.md#qwen3-tts-voicedesign), in place of `voice_id`: the voice to use when the client omits `instructions`. |
 | `speaking_rate` | float (0.25–4.0) | Speed multiplier, by steps of 0.05 in the UI. Kokoro only. |
 | `lang_code` | string | Kokoro: phonetic language code (e.g. `a`, `f`). Qwen3-TTS: name of the language (e.g. `french`), or `auto`. |
 
