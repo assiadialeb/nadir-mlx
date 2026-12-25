@@ -38,7 +38,7 @@ def create_app(link_id: int) -> FastAPI:
     @app.get("/state")
     def state() -> dict[str, Any]:
         MacLink.objects.filter(pk=link_id, is_accepted=False).update(is_accepted=True)
-        return {**links.about_me(), "load": my_load(), "engines": my_engines()}
+        return {**links.about_me(), "addresses": links.my_addresses(), "load": my_load(), "engines": my_engines()}
 
     @app.post("/engines/{number}/{path:path}")
     async def use(number: int, path: str, request: Request) -> Response:

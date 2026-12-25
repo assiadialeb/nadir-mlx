@@ -125,7 +125,7 @@ The helper does not apply the rules again. It would need the rules and the value
 - With no helper, no port opens and the path of a request does not change.
 - `cryptography` comes with `mlx-vlm` today: it becomes a direct and pinned dependency.
 - macOS can ask to accept incoming connections on the helper.
-- A cable is advised between the Macs. When a helper has several addresses, the fastest is used.
+- A cable is advised between the Macs. When a helper has several addresses, the fastest is used: it gives them with its state, and the main Mac measures them when they change or when the helper is lost (MLX-240).
 - An image made by a helper travels inside its answer. The main Mac keeps it, and gives the link.
 - A long conversation is not summarized when only a helper has the model: the main Mac would need its files.
 - Second human review for MLX-225 and MLX-226.

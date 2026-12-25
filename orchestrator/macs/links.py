@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import ipaddress
+import re
 import socket
+import subprocess
+from functools import lru_cache
 from typing import Any
 
 import httpx
+import psutil
 from django.db.models import QuerySet
 
 from mlx_orchestrator.version import nadir_version
@@ -16,6 +21,8 @@ from orchestrator.models import MacLink
 PROTOCOL = 1
 _LONGEST_NAME = 60
 _SECONDS = 3.0
+_MOST_ADDRESSES = 16
+_LOCAL_NAME = re.compile(r"[A-Za-z0-9-]{1,63}\.local")
 
 
 def main_link() -> MacLink | None:
@@ -29,6 +36,35 @@ def helpers() -> QuerySet[MacLink]:
 
 def about_me() -> dict[str, Any]:
     return {"protocol": PROTOCOL, "version": nadir_version(), "name": clean_name(socket.gethostname().removesuffix(".local"))}
+
+
+def my_addresses() -> list[str]:
+    """Where the main Mac can find this one: its networks, cables included, and its local name for a new cable."""
+    found = {address.address for card in psutil.net_if_addrs().values() for address in card if address.family == socket.AF_INET}
+    return clean_addresses([*sorted(found), _local_name()])
+
+
+@lru_cache(maxsize=1)
+def _local_name() -> str:
+    try:
+        said = subprocess.run(["/usr/sbin/scutil", "--get", "LocalHostName"], capture_output=True, text=True, timeout=2, check=True)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return f"{said.stdout.strip()}.local"
+
+
+def clean_addresses(given: object) -> list[str]:
+    """Those that another Mac gives. Its certificate is checked at each one, so a wrong address is only useless."""
+    texts = [text for text in given if isinstance(text, str)] if isinstance(given, list) else []
+    return [text for text in texts if _is_address(text)][:_MOST_ADDRESSES]
+
+
+def _is_address(text: str) -> bool:
+    try:
+        address = ipaddress.IPv4Address(text)
+    except ValueError:
+        return bool(_LOCAL_NAME.fullmatch(text))
+    return not (address.is_loopback or address.is_unspecified or address.is_multicast)
 
 
 def clean_name(name: object) -> str:

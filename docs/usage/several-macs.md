@@ -53,6 +53,8 @@ The main Mac asks each helper how it is every two seconds.
 - **An answer that has started** ends with an error. Your app can ask again.
 - **The helper comes back**: it receives requests again, without any action.
 
+- **The address of a helper changes**, for example with a cable that was unplugged: the main Mac tries the other addresses that the helper gave, then its local name. It uses the fastest one, and only a Mac with the certificate of the link.
+
 Keep the helpers awake: in **System Settings**, prevent the automatic sleep. If the main Mac stops, everything stops.
 
 ## Update a Mac

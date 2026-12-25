@@ -588,6 +588,8 @@ class MacLink(models.Model):
     name = models.CharField(max_length=60)
     address = models.CharField(max_length=255)
     port = models.PositiveIntegerField()
+    # Of a helper: all those that it gives, to find it again when ``address`` does not answer any more (MLX-240).
+    addresses = models.JSONField(default=list, blank=True)
     certificate = models.TextField()
     # On a helper: the main Mac has used the link.
     is_accepted = models.BooleanField(default=False)

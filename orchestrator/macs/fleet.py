@@ -40,6 +40,7 @@ logger = logging.getLogger(__name__)
 _LOOK_SECONDS = 2.0
 _ANSWER_SECONDS = 3.0
 _MOST_FAILURES = 2
+_TRIES = 3
 # The Mac or its network stopped. A Mac that is only slow is not replaced.
 _STOPPED = (httpx.NetworkError, httpx.RemoteProtocolError, httpx.ConnectTimeout)
 # The same, when a helper says it of its engine.
@@ -52,6 +53,7 @@ class _Helper:
     link: MacLink
     road: httpx.AsyncHTTPTransport
     failures: int = 0
+    answers: int = 0
     announced: Any = None
     _waits: set[asyncio.Timeout] = field(default_factory=set)
 
@@ -69,6 +71,9 @@ class _Helper:
                     self._waits.discard(wait)
         except TimeoutError as error:
             raise httpx.ReadError("This Mac does not answer any more.") from error
+
+    def has_answered(self) -> None:
+        self.answers -= 1
 
     def stop_waiting(self) -> None:
         while self._waits:
@@ -157,6 +162,8 @@ class _Call(httpx.AsyncByteStream):
             self._helper = helper = self._fleet.helpers.get(_place(url))
             if helper is None or not helper.link.is_here:
                 raise httpx.ConnectError("This Mac is not there.")
+            helper.answers += 1
+            self._held.callback(helper.has_answered)
             road, extensions = helper.road, {**extensions, "timeout": {**extensions.get("timeout", {}), "connect": _ANSWER_SECONDS}}
             headers[PRIORITY_HEADER] = current_request_priority()
             # The key of the engines of this Mac stays on this Mac.
@@ -212,6 +219,8 @@ class Fleet(httpx.AsyncBaseTransport):
     choice: Choice = field(default_factory=Choice)
     here: httpx.AsyncBaseTransport = field(default_factory=lambda: httpx.AsyncHTTPTransport(trust_env=False))
     _told: int | None = None
+    # At their former address: they finish their answers (MLX-240).
+    _leaving: list[_Helper] = field(default_factory=list)
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         call = _Call(self, request)
@@ -227,9 +236,10 @@ class Fleet(httpx.AsyncBaseTransport):
         return shown
 
     async def aclose(self) -> None:
-        for helper in self.helpers.values():
+        for helper in [*self.helpers.values(), *self._leaving]:
             await helper.road.aclose()
         self.helpers.clear()
+        self._leaving.clear()
         await self.here.aclose()
 
     async def follow(self) -> None:
@@ -246,10 +256,27 @@ class Fleet(httpx.AsyncBaseTransport):
 
     async def look(self) -> None:
         """Read the state of every helper, once."""
+        await self._meet()
+        if not self.helpers:
+            return
+        self._told = await _in_thread(tell_requests, self._told)
+        changes = await asyncio.gather(*map(_look_at, list(self.helpers.values())))
+        if any(changes):
+            await self._meet()  # An address can be new.
+        if await _in_thread(engines.compare) or any(changes):
+            await _in_thread(clear_gateway_route_cache)
+
+    async def _meet(self) -> None:
+        """One road to the address of each helper."""
         found = {_place(httpx.URL(links.base_url(link.address, link.port))): link for link in await _in_thread(_helpers)}
         for place in [place for place, helper in self.helpers.items() if found.get(place) != helper.link]:
             helper = self.helpers.pop(place)
-            helper.stop_waiting()
+            self._leaving.append(helper)
+            if helper.link not in found.values():
+                helper.answers = 0
+                helper.stop_waiting()
+        for helper in [helper for helper in self._leaving if not helper.answers]:
+            self._leaving.remove(helper)
             await helper.road.aclose()
         for place, helper in self.helpers.items():
             helper.link = found[place]
@@ -260,12 +287,6 @@ class Fleet(httpx.AsyncBaseTransport):
                 logger.warning("%s cannot be used: %s", found[place].name, error)
                 continue
             self.helpers[place] = _Helper(found[place], httpx.AsyncHTTPTransport(verify=trust, trust_env=False))
-        if not found:
-            return
-        self._told = await _in_thread(tell_requests, self._told)
-        changes = await asyncio.gather(*map(_look_at, list(self.helpers.values())))
-        if await _in_thread(engines.compare) or any(changes):
-            await _in_thread(clear_gateway_route_cache)
 
 
 def _place(url: httpx.URL) -> str:
@@ -286,6 +307,8 @@ def _trust(link: MacLink) -> ssl.SSLContext:
 
 async def _look_at(helper: _Helper) -> bool:
     """Says whether something changed."""
+    if helper.failures >= _MOST_FAILURES and await _move(helper, helper.link.addresses):
+        return True
     try:
         state = await _ask(helper)
         links.check_version(state)
@@ -303,12 +326,41 @@ async def _look_at(helper: _Helper) -> bool:
     if state["engines"] != helper.announced:
         changed = await _in_thread(engines.keep_engines, helper.link, read)
         helper.announced = state["engines"]
-    return await _in_thread(_say_here, helper.link, True) or changed
+    changed = await _in_thread(_say_here, helper.link, True) or changed
+    addresses = links.clean_addresses(state.get("addresses"))
+    return addresses != helper.link.addresses and await _move(helper, addresses) or changed
 
 
-async def _ask(helper: _Helper) -> dict[str, Any]:
+async def _move(helper: _Helper, addresses: list[str]) -> bool:
+    """Use the address that answers the fastest, for example a new cable. Says whether it is another one."""
+    times = await asyncio.gather(*(_time(helper, address) for address in addresses))
+    # A local name must be searched on the network at each connection: only when nothing else answers.
+    answered = [(address.endswith(".local"), time, address) for address, time in zip(addresses, times, strict=True) if time]
+    former = helper.link.address
+    address = min(answered)[2] if answered else former
+    if (address, addresses) != (former, helper.link.addresses):
+        link = MacLink.objects.filter(pk=helper.link.pk)
+        await _in_thread(lambda: link.update(address=address, addresses=addresses))
+        helper.link.addresses = addresses
+    return address != former
+
+
+async def _time(helper: _Helper, address: str) -> float | None:
+    """Seconds for one answer, without the time to connect."""
+    times = []
+    try:
+        for _ in range(_TRIES):
+            since = time.monotonic()
+            await _ask(helper, address)
+            times.append(time.monotonic() - since)
+    except (httpx.HTTPError, TimeoutError, LinkError, ValueError):
+        return None
+    return min(times)
+
+
+async def _ask(helper: _Helper, address: str = "") -> dict[str, Any]:
     request = httpx.Request(
-        "GET", f"{links.base_url(helper.link.address, helper.link.port)}/state",
+        "GET", f"{links.base_url(address or helper.link.address, helper.link.port)}/state",
         extensions={"timeout": httpx.Timeout(_ANSWER_SECONDS).as_dict()},
     )
     async with asyncio.timeout(_ANSWER_SECONDS):
