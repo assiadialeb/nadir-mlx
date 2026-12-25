@@ -8,7 +8,7 @@ Nadir runs these models with [mlx-audio](https://github.com/Blaizzy/mlx-audio). 
 |--------|------|------------|---------------|---------|
 | Kokoro | Voice | `mlx-community/Kokoro-82M-4bit` | [hexgrad/Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) | Apache 2.0 |
 | Qwen3-TTS, with ready-made voices | Voice | `mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-4bit` | [Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice) | Apache 2.0 |
-| Qwen3-TTS, with a described voice | Voice | `mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-4bit` | [Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign) | Apache 2.0 |
+| Qwen3-TTS, with a described voice | Voice | `mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-bf16` | [Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign) | Apache 2.0 |
 | Whisper | Transcription | `mlx-community/whisper-large-v3-turbo-asr-fp16` | [openai/whisper-large-v3-turbo](https://huggingface.co/openai/whisper-large-v3-turbo) | MIT |
 | Parakeet | Transcription | `mlx-community/parakeet-tdt-0.6b-v3` | [nvidia/parakeet-tdt-0.6b-v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) | CC BY 4.0 |
 | Qwen3-ASR | Transcription | `mlx-community/Qwen3-ASR-1.7B-8bit` | [Qwen/Qwen3-ASR-1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) | Apache 2.0 |
@@ -44,13 +44,15 @@ This version has no list of voices: you describe the one you want.
 ```bash
 curl http://127.0.0.1:11380/v1/audio/speech \
   -H "Content-Type: application/json" \
-  -d '{"model": "<alias>", "input": "Bonjour et bienvenue.", "instructions": "Une femme, voix grave et calme.", "language": "fr"}' \
+  -d '{"model": "<alias>", "input": "Bonjour et bienvenue.", "instructions": "Femme de 40 ans, Française née à Paris, alto, ton calme et posé.", "language": "fr"}' \
   --output speech.wav
 ```
 
 - **Description**: in `instructions`, as with OpenAI, 1,000 characters at most. When the app sends none, Nadir uses **Description of the voice**, in the options of the model. Without either, the answer is **400**.
 - `voice` and `speed` are ignored.
 - The language of the texts does not depend on the one of the description.
+- **Write the age, the origin and the pitch**: “Male, 25 years old, native French speaker from Paris, baritone voice, warm, natural pace”. The pitch matters most (bass, baritone, tenor, alto, soprano). In our tests, “a young man, clear, cheerful and energetic voice” often gave the voice of a woman, and “very deep bass” was always followed.
+- **Take the version that is not compressed**, `mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-bf16` (4.5 GB). In French, the listener heard a light English accent with the 4-bit version, and preferred this one, even if its rhythm is not quite natural. Listen to it with your texts before you use it.
 - **The voice changes a little at each request**, even with the same description and the same text. A fixed seed, or less chance in the choice of the sounds, did not keep it in our tests. For the same voice every time, use a ready-made one: CustomVoice or Kokoro.
 - A long text is cut in parts of 1,200 characters at most, more than a minute of sound. The voice stays the same inside a part, and can change a little from one to the next.
 - The description is not written in the logs, and does not go to your [monitoring tools](monitoring-tools.md).

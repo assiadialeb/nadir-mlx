@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import re
+from html import unescape
+
 import pytest
 from django.contrib.auth import get_user_model
 
@@ -107,10 +110,11 @@ def test_the_playground_describes_the_voice(folder, client) -> None:  # noqa: F8
     folder("design", DESIGN)
     design = make_model("design", mode="TTS", port=1)
     client.force_login(get_user_model().objects.create_user("singer"))
-    html = client.get("/playground/").content.decode()
+    html = unescape(client.get("/playground/").content.decode())
     assert 'data-voices="design" data-described' in html
     assert 'id="chat-description"' in html
     assert all(text in html for text in DESCRIPTIONS)
+    assert all(re.search("alto|baritone", text) and re.search(r"\d\d", text) for text in DESCRIPTIONS), "age and pitch"
     asked = {"text": "Bonjour", "voice": "ff_siwis", "speed": 2, "description": f" {LOW} "}
     request = speech_request(asked, design)
     assert request["instructions"] == LOW
