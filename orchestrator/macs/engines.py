@@ -28,7 +28,7 @@ from orchestrator.model_utils import instance_reads_images, resolve_model_dir
 from orchestrator.models import GroupModel, InferenceInstance, MacLink
 from orchestrator.playground_tools import uses_tools
 from orchestrator.protection import keep_protection
-from orchestrator.specialized_models import keep_tools
+from orchestrator.specialized_models import keep_tools, without_what_stays_here
 from orchestrator.reasoning_levels import reasoning_levels
 from orchestrator.server_config_schema import own_fields_for_ui
 from orchestrator.skills import context_tokens
@@ -188,20 +188,30 @@ def keep_engines(link: MacLink, engines: Iterable[Engine]) -> bool:
     changed = False
     for engine in engines:
         row = known.pop(engine.id, None) or InferenceInstance(mac=link, port=0, problem="Not compared yet.")
+        rules_of, elsewhere = _kept_here(row, engine.config) if row.pk else (engine.config, row.elsewhere)
         changed |= _update(row, {
             "model_name": engine.folder, "launch_mode": engine.mode, "status": engine.status,
-            "server_config": _with_rules(engine.config, _rules_of(row) if row.pk else engine.config),
-            "elsewhere": {**row.elsewhere, "id": engine.id, "facts": engine.facts.model_dump(mode="json")},
+            "server_config": _with_rules(engine.config, rules_of),
+            "elsewhere": {**elsewhere, "id": engine.id, "facts": engine.facts.model_dump(mode="json")},
         })
     for gone in known.values():
         gone.delete()
     return changed or bool(known)
 
 
-def _rules_of(row: InferenceInstance) -> dict[str, Any]:
-    """With those of the names that the user has just changed from this Mac (MLX-250)."""
-    config = row.server_config
-    return {**config, "specialized": [*row.elsewhere.get("renamed", []), *(config.get("specialized") or [])]}
+def _kept_here(row: InferenceInstance, announced: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The settings whose rules and tools this model keeps, and what this Mac knows of it."""
+    config, elsewhere = row.server_config, row.elsewhere
+    asked = elsewhere.get("renamed", [])
+    if asked and _said(asked) == _said(announced.get("specialized") or []):
+        # Its Mac has the change that the user asked from here: each name has the rules that go with it (MLX-259).
+        return {**config, "specialized": asked}, {name: value for name, value in elsewhere.items() if name != "renamed"}
+    # With those of the names that the user has just changed from this Mac (MLX-250).
+    return {**config, "specialized": [*asked, *(config.get("specialized") or [])]}, elsewhere
+
+
+def _said(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return list(map(without_what_stays_here, items))
 
 
 def _with_rules(config: dict[str, Any], rules_of: dict[str, Any]) -> dict[str, Any]:
