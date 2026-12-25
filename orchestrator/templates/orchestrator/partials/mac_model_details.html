@@ -26,6 +26,7 @@
 
     {% if row.can_manage %}
     <div class="card">
+        <button type="button" class="details-link" data-options="{{ row.name }}" data-mode="{{ row.mode }}" data-server="{{ row.instance.pk }}" data-url="{% url 'macs_model_settings' row.instance.pk %}"{% if row.is_on %} data-on{% endif %}>Options…{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</button>
         <button type="button" class="details-link text-rose-600" data-delete-elsewhere="{% url 'macs_order' row.instance.pk 'delete' %}" data-name="{{ row.name }}" data-mac="{{ row.mac.name }}">Delete…</button>
     </div>
     {% elif row.mac.is_here %}

@@ -101,6 +101,7 @@ A company wants to manage the models of all its Macs from one page (MLX-242). Ea
 - The orders are a fixed list: **start, stop, delete, set and install a model**. The main Nadir names a model by the number that the helper announced, or by its Hugging Face name to install it. It sends no path, no command and no address.
 - The helper does the work with the functions of its own page, so with the same checks: settings, memory, disk and names of folders.
 - **A model that needs its own Python code** is never allowed from another Mac: this setting is refused in an order. Only the page of the helper can turn it on.
+- The same for the direct access from the network, for the folder of an adapter, and for the rules and names of its own apps. A model that speeds up another one must already be on the helper: a name of Hugging Face would start a download.
 - The helper downloads by itself, with its own Hugging Face key. The key never travels.
 - The helper writes each order in its log.
 

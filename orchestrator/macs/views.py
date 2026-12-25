@@ -18,6 +18,8 @@ from orchestrator.macs import links, orders, pairing
 from orchestrator.macs.identity import LinkError
 from orchestrator.macs.load import Load, load_of_this_mac
 from orchestrator.models import InferenceInstance, MacLink
+from orchestrator.server_config_schema import config_for_another_mac
+from orchestrator.server_manager import parse_launch_mode
 from orchestrator.settings_views import staff_only
 
 _PAGE = "orchestrator/macs.html"
@@ -95,6 +97,24 @@ def order_view(request: HttpRequest, row_id: int, order: str) -> HttpResponse:
     else:
         done = {"start": "is starting", "stop": "is off", "delete": "is deleted"}[order]
         messages.success(request, f"{row.model_name} {done} on {row.mac.name}.")
+    return redirect("servers")
+
+
+@staff_only
+@require_POST
+def model_settings_view(request: HttpRequest, row_id: int) -> HttpResponse:
+    """The options of a model of another Mac (MLX-242). That Mac checks them, and applies them."""
+    row = get_object_or_404(InferenceInstance.anywhere.select_related("mac"), pk=row_id, mac__isnull=False)
+    try:
+        mode = parse_launch_mode(request.POST.get("launch_mode"))
+        config = config_for_another_mac(request.POST, mode)
+        for name in orders.KEPT:
+            config.pop(name, None)
+        orders.ask_settings(row, orders.Settings(mode=mode, config=config, restart=request.POST.get("restart_after") == "1"))
+    except (LinkError, ValueError) as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(request, f"The options of {row.model_name} are saved on {row.mac.name}.")
     return redirect("servers")
 
 

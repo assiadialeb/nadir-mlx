@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -895,8 +895,20 @@ def parse_server_config_from_post(
     model_name: str,
 ) -> dict[str, Any]:
     """Build server_config from HTML form fields (config_<name> + config_advanced)."""
+    raw = _raw_config(post_data, get_fields_for_mode(launch_mode, model_name))
+    return validate_and_normalize_server_config(launch_mode, raw, model_name)
+
+
+def config_for_another_mac(post_data: Mapping[str, Any], launch_mode: str) -> dict[str, Any]:
+    """The form as it is: the Mac that has the files checks it (MLX-242)."""
+    return _raw_config(post_data, [
+        field for field in (*ALL_FIELD_SPECS, *OPS_FIELDS) if launch_mode in field.modes and not field.advanced_only
+    ])
+
+
+def _raw_config(post_data: Mapping[str, Any], fields: Iterable[ConfigFieldSpec]) -> dict[str, Any]:
     raw: dict[str, Any] = {}
-    for field in get_fields_for_mode(launch_mode, model_name):
+    for field in fields:
         form_key = f"config_{field.name}"
         if field.widget == "checkbox":
             raw[field.name] = form_key in post_data
@@ -914,8 +926,7 @@ def parse_server_config_from_post(
             raw["advanced"] = json.loads(advanced_text)
         except json.JSONDecodeError as exc:
             raise ValueError(f"Invalid advanced JSON: {exc}") from exc
-
-    return validate_and_normalize_server_config(launch_mode, raw, model_name)
+    return raw
 
 
 def resolve_server_config_from_request(

@@ -129,9 +129,11 @@
 
     /** A model that always thinks has levels, the others have a switch. */
     function fieldsOf(mode) {
-        const unused = data.alwaysThink.includes(current.name) ? 'enable_thinking' : 'reasoning_effort';
-        const fields = data.ownFields[mode]?.[current.name] ?? data.fields[mode] ?? [];
-        return fields.filter((field) => field.name !== unused);
+        const elsewhere = data.elsewhere[current.server];
+        const alwaysThinks = elsewhere?.alwaysThinks ?? data.alwaysThink.includes(current.name);
+        const hidden = [alwaysThinks ? 'enable_thinking' : 'reasoning_effort', ...elsewhere?.kept ?? []];
+        const fields = elsewhere?.fields ?? data.ownFields[mode]?.[current.name] ?? data.fields[mode] ?? [];
+        return fields.filter((field) => !hidden.includes(field.name));
     }
 
     function renderFields(mode, config) {
@@ -267,7 +269,9 @@
 
     function showButtons() {
         const { server, isOn } = current;
-        byId('options-duplicate').hidden = !server;
+        const isElsewhere = server in data.elsewhere;
+        byId('options-duplicate').hidden = !server || isElsewhere;
+        byId('options-network').hidden = isElsewhere;
         byId('options-save').hidden = !server || isOn;
         let label = 'Start';
         if (server) label = isOn ? 'Save and Restart' : 'Save and Start';
