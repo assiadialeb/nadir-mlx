@@ -42,6 +42,8 @@ _FREE = (copies.OWN - {"adapter_path"}) | {
 }
 # Two rows that differ by one of these are two models, whatever their settings.
 _IDENTITY = {"files", "kind", "conversation template"}
+# What the main Mac decides for the model, on every Mac.
+RULES = ("protection", "specialized")
 _READ_WHOLE = ("config.json", "generation_config.json", "tokenizer.json", "tokenizer_config.json", "model_index.json")
 _TEMPLATES = ("chat_template.jinja", "chat_template.json")
 _WEIGHTS = (".safetensors", ".npz")
@@ -229,11 +231,14 @@ def compare() -> bool:
     taken = {name.casefold(): row for row in InferenceInstance.objects.order_by("pk") for name in instance_gateway_aliases(row)}
     leaders = {row.pk: row for row in InferenceInstance.objects.all()}
     changed = False
-    for row in InferenceInstance.anywhere.filter(mac__isnull=False).select_related("mac").order_by("mac_id", "pk"):
+    helpers = InferenceInstance.anywhere.filter(mac__isnull=False).select_related("mac").order_by("mac_id", "pk")
+    for row in sorted(helpers, key=lambda row: not _leads(row)):
         names = [name.casefold() for name in instance_gateway_aliases(row)]
         others = list(dict.fromkeys(taken[name] for name in names if name in taken)) or _renamed(row, leaders)
         problem = next(filter(None, (_difference(row, other) for other in others)), "")
         same = others[0] if others and not problem else None
+        if same and _leads(row):
+            _hand_over(row, same)
         held = [] if problem else [name for name in names if not same or taken.get(name) == same]
         if not problem and not same:
             taken.update(dict.fromkeys(names, row))
@@ -245,6 +250,19 @@ def compare() -> bool:
             "server_config": _with_rules(row.server_config, same.server_config or {}) if same else row.server_config,
         })
     return changed
+
+
+def _leads(row: InferenceInstance) -> bool:
+    return not row.problem and not row.same_as_id
+
+
+def _hand_over(row: InferenceInstance, leader: InferenceInstance) -> None:
+    """This Mac has the model too from now on: it takes the rules and the specialized names that it did not have."""
+    config = leader.server_config or {}
+    given = {name: row.server_config[name] for name in RULES if row.server_config.get(name) and not config.get(name)}
+    if given:
+        leader.server_config = {**config, **given}
+        leader.save(update_fields=["server_config"])
 
 
 def has_same_files(folder: str, row: InferenceInstance) -> bool:
