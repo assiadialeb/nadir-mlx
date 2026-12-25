@@ -31,10 +31,11 @@ LANGUAGES = [
 ]
 MOST_SOUND_BYTES = 25 * 1024 * 1024
 # To start from, for a model whose voice is described.
+# The age, the origin and the pitch: without them, a "young man" can get the voice of a woman.
 DESCRIPTIONS = (
-    "A woman of about forty, low and calm voice, slow pace.",
-    "A young man, clear, cheerful and energetic voice.",
-    "Une jeune femme, voix douce et chaleureuse, rythme naturel.",
+    "Female, 40 years old, alto voice, calm and composed, natural pace.",
+    "Male, 25 years old, native French speaker from Paris, baritone voice, cheerful, natural pace.",
+    "Femme de 40 ans, Française née à Paris, voix d'alto, ton calme et posé, rythme naturel.",
 )
 _LONGEST_TEXT = 5000
 _TOO_LONG = "The model took too long. Try again with less."
