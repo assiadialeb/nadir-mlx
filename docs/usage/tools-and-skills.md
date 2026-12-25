@@ -15,10 +15,26 @@ Open **Tools and Skills**. A server is one of two kinds.
 
 | Kind | What you give |
 | --- | --- |
-| Web address | An address such as `https://example.com/mcp`, and a key if the server asks for one |
+| Web address | An address such as `https://example.com/mcp`, and a key if the server asks for one. When it has a sign-in page, Nadir opens it |
 | Program | The command that starts it, such as `npx -y @modelcontextprotocol/server-filesystem ~/Documents`, and its keys |
 
 Nadir connects at once, and only keeps a server that answers.
+
+### Sign in to a cloud service
+
+Many services on the web ask you to sign in rather than to give a key. Add their address, and leave the key empty.
+
+1. Nadir opens the page of the service in your browser. **Tools and Skills** shows the name of the site: check it before you sign in.
+2. Sign in, and accept. The page then says that you can go back to Nadir.
+3. Nadir connects by itself. Choose the tools.
+
+Do it on the Mac where Nadir runs: the service sends the answer to this Mac only.
+
+- Nadir renews the access by itself. When the service refuses, the server shows **Signed out**: choose **Sign In**. No model can use it in the meantime.
+- **Sign Out** removes the access from the Keychain. To also end it at the service, remove Nadir-MLX from the connected apps of your account there.
+- Everybody who uses these tools acts with the account that signed in. Use an account with only the rights they need.
+
+Some services do not accept a new app by themselves. Declare Nadir on their site, with the return address that Nadir shows under **The server asks for a client ID**. Then write the client ID, and the secret if there is one.
 
 ### Choose the tools
 
@@ -37,7 +53,7 @@ Then choose the server in the options of the [Playground](playground.md#tools).
 - **The keys are in the Keychain of the Mac.** Nadir never shows them again, never writes them in a log and never gives them to a model.
 - Nadir asks you before each action of an added server, even those that only read: it cannot check what a server says of itself. If you trust a server, turn on **Do not ask for the tools that only read**.
 - An address must start with `https`, except on this Mac or your local network.
-- Servers that need a sign-in page do not work: use a key.
+- What opens a cloud service is also only in the Keychain. A [backup](backups.md) does not hold it: after an import on another Mac, sign in again.
 
 A server receives what the model sends it, and the model reads its answers: a text written by someone else can try to command it. Only add servers you trust, and read each action.
 

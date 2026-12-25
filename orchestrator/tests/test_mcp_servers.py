@@ -9,6 +9,7 @@ import sys
 import threading
 import time
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -88,6 +89,21 @@ def program(tmp_path) -> str:
     return f"{sys.executable} '{tmp_path / 'notes.py'}'"
 
 
+@contextmanager
+def served(app) -> Iterator[str]:
+    """The address of a web server of this Mac."""
+    with socket.socket() as link:
+        link.bind(("127.0.0.1", 0))
+        server = uvicorn.Server(uvicorn.Config(app, log_level="critical"))
+        thread = threading.Thread(target=server.run, kwargs={"sockets": [link]}, daemon=True)
+        thread.start()
+        while not server.started:
+            time.sleep(0.01)
+        yield f"http://127.0.0.1:{link.getsockname()[1]}"
+        server.should_exit = True
+        thread.join(5)
+
+
 @pytest.fixture(scope="module")
 def address() -> Iterator[str]:
     """A real server on the web, that asks for a key."""
@@ -101,16 +117,8 @@ def address() -> Iterator[str]:
         else:
             await app(scope, receive, send)
 
-    with socket.socket() as link:
-        link.bind(("127.0.0.1", 0))
-        server = uvicorn.Server(uvicorn.Config(guarded, log_level="critical"))
-        thread = threading.Thread(target=server.run, kwargs={"sockets": [link]}, daemon=True)
-        thread.start()
-        while not server.started:
-            time.sleep(0.01)
-        yield f"http://127.0.0.1:{link.getsockname()[1]}/mcp"
-        server.should_exit = True
-        thread.join(5)
+    with served(guarded) as origin:
+        yield f"{origin}/mcp"
 
 
 def add(page, *, follow: bool = True, **fields):

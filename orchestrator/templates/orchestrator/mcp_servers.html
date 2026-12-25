@@ -17,6 +17,14 @@
 <div class="max-w-3xl mx-auto px-6 py-6 space-y-4">
     {% include 'orchestrator/partials/messages.html' %}
 
+    {% for name, sign_in in sign_ins.items %}
+    <div class="card p-4 flex flex-wrap items-center gap-2" data-sign-in="{{ name }}">
+        <p class="flex-1 min-w-[180px] text-sm" role="status"><span class="font-semibold">{{ name }}</span> waits for you to sign in on <span class="font-semibold break-words">{{ sign_in.host }}</span>, in the browser of this Mac.</p>
+        <form method="post" action="{% url 'mcp_server_sign_in_stop' name %}">{% csrf_token %}<button type="submit" class="btn">Cancel</button></form>
+        <a href="{{ sign_in.page }}" target="_blank" rel="noopener noreferrer" class="btn btn--main">Open the Page</a>
+    </div>
+    {% endfor %}
+
     {% if servers %}
     <div class="card">
         {% for server in servers %}
@@ -24,8 +32,14 @@
             <div class="setting-name">
                 <span>{{ server.name }}</span>
                 <span class="setting-help break-words">{{ server.shown }}</span>
-                <span class="setting-help">{% if server.command %}Program of this Mac{% else %}Web address{% endif %} · {% if server.usable %}{{ server.usable|length }} of {{ server.tools|length }} tools allowed, about {{ server.tokens }} tokens in each message{% else %}<span class="text-amber-700">No tool allowed: open Tools to choose</span>{% endif %}{% if server.keys %} · key in the Keychain{% endif %}</span>
+                <span class="setting-help">{% if server.command %}Program of this Mac{% else %}Web address{% endif %} · {% if server.is_signed_out %}<span class="text-amber-700">Signed out: no model can use it</span>{% elif server.usable %}{{ server.usable|length }} of {{ server.tools|length }} tools allowed, about {{ server.tokens }} tokens in each message{% else %}<span class="text-amber-700">No tool allowed: open Tools to choose</span>{% endif %}{% if server.keys %} · key in the Keychain{% elif server.signs_in and not server.is_signed_out %} · signed in{% endif %}</span>
             </div>
+            {% if server.is_signed_out %}
+            <form method="post" action="{% url 'mcp_server_sign_in' server.name %}" data-wait="Connecting…">
+                {% csrf_token %}
+                <button type="submit" class="btn">Sign In</button>
+            </form>
+            {% endif %}
             <form method="post" action="{% url 'mcp_server_switch' server.name %}" data-auto-submit>
                 {% csrf_token %}
                 <input type="checkbox" role="switch" class="switch" name="value" value="true" aria-label="{{ server.name }}"{% if server.is_on %} checked{% endif %}>
@@ -56,10 +70,18 @@
                         <p class="text-xs text-slate-500">Nadir cannot check what a server says of its tools. Turn this on only for a server you trust.</p>
                     </form>
                     <div class="flex gap-2">
+                        {% if not server.is_signed_out %}
                         <form method="post" action="{% url 'mcp_server_check' server.name %}" data-wait="Checking…">
                             {% csrf_token %}
                             <button type="submit" class="btn">Check Now</button>
                         </form>
+                        {% endif %}
+                        {% if server.signs_in and not server.is_signed_out %}
+                        <form method="post" action="{% url 'mcp_server_sign_out' server.name %}">
+                            {% csrf_token %}
+                            <button type="submit" class="btn">Sign Out</button>
+                        </form>
+                        {% endif %}
                         <form method="post" action="{% url 'mcp_server_remove' server.name %}" data-confirm="Nadir forgets this server and its key." data-title="Remove {{ server.name }}?" data-button="Remove">
                             {% csrf_token %}
                             <button type="submit" class="btn btn--remove">Remove</button>
@@ -89,11 +111,22 @@
             <input type="text" name="name" value="{% if form.kind == 'web' %}{{ form.name }}{% endif %}" maxlength="{{ longest_name }}" required placeholder="my-server" autocapitalize="off" autocorrect="off" spellcheck="false" class="field w-full"></label>
         <label class="block space-y-1 text-sm"><span class="font-semibold">Address</span>
             <input type="url" name="address" value="{{ form.address }}" required placeholder="https://example.com/mcp" autocorrect="off" spellcheck="false" class="field w-full"></label>
+        <p class="text-xs text-slate-500">When the server has a sign-in page, Nadir opens it: leave the fields below empty.</p>
         <label class="block space-y-1 text-sm"><span class="font-semibold">Key</span> <span class="text-slate-500">if the server asks for one</span>
             <input type="password" name="key" autocomplete="new-password" class="field w-full"></label>
         <label class="block space-y-1 text-sm"><span class="font-semibold">Header of the key</span> <span class="text-slate-500">only if the server has its own</span>
             <input type="text" name="header" value="{{ form.header }}" placeholder="Authorization" autocorrect="off" spellcheck="false" class="field w-full"></label>
-        <p class="text-xs text-slate-500">The key goes in the Keychain of the Mac. Nadir never shows it again, and never gives it to a model.</p>
+        <details{% if form.client_id %} open{% endif %}>
+            <summary class="fold text-sm font-semibold">The server asks for a client ID</summary>
+            <div class="space-y-4 pt-3">
+                <p class="text-xs text-slate-500">Some services want you to declare Nadir on their site first. Give them this return address: <code class="break-words">{{ return_address }}</code></p>
+                <label class="block space-y-1 text-sm"><span class="font-semibold">Client ID</span>
+                    <input type="text" name="client_id" value="{{ form.client_id }}" autocorrect="off" spellcheck="false" class="field w-full"></label>
+                <label class="block space-y-1 text-sm"><span class="font-semibold">Client secret</span> <span class="text-slate-500">if the site gives one</span>
+                    <input type="password" name="client_secret" autocomplete="new-password" class="field w-full"></label>
+            </div>
+        </details>
+        <p class="text-xs text-slate-500">The key and the access go in the Keychain of the Mac. Nadir never shows them, and never gives them to a model.</p>
         <div class="flex justify-end gap-2">
             <button type="button" class="btn" data-close>Cancel</button>
             <button type="submit" class="btn btn--main">Add</button>

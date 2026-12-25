@@ -8,6 +8,7 @@ key applies to the next request.
 from __future__ import annotations
 
 import logging
+import math
 import os
 import secrets
 import subprocess
@@ -34,6 +35,8 @@ LINK_KEY_NAME = "NADIR_LINK_KEY"
 
 _SECURITY = "/usr/bin/security"
 _SERVICE = "Nadir MLX"
+# What the Keychain takes in one line. A longer secret is in several parts.
+_LONGEST_PART = 1500
 _RETRY_SECONDS = 5.0
 _UNREADABLE = secrets.token_urlsafe(32)
 
@@ -60,18 +63,27 @@ def _run_security(arguments: list[str], *, stdin: str | None = None) -> str:
     return result.stdout.rstrip("\n")
 
 
+def _parts(account: str) -> list[str]:
+    """The entries of a secret: "name:id", or "name:id:3" when it is in three parts."""
+    count = account.split(":")[2:]
+    return [f"{account}:{number}" for number in range(int(count[0]))] if count else [account]
+
+
 def _keychain_write(account: str, value: str) -> None:
-    # Through stdin: arguments are visible to every program of the Mac.
-    command = f'add-generic-password -U -s "{_SERVICE}" -a "{account}" -X {value.encode().hex()}\n'
-    _run_security(["-i"], stdin=command)
+    for number, part in enumerate(_parts(account)):
+        text = value[number * _LONGEST_PART:(number + 1) * _LONGEST_PART] if part != account else value
+        # Through stdin: arguments are visible to every program of the Mac.
+        command = f'add-generic-password -U -s "{_SERVICE}" -a "{part}" -X {text.encode().hex()}\n'
+        _run_security(["-i"], stdin=command)
 
 
 def _keychain_read(account: str) -> str:
-    return _run_security(["find-generic-password", "-s", _SERVICE, "-a", account, "-w"])
+    return "".join(_run_security(["find-generic-password", "-s", _SERVICE, "-a", part, "-w"]) for part in _parts(account))
 
 
 def _keychain_delete(account: str) -> None:
-    _run_security(["delete-generic-password", "-s", _SERVICE, "-a", account])
+    for part in _parts(account):
+        _run_security(["delete-generic-password", "-s", _SERVICE, "-a", part])
 
 
 @dataclass
@@ -154,6 +166,8 @@ def replace_secret(name: str) -> str:
 def store_secret(name: str, value: str) -> None:
     """Store a key that comes from elsewhere, and forget the former one."""
     account = f"{name}:{secrets.token_hex(8)}"
+    if len(value) > _LONGEST_PART:
+        account += f":{math.ceil(len(value) / _LONGEST_PART)}"
     _keychain_write(account, value)
     if _keychain_read(account) != value:
         raise SecretStoreError("The macOS Keychain did not keep the new key.")

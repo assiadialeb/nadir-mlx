@@ -5,17 +5,20 @@ Each exchange opens its own link, and closes it: a program only runs for the tim
 
 from __future__ import annotations
 
+import ipaddress
 import os
 import tempfile
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import IO, Any, TypeVar
+from urllib.parse import urlsplit
 
 import anyio
 import httpx
 from asgiref.sync import async_to_sync
 from mcp import ClientSession, McpError, StdioServerParameters, stdio_client
+from mcp.client.auth import OAuthFlowError, OAuthRegistrationError
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import CallToolResult, EmbeddedResource, TextContent, TextResourceContents, Tool
 
@@ -39,13 +42,41 @@ class LinkError(RuntimeError):
     """The exchange failed, with the reason in plain words."""
 
 
+class SignInNeeded(LinkError):
+    """The server does not know who asks."""
+
+
+def is_near(host: str) -> bool:
+    """On this Mac, or on the local network."""
+    if host == "localhost" or host.endswith((".localhost", ".local")):
+        return True
+    try:
+        return ipaddress.ip_address(host).is_private
+    except ValueError:
+        return False
+
+
+def check_next(address: str, chosen: str) -> None:
+    """During a sign-in, the server chooses the next addresses: it must not send Nadir into the local network.
+
+    Raises:
+        LinkError: with the reason in plain words.
+    """
+    host = urlsplit(chosen).hostname or ""
+    if not is_near(urlsplit(address).hostname or "") and (is_near(host) or not chosen.startswith("https://")):
+        raise LinkError(f"The server gives an address that is not safe: {host}.")
+
+
 def programs_path() -> str:
     folders = os.environ.get("PATH", os.defpath).split(os.pathsep)
     return os.pathsep.join(dict.fromkeys([*folders, *(os.path.expanduser(folder) for folder in _PROGRAM_FOLDERS)]))
 
 
-def list_tools(address: str, command: Sequence[str], keys: dict[str, str]) -> list[Tool]:
-    """
+def list_tools(
+    address: str, command: Sequence[str], keys: dict[str, str], *, auth: httpx.Auth | None = None, seconds: float = 0,
+) -> list[Tool]:
+    """``auth`` opens the page of the server, and waits ``seconds`` for the user.
+
     Raises:
         LinkError: with the reason in plain words.
     """
@@ -60,7 +91,7 @@ def list_tools(address: str, command: Sequence[str], keys: dict[str, str]) -> li
                 break
         return tools[:MOST_TOOLS]
 
-    return _exchange(address, command, keys, ask, _WEB_SECONDS if address else _PROGRAM_SECONDS)
+    return _exchange(address, command, keys, ask, seconds or (_WEB_SECONDS if address else _PROGRAM_SECONDS), auth)
 
 
 def call_tool(
@@ -104,10 +135,11 @@ def _exchange(
     keys: dict[str, str],
     ask: Callable[[ClientSession], Awaitable[_Result]],
     seconds: float,
+    auth: httpx.Auth | None = None,
 ) -> _Result:
     async def run() -> _Result:
         with anyio.fail_after(seconds):
-            link = _web(address, keys, seconds) if address else _program(command, keys, errors)
+            link = _web(address, keys, seconds, auth) if address else _program(command, keys, errors)
             async with link as (read, write), ClientSession(read, write) as session:
                 started = await session.initialize()
                 if started.serverInfo.name == nadir.name:
@@ -121,13 +153,21 @@ def _exchange(
             reason = _reason(list(_causes(error)), seconds)
             if command and not isinstance(error, TimeoutError):
                 reason += _last_words(errors)
-            raise LinkError(_hide(reason, keys)) from None
+            raise (SignInNeeded if _asks_who(error) else LinkError)(_hide(reason, keys)) from None
 
 
 @asynccontextmanager
-async def _web(address: str, keys: dict[str, str], seconds: float) -> AsyncIterator[tuple[Any, Any]]:
+async def _web(
+    address: str, keys: dict[str, str], seconds: float, auth: httpx.Auth | None,
+) -> AsyncIterator[tuple[Any, Any]]:
+    async def check(request: httpx.Request) -> None:
+        check_next(address, str(request.url))
+
     async with (
-        httpx.AsyncClient(headers=keys, timeout=httpx.Timeout(seconds, connect=10)) as client,
+        httpx.AsyncClient(
+            headers=keys, auth=auth, timeout=httpx.Timeout(min(seconds, _ACTION_SECONDS), connect=10),
+            event_hooks={"request": [check]} if auth else {},
+        ) as client,
         streamable_http_client(address, http_client=client) as (read, write, _session_id),
     ):
         yield read, write
@@ -162,6 +202,11 @@ _FAILURES: tuple[tuple[tuple[type[BaseException], ...], str], ...] = (
     ((TimeoutError, httpx.TimeoutException), "The server did not answer in {seconds:.0f} seconds."),
     ((httpx.HTTPError,), "Nothing answers at this address. Check it, and the network."),
     ((OSError,), "The program cannot start."),
+    ((OAuthRegistrationError,), (
+        "The server asks for a key, or for a sign-in with a client ID that you create on its site: "
+        "it does not accept Nadir by itself."
+    )),
+    ((OAuthFlowError,), "The sign-in did not work: the server refused it, or gave an answer that is not valid."),
     ((RuntimeError, ValueError), "The answer of the server cannot be read."),
 )
 
@@ -186,9 +231,13 @@ def _told_by_server(cause: BaseException) -> str | None:
     return f"The server answered: {message[:300]}" if message and "closed" not in message.lower() else None
 
 
+def _asks_who(error: Any) -> bool:
+    return any(isinstance(cause, httpx.HTTPStatusError) and cause.response.status_code == 401 for cause in _causes(error))
+
+
 def _refusal(code: int) -> str:
     if code in (401, 403):
-        return "The server refused the key, or asks for one. Nadir cannot open a sign-in page: use a key."
+        return "The server refused the key, or asks for one."
     if code in (404, 405):
         return "There is no MCP server at this address. It often ends with /mcp."
     return f"The server refused the request (code {code})."
