@@ -195,7 +195,7 @@ def test_ac6_two_different_models_do_not_share_a_name(app, mac, same_files, thei
     assert listed(app)["chat"]["nadir"]["status"] == "stopped"
     with pytest.raises(GatewayRouteError):
         ensure_instance_ready("chat")
-    page = administrator.get(reverse("settings_macs")).content.decode()
+    page = administrator.get(reverse("macs")).content.decode()
     assert "is also a model of this Mac" in page and "Not used" in page
 
 
@@ -322,9 +322,9 @@ def test_the_pages_know_the_names_of_the_helpers(mac, administrator):
 @pytest.mark.ac("AC1")
 def test_ac1_the_page_shows_the_state_of_each_model(mac, administrator, status, life, said):
     announce(mac, ("chat", {"ops": {"lifecycle_mode": life}}), status=status)
-    assert said in administrator.get(reverse("settings_macs")).content.decode()
+    assert said in administrator.get(reverse("macs")).content.decode()
     MacLink.objects.update(is_here=False)
-    assert "Its Mac does not answer" in administrator.get(reverse("settings_macs")).content.decode()
+    assert "Its Mac does not answer" in administrator.get(reverse("macs")).content.decode()
 
 
 @pytest.mark.ac("AC7")

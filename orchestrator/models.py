@@ -136,7 +136,9 @@ class InferenceInstance(models.Model):
 
     def engines_of_helpers(self):
         """The helpers that answer now with this model, those that have it in memory first."""
-        rows = InferenceInstance.anywhere.filter(models.Q(pk=self.pk) | models.Q(same_as=self), mac__is_here=True, problem="")
+        rows = InferenceInstance.anywhere.filter(
+            models.Q(pk=self.pk) | models.Q(same_as=self), mac__is_here=True, mac__is_aside=False, problem="",
+        )
         return sorted(rows.select_related("mac"), key=lambda row: row.status != "RUNNING")
 
     @property
@@ -357,6 +359,8 @@ class UsageLine(models.Model):
     key = models.BigIntegerField(null=True)
     # The main group of the person at that time.
     group = models.BigIntegerField(null=True)
+    # The Mac that answered. Empty: this one (MLX-228).
+    mac = models.BigIntegerField(null=True)
     model = models.CharField(max_length=255)
     requests = models.PositiveIntegerField(default=1)
     tokens_read = models.PositiveBigIntegerField(default=0)
@@ -589,6 +593,8 @@ class MacLink(models.Model):
     is_accepted = models.BooleanField(default=False)
     # A helper that answers now.
     is_here = models.BooleanField(default=False)
+    # The administrator wants no new request there (MLX-228).
+    is_aside = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

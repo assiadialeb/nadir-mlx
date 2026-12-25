@@ -49,6 +49,11 @@ def requests_in_progress(instance_id: int) -> bool:
     return _in_progress[instance_id] > 0
 
 
+def all_requests_in_progress() -> int:
+    """For the engines of this Mac."""
+    return _in_progress.total()
+
+
 def _read_positive_int(raw_value: object) -> int | None:
     if raw_value is None or raw_value == "":
         return None

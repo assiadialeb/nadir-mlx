@@ -7,6 +7,7 @@ from django.conf import settings
 
 from orchestrator import backups
 from orchestrator.app_settings import network_addresses
+from orchestrator.macs import links
 from orchestrator.models_folder import current_folder, folder_problem
 from orchestrator.people import people_exist
 from orchestrator.security_utils import is_loopback_bind_host
@@ -18,6 +19,7 @@ register = template.Library()
 register.simple_tag(folder_problem, name="models_folder_problem")
 # Somebody alone on a Mac does not see the People page in the sidebar: the way in is in Settings.
 register.simple_tag(people_exist)
+register.simple_tag(lambda: links.helpers().exists(), name="helpers_exist")
 register.simple_tag(backups.problem, name="backups_problem")
 
 

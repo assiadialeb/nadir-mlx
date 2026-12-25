@@ -11,10 +11,12 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_POST
 
 from orchestrator.app_settings import network_addresses
+from orchestrator.gateway.route_cache import clear_gateway_route_cache
 from orchestrator.gateway_aliases import instance_gateway_aliases
 from orchestrator.lifecycle_selectors import is_on_demand_lifecycle
 from orchestrator.macs import links, pairing
 from orchestrator.macs.identity import LinkError
+from orchestrator.macs.load import Load, load_of_this_mac
 from orchestrator.models import InferenceInstance, MacLink
 from orchestrator.settings_views import staff_only
 
@@ -23,18 +25,26 @@ _PAGE = "orchestrator/macs.html"
 
 def _state_of_mac(link: MacLink) -> dict[str, Any]:
     try:
-        return {"version": links.read_state(link)["version"]}
-    except LinkError as error:
-        return {"problem": str(error)}
+        state = links.read_state(link)
+        return {"version": state["version"], "load": Load.model_validate(state.get("load", {}))}
+    except (LinkError, ValueError) as error:
+        return {"problem": str(error) if isinstance(error, LinkError) else "Its answer cannot be read."}
 
 
-def _model_rows(link: MacLink) -> list[dict[str, Any]]:
-    rows = InferenceInstance.anywhere.filter(mac=link).select_related("mac").order_by("model_name", "pk")
+def _helpers() -> list[dict[str, Any]]:
+    helpers = list(links.helpers())
+    with ThreadPoolExecutor(max_workers=8) as workers:
+        states = list(workers.map(_state_of_mac, helpers))
+    return [{**state, "link": link} for state, link in zip(states, helpers, strict=True)]
+
+
+def _model_rows(link: MacLink | None) -> list[dict[str, Any]]:
+    rows = InferenceInstance.anywhere.filter(mac=link, stand_in_for__isnull=True).select_related("mac").order_by("model_name", "pk")
     return [{"names": ", ".join(instance_gateway_aliases(row)), "state": _state_of_model(row), "problem": row.problem} for row in rows]
 
 
 def _state_of_model(row: InferenceInstance) -> str:
-    if not row.mac.is_here:
+    if row.mac and not row.mac.is_here:
         return "Its Mac does not answer"
     if row.status == "STOPPED" and is_on_demand_lifecycle(row.server_config):
         return "Asleep"
@@ -44,14 +54,31 @@ def _state_of_model(row: InferenceInstance) -> str:
 @staff_only
 @require_GET
 def macs_view(request: HttpRequest) -> HttpResponse:
-    helpers = list(links.helpers())
-    with ThreadPoolExecutor(max_workers=8) as workers:
-        states = list(workers.map(_state_of_mac, helpers))
-    rows = [{**state, "link": link, "models": _model_rows(link)} for state, link in zip(states, helpers, strict=True)]
     return render(request, _PAGE, {
-        "main": links.main_link(), "helpers": rows, "invitation": pairing.invitation(), "state": _state(),
+        "main": links.main_link(), "helpers": _helpers(), "invitation": pairing.invitation(), "state": _state(),
         "addresses": network_addresses(),
     })
+
+
+@staff_only
+@require_GET
+def fleet_view(request: HttpRequest) -> HttpResponse:
+    helpers = _helpers()
+    if not helpers:
+        return redirect("settings_macs")
+    here = {**links.about_me(), "load": load_of_this_mac(), "models": _model_rows(None)}
+    return render(request, "orchestrator/fleet.html", {
+        "macs": [here, *({**mac, "name": mac["link"].name, "models": _model_rows(mac["link"])} for mac in helpers)],
+    })
+
+
+@staff_only
+@require_POST
+def aside_view(request: HttpRequest, link_id: int) -> HttpResponse:
+    """A Mac put aside finishes its requests, and receives no new one."""
+    links.helpers().filter(pk=link_id).update(is_aside=request.POST.get("is_aside") == "yes")
+    clear_gateway_route_cache()
+    return redirect("macs")
 
 
 def _state() -> str:

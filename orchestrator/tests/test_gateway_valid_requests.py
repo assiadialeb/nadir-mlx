@@ -33,7 +33,7 @@ def engine(monkeypatch):
 
     client = MagicMock()
     client.post = AsyncMock(return_value=httpx.Response(200, json=ANSWER))
-    client.send = AsyncMock(return_value=SimpleNamespace(status_code=200, headers={}, aiter_bytes=lines, aclose=AsyncMock()))
+    client.send = AsyncMock(return_value=SimpleNamespace(status_code=200, headers={}, extensions={}, aiter_bytes=lines, aclose=AsyncMock()))
     client.target = TARGET
     monkeypatch.setattr("orchestrator.gateway.services.http_proxy.get_http_client", lambda: client)
     monkeypatch.setattr("orchestrator.lifecycle_services.ensure_instance_ready", lambda _model: client.target)

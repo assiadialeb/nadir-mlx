@@ -14,7 +14,7 @@ from django.db.models import Q, QuerySet, Sum
 from django.db.models.functions import TruncDate
 
 from orchestrator import costs
-from orchestrator.models import ModelPrice, PeopleGroup, Person, PersonKey, UsageLine
+from orchestrator.models import MacLink, ModelPrice, PeopleGroup, Person, PersonKey, UsageLine
 from orchestrator.usage import AMOUNTS
 from orchestrator.usage_periods import Period, Steps
 
@@ -31,6 +31,7 @@ class Names:
     def __init__(self) -> None:
         self.people = dict(Person.objects.values_list("pk", "name"))
         self.groups = dict(PeopleGroup.objects.values_list("pk", "name"))
+        self.macs = dict(MacLink.objects.filter(role=MacLink.HELPER).values_list("pk", "name"))
 
     def person(self, number: int | None) -> str:
         return "Administrator" if number is None else self.people.get(number, "Removed person")
@@ -78,6 +79,7 @@ def filtered(period: Period, asked: Mapping[str, str], names: Names) -> QuerySet
     lines = period.lines
     lines = _only(lines, "person", asked.get("person", ""), names.people)
     lines = _only(lines, "group", asked.get("group", ""), names.groups)
+    lines = _only(lines, "mac", asked.get("mac", ""), names.macs)
     return lines.filter(model=asked["model"]) if asked.get("model") else lines
 
 

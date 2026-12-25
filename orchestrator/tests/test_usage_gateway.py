@@ -120,7 +120,7 @@ def test_an_interrupted_answer_is_counted_for_what_was_written(app, engine, usag
     engine(httpx.Response(200, stream=Stream(sse(thought, said("one"), said("two"), call, done=False), breaks=True)))
     long_question = [{"role": "user", "content": "a" * 400}]
     answer = app.post("/v1/chat/completions", headers=ALL, json={"model": "qwen", "messages": long_question, "stream": True})
-    assert "Could not reach" in answer.text
+    assert "stopped before its end" in answer.text
     [line] = usage_lines
     # 48 characters written: 12 tokens at least. 4 pieces came.
     assert (line.requests, line.tokens_written, line.is_estimate) == (1, 12, True)

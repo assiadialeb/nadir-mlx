@@ -23,6 +23,7 @@ from starlette.responses import Response
 from orchestrator.macs import links
 from orchestrator.macs.engines import my_engines
 from orchestrator.macs.identity import LinkError, tls
+from orchestrator.macs.load import my_load
 from orchestrator.models import MacLink
 
 logger = logging.getLogger(__name__)
@@ -37,7 +38,7 @@ def create_app(link_id: int) -> FastAPI:
     @app.get("/state")
     def state() -> dict[str, Any]:
         MacLink.objects.filter(pk=link_id, is_accepted=False).update(is_accepted=True)
-        return {**links.about_me(), "engines": my_engines()}
+        return {**links.about_me(), "load": my_load(), "engines": my_engines()}
 
     @app.post("/engines/{number}/{path:path}")
     async def use(number: int, path: str, request: Request) -> Response:

@@ -1,0 +1,42 @@
+{% extends 'orchestrator/base.html' %}
+{% load static %}
+
+{% block title %}Macs — Nadir MLX{% endblock %}
+
+{% block page %}
+<header class="flex flex-wrap items-center gap-2 px-6 py-3 border-b border-slate-200">
+    <div class="flex-1 min-w-[180px]">
+        <h1 class="text-lg font-bold">Macs</h1>
+        <p class="text-xs text-slate-500">What each Mac does now. Your apps only know this one.</p>
+    </div>
+    <a href="{% url 'settings_macs' %}" class="btn">Links…</a>
+</header>
+
+<div class="max-w-3xl mx-auto px-6 py-6 space-y-6" data-live="macs">
+    {% include 'orchestrator/partials/messages.html' %}
+    {% for mac in macs %}
+    <section aria-labelledby="mac-{{ forloop.counter }}">
+        <h2 class="group-title" id="mac-{{ forloop.counter }}">{{ mac.name }}{% if not mac.link %} (this Mac){% endif %}</h2>
+        <div class="card">
+            <div class="setting">
+                <span>{% if mac.problem %}<span class="text-rose-600">{{ mac.problem }}</span>{% else %}{{ mac.load.requests }} request{{ mac.load.requests|pluralize }} in progress{% endif %}
+                    <span class="setting-help">{% if not mac.problem %}{% if not mac.load.used %}No model in memory{% else %}Models use about {{ mac.load.used|filesizeformat }}{% if mac.load.total %} of {{ mac.load.total|filesizeformat }}{% endif %}{% endif %} · Nadir {{ mac.version }}{% endif %}</span>
+                    {% if mac.link.is_aside %}<span class="setting-help text-amber-700">Put aside: it receives no new request.{% if mac.load and not mac.load.requests %} You can update it, or turn it off.{% endif %}</span>{% endif %}</span>
+                {% if mac.link %}
+                <form method="post" action="{% url 'macs_aside' mac.link.pk %}">{% csrf_token %}<input type="hidden" name="is_aside" value="{{ mac.link.is_aside|yesno:'no,yes' }}"><button type="submit" class="btn">{% if mac.link.is_aside %}Use Again{% else %}Put Aside{% endif %}<span class="sr-only"> {{ mac.name }}</span></button></form>
+                {% endif %}
+            </div>
+            {% for model in mac.models %}
+            <div class="setting">
+                <span>{{ model.names }}{% if model.problem %}<span class="setting-help text-rose-600">{{ model.problem }}</span>{% endif %}</span>
+                <span class="text-xs text-slate-500">{% if model.problem %}Not used{% else %}{{ model.state }}{% endif %}</span>
+            </div>
+            {% empty %}
+            <p class="px-4 py-3 text-sm text-slate-500">No model.</p>
+            {% endfor %}
+        </div>
+    </section>
+    {% endfor %}
+</div>
+<script src="{% static 'orchestrator/js/live.js' %}" defer></script>
+{% endblock %}

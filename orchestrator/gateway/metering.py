@@ -11,6 +11,7 @@ from collections.abc import Mapping
 from contextvars import ContextVar
 from typing import Any
 
+import httpx
 from django.utils import timezone
 
 from orchestrator import budgets, usage
@@ -53,7 +54,12 @@ class Meter:
         self._pieces = self._characters = 0
         self._milliseconds: int | None = None
         self._images = 0
+        self._answered: Mapping[str, Any] = {}
         self._failed = self._closed = False
+
+    def answered_by(self, response: httpx.Response) -> None:
+        # Read at the end: a Mac that stops before its first word is replaced.
+        self._answered = response.extensions
 
     def read_event(self, event: ChatSseEvent) -> None:
         """A piece of a streamed answer."""
@@ -76,6 +82,10 @@ class Meter:
         if seconds is not None:
             self._milliseconds = round(float(seconds) * 1000)
 
+    def engine_stopped(self) -> None:
+        """Without a word, the request is not counted."""
+        self._failed = True
+
     def close(self) -> None:
         """The request is over, or the app left. Only the first call counts."""
         if self._closed or not self._caller.is_counted:
@@ -96,7 +106,7 @@ class Meter:
     def _line(self) -> UsageLine:
         return UsageLine(
             at=self._at, person=self._caller.person_id, key=self._caller.key_id, group=self._caller.group_id,
-            model=self._model, price=self._price, **self._amounts(),
+            mac=self._answered.get("mac"), model=self._model, price=self._price, **self._amounts(),
         )
 
     def _amounts(self) -> dict[str, Any]:

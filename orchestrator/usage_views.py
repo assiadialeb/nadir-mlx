@@ -18,7 +18,7 @@ from .models import PeopleGroup, Person
 from .settings_views import staff_only
 from .usage_periods import PERIODS, Period, read_period, steps_of
 
-_FILTERS = ("person", "group", "model")
+_FILTERS = ("person", "group", "model", "mac")
 _SPLITS = {"models": "Models", "people": "People and apps", "groups": "Groups"}
 _FILTER_OF = {"models": "model", "people": "person", "groups": "group"}
 
@@ -29,6 +29,9 @@ def _choices(names: usage_report.Names, asked: dict[str, str], used: list[str]) 
     persons = [("", "Everybody"), (usage_report.ADMINISTRATOR, "Administrator"), *_by_name(names.people), (usage_report.REMOVED, "Removed people")]
     groups = [("", "All the groups"), *_by_name(names.groups), (usage_report.ADMINISTRATOR, "No group"), (usage_report.REMOVED, "Removed groups")]
     menus = [("person", "Person", persons), ("group", "Group", groups), ("model", "Model", [("", "All the models"), *((name, name) for name in models)])]
+    if names.macs:
+        macs = [("", "All the Macs"), (usage_report.ADMINISTRATOR, "This Mac"), *_by_name(names.macs), (usage_report.REMOVED, "Removed Macs")]
+        menus.append(("mac", "Mac", macs))
     return [{"name": name, "label": label, "choices": choices, "value": asked[name]} for name, label, choices in menus]
 
 

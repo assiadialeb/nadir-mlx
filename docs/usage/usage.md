@@ -42,7 +42,7 @@ A request counts for the **main group** that the person has at that moment. If y
 
 The three largest models have a colour, the others are together in grey. Choose **People and apps** or **Groups** under the chart to compare them instead. Under **Tokens**, **Read and written apart** shows what comes from the cache.
 
-**To follow one person, one group or one model**, click its name in the table, or choose it in the menus. **Show all** goes back.
+**To follow one person, one group or one model**, click its name in the table, or choose it in the menus. With [several Macs](several-macs.md), choose a Mac there too. **Show all** goes back.
 
 **To see a budget in the chart**, choose the person or the group, this month, and **Since the 1st**. A dashed line shows the budget. A budget in money is in **Cost**, a budget in tokens in **Tokens**.
 
