@@ -597,6 +597,8 @@ class MacLink(models.Model):
     is_here = models.BooleanField(default=False)
     # The administrator wants no new request there (MLX-228).
     is_aside = models.BooleanField(default=False)
+    # The helper lets the main Mac manage its models (MLX-242). Decided there, and announced to the main Mac.
+    may_manage = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

@@ -141,7 +141,7 @@ def test_downloads_are_shown(page) -> None:
 
 
 def test_every_colour_of_the_rows_exists() -> None:
-    dots = {dot for _state, dot in model_rows._STATES.values()}
+    dots = {dot for _state, dot in model_rows.STATES.values()}
     for name in [*(f"tile--{mode.lower()}" for mode in KINDS), *(f"dot--{dot}" for dot in dots)]:
         assert f".{name}{{" in CSS, name
 

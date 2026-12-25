@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from django.contrib import messages
-from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_POST
 
@@ -14,7 +14,7 @@ from orchestrator.app_settings import network_addresses
 from orchestrator.gateway.route_cache import clear_gateway_route_cache
 from orchestrator.gateway_aliases import instance_gateway_aliases
 from orchestrator.lifecycle_selectors import is_on_demand_lifecycle
-from orchestrator.macs import links, pairing
+from orchestrator.macs import links, orders, pairing
 from orchestrator.macs.identity import LinkError
 from orchestrator.macs.load import Load, load_of_this_mac
 from orchestrator.models import InferenceInstance, MacLink
@@ -79,6 +79,31 @@ def aside_view(request: HttpRequest, link_id: int) -> HttpResponse:
     links.helpers().filter(pk=link_id).update(is_aside=request.POST.get("is_aside") == "yes")
     clear_gateway_route_cache()
     return redirect("macs")
+
+
+@staff_only
+@require_POST
+def order_view(request: HttpRequest, row_id: int, order: str) -> HttpResponse:
+    """Start, stop or delete a model of another Mac (MLX-242). That Mac says whether it accepts."""
+    if order not in list(orders.Order):
+        raise Http404
+    row = get_object_or_404(InferenceInstance.anywhere.select_related("mac"), pk=row_id, mac__isnull=False)
+    try:
+        orders.ask(row, orders.Order(order))
+    except LinkError as error:
+        messages.error(request, str(error))
+    else:
+        done = {"start": "is starting", "stop": "is off", "delete": "is deleted"}[order]
+        messages.success(request, f"{row.model_name} {done} on {row.mac.name}.")
+    return redirect("servers")
+
+
+@staff_only
+@require_POST
+def manage_view(request: HttpRequest) -> HttpResponse:
+    """On a helper: let the main Mac manage the models of this one, or not any more."""
+    MacLink.objects.filter(role=MacLink.MAIN).update(may_manage=request.POST.get("may_manage") == "yes")
+    return redirect("settings_macs")
 
 
 def _state() -> str:

@@ -372,6 +372,14 @@
         sheet.showModal();
     }
 
+    function askDeleteElsewhere(button) {
+        const sheet = byId('mac-delete-sheet');
+        sheet.querySelector('form').action = button.dataset.deleteElsewhere;
+        sheet.querySelector('[data-name]').textContent = button.dataset.name;
+        sheet.querySelector('[data-mac]').textContent = button.dataset.mac;
+        sheet.showModal();
+    }
+
     // --- Events ---
 
     const actions = {
@@ -379,6 +387,7 @@
         options: (button) => { prepare(button); byId('options-sheet').showModal(); },
         start,
         delete: askDelete,
+        deleteElsewhere: askDeleteElsewhere,
         close: (button) => button.closest('dialog').close(),
     };
 

@@ -44,6 +44,7 @@ from .server_config_schema import (
 from .gateway_telemetry_services import list_recent_gateway_timings, prompt_cache_hit_rate
 from .lifecycle_selectors import LIFECYCLE_UI_CHOICES
 from .discover_page import DEFAULT_SORT, discover_context
+from .macs.rows import rows_of_helpers
 from .model_rows import build_rows, download_progress, kind_choices, list_state, memory_summary, model_modes
 from .start_failure import with_advice
 from .ui_selectors import (
@@ -263,8 +264,10 @@ def _render_models_page(request):
     query, capability, sort, _fits_mac = parse_installed_models_query(request.GET)
     # Sorting by Mac fit is for the catalog only.
     sort = 'name_asc' if sort == 'mac_recommended' else sort
-    is_empty = not models and not instances
     rows = build_rows(models, instances, query=query, capability=capability, sort=sort)
+    for name, others in rows_of_helpers(query=query, capability=capability).items():
+        rows[name] += others
+    is_empty = not models and not instances and not InferenceInstance.anywhere.exists()
     return render(request, 'orchestrator/servers.html', {
         **rows,
         'list_state': state,
