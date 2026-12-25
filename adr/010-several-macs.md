@@ -1,7 +1,7 @@
 # ADR 010 — Several Macs: one main Nadir and its helpers
 
 **Date:** 2026-12-25  
-**Status:** Proposed (MLX-224)  
+**Status:** Accepted (MLX-224)  
 
 ## Context
 

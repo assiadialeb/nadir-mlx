@@ -12,15 +12,16 @@ Nadir MLX is a Django control plane that downloads Hugging Face models, launches
 - **Benchmark** throughput, latency, and optional quality suites
 - **Integrate** via the **Nadir Gateway** (`:11380/v1`) with any OpenAI-compatible client
 - **Specialize** one loaded model under several names, each with its own instructions: `qwen-code`, `qwen-support`
+- **Link several Macs**: your apps keep one address, and Nadir chooses the Mac that answers first
 - **Run overnight chat evals** with local OpenAI **`/v1/files`** + **`/v1/batches`** (JSONL stays on disk; auto worker in `serve` / `run_gateway`)
 
-Everything runs on your machine. Model weights, logs, and local database state stay on the Mac.
+Everything runs on your Macs. Model weights, logs, and local database state stay there.
 
 ## Architecture
 
 ```mermaid
 flowchart TB
-    subgraph UI["Django control plane :8000"]
+    subgraph UI["Django control plane"]
         Dashboard[Dashboard]
         Search[HF Search]
         Benchmark[Benchmarks]
@@ -43,8 +44,10 @@ flowchart TB
 
 | Port | Service |
 |------|---------|
-| `8000` | Dashboard |
+| `11800` | Dashboard of the Mac app. From source: `8000` |
 | `11380` | Nadir Gateway (`NADIR_GATEWAY_PORT`) |
+| `11381` | MCP server, when it is on (`NADIR_MCP_PORT`) |
+| `11382` | Link between Macs, only on a Mac that helps another one (`NADIR_LINK_PORT`) |
 | `11400–11500` | MLX inference instances (auto-assigned) |
 
 ## Launch modes
@@ -80,6 +83,8 @@ flowchart TB
 | A key for each person, and the models of each team | [People, groups and keys](usage/people-and-keys.md) |
 | Who uses what, and how much | [Usage](usage/usage.md) |
 | A price for each model, and a budget for each team | [Prices and budgets](usage/prices-and-budgets.md) |
+| Use the models of several Macs at one address | [Several Macs](usage/several-macs.md) |
+| Save and restore Nadir | [Backups](usage/backups.md) |
 | Quality benchmarks | [Quality benchmarks](usage/quality-benchmarks.md) |
 | Common issues | [Troubleshooting](troubleshooting.md) |
 | Contribute | [Contributing](contributing.md) |

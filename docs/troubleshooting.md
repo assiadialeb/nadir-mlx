@@ -50,6 +50,20 @@ See [Instance lifecycle](usage/instance-lifecycle.md).
 
 See [Nadir Gateway — Security](usage/nadir-gateway.md#security).
 
+## A linked Mac does not answer
+
+Open **Macs** on the main Mac: it shows the state of each one. Then check, in this order:
+
+| Check | Where |
+|-------|-------|
+| The other Mac is awake, and Nadir is open there | On the other Mac |
+| Both Macs are on the same network. A VPN can hide them from each other | The network of each Mac |
+| macOS lets Nadir find the devices of your local network | On both Macs: **System Settings > Privacy & Security > Local Network** |
+| The firewall accepts incoming connections for Nadir | On the other Mac: **System Settings > Network > Firewall** |
+| Both versions of Nadir work together | The page says which Mac to update |
+
+A new address is found without any action, in less than a minute. See [Several Macs](usage/several-macs.md#when-a-mac-stops).
+
 ## Size of the logs
 
 Nothing to clean: Nadir keeps each log of a model, and the log of the Mac app, around 10 MB at most. Above that, only the most recent lines are kept (about 5 MB). The check runs every 30 seconds under `manage.py serve` and in the Mac app.

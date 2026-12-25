@@ -46,6 +46,8 @@ Install Nadir on the new Mac, then import the backup. The keys of your people wo
 - enter the keys that were in the Keychain of the other Mac;
 - check the addresses of this Mac in **Settings**: your apps must use them.
 
+To use both Macs at the same time, do not import a backup: [link them](several-macs.md).
+
 The new Mac keeps its own models folder, and its own gateway, assistant and Hugging Face keys when it has them.
 
 ## With PostgreSQL

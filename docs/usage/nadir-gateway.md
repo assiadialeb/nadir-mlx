@@ -1,11 +1,11 @@
 # Nadir Gateway
 
-Single OpenAI-compatible entrypoint on each Mac Studio: **`http://127.0.0.1:11380/v1`**.
+One OpenAI-compatible address for all your models: **`http://127.0.0.1:11380/v1`**.
 
 Clients (Open WebUI, curl, OpenAI SDKs, custom scripts) send the **gateway alias** in the `model` field. The gateway resolves the alias to an MLX instance and proxies to the correct local backend. **`on_demand`** instances are woken automatically on first request; **`always_on`** instances must already be running.
 
 !!! note "Control plane vs data plane"
-    - **Django `:8000`** — download models, start/stop instances, benchmarks, UI.
+    - **Dashboard**, `:11800` with the Mac app, `:8000` from source — download models, start/stop instances, benchmarks, UI.
     - **Nadir Gateway `:11380`** — inference only (`/v1/*` OpenAI + `/api/*` Ollama façade).
     - **MLX instances `:11400–11500`** — not exposed to cluster clients; reached via the gateway.
 
@@ -53,7 +53,7 @@ curl http://127.0.0.1:11380/health
 
 For each model you want to expose:
 
-1. Open **<http://127.0.0.1:8000>** → **Models** and select the model
+1. Open Nadir → **Models** and select the model
 2. Open **Options…** to choose what it is used as (Text, Search, Images, …)
 3. Note its **Name in your apps** (defaults to the model folder name)
 4. Choose what happens **When not in use**: **Stay ready** (`always_on`) or **Sleep** (`on_demand`, idle offload), then turn the model on
@@ -182,9 +182,9 @@ print(response.choices[0].message.content)
 
 For **`on_demand`** models, set client timeouts high enough for cold starts (180–300s for large VLMs).
 
-### Multi-Mac / cluster
+### Several Macs
 
-Each Mac Studio runs its own gateway on `:11380`. Point clients at the appropriate host (VPN IP or internal DNS) and use the gateway alias registered on that machine.
+Link the other Macs to a main one: your apps keep one address and one key, and Nadir chooses the Mac that answers. See [Several Macs](several-macs.md).
 
 ## curl examples (via gateway)
 
