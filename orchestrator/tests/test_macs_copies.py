@@ -238,6 +238,36 @@ def test_ac3_the_files_of_this_mac_join_the_line_of_the_helper(pair, boss, monke
     assert json.loads(here["settings"]) == {"model_id": "chat", "temp": 0.4}
 
 
+@pytest.mark.ac("AC3")
+def test_ac3_this_mac_takes_the_rules_and_the_specialized_names(pair):
+    pair.here.delete()
+    engines.compare()
+    special = {"name": "legal", "system_prompt": "You know the law.", "protection": ["secrets"]}
+    InferenceInstance.anywhere.update(server_config={"model_id": "chat", "protection": ["secrets"], "specialized": [special]})
+    here = model("chat")
+    engines.compare()
+    here.refresh_from_db()
+    assert here.server_config == {"model_id": "chat", "protection": ["secrets"], "specialized": [special]}
+    here.server_config = {"model_id": "chat"}  # The user removes them: they do not come back.
+    here.save()
+    engines.compare()
+    here.refresh_from_db()
+    assert here.server_config == {"model_id": "chat"}
+
+
+@pytest.mark.ac("AC3")
+def test_ac3_a_new_mac_does_not_take_the_lead(pair):
+    pair.here.delete()
+    engines.compare()
+    first = there()
+    InferenceInstance.anywhere.filter(pk=first.pk).update(mac=MacLink.objects.create(
+        role=MacLink.HELPER, name="Tower", address="10.0.0.3", port=11382, certificate="y", is_here=True))
+    announce(pair)  # The laptop was linked first, and has the model now.
+    first.refresh_from_db()
+    assert not first.same_as_id
+    assert InferenceInstance.anywhere.get(mac=pair.mac).same_as_id == first.pk
+
+
 @pytest.mark.ac("AC8")
 def test_ac8_two_different_models_keep_two_lines(pair, boss):
     announce(pair, files="others")

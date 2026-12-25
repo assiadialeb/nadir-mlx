@@ -8,7 +8,7 @@ from typing import Any
 from orchestrator.gateway_aliases import instance_gateway_aliases
 from orchestrator.lifecycle_selectors import is_on_demand_lifecycle
 from orchestrator.macs import copies
-from orchestrator.macs.engines import has_same_files, what_differs
+from orchestrator.macs.engines import RULES, has_same_files, what_differs
 from orchestrator.macs.orders import KEPT
 from orchestrator.model_rows import STATES, model_kind
 from orchestrator.models import InferenceInstance, MacLink
@@ -120,10 +120,11 @@ def _can_manage(model: InferenceInstance) -> bool:
 def _here(row: Row, leader: InferenceInstance | None = None) -> Row:
     """This Mac. ``leader``: it has the files only, and takes the settings of the other Mac."""
     model = row["instance"]
-    given = json.dumps(copies.shared_settings(leader.server_config or {})) if leader else ""
+    config = leader.server_config or {} if leader else {}
+    given = {**copies.shared_settings(config), **{name: config[name] for name in RULES if config.get(name)}}
     return {
         "name": "This Mac", "mac": None, "instance": model, "model": row["name"], "is_copy": False, "can_manage": True,
-        "mode": leader.launch_mode if leader else row["mode"], "settings": given,
+        "mode": leader.launch_mode if leader else row["mode"], "settings": json.dumps(given) if leader else "",
         "memory_warning": row.get("memory_warning"),
         **_use(row["state"], row["dot"], model.server_config if model else None, is_used=True),
     }
