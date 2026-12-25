@@ -117,9 +117,20 @@ def get_batch_file(file_id: str, *, person_id: int | None = None) -> GatewayBatc
     return GatewayBatchFile.objects.filter(file_id=file_id, person_id=person_id).first()
 
 
-def list_batch_files(*, limit: int = 100, person_id: int | None = None) -> list[GatewayBatchFile]:
+def list_batch_files(
+    *, limit: int = 100, after: str = "", person_id: int | None = None
+) -> tuple[list[GatewayBatchFile], bool]:
+    """A page of the files, the most recent first, and True if there are more."""
+    files = GatewayBatchFile.objects.filter(person_id=person_id)
+    return _page(files, limit, files.filter(file_id=after) if after else None)
+
+
+def _page(rows: Any, limit: int, after: Any) -> tuple[list[Any], bool]:
+    if after is not None:
+        rows = rows.filter(pk__lt=after.values_list("pk", flat=True).first() or 0)
     cap = max(1, min(limit, 500))
-    return list(GatewayBatchFile.objects.filter(person_id=person_id)[:cap])
+    found = list(rows.order_by("-pk")[: cap + 1])
+    return found[:cap], len(found) > cap
 
 
 def delete_batch_file(file_id: str, *, person_id: int | None = None) -> BatchServiceError | None:
@@ -173,10 +184,13 @@ def get_batch_job(batch_id: str, *, person_id: int | None = None) -> GatewayBatc
     ).first()
 
 
-def list_batch_jobs(*, limit: int = 100, person_id: int | None = None) -> list[GatewayBatchJob]:
-    cap = max(1, min(limit, 500))
+def list_batch_jobs(
+    *, limit: int = 100, after: str = "", person_id: int | None = None
+) -> tuple[list[GatewayBatchJob], bool]:
+    """A page of the jobs, the most recent first, and True if there are more."""
     jobs = GatewayBatchJob.objects.filter(person_id=person_id)
-    return list(jobs.select_related("input_file", "output_file", "error_file")[:cap])
+    page = jobs.select_related("input_file", "output_file", "error_file")
+    return _page(page, limit, jobs.filter(batch_id=after) if after else None)
 
 
 _FINISHED_STATUSES = frozenset(
@@ -248,7 +262,7 @@ def batch_to_openai_dict(job: GatewayBatchJob) -> dict[str, Any]:
         "output_file_id": job.output_file.file_id if job.output_file else None,
         "error_file_id": job.error_file.file_id if job.error_file else None,
         "created_at": int(created.timestamp()),
-        "request_counts": job.request_counts or {},
+        "request_counts": job.request_counts or {"total": 0, "completed": 0, "failed": 0},
     }
     if job.completed_at:
         payload["completed_at"] = int(job.completed_at.timestamp())
@@ -413,7 +427,10 @@ def _batch_cancel_requested(job_pk: int) -> bool:
 
 
 def _parse_jsonl_lines(raw: bytes) -> list[dict[str, Any]]:
-    text = raw.decode("utf-8")
+    try:
+        text = raw.decode("utf-8-sig")  # Windows adds a mark at the start.
+    except UnicodeDecodeError as exc:
+        raise ValueError("The input file must be in UTF-8.") from exc
     lines: list[dict[str, Any]] = []
     for line_no, line in enumerate(text.splitlines(), start=1):
         stripped = line.strip()
@@ -442,7 +459,9 @@ def _process_batch_line(line: dict[str, Any], *, line_no: int, person_id: int | 
             "custom_id": custom_id,
             "error": {"message": f"Unsupported url '{url}'."},
         }
-    return _post_chat_completion(custom_id, body, person_id)
+    # The answer goes to a file: never in pieces.
+    whole = {name: value for name, value in body.items() if name not in ("stream", "stream_options")}
+    return _post_chat_completion(custom_id, whole, person_id)
 
 
 def local_gateway_url(path: str) -> str:
@@ -675,12 +694,17 @@ def purge_expired_batch_jobs() -> int:
 
 
 def reconcile_stale_in_progress_jobs() -> int:
-    """Mark orphaned in_progress jobs failed after gateway restart (fail-closed v1)."""
-    stale = GatewayBatchJob.objects.filter(status=GatewayBatchJob.STATUS_IN_PROGRESS)
-    count = stale.count()
-    if count:
-        stale.update(
-            status=GatewayBatchJob.STATUS_FAILED,
-            errors=_batch_errors_payload("Batch interrupted; re-submit input file."),
-        )
-    return count
+    """Close the jobs that ran when Nadir stopped: they are not started again."""
+    now = datetime.now(timezone.utc)
+    jobs = GatewayBatchJob.objects
+    cancelled = jobs.filter(status=GatewayBatchJob.STATUS_CANCELLING).update(
+        status=GatewayBatchJob.STATUS_CANCELLED, cancelled_at=now
+    )
+    failed = jobs.filter(status=GatewayBatchJob.STATUS_IN_PROGRESS).update(
+        status=GatewayBatchJob.STATUS_FAILED,
+        completed_at=now,
+        errors=_batch_errors_payload(
+            "Nadir stopped during this job. The output file has the answers already written: send the other lines again."
+        ),
+    )
+    return cancelled + failed

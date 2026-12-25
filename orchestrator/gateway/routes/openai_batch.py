@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse, PlainTextResponse
@@ -46,6 +46,12 @@ def _service_error(exc: BatchServiceError) -> JSONResponse:
     )
 
 
+def _list_payload(data: list[dict[str, Any]], has_more: bool) -> dict[str, object]:
+    """With ``has_more`` and the last id, the OpenAI library knows when to stop."""
+    ids = [item["id"] for item in data] or [None]
+    return {"object": "list", "data": data, "first_id": ids[0], "last_id": ids[-1], "has_more": has_more}
+
+
 @router.post("/v1/files")
 def upload_file(
     purpose: Annotated[str, Form()],
@@ -63,12 +69,9 @@ def upload_file(
 
 
 @router.get("/v1/files")
-def list_files(limit: int = 100) -> dict[str, object]:
-    records = list_batch_files(limit=limit, person_id=_person_id())
-    return {
-        "object": "list",
-        "data": [file_to_openai_dict(record) for record in records],
-    }
+def list_files(limit: int = 100, after: str = "") -> dict[str, object]:
+    records, has_more = list_batch_files(limit=limit, after=after, person_id=_person_id())
+    return _list_payload([file_to_openai_dict(record) for record in records], has_more)
 
 
 @router.get("/v1/files/{file_id}", responses=OPENAPI_NOT_FOUND)
@@ -122,12 +125,9 @@ async def create_batch(request: Request):
 
 
 @router.get("/v1/batches")
-def list_batches(limit: int = 100) -> dict[str, object]:
-    jobs = list_batch_jobs(limit=limit, person_id=_person_id())
-    return {
-        "object": "list",
-        "data": [batch_to_openai_dict(job) for job in jobs],
-    }
+def list_batches(limit: int = 100, after: str = "") -> dict[str, object]:
+    jobs, has_more = list_batch_jobs(limit=limit, after=after, person_id=_person_id())
+    return _list_payload([batch_to_openai_dict(job) for job in jobs], has_more)
 
 
 @router.get("/v1/batches/{batch_id}", responses=OPENAPI_NOT_FOUND)

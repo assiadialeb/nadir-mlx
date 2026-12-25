@@ -1,170 +1,170 @@
-# Runbook — Gateway batch (Files + Batches)
+# Overnight jobs (batch)
 
-End-to-end validation of local OpenAI **`/v1/files`** and **`/v1/batches`** through Nadir Gateway (`:11380`). Batch jobs fan out to **`POST /v1/chat/completions`** with `X-Nadir-Priority: batch`.
+Send hundreds of questions in one file, and get all the answers in another file. Nadir works on them in the background, and people who chat at the same time go first.
 
-!!! note "Scope (v1)"
-    - **`purpose=batch`** files only (no fine-tune / assistants uploads).
-    - **`endpoint`**: `/v1/chat/completions` only.
-    - No resume/checkpoint after partial crash — re-submit input JSONL (orphan `in_progress` jobs are reconciled to `failed` on gateway restart).
+It works like the Batch API of OpenAI: an app or a library made for it only needs the address of Nadir. Nothing leaves your Macs.
 
-## Prerequisites
+!!! note "What it can do"
+    - Chat models only: `/v1/chat/completions`, text and images. The specialized models work too, with their instructions, skills and [protection rules](../protection-rules.md).
+    - Nadir does one job at a time, with several questions of this job together.
 
-- Django + gateway: `python manage.py serve` (recommended) or `run_gateway` in a second terminal.
-- At least one **TEXT** instance **Running** (or **`on_demand`** — the worker wakes aliases per line).
-- Known **gateway alias** matching `body.model` in every JSONL line.
-- `NADIR_GATEWAY_BATCH_WORKER_ENABLED=true` (default) unless you plan to run `process_gateway_batches` manually.
-- Optional: `Authorization: Bearer …` when `NADIR_GATEWAY_API_KEY` is set.
-- With [people](../people-and-keys.md): each person sees only their own files and jobs. A line whose model they may no longer use fails.
+## Before you start
 
-## 1. Prepare input JSONL
+- **Nadir is open**, and stays open during the job. In **System Settings** of the Mac, prevent the automatic sleep.
+- **The name of the model**, as the **Models** page shows it. The model must run, or start on demand.
+- **Your key**, if Nadir asks for one. Each [person](../people-and-keys.md) sees only their own files and jobs, and can use only their own models.
 
-Each line is one OpenAI Batch request (UTF-8 JSONL):
+The examples use the address `http://127.0.0.1:11380` on the Mac of Nadir. From another computer, use the address of this Mac.
+
+## 1. Write the file
+
+One question for each line, in a text file named `questions.jsonl`:
 
 ```json
-{"custom_id":"eval-1","method":"POST","url":"/v1/chat/completions","body":{"model":"<alias>","messages":[{"role":"user","content":"Reply with exactly: ok"}],"max_tokens":16}}
+{"custom_id": "review-1", "method": "POST", "url": "/v1/chat/completions", "body": {"model": "my-model", "messages": [{"role": "user", "content": "Is this review positive? Great product."}]}}
+{"custom_id": "review-2", "method": "POST", "url": "/v1/chat/completions", "body": {"model": "my-model", "messages": [{"role": "user", "content": "Is this review positive? It broke after two days."}]}}
 ```
 
-Save as `batch-input.jsonl` (one object per line, trailing newline). Use your real gateway **alias** in `body.model`.
+- `custom_id`: your own reference. The answers do not always come in the same order: this is how you find each one again.
+- `body`: the same as for a normal question to the API, with the temperature, the JSON format and so on. `stream` is ignored.
 
-!!! tip "Minimal line shape"
-    Tests and the worker also accept lines **without** `method` when `url` and `body` are present (same as OpenAI batch export).
+## 2. Send it
 
-## 2. Upload file (streaming)
+=== "Python"
 
-```bash
-curl -sS http://127.0.0.1:11380/v1/files \
-  -H "Authorization: Bearer sk-local" \
-  -F purpose=batch \
-  -F file=@batch-input.jsonl | python3 -m json.tool
+    With the OpenAI library (`pip install openai`):
+
+    ```python
+    import time
+    from openai import OpenAI
+
+    nadir = OpenAI(base_url="http://127.0.0.1:11380/v1", api_key="YOUR-NADIR-KEY")
+
+    with open("questions.jsonl", "rb") as questions:
+        file = nadir.files.create(purpose="batch", file=questions)
+    job = nadir.batches.create(
+        input_file_id=file.id, endpoint="/v1/chat/completions", completion_window="24h"
+    )
+
+    while job.status not in ("completed", "failed", "cancelled"):
+        time.sleep(10)
+        job = nadir.batches.retrieve(job.id)
+        print(job.status, job.request_counts)
+
+    if job.output_file_id:
+        nadir.files.content(job.output_file_id).write_to_file("answers.jsonl")
+    if job.error_file_id:
+        nadir.files.content(job.error_file_id).write_to_file("errors.jsonl")
+    ```
+
+=== "Terminal"
+
+    Write your key once for this window, or any word if Nadir asks for none:
+
+    ```bash
+    NADIR_KEY=your-key
+    ```
+
+    Send the file. The answer gives its `id`, which starts with `file-`:
+
+    ```bash
+    curl http://127.0.0.1:11380/v1/files \
+      -H "Authorization: Bearer $NADIR_KEY" \
+      -F purpose=batch \
+      -F file=@questions.jsonl
+    ```
+
+    Start the job with this `id`. The answer gives the `id` of the job, which starts with `batch_`:
+
+    ```bash
+    curl http://127.0.0.1:11380/v1/batches \
+      -H "Authorization: Bearer $NADIR_KEY" \
+      -H "Content-Type: application/json" \
+      -d '{"input_file_id": "file-…", "endpoint": "/v1/chat/completions"}'
+    ```
+
+    See where it is:
+
+    ```bash
+    curl http://127.0.0.1:11380/v1/batches/batch_… \
+      -H "Authorization: Bearer $NADIR_KEY"
+    ```
+
+    Get the answers, with the `output_file_id` of the job:
+
+    ```bash
+    curl http://127.0.0.1:11380/v1/files/file-…/content \
+      -H "Authorization: Bearer $NADIR_KEY" -o answers.jsonl
+    ```
+
+## 3. Follow it
+
+| `status` | What it means |
+|---|---|
+| `validating` | It waits. Nadir looks for new jobs every 15 seconds, and does the oldest first |
+| `in_progress` | It runs. `request_counts` gives the number of questions done |
+| `completed` | Every question was asked. Look at `failed` in `request_counts`: some may have had an error |
+| `failed` | The job could not run, or Nadir stopped. `errors` says why |
+| `cancelling`, then `cancelled` | You stopped it |
+
+The answers are written one after the other: you can get the file before the end.
+
+## 4. Read the answers
+
+Each line of `answers.jsonl` has your `custom_id`, and the answer in `response.body`, as the chat API gives it:
+
+```python
+import json
+
+with open("answers.jsonl", encoding="utf-8") as answers:
+    for line in map(json.loads, answers):
+        print(line["custom_id"], line["response"]["body"]["choices"][0]["message"]["content"])
 ```
 
-**Expected:** HTTP 200, `"object": "file"`, `"purpose": "batch"`, `"id": "file-…"`. Body is written to disk under `NADIR_BATCH_FILES_DIR` (default `data/batch_files`), not held fully in RAM.
+The questions with an error are in the other file, `error_file_id`: each line has the `custom_id` and the reason in `error`.
 
-**Failure:** `413` if the file exceeds `NADIR_BATCH_FILE_MAX_MB` (default 200).
+## Stop, list, delete
 
-## 3. Create batch job
+With the `nadir` of the example above:
 
-```bash
-curl -sS http://127.0.0.1:11380/v1/batches \
-  -H "Authorization: Bearer sk-local" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "input_file_id": "file-…",
-    "endpoint": "/v1/chat/completions",
-    "completion_window": "24h"
-  }' | python3 -m json.tool
+```python
+nadir.batches.cancel("batch_…")       # The answers already written are kept
+for job in nadir.batches.list():      # The most recent first
+    print(job.id, job.status)
+nadir.files.delete("file-…")          # Not a file of questions that a job uses
 ```
 
-**Expected:** HTTP 200, `"object": "batch"`, `"status": "validating"`, `"id": "batch_…"`.
+Nadir deletes the finished jobs and their files after 30 days.
 
-## 4. Wait for worker + poll status
+## If it does not work
 
-With `serve` / `run_gateway`, the embedded worker polls every `NADIR_GATEWAY_BATCH_POLL_SECONDS` (default 15s) and processes one validating job per cycle (cross-process lock).
+| What you see | What to do |
+|---|---|
+| It stays `validating` | Another job runs: Nadir does one at a time. If not, open Nadir again |
+| `failed`: *Nadir stopped during this job* | The app was closed, updated, or the Mac was restarted. Keep the answers already written, and send the other lines again |
+| `failed`: *Invalid JSONL at line …* | This line is not a complete JSON object. Each question must be on one line only. No question was asked |
+| `failed`: *The input file must be in UTF-8* | Save the file again in UTF-8 |
+| `model_not_found` in the errors | The name in `body.model` is not in the **Models** page, or this person may not use it |
+| `503` in the errors | The model is stopped: start it, or let it start on demand |
+| It is slow | People who chat go first, and a job uses half of the simultaneous requests at most. See the settings below |
+| `413` when you send the file | More than 200 MB: cut it in several files |
+| `409` when you delete a file | A job uses it. It goes with the job, after 30 days |
 
-```bash
-curl -sS http://127.0.0.1:11380/v1/batches/batch_… \
-  -H "Authorization: Bearer sk-local" | python3 -m json.tool
-```
+## Settings
 
-**Expected progression:**
+The defaults are good for most people. To change one, write it in the file `.env` of the folder `~/Library/Application Support/Nadir`, for example `NADIR_BATCH_RETENTION_DAYS=7`, then restart Nadir.
 
-| Field | While running | When done |
-|-------|----------------|-----------|
-| `status` | `in_progress` | `completed` (or `failed` / `cancelled`) |
-| `request_counts` | `total`, `completed`, `failed` increase | `completed + failed == total` |
-| `output_file_id` | set early | same |
-| `error_file_id` | set if any line errors | optional |
+| Name | Default | What it does |
+|---|---|---|
+| `NADIR_GATEWAY_BATCH_MAX_SHARE` | `0.5` | Part of the simultaneous requests that the jobs can use |
+| `NADIR_GATEWAY_MAX_CONCURRENT_GLOBAL` | `8` | Simultaneous requests for all the models. Also in the **Settings** page |
+| `NADIR_BATCH_LINE_TIMEOUT_SECONDS` | `600` | Longest time for one question |
+| `NADIR_BATCH_FILE_MAX_MB` | `200` | Largest file |
+| `NADIR_BATCH_RETENTION_DAYS` | `30` | Days before a finished job is deleted. `0`: never |
+| `NADIR_GATEWAY_BATCH_POLL_SECONDS` | `15` | How often Nadir looks for a new job (3 at least) |
+| `NADIR_GATEWAY_BATCH_WORKER_ENABLED` | `true` | `false`: Nadir does not run the jobs |
 
-Output JSONL is **appended line-by-line** during `in_progress` (safe to download partial results for long jobs).
+??? note "With an installation from source"
+    The jobs run with `python manage.py serve` or `run_gateway`. If you turned off `NADIR_GATEWAY_BATCH_WORKER_ENABLED`, run them yourself with `python manage.py process_gateway_batches --max-jobs 1`. Add `--reconcile-stale` to close the jobs that ran when Nadir stopped.
 
-## 5. Download results
-
-```bash
-curl -sS "http://127.0.0.1:11380/v1/files/<output_file_id>/content" \
-  -H "Authorization: Bearer sk-local"
-```
-
-**Expected per line (success):** OpenAI batch result object with:
-
-- `"custom_id"` matching input
-- `"id"` starting with `batch_req_`
-- `"response"` wrapping HTTP 200 chat completion body
-
-If some lines fail, fetch **`error_file_id`** content the same way — failed lines appear in the error JSONL; job-level `errors` uses OpenAI **list** shape on `failed` jobs.
-
-## 6. Cancel (optional)
-
-```bash
-curl -sS -X POST http://127.0.0.1:11380/v1/batches/batch_…/cancel \
-  -H "Authorization: Bearer sk-local" | python3 -m json.tool
-```
-
-**Expected:** `validating` → `cancelled` immediately. `in_progress` → `cancelling`, then `cancelled` after in-flight lines finish or hit `NADIR_BATCH_LINE_TIMEOUT_SECONDS` (default 600s). Lines already written to output/error files are kept.
-
-## 7. Manual worker (debug)
-
-When the auto worker is disabled or you need a one-shot drain:
-
-```bash
-python manage.py process_gateway_batches --max-jobs 1
-```
-
-After a gateway crash with stuck `in_progress` jobs:
-
-```bash
-python manage.py process_gateway_batches --reconcile-stale
-```
-
-The auto worker also reconciles stale `in_progress` jobs on the **first** cycle after `run_gateway` starts.
-
-## 8. Re-use same input file
-
-Create a second batch with the same `input_file_id`. Retention purge (`NADIR_BATCH_RETENTION_DAYS`) deletes **terminal jobs** first and removes file blobs only when **no** job references them — shared inputs remain valid for newer batches.
-
-## 9. List and cleanup
-
-```bash
-curl -sS http://127.0.0.1:11380/v1/batches?limit=20 -H "Authorization: Bearer sk-local"
-curl -sS http://127.0.0.1:11380/v1/files?limit=20 -H "Authorization: Bearer sk-local"
-```
-
-Delete an unreferenced file:
-
-```bash
-curl -sS -X DELETE http://127.0.0.1:11380/v1/files/file-… \
-  -H "Authorization: Bearer sk-local"
-```
-
-**Expected:** `400` if a batch job still references the file.
-
-## Environment knobs
-
-| Variable | Default | Role |
-|----------|---------|------|
-| `NADIR_GATEWAY_BATCH_WORKER_ENABLED` | `true` | Background worker in gateway |
-| `NADIR_GATEWAY_BATCH_POLL_SECONDS` | `15` | Poll interval |
-| `NADIR_BATCH_LINE_TIMEOUT_SECONDS` | `600` | Per-line upstream timeout |
-| `NADIR_BATCH_FILE_MAX_MB` | `200` | Upload cap |
-| `NADIR_BATCH_RETENTION_DAYS` | `30` | Purge old terminal jobs |
-| `NADIR_GATEWAY_MAX_CONCURRENT_GLOBAL` | `8` | Shared with interactive traffic |
-| `NADIR_GATEWAY_BATCH_MAX_SHARE` | `0.5` | Max global slots for batch priority |
-
-See [Configuration — OpenAI batch API](../../configuration.md#openai-batch-api-gateway).
-
-## Troubleshooting
-
-| Symptom | Cause | Action |
-|---------|--------|--------|
-| Stays `validating` | Worker off or gateway not running | Enable worker; use `serve` / `run_gateway` or manual `process_gateway_batches` |
-| `failed` — input missing | Deleted blob or bad `input_file_id` | Re-upload JSONL; do not delete input while jobs reference it |
-| Stuck `in_progress` after kill | Orphan job | Restart gateway or `--reconcile-stale`; re-submit batch |
-| All lines `503` | Alias stopped (`always_on`) | Start instance or use `on_demand` |
-| Slow under chat load | Global cap + interactive priority | Tune global cap / batch share; run overnight |
-| `404 model_not_found` in output lines | Wrong `body.model` | Match gateway alias exactly |
-
-## References
-
-- [Nadir Gateway — Local batch jobs](../nadir-gateway.md#local-batch-jobs-openai-compatible)
-- [Integration recipes — Overnight bulk jobs](../integration-recipes.md#overnight-bulk-jobs-openai-batch-api)
-- [API coverage matrix](../nadir-gateway-coverage-matrix.md)
-- [ADR 008 — Files + Batches spike](https://github.com/assiadialeb/nadir-mlx/blob/main/adr/008-files-batches-spike.md)
+Why it was made this way: [ADR 008](https://github.com/assiadialeb/nadir-mlx/blob/main/adr/008-files-batches-spike.md).
