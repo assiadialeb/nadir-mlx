@@ -1,5 +1,6 @@
 from django.urls import path
 from django.shortcuts import redirect
+from .macs import views as macs_views
 from . import app_access_views, app_connection_views, app_menu_views, backup_views, mcp_servers_views, monitoring_views, people_views, playground_views, protection_views, replacement_views, settings_views, skills_views, specialized_views, usage_views, views
 
 def root_redirect(request):
@@ -67,6 +68,13 @@ urlpatterns = [
     path('settings/backups/import/', backup_views.import_view, name='settings_backups_import'),
     path('settings/backups/forget/', backup_views.forget_view, name='settings_backups_forget'),
     path('settings/backups/state/', backup_views.state_view, name='settings_backups_state'),
+    path('settings/macs/', macs_views.macs_view, name='settings_macs'),
+    path('settings/macs/state/', macs_views.state_view, name='settings_macs_state'),
+    path('settings/macs/invite/', macs_views.invite_view, name='settings_macs_invite'),
+    path('settings/macs/cancel/', macs_views.cancel_view, name='settings_macs_cancel'),
+    path('settings/macs/accept/', macs_views.accept_view, name='settings_macs_accept'),
+    path('settings/macs/join/', macs_views.join_view, name='settings_macs_join'),
+    path('settings/macs/<int:link_id>/end/', macs_views.end_view, name='settings_macs_end'),
     path('settings/monitoring/', monitoring_views.monitoring_view, name='settings_monitoring'),
     path('settings/monitoring/save/', monitoring_views.save_view, name='settings_monitoring_save'),
     path('settings/monitoring/test/', monitoring_views.test_view, name='settings_monitoring_test'),

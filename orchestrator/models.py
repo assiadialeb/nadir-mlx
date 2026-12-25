@@ -540,3 +540,28 @@ class BenchmarkRun(models.Model):
         if self.benchmark_kind == "COMPLETE":
             return self.results.get("quality_summary", {})
         return {}
+
+
+class MacLink(models.Model):
+    """Another Mac that this Nadir knows by its certificate (MLX-225). It holds no secret."""
+
+    HELPER = "HELPER"  # The other Mac runs engines for this one.
+    MAIN = "MAIN"  # This Mac runs engines for the other one.
+
+    role = models.CharField(max_length=10, choices=((HELPER, "Helper"), (MAIN, "Main")))
+    name = models.CharField(max_length=60)
+    address = models.CharField(max_length=255)
+    port = models.PositiveIntegerField()
+    certificate = models.TextField()
+    # On a helper: the main Mac has used the link.
+    is_accepted = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name", "pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["role"], condition=models.Q(role="MAIN"), name="one_main_mac"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.role})"

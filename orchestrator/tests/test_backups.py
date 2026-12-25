@@ -25,7 +25,7 @@ from mlx_orchestrator import version
 from mlx_orchestrator.user_settings import read_settings_file, settings_file, write_settings_file
 from orchestrator import backup_import, backups, secret_store
 from orchestrator.backups import BackupError, Choice
-from orchestrator.models import GatewayBatchFile, GatewayBatchJob, InferenceInstance, ModelDownload, Person, PersonKey, UsageLine
+from orchestrator.models import GatewayBatchFile, GatewayBatchJob, InferenceInstance, MacLink, ModelDownload, Person, PersonKey, UsageLine
 from orchestrator.people import fingerprint
 
 pytestmark = [pytest.mark.ticket("MLX-230"), pytest.mark.django_db(transaction=True)]
@@ -513,6 +513,7 @@ def test_what_belongs_to_the_former_mac_is_adapted(folder, other_mac, page, sett
     ModelDownload.objects.create(repo_id="a/big", local_path=f"{models}/big")
     sent = GatewayBatchFile.objects.create(file_id="f", purpose="batch", filename="f", bytes=1, storage_name="f")
     GatewayBatchJob.objects.create(batch_id="b", input_file=sent, endpoint="/v1/chat/completions", status="in_progress")
+    MacLink.objects.create(role=MacLink.MAIN, name="Studio", address="a", port=1, certificate="x")
     kept = page.session.session_key
     write_settings_file({
         "values": {"NADIR_MODELS_DIR": str(models), "DJANGO_HTTP_PORT": "9000", "NADIR_MEMORY_RESERVE_GB": "9"},
@@ -530,6 +531,7 @@ def test_what_belongs_to_the_former_mac_is_adapted(folder, other_mac, page, sett
     assert rows(home, "SELECT local_path FROM orchestrator_modeldownload") == [(f"{present}/big",)]
     assert rows(home, "SELECT status FROM orchestrator_gatewaybatchjob") == [("cancelled",)]
     assert rows(home, "SELECT session_key FROM django_session") == [(kept,)]
+    assert rows(home, "SELECT name FROM orchestrator_maclink") == []
     assert Session.objects.count() == 1
     data = read_settings_file()
     assert data["values"] == {"DJANGO_HTTP_PORT": "9500", "NADIR_MEMORY_RESERVE_GB": "9"}

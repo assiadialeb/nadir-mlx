@@ -64,8 +64,8 @@ from orchestrator.server_manager import get_downloaded_models
 logger = logging.getLogger(__name__)
 
 # The keys of the user of this Mac stay his own.
-_OWN_KEYS = (secret_store.GATEWAY_KEY_NAME, secret_store.MCP_KEY_NAME, secret_store.HUGGING_FACE_KEY_NAME)
-_KEY_LABELS = dict(zip(_OWN_KEYS, ("Key for your apps", "Key for the assistant", "Hugging Face key"), strict=True))
+_OWN_KEYS = (secret_store.GATEWAY_KEY_NAME, secret_store.MCP_KEY_NAME, secret_store.HUGGING_FACE_KEY_NAME, secret_store.LINK_KEY_NAME)
+_KEY_LABELS = dict(zip(_OWN_KEYS, ("Key for your apps", "Key for the assistant", "Hugging Face key", "Key for the other Macs"), strict=True))
 # These depend on the Mac, not on what is imported.
 _OWN_SETTINGS = (MODELS_DIR_KEY, "DJANGO_HTTP_PORT")
 _REPLACED = (f"{DATABASE}-wal", f"{DATABASE}-shm", DATABASE, *FILES, SKILLS)
@@ -313,6 +313,8 @@ def _adapt_database(found: Summary, session: str) -> None:
                     f"UPDATE orchestrator_{table} SET {column} = ? WHERE id = ?",
                     (json.dumps(moved) if column == "server_config" else moved, number),
                 )
+        # A link that was ended after the backup must not come back.
+        database.execute("DELETE FROM orchestrator_maclink")
         database.execute("DELETE FROM django_session")
         if session:
             database.execute("INSERT INTO django_session VALUES (?, ?, ?)", _session_row(session))
