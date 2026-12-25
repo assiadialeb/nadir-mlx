@@ -25,6 +25,7 @@ from orchestrator.ui_selectors import (
     LAUNCH_MODE_CAPABILITY_KEYS,
     apply_installed_models_filters,
     format_disk_size,
+    main_mode,
     shown_mode,
 )
 
@@ -83,7 +84,9 @@ def _tile_class(mode: str) -> str:
 
 def model_modes(model: dict[str, Any]) -> list[str]:
     """Kinds of server this model can run as, the most likely first."""
-    return [mode for mode, key in LAUNCH_MODE_CAPABILITY_KEYS.items() if model.get(key)]
+    first = main_mode(model)
+    modes = [mode for mode, key in LAUNCH_MODE_CAPABILITY_KEYS.items() if model.get(key)]
+    return sorted(modes, key=lambda mode: mode != first)
 
 
 def _failure(instance: InferenceInstance) -> Failure | None:
