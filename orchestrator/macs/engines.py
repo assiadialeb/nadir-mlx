@@ -201,10 +201,7 @@ def compare() -> bool:
     for row in sorted(helpers, key=lambda row: not _leads(row)):
         names = [name.casefold() for name in instance_gateway_aliases(row)]
         others = list(dict.fromkeys(taken[name] for name in names if name in taken)) or _renamed(row, leaders)
-        problem = next(filter(None, (_difference(row, other) for other in others)), "")
-        same = others[0] if others and not problem else None
-        if same and _leads(row):
-            _hand_over(row, same)
+        problem, same = _same_as(row, others)
         held = [] if problem else [name for name in names if not same or taken.get(name) == same]
         if not problem and not same:
             taken.update(dict.fromkeys(names, row))
@@ -216,6 +213,15 @@ def compare() -> bool:
             "server_config": _with_rules(row.server_config, same.server_config or {}) if same else row.server_config,
         })
     return changed
+
+
+def _same_as(row: InferenceInstance, others: list[InferenceInstance]) -> tuple[str, InferenceInstance | None]:
+    """Why this model cannot be used, or the one that it is a copy of."""
+    problem = next(filter(None, (_difference(row, other) for other in others)), "")
+    same = others[0] if others and not problem else None
+    if same and _leads(row):
+        _hand_over(row, same)
+    return problem, same
 
 
 def _leads(row: InferenceInstance) -> bool:
