@@ -124,17 +124,30 @@
             </form>
         </details>
         {% empty %}
-        <p class="card p-4 text-sm text-slate-500">None yet. Add one to find your customer numbers or the names of your projects, for example.</p>
+        <p class="card p-4 text-sm text-slate-500">None yet. Start from an example below, or add your own.</p>
         {% endfor %}
+        {% if can_add %}
+        <details class="card"{% if not own %} open{% endif %}>
+            <summary class="px-4 py-3 text-sm font-semibold">Examples ready to use<span class="setting-help font-normal">Choose one: you can change it before you add it.</span></summary>
+            <ul>
+                {% for key, example in examples %}
+                <li class="setting border-t border-slate-200"><span class="min-w-0">{{ example.rule.title }}<span class="setting-help">{{ example.about }}</span>
+                    <span class="setting-help">{% with sample=example.sample %}{{ sample.0 }}<strong class="text-amber-900">{{ sample.1 }}</strong>{{ sample.2 }}{% endwith %}</span></span>
+                    <a href="?example={{ key }}#own" class="btn shrink-0" aria-label="Use the example {{ example.rule.title }}">Use…</a></li>
+                {% endfor %}
+            </ul>
+        </details>
+        {% endif %}
         <p class="text-xs text-slate-500">Hide: the model reads [EMAIL_1] instead of the value, and your app gets the real one back in the answer. A tool gets [EMAIL_1] too, and may fail because of it. Images and sound are not read.</p>
     </section>
     {% endif %}
 </div>
 
 {% if rules and can_add %}
-<dialog class="sheet" id="rule-sheet" aria-labelledby="rule-sheet-title"{% if new.error %} data-open{% endif %}>
+<dialog class="sheet" id="rule-sheet" aria-labelledby="rule-sheet-title"{% if new.error or new.is_example %} data-open{% endif %}>
     <form method="post" action="{% url 'protection_add' %}" class="space-y-4">
         <h2 id="rule-sheet-title" class="text-base font-bold">Add a rule</h2>
+        {% if new.change %}<p class="text-sm">{{ new.change }}</p>{% endif %}
         {% include 'orchestrator/partials/own_rule_fields.html' with fields=new %}
         <div class="flex justify-end gap-2">
             <button type="button" class="btn" data-close>Cancel</button>

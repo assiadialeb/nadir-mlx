@@ -19,6 +19,7 @@ from .models import InferenceInstance
 from .protection import (
     PERSONAL, RULES, SECRETS, SIZE, TITLES, WORDS, OwnRule, ProtectionError, Rules, is_own, title_of, try_rules,
 )
+from .protection_examples import EXAMPLES
 from .protection_finders import PERSONAL_KINDS, Found
 from .settings_views import staff_only
 from .specialized_models import specialized_models
@@ -94,6 +95,12 @@ def _model_rows(rules: Rules) -> list[dict[str, Any]]:
     return rows
 
 
+def _new(request: HttpRequest) -> dict[str, Any]:
+    """The form of a new rule: empty, or filled with an example."""
+    example = EXAMPLES.get(request.GET.get("example", ""))
+    return {**_fields(example.rule), "change": example.change, "is_example": True} if example else _NEW
+
+
 def _page(request: HttpRequest, *, status: int = 200, given: dict[str, Any] | None = None, **more: Any) -> HttpResponse:
     try:
         rules, problem = protection.protection_rules(), ""
@@ -102,9 +109,9 @@ def _page(request: HttpRequest, *, status: int = 200, given: dict[str, Any] | No
     own, models = _own_rows(rules, given), _model_rows(rules)
     return render(request, "orchestrator/protection.html", {
         "rules": _rows(rules), "own": own, "problem": problem, "models": models,
-        "new": given if given and not given["name"] else _NEW, "given": given, "actions": _ACTIONS.items(),
+        "new": given if given and not given["name"] else _new(request), "given": given, "actions": _ACTIONS.items(),
         "can_add": len(own) < protection.MOST_OWN_RULES, "most_rules": protection.MOST_OWN_RULES,
-        "longest_title": protection.LONGEST_TITLE,
+        "longest_title": protection.LONGEST_TITLE, "examples": EXAMPLES.items(),
         "kinds": _KINDS.items(), "most_characters": LONGEST_TRIAL, "longest_limit": protection.LONGEST_REQUEST, **more,
     }, status=status)
 

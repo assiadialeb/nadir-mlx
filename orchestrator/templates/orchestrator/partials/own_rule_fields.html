@@ -5,7 +5,7 @@
 <label class="block space-y-1 text-sm"><span>Words<span class="setting-help">One word or expression per line, in capitals or not.</span></span>
     <textarea name="words" rows="3" spellcheck="false" class="field w-full p-3">
 {{ fields.words }}</textarea></label>
-<label class="block space-y-1 text-sm"><span>Formats<span class="setting-help">One per line. # is a digit, * is any run of letters and digits. Example: ACME-####-*</span></span>
+<label class="block space-y-1 text-sm"><span>Formats<span class="setting-help">For numbers that look alike. Copy one, and write # in place of each digit that changes: CUST-1234 becomes CUST-####. When the length changes too, write * in place of the end: CUST-*</span></span>
     <textarea name="formats" rows="3" spellcheck="false" class="field w-full p-3">
 {{ fields.formats }}</textarea></label>
 <label class="setting"><span>In the question<span class="setting-help">What the app sends, results of tools included.</span></span>
