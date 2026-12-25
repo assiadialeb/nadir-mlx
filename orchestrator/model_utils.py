@@ -756,12 +756,15 @@ def sync_model_download_status() -> None:
 
 def reconcile_stale_downloads() -> None:
     """Mark interrupted downloads as failed; promote completed ones after a restart."""
+    from .instance_locks import is_downloading
     from .models import ModelDownload
     from .models_folder import folder_problem
 
     if folder_problem():
         return
     for record in ModelDownload.objects.filter(status="DOWNLOADING"):
+        if is_downloading(record.repo_id):
+            continue
         try:
             local_path = coerce_model_path(record.local_path)
         except ValueError:

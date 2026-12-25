@@ -33,6 +33,7 @@ from orchestrator.macs import engines, links
 from orchestrator.macs.choice import Asked, Choice, asked_by
 from orchestrator.macs.identity import LinkError, tls
 from orchestrator.macs.load import tell_requests
+from orchestrator.macs.place import Place
 from orchestrator.models import MacLink
 
 logger = logging.getLogger(__name__)
@@ -321,6 +322,7 @@ async def _look_at(helper: _Helper) -> bool:
         state = await _ask(helper)
         links.check_version(state)
         read = engines.Engines.model_validate(state).engines
+        place = Place.model_validate(state.get("place") or {}).model_dump()
     except (httpx.HTTPError, TimeoutError, LinkError, ValueError) as error:
         helper.failures += 1
         if helper.failures < _MOST_FAILURES:
@@ -335,6 +337,7 @@ async def _look_at(helper: _Helper) -> bool:
         changed = await _in_thread(engines.keep_engines, helper.link, read)
         helper.announced = state["engines"]
     changed = await _in_thread(_note, helper.link, is_here=True, may_manage=state.get("may_manage") is True) or changed
+    await _in_thread(_note, helper.link, place=place)  # For the pages only: the requests take the same road.
     addresses = links.clean_addresses(state.get("addresses"))
     is_time = addresses != helper.link.addresses or time.monotonic() >= helper.measure_at
     return is_time and await _move(helper, addresses) or changed
@@ -394,7 +397,7 @@ async def _ask(helper: _Helper, address: str = "") -> dict[str, Any]:
     return state
 
 
-def _note(link: MacLink, **news: bool) -> bool:
+def _note(link: MacLink, **news: Any) -> bool:
     """Says whether something changed."""
     if all(getattr(link, name) == value for name, value in news.items()):
         return False

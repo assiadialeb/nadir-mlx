@@ -39,7 +39,7 @@ A long conversation is not summarized when only a helper has the model.
 
 ## Manage the models of a helper
 
-You can start, stop, set and delete the models of a helper from the main Mac. The helper decides:
+You can install, start, stop, set and delete the models of a helper from the main Mac. The helper decides:
 
 1. On the helper, open **Settings**, then **Other Macs**.
 2. Turn on **Let the main Mac manage my models**. It is off by default, and you can turn it off at any time.
@@ -48,6 +48,8 @@ On the main Mac, **Models** shows the models of every Mac. Under the name, an ic
 
 - **Only on** a Mac: no other one has this model. If this Mac does not answer, the model is **Not available**.
 - **On** a Mac: another one has the same model.
+
+To install a model on a helper, open **Discover** and choose the Mac in **Install on**. The page then says whether each model fits the memory and the free disk of this Mac. Choose **Get**: the helper downloads the model itself, with its own Hugging Face key if it needs one. **Models** shows the progress, and **Discover** shows why a download stopped. When it ends, the model is in the list, off. Choose its **Options…**, then start it. Open it for your groups in **Settings**, then **People**.
 
 To change its settings, select it, then choose **Options…**. The helper checks them, and applies them. **Direct access**, **Allow the code of the model** and **Summarize long conversations** are only on the page of the helper.
 
@@ -92,6 +94,6 @@ Choose **End the Link** on either Mac. The helper closes its port, and the answe
 - Without a link nor a code, nothing listens. With a link, only the helper listens, on the port 11382. `NADIR_LINK_PORT` changes it.
 - The private key of a Mac is encrypted. Its password is in the Keychain.
 - An assistant connected with MCP cannot link Macs, nor let the main Mac manage a helper.
-- The main Mac changes nothing on a helper without its permission. With it, it can only start, stop, set and delete models: it sends no command and no path. It can never open a model to the network, nor allow the code of a model.
+- The main Mac changes nothing on a helper without its permission. With it, it can only install, start, stop, set and delete models: it sends no command and no path. Each Mac keeps its own Hugging Face key. It can never open a model to the network, nor allow the code of a model.
 
 A helper receives the questions of your users to answer them. Put it in the same place, and under the same responsibility, as the main Mac. The full reasons are in [ADR 010](https://github.com/assiadialeb/nadir-mlx/blob/main/adr/010-several-macs.md).
