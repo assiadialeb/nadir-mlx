@@ -44,6 +44,7 @@ from orchestrator.gateway.services.http_proxy import (
     forward_request_headers,
     passthrough_response_headers,
     prepare_upstream_body,
+    touch_target_last_used_at,
     upstream_url_for_path,
 )
 from orchestrator.gateway.services.mode_proxy import gateway_transport_error, parse_multipart_payload
@@ -74,6 +75,7 @@ async def use_engine(number: int, path: str, request: Request) -> Response:
         return route_error_response(error)
     held = AsyncExitStack()
     try:
+        held.push_async_callback(touch_target_last_used_at, target)
         await held.enter_async_context(activity_heartbeat(target))
         await held.enter_async_context(upstream_concurrency_slot(target))
         client = get_http_client()

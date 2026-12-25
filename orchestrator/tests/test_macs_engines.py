@@ -496,6 +496,8 @@ def test_ac3_a_helper_answers_every_kind_of_request(helper, upstream, mode, path
     assert json.loads(sent.content)["model"] in ("chat", "default_model")
     assert not requests_in_progress(row.pk)
     assert not UsageLine.objects.exists()
+    row.refresh_from_db()
+    assert row.last_used_at  # Its Mac must not put it to sleep.
 
 
 @pytest.mark.ac("AC3")
