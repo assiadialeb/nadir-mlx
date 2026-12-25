@@ -7,6 +7,7 @@ import io
 import subprocess
 import sys
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -89,6 +90,60 @@ def test_ac4_the_other_process_gives_what_it_reads(content):
         assert pdf_pages.pages_of(content, 1) == read
     except ValueError as error:
         assert str(error) == read["error"]
+
+
+class FakeMac:
+    """The drawing functions of macOS, to check what Nadir asks of them on any system."""
+
+    def __init__(self, *turns: int, readable: bool = True, unlocked: bool = True):
+        self.drawn = []
+        self._answers = {
+            "CGPDFDocumentCreateWithProvider": lambda _provider: readable,
+            "CGPDFDocumentIsUnlocked": lambda _document: unlocked,
+            "CGPDFDocumentGetNumberOfPages": lambda _document: len(turns),
+            "CGPDFDocumentGetPage": lambda _document, number: number,
+            "CGPDFPageGetBoxRect": lambda _page, _box: pdf_pages._Rect(0, 0, 300, 400),
+            "CGPDFPageGetRotationAngle": lambda page: turns[page - 1],
+            "CGContextDrawPDFPage": lambda _context, page: self.drawn.append(page),
+        }
+
+    def __getattr__(self, name):
+        function = Mock(side_effect=self._answers.get(name))
+        setattr(self, name, function)
+        return function
+
+
+@pytest.fixture
+def read_with(monkeypatch):
+    def read(mac: FakeMac, most: int = 30):
+        monkeypatch.setattr(pdf_pages.ctypes, "CDLL", lambda _path: mac)
+        return pdf_pages._read(b"content", most)
+
+    return read
+
+
+@pytest.mark.ac("AC1")
+def test_ac1_a_page_keeps_its_shape_on_white_paper(read_with):
+    upright, turned = map(opened, read_with(FakeMac(0, 90))["pages"])
+    assert (upright.size, turned.size) == ((1200, 1600), (1600, 1200))
+    assert upright.getpixel((600, 800)) == (255, 255, 255)
+
+
+@pytest.mark.ac("AC2")
+def test_ac2_pages_after_the_last_one_are_not_drawn(read_with):
+    mac = FakeMac(0, 0, 0)
+    answer = read_with(mac, most=2)
+    assert (len(answer["pages"]), answer["total"], mac.drawn) == (2, 3, [1, 2])
+
+
+@pytest.mark.ac("AC3")
+@pytest.mark.parametrize(("mac", "reason"), [
+    (FakeMac(0, readable=False), "may be damaged"),
+    (FakeMac(0, unlocked=False), "has a password"),
+])
+def test_ac3_a_file_that_cannot_be_opened(read_with, mac, reason):
+    assert reason in read_with(mac)["error"]
+    assert mac.drawn == []
 
 
 @pytest.mark.ac("AC3")
