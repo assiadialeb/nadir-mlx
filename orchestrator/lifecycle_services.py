@@ -226,27 +226,28 @@ def instance_activity_at(instance: InferenceInstance) -> datetime:
 
 
 def make_ready(instance: InferenceInstance, alias: str) -> GatewayTarget:
-    """The engine that answers for this model: on this Mac, on a helper, or here after a wake."""
+    """What answers for this model: the engine of this Mac, those of several Macs, or this one after a wake."""
     if not instance.mac_id:
         instance.refresh_from_db()
-        if _instance_is_ready(instance):
-            return _gateway_target_from_instance(instance)
-    if on_a_helper := _on_a_helper(instance):
-        return on_a_helper
+    is_ready = not instance.mac_id and _instance_is_ready(instance)
+    if rows := _helpers_for(instance, is_ready=is_ready):
+        from orchestrator.gateway.selectors import on_macs
+
+        return on_macs(_gateway_target_from_instance(instance), instance.pk, rows)
+    if is_ready:
+        return _gateway_target_from_instance(instance)
     if instance.mac_id:
         raise _route_error_unavailable(alias)  # Its Mac does not answer.
     with _wake_lock_for_alias(alias):
         return _ensure_under_wake_lock(instance, alias)
 
 
-def _on_a_helper(instance: InferenceInstance) -> GatewayTarget | None:
-    from orchestrator.gateway.selectors import on_helper
-
+def _helpers_for(instance: InferenceInstance, *, is_ready: bool) -> list[InferenceInstance]:
+    """A Mac that must load the model is used only when no other can answer, and this one cannot wake it."""
     rows = instance.engines_of_helpers()
-    if not instance.mac_id and is_on_demand_lifecycle(instance.server_config):
-        rows = [row for row in rows if row.status == "RUNNING"]
-    # Its Mac wakes it when it sleeps.
-    return on_helper(_gateway_target_from_instance(instance), rows[0]) if rows else None
+    ready = [row for row in rows if row.status == "RUNNING"]
+    can_wake = not instance.mac_id and is_on_demand_lifecycle(instance.server_config)
+    return ready or ([] if is_ready or can_wake else rows)
 
 
 def ensure_instance_ready(alias: str) -> GatewayTarget:

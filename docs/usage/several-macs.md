@@ -23,6 +23,14 @@ Nothing changes in your apps: same address, same keys. The models of the helpers
 - **A model on both Macs** has one line in the list, and the main Mac decides everything about it. Its files and the settings that change an answer must be the same.
 - **The same name for two different models**: the first Mac keeps it. The other model is not used, and the page says what differs. Rename it, or give both the same files and settings.
 
+When several Macs have the same model, Nadir chooses for each request:
+
+1. a Mac that has the model ready, before one that must load it;
+2. the Mac that knows this conversation, if it has a free place;
+3. the Mac that answered the fastest with as many requests at once.
+
+A slow Mac therefore works when the fast one is busy. When all are full, the requests wait in one queue, with the limits of each Mac.
+
 A model that sleeps on a helper wakes with the first question. The helper keeps its own page and its own address: the questions of both sides wait in the same queue.
 
 The usage is counted once, on the main Mac. The helper writes nothing about these questions, and the created images are kept on the main Mac. Your apps never see which Mac answers.
