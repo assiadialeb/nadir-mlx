@@ -10,7 +10,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import math
 import ssl
 import time
 from collections.abc import AsyncIterator, Awaitable
@@ -43,8 +42,8 @@ _ANSWER_SECONDS = 3.0
 _MOST_FAILURES = 2
 _TRIES = 3
 _TRY_AGAIN_SECONDS = 30.0
-# The address in use is kept when another one is only a little faster.
-_FASTER = 0.8
+# The address in use is kept until another one is twice as fast: a cable is about five times faster than the Wi-Fi.
+_FASTER = 0.5
 # The Mac or its network stopped. A Mac that is only slow is not replaced.
 _STOPPED = (httpx.NetworkError, httpx.RemoteProtocolError, httpx.ConnectTimeout)
 # The same, when a helper says it of its engine.
@@ -345,7 +344,7 @@ async def _move(helper: _Helper, addresses: list[str]) -> bool:
     """Use the address that answers the fastest, for example a new cable. Says whether it is another one."""
     former = helper.link.address
     times = await asyncio.gather(*(_time(helper, address) for address in addresses))
-    helper.measure_at = time.monotonic() + _TRY_AGAIN_SECONDS if None in times else math.inf
+    helper.measure_at = time.monotonic() + _TRY_AGAIN_SECONDS
     # A local name must be searched on the network at each connection: only when nothing else answers.
     answered = [
         (address.endswith(".local"), seconds * (_FASTER if address == former else 1), address)
@@ -360,16 +359,23 @@ async def _move(helper: _Helper, addresses: list[str]) -> bool:
 
 
 async def _time(helper: _Helper, address: str) -> float | None:
-    """Seconds for one answer, without the time to connect."""
+    """Seconds to connect. Its answer proves who it is, but takes longer to prepare than to travel (MLX-241)."""
     times = []
     try:
-        for _ in range(_TRIES):
-            since = time.monotonic()
-            await _ask(helper, address)
-            times.append(time.monotonic() - since)
-    except (httpx.HTTPError, TimeoutError, LinkError, ValueError):
+        await _ask(helper, address)
+        async with asyncio.timeout(_ANSWER_SECONDS):
+            for _ in range(_TRIES):
+                since = time.monotonic()
+                await _connect(address, helper.link.port)
+                times.append(time.monotonic() - since)
+    except (httpx.HTTPError, OSError, LinkError, ValueError):
         return None
     return min(times)
+
+
+async def _connect(address: str, port: int) -> None:
+    _reader, writer = await asyncio.open_connection(address, port)
+    writer.close()
 
 
 async def _ask(helper: _Helper, address: str = "") -> dict[str, Any]:

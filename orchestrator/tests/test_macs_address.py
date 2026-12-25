@@ -40,6 +40,10 @@ def network(two_macs, monkeypatch):
             return httpx.Response(200, json={**links.about_me(), "engines": [], **given})
         return await two_macs.instead[request.url.host](request)
 
+    async def connect(address, _port):
+        await asyncio.sleep(network.at[address])
+
+    monkeypatch.setattr(fleet_module, "_connect", connect)
     monkeypatch.setattr(fleet_module, "_trust", lambda _link: "trust")
     monkeypatch.setattr("orchestrator.macs.engines.keep_engines", lambda *_: False)
     monkeypatch.setattr(httpx, "AsyncHTTPTransport", Road)
@@ -104,7 +108,7 @@ async def test_an_address_that_was_not_ready_is_tried_again(two_macs, network):
 @pytest.mark.anyio
 @pytest.mark.ticket("MLX-241")
 @pytest.mark.ac("MLX-241:AC2")
-@pytest.mark.parametrize(("seconds", "used"), [(0.9, CABLE), (0.5, NEW_CABLE)])
+@pytest.mark.parametrize(("seconds", "used"), [(0.6, CABLE), (0.4, NEW_CABLE)])
 async def test_the_address_stays_for_a_small_difference(two_macs, network, monkeypatch, seconds, used):
     async def time(_helper, address):
         return {CABLE: 1.0, NEW_CABLE: seconds}[address]
@@ -188,3 +192,30 @@ def test_ac2_a_helper_gives_all_its_addresses(monkeypatch):
 def test_ac4_only_addresses_of_a_local_network_are_kept(given):
     assert links.clean_addresses(given) == []
     assert len(links.clean_addresses([WIFI] * 99)) == 16
+
+
+@pytest.mark.anyio
+@pytest.mark.ticket("MLX-241")
+@pytest.mark.ac("MLX-241:AC1")
+async def test_the_time_to_prepare_an_answer_does_not_hide_the_cable(two_macs, network, monkeypatch):
+    """Two real Macs: 1 ms by the cable, 5 ms by the Wi-Fi, and much more to prepare an answer."""
+    network.at, network.gives = {CABLE: 0.05, NEW_CABLE: 0.05}, [CABLE, NEW_CABLE]
+    waits = {CABLE: 0.005, NEW_CABLE: 0.005}
+    monkeypatch.setattr(fleet_module, "_connect", lambda address, _port: asyncio.sleep(waits[address]))
+    assert (await look(two_macs)).address == CABLE
+    waits[NEW_CABLE] = 0.0
+    two_macs.helper.measure_at = 0  # Both answered, and they are measured again.
+    assert (await look(two_macs)).address == NEW_CABLE
+
+
+@pytest.mark.anyio
+@pytest.mark.ticket("MLX-241")
+async def test_the_time_to_connect_is_measured_on_a_real_port(two_macs, network, monkeypatch):
+    monkeypatch.undo()
+    monkeypatch.setattr(fleet_module, "_ask", lambda *_: asyncio.sleep(0))
+    listener = await asyncio.start_server(lambda _reader, writer: writer.close(), "127.0.0.1", 0)
+    two_macs.helper.link.port = listener.sockets[0].getsockname()[1]
+    assert 0 < await fleet_module._time(two_macs.helper, "127.0.0.1") < 1
+    listener.close()
+    await listener.wait_closed()
+    assert await fleet_module._time(two_macs.helper, "127.0.0.1") is None
