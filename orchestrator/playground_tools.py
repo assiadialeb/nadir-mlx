@@ -36,6 +36,7 @@ _GIVE_UP = (
 )
 _LONGEST_RESULT = 20_000
 _NUMBER = TypeAdapter(int)
+_UNREADABLE = "The model gave values that cannot be read."
 _UNEXPECTED = "The page sent an unexpected message. Reload it."
 _CHANGES_SPECIALIZED = {"nadir_specialized_set", "nadir_specialized_remove"}
 _NEEDS_PERMISSION = {"nadir_options_set", "nadir_options_undo"} | _CHANGES_SPECIALIZED
@@ -82,6 +83,19 @@ class Usable:
         return not only_reads(self.tool) or (self.server is not None and not self.server.trusts_reads)
 
 
+def servers_to_choose(instance: InferenceInstance) -> list[dict[str, Any]]:
+    """The added servers for the window of the specialized models, with the tools that can change something."""
+    if not uses_tools(instance):
+        return []
+    return [
+        {
+            "name": server.name, "tools": len(server.usable),
+            "changes": [tool.name for tool in server.usable if not only_reads(tool)],
+        }
+        for server in all_servers() if server.is_ready
+    ]
+
+
 def usable_tools(servers: list[str]) -> dict[str, Usable]:
     """The tools of the chosen servers, by the name that the model uses."""
     usable: dict[str, Usable] = {}
@@ -118,12 +132,16 @@ def chosen_servers(data: dict[str, Any], instance: InferenceInstance) -> list[st
 
 
 def tools_request(servers: list[str]) -> list[dict[str, Any]]:
+    return described(usable_tools(servers))
+
+
+def described(tools: dict[str, Usable]) -> list[dict[str, Any]]:
     """The tools, as the gateway expects them."""
     return [
         {"type": "function", "function": {
             "name": name, "description": usable.tool.description or "", "parameters": usable.tool.inputSchema,
         }}
-        for name, usable in usable_tools(servers).items()
+        for name, usable in tools.items()
     ]
 
 
@@ -187,13 +205,14 @@ def describe_call(call: dict[str, Any], usable: dict[str, Usable]) -> dict[str, 
             "If this name already exists, its former instructions are lost."
             if name in _CHANGES_SPECIALIZED else "It can interrupt requests in progress."
         )
-    target = _target(_values(arguments))
+    target = _target(values_of(arguments))
     if target:
         shown["about"] = f"{target.model_name} (port {target.port})"
     return shown
 
 
-def _values(arguments: str) -> dict[str, Any] | None:
+def values_of(arguments: str) -> dict[str, Any] | None:
+    """What the model gives to a tool. None when it cannot be read."""
     try:
         values = json.loads(arguments)
     except ValueError:
@@ -231,11 +250,11 @@ def run_call(data: dict[str, Any], instance: InferenceInstance) -> dict[str, Any
         return _failure(f"There is no tool named {name[:80]}.")
     if found.asks and data.get("agreed") is not True:
         raise ValueError("This action needs your agreement.")
-    values = _values(arguments)
-    if values is None:
-        return _failure("The model gave values that cannot be read.")
     if found.server:
-        return _run_elsewhere(found.server, found.tool.name, values)
+        return run_on_server(found, arguments)
+    values = values_of(arguments)
+    if values is None:
+        return _failure(_UNREADABLE)
     problem = _harm(name, values, instance)
     if problem:
         return _failure(problem)
@@ -247,9 +266,13 @@ def run_call(data: dict[str, Any], instance: InferenceInstance) -> dict[str, Any
     return _result(content)
 
 
-def _run_elsewhere(server: Server, tool: str, values: dict[str, Any]) -> dict[str, Any]:
+def run_on_server(usable: Usable, arguments: str) -> dict[str, Any]:
+    """Run a tool of an added server. The ``text`` is for the model, and there is an ``error`` when it failed."""
+    values = values_of(arguments)
+    if values is None:
+        return _failure(_UNREADABLE)
     try:
-        text, has_failed = run_tool(server, tool, values)
+        text, has_failed = run_tool(usable.server, usable.tool.name, values)
     except ServerError as error:
         return _failure(str(error))
     text = _shorter(text)

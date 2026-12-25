@@ -133,6 +133,8 @@ class RequestTimingCollector:
     is_kept: bool = True
     # The copy of the texts for this tool, when the user chose it for this name.
     texts: TextCopy | None = field(default=None, repr=False)
+    # Nadir runs tools for this request: the end of a turn of the model is not the end of the answer (MLX-255).
+    is_acting: bool = False
     _finalized: bool = False
 
     def mark_queue_enter(self) -> None:
@@ -202,6 +204,10 @@ class RequestTimingCollector:
             usage = payload.get("usage")
             if isinstance(usage, dict):
                 self.apply_usage(usage)
+
+    def start_turn(self) -> None:
+        """The model goes on after an action. The speeds are those of the last turn, the total time counts them all."""
+        self.upstream_open_mono = self.first_any_token_mono = self.first_visible_token_mono = self.stream_end_mono = None
 
     def set_error(self, code: str) -> None:
         self.error_code = code
@@ -302,7 +308,7 @@ def note_error(code: str) -> None:
 
 
 def reset_request_timing(collector: RequestTimingCollector | None) -> None:
-    if collector is None:
+    if collector is None or collector.is_acting:
         return
     token: Token | None = getattr(collector, "_token", None)
     if token is not None:

@@ -289,16 +289,6 @@ def _for_the_model(skill: Skill) -> str:
 # --- For a specialized model ---
 
 
-def checked_skill_names(names: Any, owner: str) -> tuple[str, ...]:
-    """
-    Raises:
-        SkillError: with a message for the user.
-    """
-    if not isinstance(names, (list, tuple)) or not all(isinstance(name, str) and _NAME.fullmatch(name) for name in names):
-        raise SkillError(f"{owner}: the skills must be a list of names.")
-    return tuple(dict.fromkeys(names))
-
-
 def text_of_skills_on(names: Iterable[str]) -> str:
     """Without those that are off or removed: the apps still get their answers, and the Skills page says it."""
     skills = []
@@ -310,11 +300,11 @@ def text_of_skills_on(names: Iterable[str]) -> str:
     return "\n\n".join(_for_the_model(skill) for skill in skills if skill.is_on)
 
 
-def models_with(name: str) -> list[str]:
-    """The specialized models that use this skill, on every Mac."""
+def models_with(name: str, kind: str = "skills") -> list[str]:
+    """The specialized models that use this skill, or this one of the ``servers``, on every Mac."""
     configs = InferenceInstance.anywhere.values_list("server_config", flat=True)
     items = [item for config in configs for item in (config or {}).get("specialized") or []]
-    return sorted({item["name"] for item in items if name in (item.get("skills") or [])})
+    return sorted({item["name"] for item in items if name in (item.get(kind) or [])})
 
 
 def skills_to_choose(instance: InferenceInstance) -> dict[str, Any]:

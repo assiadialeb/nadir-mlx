@@ -34,6 +34,7 @@ from .mcp_servers import (
     web_server,
 )
 from .settings_views import staff_only
+from .skills import models_with
 
 
 def _page(request: HttpRequest, form: dict[str, Any], *, status: int = 200) -> HttpResponse:
@@ -43,7 +44,7 @@ def _page(request: HttpRequest, form: dict[str, Any], *, status: int = 200) -> H
         else:
             messages.success(request, f"{name} is connected. Choose the tools that a model can use.")
     return render(request, "orchestrator/mcp_servers.html", {
-        "servers": all_servers(),
+        "servers": [(server, models_with(server.name, "servers")) for server in all_servers()],
         "sign_ins": mcp_sign_in.waiting(),
         "return_address": _return_address(request),
         "shown": request.GET.get("show", ""),

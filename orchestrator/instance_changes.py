@@ -13,6 +13,7 @@ from orchestrator.instance_locks import USER_ACTION_SLOT_WAIT_SECONDS, instance_
 from orchestrator.models import InferenceInstance
 from orchestrator.monitoring_names import forget_former_names
 from orchestrator.protection import checked_names, forget_rule, is_own, keep_names, keep_protection, protection_rules
+from orchestrator.specialized_models import tools_of
 from orchestrator.server_config_schema import validate_and_normalize_server_config
 from orchestrator.server_manager import LaunchMode, stop_instance, update_stopped_instance
 
@@ -70,7 +71,7 @@ def change_when_not_in_use(instance: InferenceInstance, ops: dict[str, Any]) -> 
     _change_while_running(instance, lambda config: {**config, "ops": ops})
 
 
-def change_specialized(instance: InferenceInstance, items: Any) -> None:
+def change_specialized(instance: InferenceInstance, items: Any, *, can_choose_tools: bool = True) -> None:
     """Replace the specialized models. The gateway uses them at the next request: nothing restarts.
 
     Raises:
@@ -79,7 +80,21 @@ def change_specialized(instance: InferenceInstance, items: Any) -> None:
     """
     if not isinstance(items, list):
         raise ValueError("The specialized models must be a list.")
-    edit_specialized(instance, lambda _items: items)
+
+    def change(before: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        if not can_choose_tools:
+            _check_same_tools(items, before)
+        return items
+
+    edit_specialized(instance, change)
+
+
+def _check_same_tools(items: list[Any], before: list[dict[str, Any]]) -> None:
+    """The tools act with the accounts of the administrator."""
+    known = {item["name"]: tools_of(item) for item in before}
+    for item in items:
+        if isinstance(item, dict) and tools_of(item) != known.get(item.get("was") or item.get("name"), {}):
+            raise ValueError("Only an administrator can choose the tools of a model.")
 
 
 def edit_specialized(

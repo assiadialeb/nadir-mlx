@@ -13,6 +13,7 @@ from .instance_changes import change_specialized
 from .instance_locks import InstanceSlotBusy
 from .models import InferenceInstance
 from .reasoning_levels import reasoning_choices
+from .playground_tools import servers_to_choose
 from .skills import skills_to_choose
 
 
@@ -25,9 +26,10 @@ def specialized_view(request: HttpRequest, instance_id: int) -> JsonResponse:
             "items": (instance.server_config or {}).get("specialized") or [],
             "reasoning": reasoning_choices(instance),
             **skills_to_choose(instance),
+            "servers": servers_to_choose(instance) if request.user.is_staff else [],
         })
     try:
-        change_specialized(instance, json.loads(request.body))
+        change_specialized(instance, json.loads(request.body), can_choose_tools=request.user.is_staff)
     except json.JSONDecodeError:
         return JsonResponse({"error": "The page sent an unexpected message. Reload it."}, status=400)
     except (ValueError, InstanceSlotBusy) as error:

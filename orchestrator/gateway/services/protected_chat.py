@@ -23,6 +23,7 @@ from orchestrator.gateway.services.chat_request import request_for_engine, with_
 from orchestrator.gateway.services.chat_stop import first_choice, send_chat, sse_data, sse_lines
 from orchestrator.gateway.services.chat_summary import ask_with_summary
 from orchestrator.gateway.services.http_proxy import forward_request_headers, gateway_error, upstream_url_for_path
+from orchestrator.gateway.services.tool_turns import ask_with_tools
 from orchestrator.gateway.services.request_media import with_media_inside
 from orchestrator.gateway.text_copy import follow_texts
 from orchestrator.gateway.text_guard import (
@@ -59,6 +60,25 @@ async def ask_model(
     name_the_stop: bool = False,
 ) -> Response:
     """Send a chat to the engine. ``chat`` and ``asked``: see ``request_for_engine``."""
+
+    async def ask(chat: dict[str, Any]) -> Response:
+        return await _ask_once(
+            target, chat, asked, headers, thinking=thinking, include_usage=include_usage, name_the_stop=name_the_stop,
+        )
+
+    return await ask_with_tools(target, chat, ask)
+
+
+async def _ask_once(
+    target: GatewayTarget,
+    chat: dict[str, Any],
+    asked: dict[str, Any],
+    headers: Any,
+    *,
+    thinking: dict[str, Any],
+    include_usage: bool,
+    name_the_stop: bool,
+) -> Response:
     copy = follow_texts(target, chat, headers)
     try:
         guard = _Guard(target, chat)

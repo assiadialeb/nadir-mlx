@@ -28,6 +28,14 @@
             <div class="flex flex-wrap gap-x-4 gap-y-2" data-skill-list></div>
             <p class="text-xs text-slate-500" role="status" data-skill-size hidden></p>
         </div>
+        <div class="px-4 py-3 space-y-2 border-t border-slate-200 text-sm" role="group" aria-label="Tools" data-tools hidden>
+            <span>Tools<span class="setting-help">Nadir runs them itself: the app only gets the answer. Everybody who uses this name acts with the accounts of these servers.</span></span>
+            <div class="flex flex-wrap gap-x-4 gap-y-2" data-server-list></div>
+            <div class="space-y-1" data-changes hidden>
+                <label class="flex items-center gap-2"><input type="checkbox" name="can_change">Let it change things without asking</label>
+                <p class="text-xs text-amber-700 break-words" role="status" data-change-list></p>
+            </div>
+        </div>
         <details class="border-t border-slate-200">
             <summary class="details-link">Settings{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</summary>
             <p class="setting-help border-t border-slate-200 px-4 py-2">Used when the app does not say. Empty: the options of the model.</p>
