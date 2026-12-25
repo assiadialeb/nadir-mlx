@@ -73,11 +73,15 @@ def test_a_document_in_blocks_and_a_search_result_are_read(claude, engine) -> No
 
 
 @pytest.mark.ac("MLX-190:AC1")
-def test_images_keep_their_place_and_can_be_a_web_address(claude, engine) -> None:
+def test_images_keep_their_place_and_can_be_a_web_address(claude, engine, monkeypatch) -> None:
+    async def download(address: str) -> str:
+        return f"data:image/png;base64,{address}"
+
+    monkeypatch.setattr("orchestrator.gateway.services.request_media._download", download)
     link = {"type": "image", "source": {"type": "url", "url": "https://a.test/b.png"}}
     ask(claude, link, {"type": "text", "text": "Compare with"}, PICTURE)
     assert engine.sent["messages"][0]["content"] == [
-        {"type": "image_url", "image_url": {"url": "https://a.test/b.png"}},
+        {"type": "image_url", "image_url": {"url": "data:image/png;base64,https://a.test/b.png"}},
         {"type": "text", "text": "Compare with"},
         {"type": "image_url", "image_url": {"url": "data:image/png;base64,abc"}},
     ]

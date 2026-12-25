@@ -67,25 +67,13 @@ PY
 
 **Expected:** HTTP 200, `choices[0].message.content` describes the image plausibly.
 
-## 4. Vision — local file path (mlx-vlm native)
+## 4. Vision — what an image can be
 
-When the mlx-vlm process can read the filesystem (same Mac user):
+- In the request: `data:image/png;base64,…`. It always works.
+- A public web address, `http` or `https`. The gateway downloads it: 20 MB, 15 seconds and 20 images at most.
+- The link of an image that Nadir made, see below.
 
-```bash
-curl -s http://127.0.0.1:11380/v1/chat/completions \
-  -H "Content-Type: application/json" \
-  -d '{
-    "model": "<vlm-alias>",
-    "max_tokens": 128,
-    "messages": [{
-      "role": "user",
-      "content": [
-        {"type": "text", "text": "What is in this image?"},
-        {"type": "image_url", "image_url": {"url": "/absolute/path/to/image.jpg"}}
-      ]
-    }]
-  }' | python3 -m json.tool
-```
+The path of a file is refused, and so is the address of this Mac or of your network. Videos are refused too.
 
 ## 5. Vision — gateway-hosted PNG
 
@@ -109,7 +97,7 @@ curl -s http://127.0.0.1:11380/v1/chat/completions \
 ```
 
 !!! warning "Air-gapped policy"
-    External `https://` image URLs require outbound network on the Mac. Prefer base64 or local paths in isolated environments.
+    External `https://` image URLs require outbound network on the Mac. Prefer base64 in isolated environments.
 
 ## 6. Streaming vision
 

@@ -78,6 +78,13 @@ def create_embeddings(body: EmbeddingsRequest) -> dict[str, Any]:
         raise to_http_exception(exc) from exc
 
 
+def _for_texts(processor: Any) -> Any:
+    """The processor of a model that also reads images takes a text without a name for the place of an image."""
+    if not hasattr(processor, "image_processor"):
+        return processor
+    return lambda texts, **options: processor(text=texts, **options)
+
+
 def _create_embeddings(body: EmbeddingsRequest) -> dict[str, Any]:
     model = _state.get("model")
     processor = _state.get("processor")
@@ -94,7 +101,7 @@ def _create_embeddings(body: EmbeddingsRequest) -> dict[str, Any]:
         raise InferenceApiError(400, str(exc)) from exc
 
     try:
-        output = generate(model, processor, texts)
+        output = generate(model, _for_texts(processor), texts)
         vectors = _extract_embeddings(output).tolist()
     except Exception as exc:
         raise InferenceApiError(
