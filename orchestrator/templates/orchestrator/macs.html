@@ -1,0 +1,81 @@
+{% extends 'orchestrator/base.html' %}
+{% load static %}
+
+{% block title %}Other Macs — Nadir MLX{% endblock %}
+
+{% block page %}
+<header class="px-6 py-3 border-b border-slate-200">
+    <p class="text-xs"><a href="{% url 'settings' %}" class="text-slate-500">Settings</a></p>
+    <h1 class="text-lg font-bold">Other Macs</h1>
+    <p class="text-xs text-slate-500">Several Macs, with one address for your apps.</p>
+</header>
+
+<div class="max-w-3xl mx-auto px-6 py-6 space-y-6" data-macs="{{ state }}" data-url="{% url 'settings_macs_state' %}">
+    {% include 'orchestrator/partials/messages.html' %}
+
+    {% if main %}
+    <section aria-labelledby="main-title">
+        <h2 class="group-title" id="main-title">This Mac helps another one</h2>
+        <div class="card">
+            <div class="setting">
+                <span>{{ main.name }}<span class="setting-help">{% if main.is_accepted %}Linked since {{ main.created_at|date:"j F Y, H:i" }}. It can use the models of this Mac.{% else %}Now accept this Mac on {{ main.name }}.{% endif %}</span></span>
+                <form method="post" action="{% url 'settings_macs_end' main.pk %}">{% csrf_token %}<button type="submit" class="btn btn--danger">End the Link</button></form>
+            </div>
+        </div>
+    </section>
+    {% else %}
+
+    {% if invitation.candidate %}
+    <section class="card p-4 text-sm space-y-3" aria-labelledby="candidate-title" role="status">
+        <h2 class="font-semibold" id="candidate-title">Link {{ invitation.candidate.name }}?</h2>
+        <p>It knows the code. Its address is {{ invitation.candidate.address }}.</p>
+        <p class="text-slate-500">This Nadir will send it questions of your users. Accept it only if it is the Mac where you wrote the code.</p>
+        <div class="flex justify-end gap-2">
+            <form method="post" action="{% url 'settings_macs_cancel' %}">{% csrf_token %}<button type="submit" class="btn">Refuse</button></form>
+            <form method="post" action="{% url 'settings_macs_accept' %}">{% csrf_token %}<button type="submit" class="btn btn--main">Accept</button></form>
+        </div>
+    </section>
+    {% elif invitation %}
+    <section class="card p-4 text-sm space-y-3" aria-labelledby="code-title">
+        <h2 class="font-semibold" id="code-title">Write this code on the other Mac</h2>
+        <p class="text-2xl font-mono select-all">{{ invitation.code }}</p>
+        <p>There, open <strong>Settings</strong>, then <strong>Other Macs</strong>. The address of this Mac is <strong class="select-all">{{ addresses }}</strong>.</p>
+        <p class="text-slate-500">The code works once, until {{ invitation.until|date:"H:i" }}. macOS can ask to accept incoming connections: allow them.</p>
+        <form method="post" action="{% url 'settings_macs_cancel' %}" class="flex justify-end">{% csrf_token %}<button type="submit" class="btn">Cancel</button></form>
+    </section>
+    {% endif %}
+
+    <section aria-labelledby="helpers-title">
+        <h2 class="group-title" id="helpers-title">Macs that help this one</h2>
+        <div class="card">
+            {% for row in helpers %}
+            <div class="setting">
+                <span>{{ row.link.name }}<span class="setting-help">{{ row.link.address }}{% if row.version %} · Nadir {{ row.version }}{% endif %}{% if row.problem %} · <span class="text-rose-600">{{ row.problem }}</span>{% endif %}</span></span>
+                <form method="post" action="{% url 'settings_macs_end' row.link.pk %}">{% csrf_token %}<button type="submit" class="btn btn--danger">End the Link<span class="sr-only"> with {{ row.link.name }}</span></button></form>
+            </div>
+            {% empty %}
+            <p class="px-4 py-3 text-sm text-slate-500">None. Your apps, your users and their keys stay on this Mac: the others only run models for it.</p>
+            {% endfor %}
+            {% if not invitation %}
+            <form method="post" action="{% url 'settings_macs_invite' %}" class="flex justify-end px-4 py-3 border-t border-slate-200">{% csrf_token %}<button type="submit" class="btn btn--main">Show a Code</button></form>
+            {% endif %}
+        </div>
+    </section>
+
+    {% if not helpers and not invitation %}
+    <section aria-labelledby="join-title">
+        <h2 class="group-title" id="join-title">Help another Mac</h2>
+        <form method="post" action="{% url 'settings_macs_join' %}" class="card">
+            {% csrf_token %}
+            <label class="setting"><span>Address of the main Mac<span class="setting-help">It is written under the code.</span></span>
+                <input type="text" name="address" required maxlength="255" spellcheck="false" autocapitalize="off" autocomplete="off" class="field w-64"></label>
+            <label class="setting"><span>Code</span>
+                <input type="text" name="code" required maxlength="40" spellcheck="false" autocomplete="off" class="field w-64 font-mono"></label>
+            <div class="flex justify-end px-4 py-3 border-t border-slate-200"><button type="submit" class="btn btn--main">Link</button></div>
+        </form>
+    </section>
+    {% endif %}
+    {% endif %}
+</div>
+<script src="{% static 'orchestrator/js/macs.js' %}" defer></script>
+{% endblock %}

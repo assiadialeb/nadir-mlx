@@ -264,6 +264,8 @@ INSTANCE_PORT_RANGE_END = 11500
 # Nadir Gateway — single OpenAI-compatible entrypoint (outside instance range)
 NADIR_GATEWAY_HOST = os.environ.get("NADIR_GATEWAY_HOST", "127.0.0.1")
 NADIR_GATEWAY_PORT = int(os.environ.get("NADIR_GATEWAY_PORT", "11380"))
+# Between two linked Macs (ADR 010). Closed without a link.
+NADIR_LINK_PORT = int(os.environ.get("NADIR_LINK_PORT", "11382"))
 NADIR_GATEWAY_PROXY_TIMEOUT_SECONDS = float(
     os.environ.get("NADIR_GATEWAY_PROXY_TIMEOUT_SECONDS", "300")
 )

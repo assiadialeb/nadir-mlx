@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from contextlib import asynccontextmanager
+import asyncio
+from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
 from typing import AsyncIterator
 
@@ -12,6 +13,7 @@ from fastapi import FastAPI
 from starlette.concurrency import run_in_threadpool
 
 from orchestrator.env_utils import env_float
+from orchestrator.macs.server import keep_the_door
 from orchestrator.usage import close_register
 
 
@@ -57,8 +59,12 @@ async def shutdown_http_client() -> None:
 async def gateway_lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """FastAPI lifespan hook that owns the shared httpx client."""
     startup_http_client()
+    link = asyncio.create_task(keep_the_door())
     try:
         yield
     finally:
+        link.cancel()
+        with suppress(asyncio.CancelledError):
+            await link
         await shutdown_http_client()
         await run_in_threadpool(close_register)
