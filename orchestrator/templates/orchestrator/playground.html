@@ -4,7 +4,7 @@
 {% block title %}Playground — Nadir MLX{% endblock %}
 
 {% block page %}
-<div class="chat-page" id="playground" data-user="{{ user.pk }}" data-url="{% url 'playground_chat' %}" data-tool-url="{% url 'playground_tool' %}" data-skills-url="{% url 'skills_size' %}" data-most-calls="{{ most_calls }}" data-most-images="{{ most_images }}" data-most-sound="{{ most_sound_bytes }}">
+<div class="chat-page" id="playground" data-user="{{ user.pk }}" data-url="{% url 'playground_chat' %}" data-pages-url="{% url 'playground_pages' %}" data-tool-url="{% url 'playground_tool' %}" data-skills-url="{% url 'skills_size' %}" data-most-calls="{{ most_calls }}" data-most-images="{{ most_images }}" data-most-sound="{{ most_sound_bytes }}">
     {% csrf_token %}
     <header class="flex flex-wrap items-center gap-2 px-6 py-3 border-b border-slate-200">
         <h1 class="flex-1 min-w-[110px] text-lg font-bold">Playground</h1>
@@ -117,8 +117,8 @@
             <div class="flex flex-wrap gap-2" id="chat-images"></div>
             <textarea id="chat-text" rows="1" aria-label="Message" placeholder="Message" data-for="chat image speech"></textarea>
             <div class="flex items-center gap-2">
-                <input type="file" id="chat-file" accept="image/*" multiple hidden>
-                <button type="button" class="btn" id="chat-add-image" hidden>{% include 'orchestrator/partials/icon.html' with name='IMAGE' size=14 %}<span>Add Picture</span></button>
+                <input type="file" id="chat-file" accept="image/*,application/pdf" multiple hidden>
+                <button type="button" class="btn" id="chat-add-image" hidden>{% include 'orchestrator/partials/icon.html' with name='IMAGE' size=14 %}<span>Add Picture or PDF</span></button>
                 <input type="file" id="chat-sound" accept="audio/*,video/mp4,video/quicktime" hidden>
                 <button type="button" class="btn" id="chat-add-sound" data-for="transcription" hidden>{% include 'orchestrator/partials/icon.html' with name='STT' size=14 %}<span>Choose Sound File</span></button>
                 <span class="flex-1 text-xs text-slate-500" id="chat-note" role="status"></span>

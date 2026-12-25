@@ -14,6 +14,7 @@ from django.views.decorators.http import require_GET, require_POST
 from .audio_models import LONGEST_DESCRIPTION
 from .mcp_servers import all_servers
 from .model_rows import model_kind
+from .pdf_pages import pages_of
 from .playground import MAX_TOKENS_LIMIT, MOST_IMAGES, chat_request, chosen_model, playground_models, stream_answer
 from .playground_images import QUALITIES, SIZES, image_request, make_image
 from .playground_summary import needs_summary, summarize
@@ -22,7 +23,7 @@ from .playground_voice import DESCRIPTIONS, LANGUAGES, MOST_SOUND_BYTES, VOICES,
 from .skills import all_skills
 from .voice_options import is_described, own_voices
 
-# Eight pictures, already made smaller by the page, and a long conversation. Or a sound file.
+# Thirty scanned pages (33 MB) and a long conversation. Or a sound file.
 _MOST_BYTES = 40 * 1024 * 1024
 
 _TOOLS_REFUSED = "Only an administrator can let a model use tools."
@@ -106,6 +107,19 @@ def chat_view(request: HttpRequest) -> HttpResponse:
     return StreamingHttpResponse(
         lines(), content_type="application/x-ndjson", headers={"Cache-Control": "no-store"}
     )
+
+
+@login_required
+@require_POST
+def pages_view(request: HttpRequest) -> JsonResponse:
+    """The pages of a PDF as pictures: the page shows them, then sends them like the others."""
+    pdf = request.read(_MOST_BYTES + 1)
+    if len(pdf) > _MOST_BYTES:
+        return JsonResponse({"error": f"This PDF is too large: {_MOST_BYTES // 1024**2} MB at most."}, status=413)
+    try:
+        return JsonResponse(pages_of(pdf, MOST_IMAGES))
+    except ValueError as error:
+        return JsonResponse({"error": str(error)}, status=400)
 
 
 @login_required

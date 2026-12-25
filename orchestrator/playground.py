@@ -39,7 +39,7 @@ from orchestrator.ui_selectors import shown_mode
 # Kinds of models, in the order of the menu.
 MODES = ("TEXT", "MULTIMODAL", "IMAGE", "TTS", "STT")
 MAX_TOKENS_LIMIT = 131_072
-MOST_IMAGES = 8
+MOST_IMAGES = 30  # The pages of a PDF: about 35 seconds to read on a recent Mac.
 _LONGEST_ANSWER = 2048
 # A picture sent by the page itself: an address would make the model fetch it.
 _IMAGE = re.compile(r"data:image/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}")

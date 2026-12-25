@@ -1,6 +1,6 @@
 // The Playground: a conversation with a model, its images, its voice. It only lives in this page.
 (() => {
-    const { readImage, readFile, now, events, check } = globalThis.playgroundIO;
+    const { readImage, readFile, readPages, now, events, check } = globalThis.playgroundIO;
     const byId = (id) => document.getElementById(id);
     const page = byId('playground');
     const log = byId('chat-log');
@@ -98,16 +98,29 @@
         });
     }
 
+    const isPdf = (file) => file.type === 'application/pdf';
+    const room = () => MOST_IMAGES - messages.reduce((count, message) => count + (message.images?.length ?? 0), images.length);
+
+    async function addPages(file) {
+        note.textContent = `Reading ${file.name}…`;
+        const { pages, total } = await readPages(file, page);
+        const kept = pages.slice(0, room());
+        images.push(...kept);
+        note.textContent = kept.length < total ? `${file.name}: ${kept.length} of ${total} pages added. A conversation can hold ${MOST_IMAGES} pictures.` : '';
+    }
+
     async function addImages(files) {
         note.textContent = '';
-        const used = messages.reduce((count, message) => count + (message.images?.length ?? 0), images.length);
-        const room = Math.max(0, MOST_IMAGES - used);
-        if (files.length > room) note.textContent = `A conversation can hold ${MOST_IMAGES} pictures.`;
-        for (const file of [...files].slice(0, room)) {
+        for (const file of files) {
+            if (room() < 1) {
+                note.textContent = `A conversation can hold ${MOST_IMAGES} pictures.`;
+                break;
+            }
             try {
-                images.push(await readImage(file));
-            } catch {
-                note.textContent = `${file.name} is not a picture that can be read.`;
+                if (isPdf(file)) await addPages(file);
+                else images.push(await readImage(file));
+            } catch (error) {
+                note.textContent = isPdf(file) ? `${file.name}: ${error.message}` : `${file.name} is not a picture that can be read.`;
             }
         }
         showImages();
@@ -724,7 +737,7 @@
             text.focus();
         });
         text.addEventListener('paste', (event) => {
-            const files = [...event.clipboardData.files].filter((file) => file.type.startsWith('image/'));
+            const files = [...event.clipboardData.files].filter((file) => file.type.startsWith('image/') || isPdf(file));
             if (!files.length || byId('chat-add-image').hidden) return;
             event.preventDefault();
             addImages(files);
