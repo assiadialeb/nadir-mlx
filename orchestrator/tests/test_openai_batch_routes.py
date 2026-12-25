@@ -54,3 +54,23 @@ def test_create_batch_endpoint(gateway_client) -> None:
     assert body["object"] == "batch"
     assert body["status"] == "validating"
     assert body["input_file_id"] == file_id
+    assert body["request_counts"] == {"total": 0, "completed": 0, "failed": 0}
+
+
+@pytest.mark.ticket("MLX-260")
+@pytest.mark.ac("AC3")
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("path", ["/v1/files", "/v1/batches"])
+def test_ac3_the_lists_have_an_end(gateway_client, path) -> None:
+    """The OpenAI library asks for the next page until ``has_more`` is false."""
+    for _ in range(3):
+        upload = {"file": ("in.jsonl", io.BytesIO(b"{}"), "application/jsonl")}
+        file_id = gateway_client.post("/v1/files", data={"purpose": "batch"}, files=upload).json()["id"]
+        gateway_client.post("/v1/batches", json={"input_file_id": file_id, "endpoint": "/v1/chat/completions"})
+    everything = [item["id"] for item in gateway_client.get(path).json()["data"]]
+    first = gateway_client.get(path, params={"limit": 2}).json()
+    assert (first["first_id"], first["last_id"], first["has_more"]) == (everything[0], everything[1], True)
+    last = gateway_client.get(path, params={"limit": 2, "after": first["last_id"]}).json()
+    assert ([item["id"] for item in last["data"]], last["has_more"]) == (everything[2:], False)
+    nothing = gateway_client.get(path, params={"after": "unknown"}).json()
+    assert (nothing["data"], nothing["last_id"], nothing["has_more"]) == ([], None, False)

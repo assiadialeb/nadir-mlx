@@ -525,19 +525,7 @@ pytest -m contract orchestrator/tests/contracts -q
 
 ## Local batch jobs (OpenAI-compatible)
 
-Privacy-first overnight eval: upload JSONL, create a batch, let the gateway worker drain validating jobs (or run the management command manually).
-
-1. `POST /v1/files` with `purpose=batch` and a JSONL file (streamed to disk; OpenAI line shape: `custom_id`, `url`, `body`).
-2. `POST /v1/batches` with `input_file_id` and `endpoint: /v1/chat/completions`.
-3. With `run_gateway` / `serve`, the **batch worker** polls every `NADIR_GATEWAY_BATCH_POLL_SECONDS` (default 15s) and holds the same lock as `process_gateway_batches`. On the **first** cycle after gateway start, any leftover `in_progress` job is reconciled to `failed` (orphan after crash/restart). Optional manual run: `python manage.py process_gateway_batches --max-jobs 1` (`--reconcile-stale` when the auto worker is off).
-4. Poll `GET /v1/batches/{id}` — `request_counts` updates while `in_progress`; output/error JSONL files grow line-by-line (OpenAI line `id`, list-shaped `errors`, separate `error_file`).
-5. Download `GET /v1/files/{output_file_id}/content` and optional `error_file_id`.
-
-Fan-out uses `X-Nadir-Priority: batch` and shares the **global** concurrency scheduler with interactive traffic (`NADIR_GATEWAY_MAX_CONCURRENT_GLOBAL`, `NADIR_GATEWAY_BATCH_MAX_SHARE`). Cancel sets `cancelling` and waits for in-flight lines (up to `NADIR_BATCH_LINE_TIMEOUT_SECONDS` each). Terminal jobs older than `NADIR_BATCH_RETENTION_DAYS` are purged by the worker; **shared** input/output blobs are kept until no batch job references them.
-
-Cancel while `validating` stops immediately. Cancel while `in_progress` sets `cancelling`; the worker records any line that already finished, then stops scheduling new lines. In-flight upstream calls still run until they complete or hit `NADIR_BATCH_LINE_TIMEOUT_SECONDS` (default 600s).
-
-E2E validation: [Batch runbook](gateway-runbooks/batch.md). Copy-paste client setup: [Integration recipes — Overnight bulk jobs](integration-recipes.md#overnight-bulk-jobs-openai-batch-api).
+Send many questions in one file, with `/v1/files` and `/v1/batches`: Nadir answers in the background, and the other requests go first. See [Overnight jobs](gateway-runbooks/batch.md).
 
 ## Troubleshooting
 
@@ -556,8 +544,7 @@ E2E validation: [Batch runbook](gateway-runbooks/batch.md). Copy-paste client se
 | `415` from a browser form/fetch | Wrong Content-Type | Send `Content-Type: application/json` |
 | Empty `/v1/models` | No instances registered | Create at least one server (stopped `on_demand` aliases still appear) |
 | Gateway refuses to start on LAN IP | No API key | Set `NADIR_GATEWAY_API_KEY` or bind to `127.0.0.1` |
-| Batch `failed` — input missing on disk | Retention purge vs shared file (fixed in v1.1+) or manual delete | Re-upload JSONL; avoid deleting `input_file_id` while a job still references it |
-| Batch stuck `in_progress` after gateway restart | Orphan job before auto-reconcile | Restart gateway (first worker cycle reconciles) or `process_gateway_batches --reconcile-stale` |
+| A batch job waits or fails | Several reasons | See [Overnight jobs](gateway-runbooks/batch.md#if-it-does-not-work) |
 
 ## Direct instance ports (debugging)
 

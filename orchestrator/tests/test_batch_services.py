@@ -29,6 +29,7 @@ from orchestrator.batch_services import (
     get_batch_file,
     process_pending_batch_jobs,
     purge_expired_batch_jobs,
+    reconcile_stale_in_progress_jobs,
 )
 from orchestrator.gateway.router import CHAT_COMPLETIONS_PATH
 from orchestrator.models import GatewayBatchJob
@@ -524,3 +525,47 @@ def test_purge_keeps_shared_input_for_newer_batch(batch_files_tmp) -> None:
 def test_normalize_batch_errors_legacy_message() -> None:
     normalized = _normalize_batch_errors({"message": "legacy"})
     assert normalized == _batch_errors_payload("legacy")
+
+
+def _job(data: bytes, status: str = GatewayBatchJob.STATUS_VALIDATING) -> GatewayBatchJob:
+    record = create_batch_file(purpose="batch", filename="in.jsonl", data=data)
+    job = create_batch_job(input_file_id=record.file_id, endpoint=CHAT_COMPLETIONS_PATH)
+    GatewayBatchJob.objects.filter(pk=job.pk).update(status=status)
+    return job
+
+
+@pytest.mark.ticket("MLX-260")
+@pytest.mark.ac("AC3")
+@pytest.mark.django_db
+def test_ac3_a_job_does_not_stay_open_when_nadir_stops(batch_files_tmp) -> None:
+    running = _job(b"{}", GatewayBatchJob.STATUS_IN_PROGRESS)
+    cancelling = _job(b"{}", GatewayBatchJob.STATUS_CANCELLING)
+    assert reconcile_stale_in_progress_jobs() == 2
+    running.refresh_from_db()
+    cancelling.refresh_from_db()
+    assert (running.status, cancelling.status) == ("failed", "cancelled")
+    assert running.completed_at and cancelling.cancelled_at
+    assert "send the other lines again" in running.errors["data"][0]["message"]
+
+
+@pytest.mark.ticket("MLX-260")
+@pytest.mark.ac("AC3")
+@pytest.mark.django_db
+def test_ac3_a_file_of_windows_and_a_stream_are_accepted(batch_files_tmp) -> None:
+    body = {"model": "demo", "messages": [], "stream": True, "stream_options": {"include_usage": True}}
+    job = _job(json.dumps({"custom_id": "é", "body": body}).encode("utf-8-sig"))
+    answer = {"custom_id": "é", "response": {"status_code": 200, "body": {}}}
+    with patch("orchestrator.batch_services._post_chat_completion", return_value=answer) as post:
+        assert process_pending_batch_jobs() == 1
+    job.refresh_from_db()
+    assert job.request_counts == {"total": 1, "completed": 1, "failed": 0}
+    assert post.call_args.args[1] == {"model": "demo", "messages": []}
+
+
+@pytest.mark.ticket("MLX-260")
+@pytest.mark.django_db
+def test_a_file_in_another_encoding_is_refused_clearly(batch_files_tmp) -> None:
+    job = _job(b'{"custom_id":"\xe9"}')
+    process_pending_batch_jobs()
+    job.refresh_from_db()
+    assert job.errors["data"][0]["message"] == "The input file must be in UTF-8."
