@@ -22,7 +22,7 @@ BACKGROUND_OWNER_ENV = "NADIR_BACKGROUND_OWNER"
 SERVE_PARENT_PID_ENV = "NADIR_SERVE_PARENT_PID"
 RESTART_SIGNAL = signal.SIGUSR1
 _STACK_COMMAND_PATTERN = re.compile(
-    r"manage\.py\s+(serve|runserver|run_gateway|run_mcp|run_link)(\s|$)|-m\s+orchestrator\.gateway(\s|$)"
+    r"manage\.py\s+(serve|runserver|run_gateway|run_mcp)(\s|$)|-m\s+orchestrator\.gateway(\s|$)"
 )
 
 
@@ -472,11 +472,11 @@ def wait_for_exit(
     processes: Sequence[subprocess.Popen[bytes]],
     *,
     should_stop: Callable[[], bool] | None = None,
-    on_turn: Sequence[Callable[[], None]] = (),
+    on_turn: Callable[[], None] | None = None,
 ) -> int | None:
     """Block until one child exits or ``should_stop`` is true.
 
-    Each of ``on_turn`` is called at each turn of the loop, several times a second.
+    ``on_turn`` is called at each turn of the loop, several times a second.
 
     Returns the child exit code, or ``None`` when stop was requested.
     """
@@ -487,8 +487,8 @@ def wait_for_exit(
             code = process.poll()
             if code is not None:
                 return int(code)
-        for call in on_turn:
-            call()
+        if on_turn is not None:
+            on_turn()
         time.sleep(0.25)
 
 

@@ -16,7 +16,6 @@ from mlx_orchestrator.database import back_up_before_migrations, enable_sqlite_w
 from orchestrator.app_access import refuse_on_network
 from orchestrator.backup_import import finish_import
 from orchestrator.log_limit import LogLimiter
-from orchestrator.macs.server import LinkKeeper
 from orchestrator.models_folder import use_default_on_new_install
 from orchestrator.serve_supervisor import (
     RESTART_SIGNAL,
@@ -163,15 +162,13 @@ class Command(BaseCommand):
         signal.signal(RESTART_SIGNAL, _request_restart)
 
         processes = start_children(commands)
-        link_keeper = LinkKeeper()
         record_running_stack(spec)
         try:
             exit_code = wait_for_exit(
                 processes,
                 should_stop=lambda: stop_requested or restart_requested,
-                on_turn=(LogLimiter(), link_keeper),
+                on_turn=LogLimiter(),
             )
-            link_keeper.stop()
             if restart_requested and not stop_requested:
                 self.stdout.write("Restarting to apply the settings…")
                 self.stdout.flush()
@@ -194,5 +191,4 @@ class Command(BaseCommand):
                 raise SystemExit(exit_code)
         finally:
             forget_running_stack()
-            link_keeper.stop()
             stop_children(processes, spec=spec)

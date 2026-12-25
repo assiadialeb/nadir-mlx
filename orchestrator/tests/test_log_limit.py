@@ -150,7 +150,7 @@ def test_a_log_that_cannot_be_shortened_does_not_stop_the_others(logs, tmp_path,
 def test_serve_checks_the_logs_while_it_waits() -> None:
     child = MagicMock(poll=MagicMock(side_effect=[None, None, None, 0]))
     with patch.object(log_limit, "shorten_logs") as check, patch("orchestrator.serve_supervisor.time.sleep"):
-        assert wait_for_exit([child], on_turn=[LogLimiter()]) == 0
+        assert wait_for_exit([child], on_turn=LogLimiter()) == 0
     # Three turns of the loop, one check: the next one is due 30 seconds later.
     check.assert_called_once_with()
 

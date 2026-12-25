@@ -1,31 +1,32 @@
 """What a helper answers to its main Nadir, and to nobody else (MLX-225).
 
-It is a program of its own, that only exists with a link. It ends with the link, and closes all it had open.
+The gateway listens here, on a port of its own, only while there is a link. It is in the gateway because the requests
+of the main Mac wait in the same queue as those of this Mac.
 """
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import logging
-import os
-import sys
-import threading
-import time
+import socket
+from collections.abc import Iterator
 from typing import Any
 
 import uvicorn
+from asgiref.sync import sync_to_async
 from django.conf import settings
-from django.db import DatabaseError, connection
+from django.db import DatabaseError
 from fastapi import FastAPI
 
 from orchestrator.macs import links
-from orchestrator.macs.identity import tls
+from orchestrator.macs.identity import LinkError, tls
 from orchestrator.models import MacLink
-from orchestrator.serve_supervisor import start_children, stop_children
 
 logger = logging.getLogger(__name__)
 
 _LOOK_SECONDS = 0.5
-_START_AGAIN_SECONDS = 5.0
+_CLOSE_SECONDS = 2.0
 
 
 def create_app(link_id: int) -> FastAPI:
@@ -44,51 +45,62 @@ def create_app(link_id: int) -> FastAPI:
     return app
 
 
-def serve(link: MacLink) -> None:
-    threading.Thread(target=_leave_with, args=(link.pk,), name="nadir-link-watch", daemon=True).start()
-    uvicorn.run(
-        create_app(link.pk), host="0.0.0.0", port=settings.NADIR_LINK_PORT, access_log=False, server_header=False,
-        timeout_graceful_shutdown=1, ssl_context_factory=lambda *_: tls(is_server=True, peer=link.certificate),
-    )
+class Door(uvicorn.Server):
+    """The port of the link."""
+
+    def __init__(self, link: MacLink) -> None:
+        self.link_id = link.pk
+        self._socket = socket.create_server(("0.0.0.0", settings.NADIR_LINK_PORT))
+        super().__init__(uvicorn.Config(
+            create_app(link.pk), log_config=None, access_log=False, server_header=False, lifespan="off",
+            ssl_context_factory=lambda *_: tls(is_server=True, peer=link.certificate),
+        ))
+        self._work = asyncio.create_task(self.serve(sockets=[self._socket]))
+
+    @contextlib.contextmanager
+    def capture_signals(self) -> Iterator[None]:
+        yield  # The signals are for the gateway.
+
+    @property
+    def is_open(self) -> bool:
+        return not self._work.done()
+
+    async def close(self) -> None:
+        """At once: the answers in progress stop too."""
+        self.should_exit = self.force_exit = True
+        for listener in getattr(self, "servers", ()):
+            listener.close()
+        self._socket.close()
+        for connection in list(self.server_state.connections):
+            connection.transport.abort()
+        await asyncio.wait({self._work}, timeout=_CLOSE_SECONDS)
+        self._work.cancel()
 
 
-def _leave_with(link_id: int) -> None:
-    while _exists(link_id):
-        time.sleep(_LOOK_SECONDS)
-    logger.info("The link is ended: the port for the main Mac closes.")
-    os._exit(0)  # The answers in progress stop too.
-
-
-def _exists(link_id: int) -> bool:
+async def keep_the_door() -> None:
+    """Works with the gateway: opens the port when a link is made, and closes it when the link ends."""
+    door: Door | None = None
     try:
-        return MacLink.objects.filter(pk=link_id).exists()
-    except DatabaseError:
-        return True  # Busy for a moment.
+        while True:
+            door = await _follow(door)
+            await asyncio.sleep(_LOOK_SECONDS)
     finally:
-        connection.close()
+        if door:
+            await door.close()
 
 
-class LinkKeeper:
-    """Called by ``serve`` several times a second: starts the program above when there is a link."""
-
-    def __init__(self) -> None:
-        self._processes: list[Any] = []
-        self._next_look = 0.0
-
-    def __call__(self) -> None:
-        now = time.monotonic()
-        if now < self._next_look or any(process.poll() is None for process in self._processes):
-            return
-        self._next_look = now + 1.0
-        try:
-            is_helper = links.main_link() is not None
-        except DatabaseError:
-            return
-        finally:
-            connection.close()
-        if is_helper:
-            self._next_look = now + _START_AGAIN_SECONDS
-            self._processes = start_children([[sys.executable, str(settings.BASE_DIR / "manage.py"), "run_link"]])
-
-    def stop(self) -> None:
-        stop_children(self._processes)
+async def _follow(door: Door | None) -> Door | None:
+    try:
+        link = await sync_to_async(links.main_link, thread_sensitive=False)()
+    except DatabaseError:
+        return door  # Busy for a moment.
+    if door and (link is None or link.pk != door.link_id or not door.is_open):
+        await door.close()
+        door = None
+    if door or link is None:
+        return door
+    try:
+        return Door(link)
+    except (OSError, LinkError) as error:
+        logger.warning("The main Mac cannot reach this one: %s", error)
+        return None

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
+import contextlib
 import json
 import secrets
 import socket
@@ -14,9 +16,9 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
-import uvicorn
 from django.db import DatabaseError
 from django.urls import reverse
+from fastapi.responses import StreamingResponse
 from fastapi.testclient import TestClient
 
 from orchestrator import secret_store
@@ -116,39 +118,6 @@ def test_a_code_can_be_read_with_the_usual_mistakes():
     assert pairing.read_code(pairing.written(code)) == code
 
 
-@pytest.mark.ac("AC2")
-def test_ac2_nothing_listens_without_a_code_nor_a_link(settings, monkeypatch):
-    started = []
-    monkeypatch.setattr(server, "start_children", lambda commands: started.append(commands) or [])
-    server.LinkKeeper()()
-    assert started == []
-    assert not is_open(settings.NADIR_LINK_PORT)
-    MacLink.objects.create(role=MacLink.HELPER, name="Laptop", address="a", port=1, certificate="x")
-    server.LinkKeeper()()
-    assert started == []  # The main Mac calls, it does not listen.
-    MacLink.objects.create(role=MacLink.MAIN, name="Studio", address="a", port=1, certificate="x")
-    keeper = server.LinkKeeper()
-    keeper()
-    keeper()
-    assert [commands[0][-1] for commands in started] == ["run_link"]
-
-
-def test_the_program_of_the_link_starts_again_and_stops_with_nadir(monkeypatch):
-    started, stopped = [], []
-    monkeypatch.setattr(server, "start_children", lambda commands: started.append(commands) or [SimpleNamespace(poll=lambda: 1)])
-    monkeypatch.setattr(server, "stop_children", stopped.append)
-    clock = iter((100.0, 102.0, 103.0, 108.0))
-    monkeypatch.setattr(server, "time", SimpleNamespace(monotonic=lambda: next(clock)))
-    keeper = server.LinkKeeper()
-    monkeypatch.setattr(links, "main_link", lambda: (_ for _ in ()).throw(DatabaseError))
-    keeper()  # The database is busy: nothing stops for it.
-    monkeypatch.setattr(links, "main_link", object)
-    for _look in range(3):
-        keeper()
-    keeper.stop()
-    assert (len(started), len(stopped)) == (2, 1)
-
-
 # --- Attacks ---
 
 
@@ -210,42 +179,137 @@ def test_ac3_a_false_main_mac_is_refused(settings, code, monkeypatch):
 
 
 @pytest.fixture()
-def linked(on, settings, monkeypatch):
-    """The laptop listens for the studio, as the program of the link does."""
+def door(on, settings, monkeypatch):
+    """The laptop, whose gateway follows ``door.link``."""
     studio, laptop = on("studio"), on("laptop")
-    state = {**links.about_me(), "name": "Laptop"}
-    app = server.create_app(0)
-    monkeypatch.setattr(server.links, "about_me", lambda: state)
-    monkeypatch.setattr(MacLink.objects, "filter", lambda **_kw: SimpleNamespace(update=lambda **_k: 1, delete=lambda: 1))
-    port = free_port()
-    running = uvicorn.Server(uvicorn.Config(
-        app, port=port, log_config=None, timeout_graceful_shutdown=1,
-        ssl_context_factory=lambda *_: tls(is_server=True, peer=studio),
-    ))
-    thread = threading.Thread(target=running.run, daemon=True)
+    door = SimpleNamespace(link=None, state={**links.about_me(), "name": "Laptop"}, looks=0, words=[])
+
+    def look() -> MacLink | None:
+        door.looks += 1
+        if isinstance(door.link, Exception):
+            raise door.link
+        return door.link
+
+    def link(pk: int) -> MacLink:
+        return MacLink(pk=pk, role=MacLink.MAIN, name="Studio", address="a", port=1, certificate=studio)
+
+    def gateway() -> None:
+        """In a thread, for the tests to be a real client."""
+        with contextlib.suppress(asyncio.CancelledError):
+            loop.run_until_complete(task)
+
+    async def words():
+        async def say():
+            with contextlib.suppress(asyncio.CancelledError):
+                while True:
+                    yield b"word "
+                    await asyncio.sleep(0.02)
+            door.words.append("stopped")
+        return StreamingResponse(say())
+
+    real_app = server.create_app
+
+    def create_app(link_id: int):
+        app = real_app(link_id)
+        app.get("/words")(words)
+        return app
+
+    monkeypatch.setattr(server, "create_app", create_app)
+    monkeypatch.setattr(server, "_LOOK_SECONDS", 0.02)
+    monkeypatch.setattr(links, "main_link", look)
+    monkeypatch.setattr(links, "about_me", lambda: door.state)
+    monkeypatch.setattr(MacLink.objects, "filter", lambda **_kw: SimpleNamespace(update=lambda **_k: 1))
+    loop = asyncio.new_event_loop()
+    task = loop.create_task(server.keep_the_door())
+    thread = threading.Thread(target=gateway, daemon=True)
     thread.start()
-    wait_for(lambda: running.started)
-    yield SimpleNamespace(link=MacLink(role=MacLink.HELPER, name="Laptop", address="127.0.0.1", port=port, certificate=laptop), state=state)
-    running.should_exit = True
+    door.new_link, door.port = link, settings.NADIR_LINK_PORT
+    door.seen = MacLink(role=MacLink.HELPER, name="Laptop", address="127.0.0.1", port=door.port, certificate=laptop)
+    yield door
+    loop.call_soon_threadsafe(task.cancel)
     thread.join(5)
+    assert not thread.is_alive()
+    assert not is_open(door.port)
+    loop.close()
+
+
+@pytest.fixture()
+def linked(door):
+    door.link = door.new_link(1)
+    wait_for(lambda: is_open(door.port))
+    return door
+
+
+@pytest.mark.ac("AC2")
+def test_ac2_the_port_exists_only_with_a_link(door):
+    wait_for(lambda: door.looks > 3)
+    assert not is_open(door.port)
+    door.link = door.new_link(1)
+    wait_for(lambda: is_open(door.port))
+    door.link = DatabaseError("busy")
+    looks = door.looks
+    wait_for(lambda: door.looks > looks + 3)
+    assert is_open(door.port)  # A busy database ends nothing.
+    door.link = None
+    wait_for(lambda: not is_open(door.port))
+
+
+@pytest.mark.ac("AC5")
+def test_ac5_the_end_of_the_link_stops_the_answers_in_progress(on, linked):
+    on("studio")
+    with links.client(linked.seen) as studio, studio.stream("GET", "/words") as answer:
+        pieces = answer.iter_bytes()
+        assert next(pieces).startswith(b"word")
+        linked.link = None
+        with pytest.raises(httpx.HTTPError):
+            for _piece in pieces:
+                pass
+    wait_for(lambda: linked.words == ["stopped"])
+    with pytest.raises(LinkError):
+        links.read_state(linked.seen)
+
+
+@pytest.mark.ac("AC5")
+def test_ac5_a_new_link_replaces_the_former_one(on, linked):
+    new = linked.new_link(2)
+    new.certificate = on("tower")
+    on("laptop")
+    linked.link, looks = new, linked.looks
+    wait_for(lambda: linked.looks > looks + 3)  # The new port is open, with the certificate of the laptop.
+
+    def accepts(mac: str) -> bool:
+        on(mac)
+        with contextlib.suppress(LinkError):
+            return bool(links.read_state(linked.seen))
+        return False
+
+    wait_for(lambda: accepts("tower"))
+    assert not accepts("studio")
+
+
+def test_a_port_in_use_is_tried_again(door, settings, caplog):
+    with socket.create_server(("0.0.0.0", door.port)):
+        door.link = door.new_link(1)
+        wait_for(lambda: "cannot reach this one" in caplog.text)
+    wait_for(lambda: is_open(door.port))
 
 
 @pytest.mark.ac("AC3")
 def test_ac3_only_the_two_macs_of_the_link_can_speak(on, linked):
     on("studio")
-    assert links.read_state(linked.link)["name"] == "Laptop"
+    assert links.read_state(linked.seen)["name"] == "Laptop"
     stranger = on("stranger")
     with pytest.raises(LinkError, match="does not answer"):
-        links.read_state(linked.link)
+        links.read_state(linked.seen)
     on("studio")
-    linked.link.certificate = stranger  # Another Mac took the address.
+    linked.seen.certificate = stranger  # Another Mac took the address.
     with pytest.raises(LinkError, match="does not answer"):
-        links.read_state(linked.link)
+        links.read_state(linked.seen)
 
 
 @pytest.mark.ac("AC3")
 def test_ac3_a_caller_without_a_certificate_and_an_old_encryption_are_refused(linked):
-    url = f"https://127.0.0.1:{linked.link.port}/state"
+    url = f"https://127.0.0.1:{linked.port}/state"
     with pytest.raises(httpx.HTTPError), httpx.Client(verify=_blind()) as stranger:
         stranger.get(url)
     old = tls(is_server=False)
@@ -263,52 +327,14 @@ def test_ac7_the_message_says_which_mac_to_update(on, linked, protocol, said):
     linked.state["protocol"] = protocol
     on("studio")
     with pytest.raises(LinkError, match=said):
-        links.read_state(linked.link)
+        links.read_state(linked.seen)
 
 
 def test_an_answer_that_is_not_a_state_is_said(on, linked, monkeypatch):
-    monkeypatch.setattr(server.links, "about_me", lambda: {"protocol": 1})
     on("studio")
     monkeypatch.setattr(httpx.Response, "json", lambda _answer: [])
     with pytest.raises(LinkError, match="cannot be read"):
-        links.read_state(linked.link)
-
-
-@pytest.mark.ac("AC5")
-def test_ac5_the_end_of_the_link_closes_everything(monkeypatch):
-    link = MacLink.objects.create(role=MacLink.MAIN, name="Studio", address="a", port=1, certificate="x")
-    left, looks = [], []
-
-    def look(_seconds) -> None:
-        looks.append(1)
-        links.end(link)
-
-    monkeypatch.setattr(server, "time", SimpleNamespace(sleep=look))
-    monkeypatch.setattr(server.connection, "close", lambda: None)
-    monkeypatch.setattr(server.os, "_exit", left.append)
-    server._leave_with(link.pk)
-    assert (looks, left) == ([1], [0])
-
-
-@pytest.mark.ac("AC3")
-def test_ac3_the_program_of_the_link_only_accepts_the_main_mac(on, settings, monkeypatch):
-    studio = on("studio")
-    on("laptop")
-    ran, watched = {}, []
-    monkeypatch.setattr(server.uvicorn, "run", lambda _app, **options: ran.update(options))
-    monkeypatch.setattr(server, "_leave_with", watched.append)
-    server.serve(MacLink(pk=7, role=MacLink.MAIN, certificate=studio))
-    context = ran["ssl_context_factory"]()
-    assert (context.verify_mode, context.cert_store_stats()["x509"]) == (ssl.CERT_REQUIRED, 1)
-    assert ran["port"] == settings.NADIR_LINK_PORT
-    wait_for(lambda: watched == [7])
-
-
-@pytest.mark.ac("AC5")
-def test_ac5_a_busy_database_does_not_end_the_link(monkeypatch):
-    monkeypatch.setattr(server.connection, "close", lambda: None)
-    monkeypatch.setattr(MacLink.objects, "filter", lambda **_kw: (_ for _ in ()).throw(DatabaseError))
-    assert server._exists(1)
+        links.read_state(linked.seen)
 
 
 @pytest.mark.ac("AC5")
@@ -403,6 +429,7 @@ def test_another_program_at_this_address_is_said(settings, code, monkeypatch):
 def test_a_name_of_another_mac_is_cleaned():
     assert links.clean_name("My\x00 Mac\n" + "x" * 100) == ("My Mac" + "x" * 100)[:60]
     assert links.clean_name(None) == "Mac"
+    assert str(MacLink(name="Studio", role=MacLink.MAIN)) == "Studio (MAIN)"
     assert links.base_url("fe80::1", 5) == "https://[fe80::1]:5"
 
 
@@ -467,15 +494,3 @@ async def test_ac8_an_assistant_has_no_tool_for_the_links():
     names = [tool.name for tool in await mcp.list_tools()]
     assert names
     assert not [name for name in names if "link" in name or "mac" in name.replace("machine", "")]
-
-
-def test_run_link_does_nothing_without_a_link(monkeypatch):
-    from django.core.management import call_command
-
-    served = []
-    monkeypatch.setattr(server, "serve", served.append)
-    call_command("run_link")
-    link = MacLink.objects.create(role=MacLink.MAIN, name="Studio", address="a", port=1, certificate="x")
-    call_command("run_link")
-    assert served == [link]
-    assert str(link) == "Studio (MAIN)"
