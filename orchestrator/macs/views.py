@@ -11,19 +11,34 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_POST
 
 from orchestrator.app_settings import network_addresses
+from orchestrator.gateway_aliases import instance_gateway_aliases
+from orchestrator.lifecycle_selectors import is_on_demand_lifecycle
 from orchestrator.macs import links, pairing
 from orchestrator.macs.identity import LinkError
-from orchestrator.models import MacLink
+from orchestrator.models import InferenceInstance, MacLink
 from orchestrator.settings_views import staff_only
 
 _PAGE = "orchestrator/macs.html"
 
 
-def _helper_row(link: MacLink) -> dict[str, Any]:
+def _state_of_mac(link: MacLink) -> dict[str, Any]:
     try:
-        return {"link": link, "version": links.read_state(link)["version"]}
+        return {"version": links.read_state(link)["version"]}
     except LinkError as error:
-        return {"link": link, "problem": str(error)}
+        return {"problem": str(error)}
+
+
+def _model_rows(link: MacLink) -> list[dict[str, Any]]:
+    rows = InferenceInstance.anywhere.filter(mac=link).select_related("mac").order_by("model_name", "pk")
+    return [{"names": ", ".join(instance_gateway_aliases(row)), "state": _state_of_model(row), "problem": row.problem} for row in rows]
+
+
+def _state_of_model(row: InferenceInstance) -> str:
+    if not row.mac.is_here:
+        return "Its Mac does not answer"
+    if row.status == "STOPPED" and is_on_demand_lifecycle(row.server_config):
+        return "Asleep"
+    return {"RUNNING": "Ready", "LOADING": "Starting", "STOPPED": "Stopped"}.get(row.status, "Failed")
 
 
 @staff_only
@@ -31,7 +46,8 @@ def _helper_row(link: MacLink) -> dict[str, Any]:
 def macs_view(request: HttpRequest) -> HttpResponse:
     helpers = list(links.helpers())
     with ThreadPoolExecutor(max_workers=8) as workers:
-        rows = list(workers.map(_helper_row, helpers))
+        states = list(workers.map(_state_of_mac, helpers))
+    rows = [{**state, "link": link, "models": _model_rows(link)} for state, link in zip(states, helpers, strict=True)]
     return render(request, _PAGE, {
         "main": links.main_link(), "helpers": rows, "invitation": pairing.invitation(), "state": _state(),
         "addresses": network_addresses(),

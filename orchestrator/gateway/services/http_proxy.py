@@ -272,6 +272,8 @@ async def touch_target_last_used_at(target: GatewayTarget) -> None:
     """Refresh LRU / idle-offload activity (best-effort; never fails the request)."""
     from orchestrator.lifecycle_services import touch_instance_last_used_at
 
+    if target.helper:
+        return
     try:
         await sync_to_async(
             touch_instance_last_used_at,
@@ -302,7 +304,7 @@ async def _activity_heartbeat_loop(target: GatewayTarget) -> None:
 
 
 @asynccontextmanager
-async def _activity_heartbeat(target: GatewayTarget):
+async def activity_heartbeat(target: GatewayTarget):
     """Run a background activity heartbeat for the duration of a proxy call."""
     heartbeat = asyncio.create_task(
         _activity_heartbeat_loop(target),
@@ -411,7 +413,7 @@ async def proxy_json_post(
     from orchestrator.gateway.request_timing import get_active_collector
 
     collector = get_active_collector()
-    async with _activity_heartbeat(target):
+    async with activity_heartbeat(target):
         try:
             async with upstream_concurrency_slot(target):
                 if collector is not None:
@@ -530,7 +532,7 @@ async def proxy_sse_post(
         from orchestrator.gateway.request_timing import reset_request_timing
 
         response: httpx.Response = state["response"]
-        async with _activity_heartbeat(target):
+        async with activity_heartbeat(target):
             try:
                 async for chunk in iter_sse_with_restored_model(
                     response.aiter_bytes(),

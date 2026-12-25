@@ -31,7 +31,7 @@ def people_exist() -> bool:
 
 def model_names() -> list[str]:
     """Every name that an app can ask for, specialized names included."""
-    names = {alias.casefold(): alias for row in InferenceInstance.objects.all() for alias in instance_gateway_aliases(row)}
+    names = {alias.casefold(): alias for row in InferenceInstance.named() for alias in instance_gateway_aliases(row)}
     return [names[key] for key in sorted(names)]
 
 

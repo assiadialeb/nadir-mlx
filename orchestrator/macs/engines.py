@@ -1,0 +1,228 @@
+"""What each Mac can run: a helper announces its models, the main Mac keeps them beside its own (MLX-226).
+
+A model of a helper is a row of ``InferenceInstance`` with a ``mac``. The lists of this Mac do not show it, so nothing
+here starts, stops or frees it. Its names and settings come from its Mac; its protection rules are chosen on this one.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Iterable
+from functools import lru_cache
+from pathlib import Path
+from typing import Any, BinaryIO, Literal
+
+from django.db import transaction
+from pydantic import BaseModel, Field, field_validator
+
+from orchestrator.gateway.identity import identity_of
+from orchestrator.gateway_aliases import instance_gateway_aliases, validate_gateway_alias_format
+from orchestrator.model_check import capabilities, read_checks
+from orchestrator.model_utils import instance_reads_images, resolve_model_dir
+from orchestrator.models import GroupModel, InferenceInstance, MacLink
+from orchestrator.protection import keep_protection
+from orchestrator.reasoning_levels import reasoning_levels
+from orchestrator.specialized_models import specialized_models
+
+_MOST = 200
+# Settings that do not change an answer, or that the main Mac decides.
+_FREE = frozenset({
+    "model_id", "gateway_aliases", "specialized", "protection", "summarize", "ops", "host", "registry",
+    "reasoning_effort", "max_concurrent_upstream", "prompt_cache", "advanced",
+    "draft_model", "draft_kind", "draft_block_size", "num_draft_tokens", "prompt_cache_size", "prompt_cache_bytes",
+    "decode_concurrency", "prompt_concurrency", "prefill_step_size",
+})
+_READ_WHOLE = ("config.json", "generation_config.json", "tokenizer.json", "tokenizer_config.json", "model_index.json")
+_TEMPLATES = ("chat_template.jinja", "chat_template.json")
+_WEIGHTS = (".safetensors", ".npz")
+_LONGEST_HEADER = 100 * 1024 * 1024
+
+
+class Facts(BaseModel):
+    """What only the Mac that has the files can say."""
+
+    reads_images: bool = False
+    reasoning_levels: tuple[str, ...] = ()
+    capabilities: dict[str, bool | None] | None = None
+    real_names: tuple[str, ...] = ()
+    has_system_role: bool = True
+    files: str = ""
+    template: str = ""
+
+
+class Engine(BaseModel):
+    """A model of a helper, as it announces it."""
+
+    id: int
+    folder: str = Field(max_length=255)
+    mode: Literal["TEXT", "MULTIMODAL", "EMBEDDING", "RERANKER", "IMAGE", "TTS", "STT"]
+    status: Literal["LOADING", "RUNNING", "STOPPED", "FAILED"]
+    config: dict[str, Any]
+    facts: Facts
+
+    @field_validator("config")
+    @classmethod
+    def _has_good_names(cls, config: dict[str, Any]) -> dict[str, Any]:
+        specialized_models(config)
+        for name in instance_gateway_aliases(InferenceInstance(model_name="model", server_config=config)):
+            validate_gateway_alias_format(name)
+        return config
+
+
+class Engines(BaseModel):
+    engines: list[Engine] = Field(default=[], max_length=_MOST)
+
+
+# --- On a helper ---
+
+
+def my_engines() -> list[dict[str, Any]]:
+    checks = read_checks()
+    return [
+        Engine(
+            id=row.pk, folder=row.model_name, mode=row.launch_mode, status=row.status,
+            config={"model_id": row.model_name, **(row.server_config or {})}, facts=_facts(row, checks),
+        ).model_dump(mode="json")
+        for row in InferenceInstance.objects.order_by("pk")[:_MOST]
+    ]
+
+
+def _facts(row: InferenceInstance, checks: dict[str, dict[str, Any]]) -> Facts:
+    who = identity_of(row.model_name, "", ())
+    files, template = _print(row)
+    return Facts(
+        reads_images=instance_reads_images(row), reasoning_levels=reasoning_levels(row.model_name),
+        capabilities=capabilities(row, checks), real_names=who.real, has_system_role=who.has_system_role,
+        files=files, template=template,
+    )
+
+
+def _print(row: InferenceInstance) -> tuple[str, str]:
+    """The fingerprints of the files of a model of this Mac, and of its conversation template."""
+    try:
+        folder = resolve_model_dir(row.model_name)
+        paths = [path for path in sorted(folder.rglob("*")) if not path.relative_to(folder).parts[0].startswith(".")]
+        files = [_stat(folder, path) for path in paths if path.name in _READ_WHOLE or path.suffix in _WEIGHTS]
+        templates = [_stat(folder, path) for path in paths if path.name in _TEMPLATES]
+    except (OSError, ValueError):
+        return "", ""
+    if not any(name.endswith(_WEIGHTS) for name, *_ in files):
+        return "", ""
+    return _print_of(str(folder), tuple(files)), _print_of(str(folder), tuple(templates))
+
+
+def _stat(folder: Path, path: Path) -> tuple[str, int, int]:
+    stat = path.stat()
+    return str(path.relative_to(folder)), stat.st_size, stat.st_mtime_ns
+
+
+@lru_cache(maxsize=2 * _MOST)
+def _print_of(folder: str, files: tuple[tuple[str, int, int], ...]) -> str:
+    """Read again only when a file changes. The weights are known by their size and their start: they are too large."""
+    whole = hashlib.sha256()
+    for name, size, _changed in files:
+        whole.update(f"\n{name} {size}\n".encode())
+        with (Path(folder) / name).open("rb") as file:
+            whole.update(file.read(_start_of_weights(file) if name.endswith(_WEIGHTS) else -1))
+    return whole.hexdigest()
+
+
+def _start_of_weights(file: BinaryIO) -> int:
+    """The names and shapes of the weights are there, after their length."""
+    return min(int.from_bytes(file.read(8), "little"), _LONGEST_HEADER)
+
+
+# --- On the main Mac ---
+
+
+@transaction.atomic
+def keep_engines(link: MacLink, engines: Iterable[Engine]) -> bool:
+    """Write what a helper announces. Says whether something changed."""
+    known = {row.elsewhere["id"]: row for row in InferenceInstance.anywhere.filter(mac=link)}
+    changed = False
+    for engine in engines:
+        row = known.pop(engine.id, None) or InferenceInstance(mac=link, port=0, problem="Not compared yet.")
+        changed |= _update(row, {
+            "model_name": engine.folder, "launch_mode": engine.mode, "status": engine.status,
+            "server_config": _with_rules(engine.config, row.server_config if row.pk else engine.config),
+            "elsewhere": {**row.elsewhere, "id": engine.id, "facts": engine.facts.model_dump(mode="json")},
+        })
+    for gone in known.values():
+        gone.delete()
+    return changed or bool(known)
+
+
+def _with_rules(config: dict[str, Any], rules_of: dict[str, Any]) -> dict[str, Any]:
+    """These settings, with the protection rules of others. The summaries need the files of the model: none."""
+    rules = rules_of.get("protection") or []
+    items = keep_protection(config.get("specialized") or [], rules_of.get("specialized") or [], rules)
+    return {
+        **config, "protection": rules, "summarize": False,
+        "specialized": [{key: value for key, value in item.items() if key != "summarize"} for item in items],
+    }
+
+
+def _update(row: InferenceInstance, values: dict[str, Any]) -> bool:
+    if row.pk and all(getattr(row, name) == value for name, value in values.items()):
+        return False
+    for name, value in values.items():
+        setattr(row, name, value)
+    row.save()
+    return True
+
+
+@transaction.atomic
+def compare() -> bool:
+    """One name, one model: a name stays with the Mac that had it first. Says whether something changed.
+
+    A name that comes from a helper for the first time is closed to every group (ADR 010).
+    """
+    taken = {name.casefold(): row for row in InferenceInstance.objects.order_by("pk") for name in instance_gateway_aliases(row)}
+    changed = False
+    for row in InferenceInstance.anywhere.filter(mac__isnull=False).select_related("mac").order_by("mac_id", "pk"):
+        names = [name.casefold() for name in instance_gateway_aliases(row)]
+        others = list(dict.fromkeys(taken[name] for name in names if name in taken))
+        problem = next(filter(None, (_difference(row, other) for other in others)), "")
+        same = others[0] if others and not problem else None
+        held = [] if problem else [name for name in names if not same or taken.get(name) == same]
+        if not problem and not same:
+            taken.update(dict.fromkeys(names, row))
+            GroupModel.objects.filter(name__in=set(held) - set(row.elsewhere.get("held", ()))).delete()
+        changed |= _update(row, {
+            "problem": problem, "same_as": same, "elsewhere": {**row.elsewhere, "held": held},
+            # When the first Mac removes the model, its rules stay.
+            "server_config": _with_rules(row.server_config, same.server_config or {}) if same else row.server_config,
+        })
+    return changed
+
+
+def _difference(row: InferenceInstance, other: InferenceInstance) -> str:
+    """Why these two cannot share a name, for the administrator."""
+    mine, theirs = _to_compare(row), _to_compare(other)
+    what = [name for name in dict.fromkeys([*mine, *theirs]) if mine.get(name) != theirs.get(name)]
+    if "files" in what:
+        what = ["files"]  # Another model: its settings do not matter.
+    if not what:
+        return ""
+    shared = {name.casefold() for name in instance_gateway_aliases(other)}
+    name = next(name for name in instance_gateway_aliases(row) if name.casefold() in shared)
+    where = other.mac.name if other.mac_id else "this Mac"
+    return (
+        f"“{name}” is also a model of {where}, and they are not the same: {', '.join(what)}. "
+        "It is not used. Rename it, or give both the same files and settings."
+    )
+
+
+def _to_compare(row: InferenceInstance) -> dict[str, Any]:
+    files, template = (row.facts["files"], row.facts["template"]) if row.mac_id else _print(row)
+    config = row.server_config or {}
+    settings = {**config, **(config.get("advanced") or {})}
+    return {
+        # Without a fingerprint, two models are never the same.
+        "files": files or f"unknown {row.pk}", "kind": row.launch_mode, "conversation template": template,
+        **{name: json.dumps(value, sort_keys=True) for name, value in settings.items()
+           if name not in _FREE and value not in (None, "", False, {}, [])},
+    }
+
+

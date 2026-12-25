@@ -214,6 +214,8 @@ def capabilities(instance: InferenceInstance, checks: dict[str, dict[str, Any]])
     """What the apps read in /v1/models: true, false, or null when it was not checked."""
     if instance.launch_mode not in CHAT_MODES:
         return None
+    if instance.mac_id:
+        return instance.facts["capabilities"]
     results = checks.get(check_key(instance), {}).get("results") or {}
     return {
         "tools": results.get(TOOLS),

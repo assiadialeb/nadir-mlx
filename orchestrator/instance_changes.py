@@ -120,7 +120,7 @@ def change_protection(instance: InferenceInstance, special: str, rule: str, *, i
 
 def names_that_follow(rule: str) -> list[str]:
     """The names of the models that follow a protection rule."""
-    return [name for instance in InferenceInstance.objects.order_by("model_name", "port") for name in _followers(instance, rule)]
+    return [name for instance in InferenceInstance.named().order_by("model_name", "port") for name in _followers(instance, rule)]
 
 
 def _followers(instance: InferenceInstance, rule: str) -> list[str]:
@@ -151,7 +151,7 @@ def _leave(rule: str) -> None:
     def change(config: dict[str, Any]) -> dict[str, Any]:
         return {**without(config), "specialized": [without(item) for item in config.get("specialized") or []]}
 
-    for instance in InferenceInstance.objects.all():
+    for instance in InferenceInstance.anywhere.all():
         if _followers(instance, rule):
             _change_while_running(instance, change)
 
@@ -161,10 +161,10 @@ def _change_while_running(
 ) -> None:
     with instance_slot_lock(instance.port, timeout_seconds=USER_ACTION_SLOT_WAIT_SECONDS):
         instance.refresh_from_db()
-        config = validate_and_normalize_server_config(
-            instance.launch_mode, change(dict(instance.server_config or {})), instance.model_name
-        )
-        validate_instance_gateway_aliases(config, instance.model_name, exclude_instance_id=instance.pk)
+        config = change(dict(instance.server_config or {}))
+        if not instance.mac_id:  # Its own Mac checks the settings of the others.
+            config = validate_and_normalize_server_config(instance.launch_mode, config, instance.model_name)
+            validate_instance_gateway_aliases(config, instance.model_name, exclude_instance_id=instance.pk)
         instance.server_config = config
         instance.save(update_fields=["server_config"])
         forget_former_names(instance.pk, config)

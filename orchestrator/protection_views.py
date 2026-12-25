@@ -79,7 +79,7 @@ def _fields(rule: OwnRule) -> dict[str, str]:
 def _model_rows(rules: Rules) -> list[dict[str, Any]]:
     """Each name of the models that chat, with its rules."""
     rows = []
-    for instance in InferenceInstance.objects.filter(launch_mode__in=CHAT_MODES).order_by("model_name", "port"):
+    for instance in InferenceInstance.named().filter(launch_mode__in=CHAT_MODES).order_by("model_name", "port"):
         config = instance.server_config or {}
         names = [("", instance_gateway_alias(instance), config.get("protection") or ())]
         names += [(special.name, special.name, special.protection) for special in specialized_models(config)]
@@ -189,7 +189,7 @@ def delete_rule_view(request: HttpRequest, name: str) -> HttpResponse:
 @require_POST
 def switch_rule_view(request: HttpRequest, instance_id: int) -> HttpResponse:
     """Turn a rule on or off for one name of a model. It applies to the next request."""
-    instance = get_object_or_404(InferenceInstance, id=instance_id)
+    instance = get_object_or_404(InferenceInstance.named(), id=instance_id)
     try:
         change_protection(
             instance, request.POST.get("special", ""), request.POST.get("rule", ""), is_on=request.POST.get("is_on") == "true",

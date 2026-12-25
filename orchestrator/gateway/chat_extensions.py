@@ -13,6 +13,14 @@ _ENGINE_FIELDS: Final[tuple[str, ...]] = (
 VISION_IMAGE_CONTENT_TYPES: Final[frozenset[str]] = frozenset({"image_url", "input_image"})
 
 
+def refuse_engine_fields(body: dict[str, Any]) -> None:
+    from orchestrator.gateway.protocol.request_checks import refuse
+
+    for field in _ENGINE_FIELDS:
+        if body.get(field):
+            raise refuse(field, "a request cannot choose what the engine loads. Use the options of the model.")
+
+
 def prepare_chat_upstream_body(
     body: dict[str, Any],
     upstream_model: str,
@@ -36,12 +44,9 @@ def prepare_chat_upstream_body(
     """
     from orchestrator.gateway.thinking_control import merge_chat_template_kwargs
 
-    from orchestrator.gateway.protocol.request_checks import refuse
     from orchestrator.gateway.protocol.stable_json import stabilize_chat_tools
 
-    for field in _ENGINE_FIELDS:
-        if body.get(field):
-            raise refuse(field, "a request cannot choose what the engine loads. Use the options of the model.")
+    refuse_engine_fields(body)
     upstream = deepcopy(body)
     for field in _ENGINE_FIELDS:
         upstream.pop(field, None)

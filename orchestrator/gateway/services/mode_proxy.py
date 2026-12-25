@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Any
 
 import httpx
@@ -52,7 +53,7 @@ from orchestrator.gateway.upstream_concurrency import (
     UpstreamQueueTimeoutError,
     upstream_concurrency_slot,
 )
-from orchestrator.image_assets import record_image_owner
+from orchestrator.image_assets import build_generation_response_entry, record_image_owner
 
 EMBEDDING_MODES = frozenset({"EMBEDDING"})
 RERANKER_MODES = frozenset({"RERANKER"})
@@ -66,7 +67,7 @@ def _is_upload_file(value: object) -> bool:
     return isinstance(value, (StarletteUploadFile,))
 
 
-async def _parse_multipart_payload(
+async def parse_multipart_payload(
     form: Any,
     target: GatewayTarget,
 ) -> tuple[dict[str, str], dict[str, tuple[str | None, bytes, str | None]]]:
@@ -87,7 +88,7 @@ async def _parse_multipart_payload(
     return multipart_data, multipart_files
 
 
-def _gateway_transport_error(exc: Exception) -> Response:
+def gateway_transport_error(exc: Exception) -> Response:
     if isinstance(exc, UpstreamQueueTimeoutError):
         return gateway_error(503, "upstream_queue_timeout", exc.message)
     if isinstance(exc, (TimeoutError, httpx.TimeoutException)):
@@ -134,6 +135,24 @@ async def proxy_rerank(body: dict[str, Any], headers: Any) -> Response:
     )
 
 
+async def _generate_images(
+    target: GatewayTarget, asked: dict[str, Any], send: Callable[[dict[str, Any]], Awaitable[Response]],
+) -> Response:
+    """The images that a helper makes come inside its answer: this Mac keeps those that need a link."""
+    if not target.helper or asked.get("response_format") != "url":
+        return await _keep_owner(await send(asked))
+    response = await send({**asked, "response_format": "b64_json"})
+    if response.status_code < 400:
+        answer = json.loads(response.body)
+        answer["data"] = await run_in_threadpool(_as_links, answer.get("data") or [])
+        response = JSONResponse(answer)
+    return await _keep_owner(response)
+
+
+def _as_links(images: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [build_generation_response_entry(base64.b64decode(image["b64_json"]), "url") for image in images]
+
+
 async def _keep_owner(response: Response) -> Response:
     """Write who made the images that Nadir keeps, before giving their links."""
     person_id = current_caller().person_id
@@ -146,12 +165,10 @@ async def _keep_owner(response: Response) -> Response:
 async def proxy_image_generations(body: dict[str, Any], headers: Any) -> Response:
     target = await resolve_target_from_body(body)
     validate_target_launch_mode(target, IMAGE_MODES, "image generation")
-    return await _keep_owner(await _proxy_json_for_target(
-        target,
-        IMAGES_PATH,
-        prepare_upstream_body(body, target),
-        headers,
-    ))
+    return await _generate_images(
+        target, prepare_upstream_body(body, target),
+        lambda asked: _proxy_json_for_target(target, IMAGES_PATH, asked, headers),
+    )
 
 
 async def _proxy_multipart_request(
@@ -166,7 +183,20 @@ async def _proxy_multipart_request(
     target = await resolve_target_from_model(str(model) if model is not None else "")
     validate_target_launch_mode(target, allowed_modes, endpoint_label)
 
-    multipart_data, multipart_files = await _parse_multipart_payload(form, target)
+    multipart_data, multipart_files = await parse_multipart_payload(form, target)
+    if target.launch_mode == "IMAGE":
+        return await _generate_images(
+            target, multipart_data, lambda asked: _send_multipart(target, upstream_path, asked, multipart_files),
+        )
+    return await _send_multipart(target, upstream_path, multipart_data, multipart_files)
+
+
+async def _send_multipart(
+    target: GatewayTarget,
+    upstream_path: str,
+    multipart_data: dict[str, Any],
+    multipart_files: dict[str, tuple[str | None, bytes, str | None]],
+) -> Response:
     timeout = proxy_timeout_seconds()
     url = upstream_url_for_path(target, upstream_path)
     client, meter = get_http_client(), Meter(target)
@@ -211,7 +241,7 @@ async def _proxy_multipart_stream_request(
     target = await resolve_target_from_model(str(model) if model is not None else "")
     validate_target_launch_mode(target, allowed_modes, endpoint_label)
 
-    multipart_data, multipart_files = await _parse_multipart_payload(form, target)
+    multipart_data, multipart_files = await parse_multipart_payload(form, target)
 
     timeout = proxy_timeout_seconds()
     url = upstream_url_for_path(target, upstream_path)
@@ -227,7 +257,7 @@ async def _proxy_multipart_stream_request(
                 )
                 response = await client.send(upstream_request, stream=True)
     except (UpstreamQueueTimeoutError, TimeoutError, httpx.TimeoutException, httpx.HTTPError) as exc:
-        return _gateway_transport_error(exc)
+        return gateway_transport_error(exc)
 
     if response.status_code >= 400:
         return await _upstream_stream_error_response(response)
@@ -253,21 +283,21 @@ async def _proxy_multipart_stream_request(
 
 
 async def proxy_image_edits(request: Request) -> Response:
-    return await _keep_owner(await _proxy_multipart_request(
+    return await _proxy_multipart_request(
         request,
         IMAGE_EDITS_PATH,
         allowed_modes=IMAGE_MODES,
         endpoint_label="image edits",
-    ))
+    )
 
 
 async def proxy_image_variations(request: Request) -> Response:
-    return await _keep_owner(await _proxy_multipart_request(
+    return await _proxy_multipart_request(
         request,
         IMAGE_VARIATIONS_PATH,
         allowed_modes=IMAGE_MODES,
         endpoint_label="image variations",
-    ))
+    )
 
 
 async def proxy_audio_speech(body: dict[str, Any], headers: Any) -> Response:
