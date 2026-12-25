@@ -17,7 +17,7 @@ import uvicorn
 from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.db import DatabaseError
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from starlette.responses import Response
 
 from orchestrator.macs import links
@@ -33,7 +33,12 @@ _CLOSE_SECONDS = 2.0
 
 
 def create_app(link_id: int) -> FastAPI:
-    app = FastAPI(openapi_url=None)
+    def is_linked() -> None:
+        """The certificate says who asks. The link can have ended since the port opened: 503, so that the main Mac asks another one."""
+        if not MacLink.objects.filter(pk=link_id, role=MacLink.MAIN).exists():
+            raise HTTPException(503, "This link has ended.")
+
+    app = FastAPI(openapi_url=None, dependencies=[Depends(is_linked)])
 
     @app.get("/state")
     def state() -> dict[str, Any]:
@@ -59,10 +64,11 @@ class Door(uvicorn.Server):
 
     def __init__(self, link: MacLink) -> None:
         self.link_id = link.pk
+        only_the_main_mac = tls(is_server=True, peer=link.certificate)
         self._socket = socket.create_server(("0.0.0.0", settings.NADIR_LINK_PORT))
         super().__init__(uvicorn.Config(
             create_app(link.pk), log_config=None, access_log=False, server_header=False, lifespan="off",
-            ssl_context_factory=lambda *_: tls(is_server=True, peer=link.certificate),
+            ssl_context_factory=lambda *_: only_the_main_mac,
         ))
         self._work = asyncio.create_task(self.serve(sockets=[self._socket]))
 

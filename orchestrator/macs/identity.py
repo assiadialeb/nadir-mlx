@@ -91,15 +91,17 @@ def fingerprint(certificate: str) -> bytes:
     return hashlib.sha256(ssl.PEM_cert_to_DER_cert(certificate)).digest()
 
 
-def tls(*, is_server: bool, peer: str = "") -> ssl.SSLContext:
+def tls(*, is_server: bool, peer: str | None = None) -> ssl.SSLContext:
     """TLS with the identity of this Mac. With ``peer``, only the owner of this certificate is accepted."""
+    if peer == "":
+        raise LinkError("This link has no certificate: end it, and link the Macs again.")
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER if is_server else ssl.PROTOCOL_TLS_CLIENT)
     context.minimum_version = ssl.TLSVersion.TLSv1_3
     # The certificate says who it is. An address says nothing, and can change.
     context.check_hostname = False
     path, password = _ready()
     context.load_cert_chain(path, password=password)
-    if peer:
+    if peer is not None:
         context.load_verify_locations(cadata=peer)
         context.verify_mode = ssl.CERT_REQUIRED
     return context

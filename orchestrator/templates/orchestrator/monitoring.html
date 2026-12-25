@@ -110,7 +110,7 @@
             </div>
             <div class="setting border-t border-slate-200">
                 <span>Now<span class="setting-help{% if who.is_on %} text-amber-700{% endif %}">{{ who.label }}</span></span>
-                <span class="flex flex-wrap justify-end gap-2">
+                <div class="flex flex-wrap justify-end gap-2">
                 {% for choice in who.others %}
                 <form method="post" action="{% url 'settings_monitoring_who' %}"{% if choice.value %} data-title="{{ choice.label }}?" data-button="Send" data-confirm="For each request, the group, the person and the cost will leave this Mac for {{ saved.url }}.{% if choice.value == 'names' %} The names of people are personal data: tell them.{% endif %}"{% endif %}>
                     {% csrf_token %}
@@ -120,7 +120,7 @@
                     <button type="submit" class="btn">{{ choice.button }}</button>
                 </form>
                 {% endfor %}
-                </span>
+                </div>
             </div>
         </div>
     </section>
