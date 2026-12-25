@@ -49,7 +49,8 @@ Last updated: June 2026.
 
 - With `json_object` alone, the model chooses the fields. Ask for them in the message, or send a schema.
 - `max_tokens` can still cut the answer: `finish_reason` is then `length`, and the JSON is not complete.
-- A model with fast generation (MTP) or another draft model cannot follow a format: Nadir answers 400 and says what to change.
+- With fast generation (MTP), an answer in a JSON format is written at the usual speed. The other answers of the model stay fast, even at the same time.
+- A Text model with a draft model cannot follow a format: Nadir answers 400 and says what to change.
 
 See also [JSON format and choice of a tool](nadir-gateway-coverage-matrix.md#json-format-and-choice-of-a-tool).
 

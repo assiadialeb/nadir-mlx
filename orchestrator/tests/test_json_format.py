@@ -240,10 +240,11 @@ def test_the_launchers_install_the_format(monkeypatch) -> None:
     monkeypatch.setattr(json_format, "install_in_mlx_lm", lambda *parts: installed.append(parts))
     monkeypatch.setattr(json_format, "install_in_mlx_vlm", lambda *parts: installed.append(parts))
     monkeypatch.setattr(mlx_vlm_launcher.importlib, "import_module", lambda name: name)
+    monkeypatch.setattr(mlx_vlm_launcher.engine_mtp, "answer_json_without_draft_in_mlx_vlm", installed.append)
     mlx_launcher.main()
     mlx_vlm_launcher._install_json_format()
     assert server.started == 1
-    assert installed == [(server,), ("mlx_vlm.server.app", "mlx_vlm.server.generation", "mlx_vlm.tools", "thinking")]
+    assert installed == [(server,), "mlx_vlm.server.generation", ("mlx_vlm.server.app", "mlx_vlm.server.generation", "mlx_vlm.tools", "thinking")]
 
 
 def test_the_engine_keeps_the_allowed_tokens(monkeypatch) -> None:

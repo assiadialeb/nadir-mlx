@@ -29,7 +29,7 @@ from django.utils import timezone
 
 from orchestrator.gateway.protocol.chat_sse import ToolCallAccumulator
 from orchestrator.gateway.router import CHAT_COMPLETIONS_PATH
-from orchestrator.gateway.selectors import _downstream_model, _has_accelerator
+from orchestrator.gateway.selectors import _downstream_model, _refuses_json
 from orchestrator.gateway.upstream_concurrency import requests_in_progress
 from orchestrator.instance_health import _NO_CERTIFICATES, _connect_host, _inference_auth_headers, should_skip_watchdog
 from orchestrator.model_check import (
@@ -161,7 +161,7 @@ def _questions(instance: InferenceInstance) -> Iterator[tuple[str, Question]]:
         {"messages": _user("What is the weather in Paris now? Use the tool."), "tools": [_WEATHER], **quick}, _called_the_tool,
     )
     # The gateway refuses a format for such a model.
-    if not _has_accelerator(instance):
+    if not _refuses_json(instance):
         yield JSON, Question({
             "messages": _user("Give the capital of Japan and its country, in JSON."), **quick,
             "response_format": {"type": "json_schema", "json_schema": {"name": "city", "schema": _CITY}},
@@ -292,7 +292,7 @@ def run_check(key: str, check: dict[str, Any], instance: InferenceInstance) -> N
     results = dict(check["results"])
     spent = float(check["spent"])
     is_done = True
-    if _has_accelerator(instance):
+    if _refuses_json(instance):
         results[JSON] = False
     for name, question in _questions(instance):
         left = MOST_SECONDS - spent

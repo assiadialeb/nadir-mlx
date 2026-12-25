@@ -77,10 +77,10 @@ def _instance_decode_concurrency(instance: InferenceInstance) -> int | None:
     return int(raw)
 
 
-def _has_accelerator(instance: InferenceInstance) -> bool:
-    """A model that guesses several tokens at once: a JSON format cannot be imposed on it."""
+def _refuses_json(instance: InferenceInstance) -> bool:
+    """With a draft model, mlx-lm cannot impose a JSON format. mlx-vlm answers it without its accelerator (MLX-257)."""
     advanced = (instance.server_config or {}).get("advanced") or {}
-    return instance.launch_mode in ("MULTIMODAL", "TEXT") and bool(advanced.get("draft_model"))
+    return instance.launch_mode == "TEXT" and bool(advanced.get("draft_model"))
 
 
 def _identity(instance: InferenceInstance, name: str) -> Identity | None:
@@ -120,7 +120,7 @@ def _gateway_target_from_instance(instance: InferenceInstance) -> GatewayTarget:
         decode_concurrency=_instance_decode_concurrency(instance),
         reasoning_levels=_levels(instance),
         reasoning_level=str((instance.server_config or {}).get("reasoning_effort") or ""),
-        has_accelerator=_has_accelerator(instance),
+        refuses_json=_refuses_json(instance),
         reads_images=_reads_images(instance),
         protection=tuple((instance.server_config or {}).get("protection") or ()),
         summarize=bool((instance.server_config or {}).get("summarize")),
@@ -132,7 +132,7 @@ def on_macs(target: GatewayTarget, number: int, rows: list[InferenceInstance]) -
     """A model that helpers have: the Mac is chosen when the request leaves (MLX-227). ``number``: the row of the name."""
     return replace(
         target, helper=f"https://{MACS}/{number}",
-        has_accelerator=any(map(_has_accelerator, rows)), reads_images=all(map(_reads_images, rows)),
+        refuses_json=any(map(_refuses_json, rows)), reads_images=all(map(_reads_images, rows)),
     )
 
 

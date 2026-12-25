@@ -120,9 +120,11 @@ def _install_json_format() -> None:
 
     from orchestrator.json_format import install_in_mlx_vlm
 
+    generation = importlib.import_module("mlx_vlm.server.generation")
+    engine_mtp.answer_json_without_draft_in_mlx_vlm(generation)
     install_in_mlx_vlm(
         importlib.import_module("mlx_vlm.server.app"),
-        importlib.import_module("mlx_vlm.server.generation"),
+        generation,
         importlib.import_module("mlx_vlm.tools"),
         _infer_thinking,
     )

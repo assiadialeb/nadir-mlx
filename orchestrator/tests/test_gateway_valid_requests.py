@@ -13,12 +13,12 @@ from fastapi.testclient import TestClient
 
 from orchestrator.gateway.app import create_app
 from orchestrator.gateway.router import CHAT_COMPLETIONS_PATH, GatewayTarget
-from orchestrator.gateway.selectors import _has_accelerator
+from orchestrator.gateway.selectors import _refuses_json
 
 pytestmark = pytest.mark.ticket("MLX-189")
 
 TARGET = GatewayTarget("demo", 1, "MULTIMODAL", "127.0.0.1", 11400, "demo", CHAT_COMPLETIONS_PATH)
-FAST = replace(TARGET, has_accelerator=True)
+DRAFT = replace(TARGET, refuses_json=True)
 QUESTION = [{"role": "user", "content": "Hi"}]
 TOOL = {"name": "look", "description": "", "input_schema": {"type": "object"}}
 ANSWER = {"choices": [{"message": {"content": "Hello"}, "finish_reason": "stop"}]}
@@ -119,18 +119,18 @@ FORMATS = [
 @pytest.mark.ac("MLX-189:AC3")
 @pytest.mark.parametrize("stream", [False, True])
 @pytest.mark.parametrize(("path", "body"), FORMATS)
-def test_a_json_format_with_fast_generation_is_explained(engine, path, body, stream) -> None:
-    engine.target = FAST
+def test_a_json_format_with_a_draft_model_is_explained(engine, path, body, stream) -> None:
+    engine.target = DRAFT
     response = ask(path, stream=stream, **body)
     assert response.status_code == 400
-    assert "Turn fast generation off" in response.text
+    assert "Remove the draft model" in response.text
     engine.post.assert_not_called()
     engine.send.assert_not_called()
 
 
 @pytest.mark.ac("MLX-189:AC3")
 @pytest.mark.parametrize(("target", "response_format"), [
-    (TARGET, {"type": "json_object"}), (FAST, {"type": "text"}), (FAST, None),
+    (TARGET, {"type": "json_object"}), (DRAFT, {"type": "text"}), (DRAFT, None),
 ])
 def test_the_other_formats_still_go_to_the_model(engine, target, response_format) -> None:
     engine.target = target
@@ -140,15 +140,15 @@ def test_the_other_formats_still_go_to_the_model(engine, target, response_format
 
 @pytest.mark.ac("MLX-189:AC3")
 @pytest.mark.parametrize(("mode", "config", "expected"), [
-    ("MULTIMODAL", {"advanced": {"draft_model": "demo", "draft_kind": "mtp"}}, True),
+    ("MULTIMODAL", {"advanced": {"draft_model": "demo", "draft_kind": "mtp"}}, False),
     ("MULTIMODAL", {"advanced": {"draft_model": ""}}, False),
     ("MULTIMODAL", None, False),
     ("TEXT", {"advanced": {"draft_model": "small"}}, True),
     ("TEXT", None, False),
     ("IMAGE", {"advanced": {"draft_model": "small"}}, False),
 ])
-def test_a_model_that_guesses_tokens_cannot_follow_a_format(mode, config, expected) -> None:
-    assert _has_accelerator(SimpleNamespace(launch_mode=mode, server_config=config)) is expected
+def test_only_a_text_model_with_a_draft_model_cannot_follow_a_format(mode, config, expected) -> None:
+    assert _refuses_json(SimpleNamespace(launch_mode=mode, server_config=config)) is expected
 
 
 @pytest.mark.ac("MLX-189:AC4")

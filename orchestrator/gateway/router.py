@@ -79,8 +79,8 @@ class GatewayTarget:
     # Only for a model that always thinks: its levels, and the one chosen in the options.
     reasoning_levels: tuple[str, ...] = ()
     reasoning_level: str = ""
-    # Fast generation with a draft model: the engine then refuses to impose a JSON format.
-    has_accelerator: bool = False
+    # A Text model with a draft model: a JSON format cannot be imposed on it.
+    refuses_json: bool = False
     # False for a text model that runs with the engine of the image models: it would ignore an image.
     reads_images: bool = True
     # The instructions and settings of the name that the app asked for, when it has some.
