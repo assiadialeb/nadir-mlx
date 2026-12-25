@@ -6,6 +6,10 @@ from copy import deepcopy
 from typing import Any, Final
 
 STRUCTURED_OUTPUT_TYPES: Final[frozenset[str]] = frozenset({"json_object", "json_schema"})
+# They choose what the engine loads: only the options of the model do (MLX-237).
+_ENGINE_FIELDS: Final[tuple[str, ...]] = (
+    "adapters", "adapter_path", "draft_model", "distributed", "distributed_revision", "output_dir", "output_path",
+)
 VISION_IMAGE_CONTENT_TYPES: Final[frozenset[str]] = frozenset({"image_url", "input_image"})
 
 
@@ -32,9 +36,15 @@ def prepare_chat_upstream_body(
     """
     from orchestrator.gateway.thinking_control import merge_chat_template_kwargs
 
+    from orchestrator.gateway.protocol.request_checks import refuse
     from orchestrator.gateway.protocol.stable_json import stabilize_chat_tools
 
+    for field in _ENGINE_FIELDS:
+        if body.get(field):
+            raise refuse(field, "a request cannot choose what the engine loads. Use the options of the model.")
     upstream = deepcopy(body)
+    for field in _ENGINE_FIELDS:
+        upstream.pop(field, None)
     upstream["model"] = upstream_model
     if force_include_usage and upstream.get("stream"):
         options = upstream.get("stream_options")

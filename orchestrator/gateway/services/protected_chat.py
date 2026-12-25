@@ -23,6 +23,7 @@ from orchestrator.gateway.services.chat_request import request_for_engine, with_
 from orchestrator.gateway.services.chat_stop import first_choice, send_chat, sse_data, sse_lines
 from orchestrator.gateway.services.chat_summary import ask_with_summary
 from orchestrator.gateway.services.http_proxy import forward_request_headers, gateway_error, upstream_url_for_path
+from orchestrator.gateway.services.request_media import with_media_inside
 from orchestrator.gateway.text_copy import follow_texts
 from orchestrator.gateway.text_guard import (
     ANSWER,
@@ -64,6 +65,7 @@ async def ask_model(
         chat = guard.question(chat)
     except (Blocked, ProtectionError) as error:
         return gateway_error(*_refusal(error))
+    chat = await with_media_inside(chat)
 
     async def send(chat: dict[str, Any]) -> Response:
         body = request_for_engine(target, chat, asked, thinking=thinking, include_usage=include_usage)

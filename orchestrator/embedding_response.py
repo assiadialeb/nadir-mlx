@@ -107,3 +107,10 @@ def build_embedding_data_entries(
         }
         for index, row in enumerate(vectors)
     ]
+
+
+def for_texts(processor: Any) -> Any:
+    """The processor of a model that also reads images takes a text without a name for the place of an image."""
+    if not hasattr(processor, "image_processor"):
+        return processor
+    return lambda texts, **options: processor(text=texts, **options)

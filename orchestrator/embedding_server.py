@@ -18,6 +18,7 @@ from orchestrator.embedding_response import (
     EmbeddingDimensionError,
     EmbeddingFormatError,
     build_embedding_data_entries,
+    for_texts,
     normalize_encoding_format,
 )
 from orchestrator.fastapi_openapi import OPENAPI_INFERENCE_ERRORS, InferenceApiError, to_http_exception
@@ -94,7 +95,7 @@ def _create_embeddings(body: EmbeddingsRequest) -> dict[str, Any]:
         raise InferenceApiError(400, str(exc)) from exc
 
     try:
-        output = generate(model, processor, texts)
+        output = generate(model, for_texts(processor), texts)
         vectors = _extract_embeddings(output).tolist()
     except Exception as exc:
         raise InferenceApiError(

@@ -124,7 +124,7 @@ The engine gives its token counts at the end of an answer. For an answer cut thi
 | Capability | Status |
 |------------|--------|
 | Chat + **streaming** via `/v1/chat/completions` | ✅ |
-| Multimodal messages (`image_url`, base64, local path) | ✅ ([runbook](gateway-runbooks/vlm.md), [matrix](vlm-vision-model-matrix.md)) |
+| Multimodal messages (`image_url`: base64 or public web address) | ✅ ([runbook](gateway-runbooks/vlm.md), [matrix](vlm-vision-model-matrix.md)) |
 | Multi-image per message | ⚠️ mlx-vlm may keep last image only |
 | `/v1/completions` | ❌ 400 |
 
@@ -213,7 +213,7 @@ The engine gives its token counts at the end of an answer. For an answer cut thi
 2. Image when client expects a **URL**
 3. **`on_demand` cold start** — client `timeout` must be ≥ `NADIR_GATEWAY_WAKE_TIMEOUT_SECONDS` (see [instance-lifecycle.md](instance-lifecycle.md))
 4. Rerank / embedding — route must match launch mode (`/v1/rerank`, `/v1/embeddings`)
-5. VLM with images — use base64 or local paths ([vlm-vision-model-matrix.md](vlm-vision-model-matrix.md))
+5. VLM with images — use base64 ([vlm-vision-model-matrix.md](vlm-vision-model-matrix.md))
 6. Chat **tools** on models without `tool_parser_type` — see [chat-tools-model-matrix.md](chat-tools-model-matrix.md)
 
 ## References

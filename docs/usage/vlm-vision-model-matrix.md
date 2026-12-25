@@ -18,9 +18,8 @@ Last updated: June 2026.
 | Format | Example | Air-gapped |
 |--------|---------|------------|
 | Base64 data URI | `data:image/png;base64,...` | ✅ recommended |
-| Local absolute path | `/Users/.../photo.jpg` | ✅ if file readable by instance |
 | Gateway image file URL | `http://127.0.0.1:11380/v1/images/files/{id}` | ✅ local loopback |
-| External HTTPS URL | `https://example.com/a.jpg` | ❌ needs network |
+| Public web address | `https://example.com/a.jpg` | ❌ needs network. Downloaded by the gateway |
 
 Supported MIME types depend on mlx-vlm / Pillow — **JPEG** and **PNG** are the primary QA path.
 
