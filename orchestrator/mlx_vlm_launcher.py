@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from orchestrator import engine_mtp, engine_sampling
+from orchestrator import engine_mtp, engine_sampling, engine_talks
 from orchestrator.model_utils import requires_relaxed_weight_loading
 from orchestrator.model_code import refuse_model_code
 from orchestrator.tokenizer_compat import install_auto_fix_mistral_regex
@@ -135,8 +135,7 @@ def _configure_prompt_cache(max_bytes: str | None) -> None:
     os.environ["APC_DISK_ENABLED"] = "0"
     if max_bytes:
         os.environ["APC_MEMORY_MAX_GB"] = str(int(max_bytes) / 1024**3)
-        # With 2, the default, a long prompt evicts its own start: another question cannot reuse it.
-        os.environ["APC_CHECKPOINT_ENTRIES"] = "8"
+        os.environ.update(engine_talks.LIMITS)
         # The end of a prompt opens the answer, and changes in the next message. With 1, the default,
         # the state is kept after it and is lost: only the marks set every 2048 tokens are found again.
         os.environ["APC_CHECKPOINT_GUARD_TOKENS"] = "32"
@@ -173,6 +172,7 @@ def main() -> None:
     _install_relaxed_weight_loading_patch(model_path)
     _install_model_alias_patch(model_path, api_model_id)
     _install_json_format()
+    engine_talks.install_in_mlx_vlm()
     if rests_from:
         engine_mtp.install_in_mlx_vlm(int(rests_from))
     engine_sampling.install_in_mlx_vlm(importlib.import_module("mlx_vlm.server.request_normalization"), chosen)
