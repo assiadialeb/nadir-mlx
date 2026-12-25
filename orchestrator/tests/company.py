@@ -59,21 +59,11 @@ def started(monkeypatch) -> list[str]:
     return names
 
 
-class App(TestClient):
-    """Waits for the late writes of each request: two threads cannot write in the database of the tests."""
-
-    def request(self, *args: Any, **options: Any) -> httpx.Response:
-        try:
-            return super().request(*args, **options)
-        finally:
-            flush_gateway_timing_writes()
-
-
 @pytest.fixture()
 def app(monkeypatch, upstream, started) -> Iterator[TestClient]:
     monkeypatch.setenv("NADIR_GATEWAY_API_KEY", ADMIN)
     clear_gateway_route_cache()
-    yield App(create_app(), raise_server_exceptions=False)
+    yield TestClient(create_app(), raise_server_exceptions=False)
     flush_gateway_timing_writes()
     clear_gateway_route_cache()
 
