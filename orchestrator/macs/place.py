@@ -7,20 +7,22 @@ free disk and its downloads, so that the main Mac can say whether a model fits, 
 from __future__ import annotations
 
 import logging
+from functools import partial
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
 from orchestrator.downloader import start_model_download
 from orchestrator.gateway_aliases import validate_instance_gateway_aliases
+from orchestrator.macs import orders
 from orchestrator.mac_model_fit import MacHardwareProfile, bandwidth_class_from_chip, load_mac_hardware_profile
 from orchestrator.model_registry import apply_registry_server_defaults
 from orchestrator.model_rows import written_so_far
 from orchestrator.model_utils import get_folder_name, get_model_capabilities, reconcile_stale_downloads, validate_hf_repo_id
 from orchestrator.models import InferenceInstance, MacLink, ModelDownload
 from orchestrator.models_folder import free_bytes
-from orchestrator.server_config_schema import build_default_server_config
-from orchestrator.server_manager import is_port_free
+from orchestrator.server_config_schema import build_default_server_config, validate_and_normalize_server_config
+from orchestrator.server_manager import LaunchMode, is_port_free
 from orchestrator.ui_selectors import main_mode
 
 logger = logging.getLogger(__name__)
@@ -49,6 +51,9 @@ class Place(BaseModel):
 
 class Wish(BaseModel):
     repo_id: str = Field(max_length=255)
+    # Those of the same model on another Mac (MLX-249).
+    mode: LaunchMode | None = None
+    config: dict[str, Any] = {}
 
 
 # --- On a helper ---
@@ -71,22 +76,27 @@ def my_place() -> dict[str, Any]:
     ).model_dump()
 
 
-def install(repo_id: str) -> None:
+def install(wish: Wish) -> None:
     """
     Raises:
         ValueError, RuntimeError: refused, with the reason for the user.
     """
-    logger.info("The main Mac asks: install %s", validate_hf_repo_id(repo_id))
-    if start_model_download(repo_id, when_ready=_add).status == "COMPLETED":
-        _add(get_folder_name(repo_id))
+    logger.info("The main Mac asks: install %s", validate_hf_repo_id(wish.repo_id))
+    given = orders.allowed(wish.config, {})
+    add = partial(_add, mode=wish.mode, given=given)
+    if start_model_download(wish.repo_id, when_ready=add).status == "COMPLETED":
+        add(get_folder_name(wish.repo_id))
 
 
-def _add(folder: str) -> None:
+def _add(folder: str, mode: LaunchMode | None, given: dict[str, Any]) -> None:
     """In the list of this Mac, off: the main Mac sees it, and its options start it."""
     if InferenceInstance.objects.filter(model_name=folder).exists():
         return
-    mode = main_mode(get_model_capabilities(folder))
-    config = apply_registry_server_defaults(mode, folder, build_default_server_config(mode))
+    if mode:
+        config = validate_and_normalize_server_config(mode, given, folder)
+    else:
+        mode = main_mode(get_model_capabilities(folder))
+        config = apply_registry_server_defaults(mode, folder, build_default_server_config(mode))
     validate_instance_gateway_aliases(config, folder)
     taken = set(InferenceInstance.objects.values_list("port", flat=True))
     port = next((port for port in _PORTS if port not in taken and is_port_free(port)), None)

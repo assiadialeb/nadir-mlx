@@ -7,18 +7,22 @@ travels. The helper does the work like its own page, with the same checks. Some 
 from __future__ import annotations
 
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from enum import StrEnum
 from typing import Any
 
 import httpx
+from django.db import connection
+from django.db.models import F
 from pydantic import BaseModel
 
 from orchestrator.instance_background import restart_instance_in_background
-from orchestrator.instance_changes import change_lifecycle, change_options
+from orchestrator.instance_changes import change_lifecycle, change_options, change_when_not_in_use
 from orchestrator.lifecycle_selectors import LIFECYCLE_MODE_MANUAL, is_on_demand_lifecycle
-from orchestrator.macs import links
+from orchestrator.macs import copies, links
 from orchestrator.macs.identity import LinkError
 from orchestrator.model_lifecycle import delete_installed_model
+from orchestrator.model_utils import get_folder_name
 from orchestrator.models import InferenceInstance, MacLink
 from orchestrator.mtp_draft_validation import resolve_draft_model_directory
 from orchestrator.server_config_schema import validate_and_normalize_server_config
@@ -26,8 +30,14 @@ from orchestrator.server_manager import LaunchMode, request_instance_stop
 
 logger = logging.getLogger(__name__)
 
+# These change while the model works.
+_WITHOUT_RESTART = {"ops", "protection", "specialized", "registry"}
 # A model that stops frees its memory first.
 _SECONDS = httpx.Timeout(60.0, connect=3.0)
+
+
+class Refused(LinkError):
+    """The Mac answered no."""
 
 
 class Order(StrEnum):
@@ -69,14 +79,25 @@ def change(number: int, settings: Settings) -> None:
     """Same errors as ``obey``. A refused setting changes nothing."""
     row = _row(number)
     logger.info("The main Mac asks: settings %s", row.model_name)
-    asked = _allowed(settings.config, row.server_config or {})
-    config = validate_and_normalize_server_config(settings.mode, asked, row.model_name)
+    stored = row.server_config or {}
+    config = validate_and_normalize_server_config(settings.mode, allowed(settings.config, stored), row.model_name)
     if row.status in ("RUNNING", "LOADING") and not settings.restart:
-        raise ValueError("The model is on: its settings change with a restart.")
+        before = validate_and_normalize_server_config(settings.mode, stored, row.model_name)
+        if settings.mode != row.launch_mode or _needs_restart(config, before):
+            raise ValueError("The model is on: its settings change with a restart.")
+        change_when_not_in_use(row, config.get("ops") or {})
+        return
     change_options(row, port=None, launch_mode=settings.mode, server_config=config, restart=settings.restart)
 
 
-def _allowed(asked: dict[str, Any], stored: dict[str, Any]) -> dict[str, Any]:
+def _needs_restart(config: dict[str, Any], stored: dict[str, Any]) -> bool:
+    def rest(options: dict[str, Any]) -> dict[str, Any]:
+        return {name: value for name, value in options.items() if name not in _WITHOUT_RESTART and value not in (None, "", {}, [])}
+
+    return rest(config) != rest(stored)
+
+
+def allowed(asked: dict[str, Any], stored: dict[str, Any]) -> dict[str, Any]:
     kept = {name: stored[name] for name in KEPT if name in stored}
     for name, label in KEPT.items():
         if asked.get(name, kept.get(name)) != kept.get(name):
@@ -134,9 +155,46 @@ def ask_settings(row: InferenceInstance, settings: Settings) -> None:
     _post_to_model(row, "settings", settings.model_dump())
 
 
+def tell(copy: InferenceInstance, leader: InferenceInstance) -> copies.Told | None:
+    """Give a copy the settings of its leader. None: its Mac does not answer, they are sent again later."""
+    config, before = copies.with_settings_of(leader, copy.server_config or {}), copy.server_config or {}
+    told = copies.Told(copy.pk, copies.version(leader), config, "")
+    is_on = copy.status in ("RUNNING", "LOADING")
+    restart = is_on and (copy.launch_mode != leader.launch_mode or _needs_restart(
+        copies.shared_settings(config), copies.shared_settings(before)))
+    try:
+        ask_settings(copy, Settings(mode=leader.launch_mode, config=config, restart=restart))
+    except Refused as error:
+        return told._replace(refused=str(error))
+    except LinkError:
+        return None
+    return told
+
+
+def ask_everywhere(rows: list[InferenceInstance], order: Order) -> list[str]:
+    """Start or stop a model on several Macs at once. Returns the reasons of those that did not do it."""
+    def ask_one(row: InferenceInstance) -> str:
+        try:
+            if row.mac_id:
+                ask(row, order)
+            else:
+                obey(row.pk, order)
+        except (LinkError, ValueError, RuntimeError) as error:
+            return str(error)
+        finally:
+            connection.close()
+        return ""
+
+    with ThreadPoolExecutor(max_workers=8) as workers:
+        return list(filter(None, workers.map(ask_one, rows)))
+
+
 def ask_install(mac: MacLink, repo_id: str) -> None:
-    """Same errors as ``ask``."""
-    _post(mac, "/downloads", {"repo_id": repo_id})
+    """With the settings of the model that is already there. Same errors as ``ask``."""
+    folder = get_folder_name(repo_id)
+    leader = InferenceInstance.named().filter(model_name=folder).order_by(F("mac_id").asc(nulls_first=True), "pk").first()
+    settings = {"mode": leader.launch_mode, "config": copies.shared_settings(leader.server_config or {})} if leader else {}
+    _post(mac, "/downloads", {"repo_id": repo_id, **settings})
 
 
 def _post_to_model(row: InferenceInstance, what: str, body: dict[str, Any] | None = None) -> None:
@@ -150,7 +208,7 @@ def _post(mac: MacLink, path: str, body: dict[str, Any] | None) -> None:
     except (httpx.HTTPError, httpx.InvalidURL) as error:
         raise LinkError(f"{mac.name} does not answer.") from error
     if answer.status_code != 200:
-        raise LinkError(f"{mac.name}: {_reason(answer)}")
+        raise Refused(f"{mac.name}: {_reason(answer)}")
 
 
 def _reason(answer: httpx.Response) -> str:

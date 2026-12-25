@@ -272,6 +272,8 @@
         const isElsewhere = server in data.elsewhere;
         byId('options-duplicate').hidden = !server || isElsewhere;
         byId('options-network').hidden = isElsewhere;
+        const isCopy = Boolean(data.elsewhere[server]?.isCopy);
+        for (const id of ['options-basics', 'options-ops']) byId(id).hidden = isCopy;
         byId('options-save').hidden = !server || isOn;
         let label = 'Start';
         if (server) label = isOn ? 'Save and Restart' : 'Save and Start';
@@ -293,7 +295,7 @@
         form.action = url ?? form.dataset.startUrl;
         form.dataset.memory = button.dataset.memory ?? '';
         form.dataset.memoryName = current.name;
-        byId('options-title').textContent = current.name;
+        byId('options-title').textContent = button.dataset.title ?? current.name;
         byId('options-model').value = current.name;
         byId('options-port').value = port ?? '';
         const modes = new Set([...(data.modes[current.name] ?? []), mode]);

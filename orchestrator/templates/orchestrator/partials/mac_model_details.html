@@ -2,17 +2,9 @@
     <div class="flex flex-col items-center gap-2 text-center">
         <span class="tile tile--large {{ row.tile_class }}">{% include 'orchestrator/partials/icon.html' with name=row.icon size=32 %}</span>
         <h2 class="text-base font-bold break-all">{{ row.name }}</h2>
-        <p class="flex items-center gap-1.5 text-xs text-slate-500"><span class="dot {{ row.dot_class }}"></span>{{ row.state }}</p>
-        <p class="flex items-center gap-1.5 text-xs text-slate-600">{% include 'orchestrator/partials/icon.html' with name='macs' size=14 %}{% if row.is_only %}Only on{% else %}On{% endif %} {{ row.mac.name }}</p>
+        <p class="flex items-center gap-1.5 text-xs text-slate-500"><span class="dot {{ row.line.dot_class }}"></span>{{ row.line.state }}</p>
+        {% include 'orchestrator/partials/row_macs.html' %}
     </div>
-
-    {% if not row.mac.is_here %}
-    <div class="card p-3 text-xs" role="alert"><strong>{{ row.mac.name }} does not answer.</strong> {% if row.is_only %}No other Mac has this model: your apps cannot use it until this Mac is back.{% else %}Its requests go to the other Macs that have this model.{% endif %}</div>
-    {% elif row.instance.problem %}
-    <div class="card p-3 text-xs" role="note"><strong class="text-amber-700">Not used.</strong> {{ row.instance.problem }}</div>
-    {% elif row.mac.is_aside %}
-    <div class="card p-3 text-xs" role="note"><strong class="text-amber-700">Put aside.</strong> {{ row.mac.name }} receives no new request. To change it, open <a href="{% url 'macs' %}" class="underline">Macs</a>.</div>
-    {% endif %}
 
     <section>
         <h3 class="group-title">Use in your apps</h3>
@@ -24,12 +16,11 @@
         <button type="button" class="btn w-full" data-copy="{{ row.alias }}">{% include 'orchestrator/partials/icon.html' with name='copy' size=13 %}<span>Copy Name</span></button>
     </section>
 
+    {% include 'orchestrator/partials/where_it_runs.html' %}
+
     {% if row.can_manage %}
     <div class="card">
         <button type="button" class="details-link" data-options="{{ row.name }}" data-mode="{{ row.mode }}" data-server="{{ row.instance.pk }}" data-url="{% url 'macs_model_settings' row.instance.pk %}"{% if row.is_on %} data-on{% endif %}>Options…{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</button>
-        <button type="button" class="details-link text-rose-600" data-delete-elsewhere="{% url 'macs_order' row.instance.pk 'delete' %}" data-name="{{ row.name }}" data-mac="{{ row.mac.name }}">Delete…</button>
     </div>
-    {% elif row.mac.is_here %}
-    <p class="text-xs text-slate-500">To manage it from here, open <strong>Settings</strong>, then <strong>Other Macs</strong> on {{ row.mac.name }}, and turn on <strong>Let the main Mac manage my models</strong>.</p>
     {% endif %}
 </div>

@@ -253,7 +253,7 @@ def test_ac4_the_page_says_which_mac_has_the_model(managed, boss):
 def test_ac4_a_model_of_two_macs_is_not_only_there(two_macs, boss):
     text = page_text(boss)
     assert "Only on Laptop" not in text
-    assert "On Laptop" in text
+    assert "2× · This Mac, Laptop" in text
 
 
 @pytest.mark.ac("AC9")

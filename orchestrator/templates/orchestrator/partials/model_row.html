@@ -3,10 +3,12 @@
     <button type="button" class="flex-1 min-w-0 text-left" data-select="{{ row.key }}">
         <span class="block text-sm font-semibold truncate" title="{{ row.name }}">{{ row.name }}</span>
         <span class="block text-xs text-slate-500 truncate">{{ row.kind }}{% if row.model %} · {{ row.model.disk_size_label }}{% else %} · files not found{% endif %}{% if row.alias != row.name %} · {{ row.alias }}{% endif %}</span>
+        {% include 'orchestrator/partials/row_macs.html' %}
     </button>
     {% if row.instance.exposed_beyond_loopback %}<span class="text-amber-700" title="Every device of the network can use this model without a key">{% include 'orchestrator/partials/icon.html' with name='warning' size=16 %}</span>{% endif %}
-    <span class="flex items-center gap-2 text-xs text-slate-600 whitespace-nowrap"><span class="dot {{ row.dot_class }}"></span>{{ row.state }}</span>
-    {% if row.instance %}
+    <span class="flex items-center gap-2 text-xs text-slate-600 whitespace-nowrap"><span class="dot {{ row.line.dot_class }}"></span>{{ row.line.state }}</span>
+    {% if row.places|length > 1 %}{% include 'orchestrator/partials/everywhere_switch.html' %}
+    {% elif row.instance %}
     <form method="POST" action="{% url 'restart_instance' row.instance.pk %}"{% if row.memory_warning %} data-memory="{{ row.memory_warning }}" data-memory-name="{{ row.name }}"{% endif %}>
         {% csrf_token %}
         <button type="submit" class="switch" role="switch" aria-checked="{{ row.is_enabled|yesno:'true,false' }}" aria-label="Run {{ row.name }}"

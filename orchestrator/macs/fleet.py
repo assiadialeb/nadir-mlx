@@ -29,7 +29,7 @@ from orchestrator.gateway.router import GatewayTarget
 from orchestrator.gateway.selectors import engines_of
 from orchestrator.gateway.upstream_concurrency import UpstreamQueueTimeoutError, engine_load, free_seat, seat_of
 from orchestrator.lifecycle_services import engines_instead
-from orchestrator.macs import engines, links
+from orchestrator.macs import copies, engines, links, orders
 from orchestrator.macs.choice import Asked, Choice, asked_by
 from orchestrator.macs.identity import LinkError, tls
 from orchestrator.macs.load import tell_requests
@@ -58,6 +58,8 @@ class _Helper:
     road: httpx.AsyncHTTPTransport
     failures: int = 0
     answers: int = 0
+    # A copy of a model that receives settings: its Mac may have to load it again.
+    telling: asyncio.Future[copies.Told | None] | None = None
     announced: Any = None
     # When to measure its addresses again. The network card of a new cable can be ready after the first try (MLX-241).
     measure_at: float = 0.0
@@ -272,8 +274,24 @@ class Fleet(httpx.AsyncBaseTransport):
         changes = await asyncio.gather(*map(_look_at, list(self.helpers.values())))
         if any(changes):
             await self._meet()  # An address can be new.
-        if await _in_thread(engines.compare) or any(changes):
+        has_told = await self._share_settings()
+        if await _in_thread(engines.compare) or has_told or any(changes):
             await _in_thread(clear_gateway_route_cache)
+
+    async def _share_settings(self) -> bool:
+        """The copies of a model receive its settings, without making the other Macs wait. Says whether one answered."""
+        has_told = False
+        waiting = await _in_thread(copies.waiting)
+        for helper in self.helpers.values():
+            if helper.telling is None:
+                if helper.link.pk in waiting:
+                    helper.telling = asyncio.ensure_future(_in_thread(orders.tell, *waiting[helper.link.pk]))
+            elif helper.telling.done():
+                done, helper.telling = helper.telling, None
+                if told := done.result():
+                    await _in_thread(copies.note, told)
+                    has_told = True
+        return has_told
 
     async def _meet(self) -> None:
         """One road to the address of each helper."""

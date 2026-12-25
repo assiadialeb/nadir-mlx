@@ -65,6 +65,11 @@ def change_lifecycle(instance: InferenceInstance, mode: str, idle_minutes: str) 
     _change_while_running(instance, change)
 
 
+def change_when_not_in_use(instance: InferenceInstance, ops: dict[str, Any]) -> None:
+    """All these choices at once. Nothing restarts. Same errors as ``change_lifecycle``."""
+    _change_while_running(instance, lambda config: {**config, "ops": ops})
+
+
 def change_specialized(instance: InferenceInstance, items: Any) -> None:
     """Replace the specialized models. The gateway uses them at the next request: nothing restarts.
 

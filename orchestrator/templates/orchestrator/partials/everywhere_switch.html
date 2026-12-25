@@ -1,0 +1,5 @@
+<form method="POST" action="{% url 'macs_everywhere' row.instance.pk 'start' %}"{% if row.memory_warning %} data-memory="{{ row.memory_warning }}" data-memory-name="{{ row.name }}"{% endif %}>
+    {% csrf_token %}
+    <button type="submit" class="switch" role="switch" aria-checked="{{ row.line.is_enabled|yesno:'true,false' }}" aria-label="Run {{ row.name }} on every Mac"
+        {% if row.line.is_enabled %}data-stop="{% url 'macs_everywhere' row.instance.pk 'stop' %}" data-name="{{ row.name }} on every Mac" data-when="{{ row.line.when }}"{% endif %}></button>
+</form>
