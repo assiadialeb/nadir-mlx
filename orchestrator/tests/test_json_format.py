@@ -228,7 +228,7 @@ def test_the_multimodal_engine_without_a_format_or_with_a_bad_one(image_engine, 
 def test_the_launchers_install_the_format(monkeypatch) -> None:
     from orchestrator import mlx_launcher, mlx_vlm_launcher
 
-    server = SimpleNamespace(started=0)
+    server = SimpleNamespace(started=0, ResponseGenerator=type("ResponseGenerator", (), {"_run_generate": None}))
     server.main = lambda: setattr(server, "started", server.started + 1)
     monkeypatch.setitem(sys.modules, "mlx_lm", SimpleNamespace(server=server))
     monkeypatch.setitem(sys.modules, "mlx_lm.server", server)

@@ -151,8 +151,8 @@ Voxtral Mini Realtime has neither option. A voice or transcription model of [ano
 | `pinned` | bool | Never selected for memory-pressure LRU eviction (idle offload still applies when on demand). |
 | `warmup_on_load` | bool | After start/wake, run a 1-token generation so Metal compile is paid before the first user request (default `true`). |
 | `speculative_wake` | bool | Background wake on `GET /v1/models/{id}` or Ollama `/api/show` when stopped and on demand. |
-| `auto_restart` | bool | Relaunch when health checks report DOWN. |
-| `auto_restart_max_retries` | 1–20 | Cap before a 1-hour backoff. |
+| `auto_restart` | bool | Start an always-on model again when its engine ended. Nadir sees it in about 2 seconds. |
+| `auto_restart_max_retries` | 1–20 | Tries after a failure, then the model stays stopped until you start it. A model that worked for one hour gets all its tries again. |
 
 See [instance-lifecycle.md](instance-lifecycle.md) for gateway wake behaviour.
 
