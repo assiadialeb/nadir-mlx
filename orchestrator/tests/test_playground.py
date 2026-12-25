@@ -192,7 +192,7 @@ def test_two_questions_in_a_row_become_one(page) -> None:
     ([say(images=["https://example.com/a.png"])], {}, "cannot be used"),
     ([say(images=["data:image/svg+xml;base64,AAAA"])], {}, "cannot be used"),
     ([say(images="data")], {}, "cannot be used"),
-    ([say(images=[PICTURE] * 9)], {}, "8 pictures"),
+    ([say(images=[PICTURE] * 31)], {}, "30 pictures"),
     ([{"role": "system", "text": "x"}], {}, "unexpected"),
     (["x"], {}, "unexpected"),
     ([say()], {"temperature": 3}, "temperature must be a number from 0 to 2"),

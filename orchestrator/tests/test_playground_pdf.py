@@ -68,8 +68,8 @@ def test_ac1_a_turned_page_is_shown_as_a_reader_does(page):
 @on_a_mac
 @pytest.mark.ac("AC2")
 def test_ac2_only_the_pages_that_fit(page):
-    answer = ask(page, pdf(*[(30, 40)] * 10)).json()
-    assert (len(answer["pages"]), answer["total"]) == (MOST_IMAGES, 10)
+    answer = ask(page, pdf(*[(30, 40)] * 32)).json()
+    assert (len(answer["pages"]), answer["total"]) == (MOST_IMAGES, 32)
 
 
 @on_a_mac

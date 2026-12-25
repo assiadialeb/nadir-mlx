@@ -23,7 +23,7 @@ from .playground_voice import DESCRIPTIONS, LANGUAGES, MOST_SOUND_BYTES, VOICES,
 from .skills import all_skills
 from .voice_options import is_described, own_voices
 
-# Eight pictures, already made smaller by the page, and a long conversation. Or a sound file.
+# Thirty scanned pages (33 MB) and a long conversation. Or a sound file.
 _MOST_BYTES = 40 * 1024 * 1024
 
 _TOOLS_REFUSED = "Only an administrator can let a model use tools."
