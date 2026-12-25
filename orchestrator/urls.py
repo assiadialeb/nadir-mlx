@@ -21,6 +21,7 @@ urlpatterns = [
     path('servers/connect/', app_connection_views.connect_view, name='connect_app'),
     path('playground/', playground_views.playground_view, name='playground'),
     path('playground/chat/', playground_views.chat_view, name='playground_chat'),
+    path('playground/pages/', playground_views.pages_view, name='playground_pages'),
     path('playground/tools/run/', playground_views.run_tool_view, name='playground_tool'),
     path('playground/servers/', mcp_servers_views.servers_view, name='mcp_servers'),
     path('playground/servers/add/', mcp_servers_views.add_server_view, name='mcp_server_add'),
