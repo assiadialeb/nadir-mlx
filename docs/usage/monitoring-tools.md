@@ -171,13 +171,13 @@ To see one customer, write the name of the group at the top, in **Group**. `.*` 
 
 To know when more than 5 requests fail in 5 minutes, open **Alerting > Alert rules > New alert rule** in Grafana, choose Tempo, the last 5 minutes, and this query:
 
-```
+```text
 { resource.service.name = "nadir" && status = error } | count_over_time() with (exemplars=false)
 ```
 
 Then reduce it with **Sum** and give the threshold **is above 5**. Without `with (exemplars=false)`, Grafana cannot read the answer. If you add up tokens, keep only the requests that have some, or the total is wrong:
 
-```
+```text
 { resource.service.name = "nadir" && span.gen_ai.usage.output_tokens != nil } | sum_over_time(span.gen_ai.usage.output_tokens) with (exemplars=false)
 ```
 

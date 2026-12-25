@@ -54,31 +54,8 @@
         byId('chat-no-limit').hidden = hasLimit || !model.value;
     }
 
-    const ownVoices = () => model.selectedOptions[0]?.dataset.voices;
-    const voiceChoice = byId('chat-voice');
-    const voiceGroups = [...voiceChoice.querySelectorAll('optgroup')];
-
-    /** Only the voices of the chosen model. The speed is only for Kokoro. */
-    function showVoices() {
-        const chosen = voiceChoice.value;
-        const groups = voiceGroups.filter((group) => group.dataset.voices === ownVoices());
-        voiceChoice.replaceChildren(voiceChoice.options[0], ...groups);
-        voiceChoice.value = chosen;
-        if (voiceChoice.selectedIndex < 0) voiceChoice.value = '';
-        byId('chat-speed-row').hidden = ownVoices() !== undefined;
-        const isDescribed = 'described' in (model.selectedOptions[0]?.dataset ?? {});
-        byId('chat-voice-row').hidden = isDescribed;
-        byId('chat-description-row').hidden = !isDescribed;
-    }
-
     const description = byId('chat-description');
-    for (const example of byId('chat-descriptions').children) {
-        example.addEventListener('click', () => {
-            description.value = example.textContent;
-            // As if it was typed: the page keeps it.
-            description.dispatchEvent(new Event('input', { bubbles: true }));
-        });
-    }
+    const showVoices = globalThis.playgroundVoices(() => model.selectedOptions[0]?.dataset ?? {});
 
     function refresh() {
         const isWriting = stopping !== null;

@@ -492,7 +492,8 @@ def helper(upstream, monkeypatch):
     """The link of a helper, called by its main Mac."""
     monkeypatch.setattr(engine_door, "get_http_client", upstream.client)
     reset_upstream_coordinator_for_tests()
-    return TestClient(server.create_app(1))
+    link = MacLink.objects.create(role=MacLink.MAIN, name="Studio", address="10.0.0.1", port=11382, certificate="x")
+    return TestClient(server.create_app(link.pk))
 
 
 @pytest.mark.ac("AC3")

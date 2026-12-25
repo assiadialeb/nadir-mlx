@@ -218,7 +218,7 @@ def door(on, settings, monkeypatch):
     monkeypatch.setattr(server, "_LOOK_SECONDS", 0.02)
     monkeypatch.setattr(links, "main_link", look)
     monkeypatch.setattr(links, "about_me", lambda: door.state)
-    monkeypatch.setattr(MacLink.objects, "filter", lambda **_kw: SimpleNamespace(update=lambda **_k: 1))
+    monkeypatch.setattr(MacLink.objects, "filter", lambda **_kw: SimpleNamespace(update=lambda **_k: 1, exists=lambda: True))
     loop = asyncio.new_event_loop()
     task = loop.create_task(server.keep_the_door())
     thread = threading.Thread(target=gateway, daemon=True)
@@ -351,6 +351,28 @@ def test_ac5_the_main_mac_tells_its_helper():
         assert main.delete("/link").status_code == 200
         assert main.get("/docs").status_code == 404
     assert links.main_link() is None
+
+
+@pytest.mark.ticket("MLX-245")
+@pytest.mark.ac("MLX-245:AC1")
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("role", [None, MacLink.HELPER])
+def test_every_request_is_refused_without_the_link_of_the_port(role):
+    if role:
+        MacLink.objects.create(pk=7, role=role, name="Studio", address="a", port=1, certificate="x")
+    with TestClient(server.create_app(7)) as main:
+        answers = [main.get("/state"), main.post("/engines/1/v1/chat/completions", json={}), main.delete("/link")]
+    assert [answer.status_code for answer in answers] == [503] * 3
+    assert MacLink.objects.count() == bool(role)
+
+
+@pytest.mark.ticket("MLX-245")
+@pytest.mark.ac("MLX-245:AC2")
+def test_a_link_without_a_certificate_never_opens_the_port(settings):
+    link = MacLink.objects.create(role=MacLink.MAIN, name="Studio", address="a", port=1, certificate="")
+    with pytest.raises(LinkError, match="no certificate"):
+        server.Door(link)
+    assert not is_open(settings.NADIR_LINK_PORT)
 
 
 @pytest.mark.ac("AC5")
