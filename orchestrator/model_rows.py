@@ -40,7 +40,7 @@ KINDS: dict[str, tuple[str, str]] = {
     "STT": ("Transcription", "Speech to text"),
 }
 _API_PATHS = {server_type["id"]: server_type["api_hint"] for server_type in SERVER_TYPES}
-_STATES = {
+STATES = {
     "ready": ("Running", "ready"),
     "running": ("Running", "ready"),
     "waking": ("Starting…", "busy"),
@@ -101,7 +101,7 @@ def _server_row(
     instance: InferenceInstance, model: dict[str, Any] | None, checks: dict[str, dict[str, Any]]
 ) -> dict[str, Any]:
     enrich_instance_lifecycle_ui(instance)
-    state, dot = _STATES.get(instance.status_badge_variant, _STATES["stopped"])
+    state, dot = STATES.get(instance.status_badge_variant, STATES["stopped"])
     if instance.transition_in_progress and instance.status != "LOADING":
         state = "Working…"
     return {
@@ -155,8 +155,11 @@ def list_state() -> str:
             "pk", "status", "port", "server_config"
         )
     ]
+    elsewhere = list(InferenceInstance.anywhere.filter(mac__isnull=False).order_by("pk").values_list(
+        "pk", "status", "server_config", "same_as", "problem", "mac__is_here", "mac__is_aside", "mac__may_manage",
+    ))
     downloads = list(ModelDownload.objects.filter(status="DOWNLOADING").order_by("pk").values_list("pk", flat=True))
-    return hashlib.sha256(json.dumps([servers, downloads, checks_stamp()], sort_keys=True).encode()).hexdigest()[:16]
+    return hashlib.sha256(json.dumps([servers, elsewhere, downloads, checks_stamp()], sort_keys=True).encode()).hexdigest()[:16]
 
 
 def download_progress() -> dict[str, dict[int, str]]:

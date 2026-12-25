@@ -1,7 +1,7 @@
 # ADR 010 — Several Macs: one main Nadir and its helpers
 
 **Date:** 2026-12-25  
-**Status:** Accepted (MLX-224)  
+**Status:** Accepted (MLX-224), changed by MLX-242: a helper can let the main Mac manage its models, see [10](#10-a-helper-can-let-the-main-mac-manage-its-models)  
 
 ## Context
 
@@ -37,7 +37,7 @@ So a relay costs nothing that a user can see, and moving a long conversation to 
 The main Nadir prepares the request as for an engine of its own Mac: rules applied, name and instructions added. In the code, an engine of a helper is one more `GatewayTarget`, so chat, voice, images, search and the four API formats keep one path.
 
 - The helper opens one more port, **11382**, only while a link exists. Its gateway keeps it, so the requests of both Macs wait in one queue.
-- Through it, the main Nadir can read the state, and use the engines. Nothing else: no page, no setting, no start of a program. Images and sounds travel inside the request: the helper follows no path and no address.
+- Through it, the main Nadir can read the state, and use the engines. Nothing else, unless the helper gives the permission of [10](#10-a-helper-can-let-the-main-mac-manage-its-models): no page, no setting, no start of a program. Images and sounds travel inside the request: the helper follows no path and no address.
 - The helper never calls the main Nadir after the link is made.
 
 ### 3. A code to link, certificates afterwards
@@ -92,6 +92,18 @@ To recognize a conversation, the main Nadir keeps in memory a fingerprint of its
 
 The link has its own number, which changes only when its messages change. With the same number, two versions of Nadir work together, so the Macs can be updated one after the other. With another number, the helper is put aside, and the page says which Mac to update.
 
+### 10. A helper can let the main Mac manage its models
+
+A company wants to manage the models of all its Macs from one page (MLX-242). Each helper decides:
+
+- The permission is on the page of the helper, **off by default**. Only an administrator of the helper gives it and takes it back. The main Nadir cannot ask for it, nor MCP. It ends with the link.
+- The helper reads the permission at each order. Without it, the answer is 403 and nothing changes.
+- The orders are a fixed list: **start, stop, delete, set and install a model**. The main Nadir names a model by the number that the helper announced, or by its Hugging Face name to install it. It sends no path, no command and no address.
+- The helper does the work with the functions of its own page, so with the same checks: settings, memory, disk and names of folders.
+- **A model that needs its own Python code** is never allowed from another Mac: this setting is refused in an order. Only the page of the helper can turn it on.
+- The helper downloads by itself, with its own Hugging Face key. The key never travels.
+- The helper writes each order in its log.
+
 ## Threats
 
 | Threat | What it can reach | What protects |
@@ -102,7 +114,7 @@ The link has its own number, which changes only when its messages change. With t
 | Somebody finds port 11382 | Nothing: refused before any request. They can try to saturate it | Certificate, firewall, port closed without a link |
 | **A helper is controlled by somebody else** | The questions and answers that it handles, false answers, and false counts of tokens. Not the keys, the people, the prices, nor the traffic of the other Macs | Rules that hide values apply before the request leaves the main Mac. Answers are checked like those of a local engine. End the link: it receives nothing more |
 | A helper is stolen, switched off | Its models and its files, if the disk is not encrypted | FileVault, and end the link |
-| **The main Mac is controlled by somebody else** | Everything: people, usage, texts, and the engines of the helpers. Not the pages nor the files of the helpers | The same protections as today. It is the Mac to protect first |
+| **The main Mac is controlled by somebody else** | Everything: people, usage, texts, and the engines of the helpers. Not the pages nor the other files of the helpers. With the permission of 10: also delete their models, or fill their disk with others | The permission is off by default, and the orders are a fixed list that never runs code of a model. The same protections as today. It is the Mac to protect first |
 | An old backup is read | No key: a backup holds no secret of the link | After an import on another Mac, link again |
 | Somebody listens between an app and the main Nadir | Keys and texts: this part is `http` today | Not changed here. A proxy with `https` in front of Nadir |
 
@@ -128,4 +140,4 @@ The helper does not apply the rules again. It would need the rules and the value
 - A cable is advised between the Macs. When a helper has several addresses, the fastest is used: it gives them with its state, and the main Mac measures them when they change or when the helper is lost (MLX-240).
 - An image made by a helper travels inside its answer. The main Mac keeps it, and gives the link.
 - A long conversation is not summarized when only a helper has the model: the main Mac would need its files.
-- Second human review for MLX-225 and MLX-226.
+- Second human review for MLX-225, MLX-226 and MLX-242.

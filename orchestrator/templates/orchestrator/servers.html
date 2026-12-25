@@ -55,13 +55,13 @@
             {% if available %}
             <section aria-label="Available to your apps">
                 <h2 class="group-title">Available to your apps</h2>
-                <div class="card">{% for row in available %}{% include 'orchestrator/partials/model_row.html' %}{% endfor %}</div>
+                <div class="card">{% for row in available %}{% if row.mac %}{% include 'orchestrator/partials/mac_model_row.html' %}{% else %}{% include 'orchestrator/partials/model_row.html' %}{% endif %}{% endfor %}</div>
             </section>
             {% endif %}
             {% if off %}
             <section aria-label="Off">
                 <h2 class="group-title">Off</h2>
-                <div class="card">{% for row in off %}{% include 'orchestrator/partials/model_row.html' %}{% endfor %}</div>
+                <div class="card">{% for row in off %}{% if row.mac %}{% include 'orchestrator/partials/mac_model_row.html' %}{% else %}{% include 'orchestrator/partials/model_row.html' %}{% endif %}{% endfor %}</div>
             </section>
             {% endif %}
             {% if unsupported %}
@@ -93,7 +93,7 @@
     {% if rows %}
     <aside class="models-details" data-live="details" aria-label="Details">
         <button type="button" class="btn details-back" id="details-back">{% include 'orchestrator/partials/icon.html' with name='back' size=13 %}<span>All models</span></button>
-        {% for row in rows %}{% include 'orchestrator/partials/model_details.html' %}{% endfor %}
+        {% for row in rows %}{% if row.mac %}{% include 'orchestrator/partials/mac_model_details.html' %}{% else %}{% include 'orchestrator/partials/model_details.html' %}{% endif %}{% endfor %}
     </aside>
     {% endif %}
 </div>
@@ -144,6 +144,20 @@
             <input type="radio" name="what" value="files">
             <span>The model and its files<span class="setting-help"><span data-size></span> Everything about it goes too: settings, logs and test results. This cannot be undone.</span></span>
         </label>
+        <div class="flex justify-end gap-2">
+            <button type="button" class="btn" data-close>Cancel</button>
+            <button type="submit" class="btn btn--danger">Delete</button>
+        </div>
+        </div>
+    </form>
+</dialog>
+
+<dialog class="sheet sheet--small" id="mac-delete-sheet" aria-labelledby="mac-delete-title">
+    <form method="POST">
+        {% csrf_token %}
+        <div class="space-y-4">
+        <h2 id="mac-delete-title" class="text-base font-bold break-all">Delete <span data-name></span> on <span data-mac></span>?</h2>
+        <p class="text-sm text-slate-600">Its files, its settings, its logs and its test results are deleted on that Mac. This cannot be undone.</p>
         <div class="flex justify-end gap-2">
             <button type="button" class="btn" data-close>Cancel</button>
             <button type="submit" class="btn btn--danger">Delete</button>

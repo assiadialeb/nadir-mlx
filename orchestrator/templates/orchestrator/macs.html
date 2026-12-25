@@ -21,6 +21,10 @@
                 <span>{{ main.name }}<span class="setting-help">{% if main.is_accepted %}Linked since {{ main.created_at|date:"j F Y, H:i" }}. It can use the models of this Mac.{% else %}Now accept this Mac on {{ main.name }}.{% endif %}</span></span>
                 <form method="post" action="{% url 'settings_macs_end' main.pk %}">{% csrf_token %}<button type="submit" class="btn btn--danger">End the Link</button></form>
             </div>
+            <div class="setting">
+                <span>Let the main Mac manage my models<span class="setting-help">{{ main.name }} can then start, stop and delete the models of this Mac. You can turn this off at any time.</span></span>
+                <form method="post" action="{% url 'settings_macs_manage' %}">{% csrf_token %}<input type="hidden" name="may_manage" value="{{ main.may_manage|yesno:'no,yes' }}"><button type="submit" class="switch" role="switch" aria-checked="{{ main.may_manage|yesno:'true,false' }}" aria-label="Let the main Mac manage my models"></button></form>
+            </div>
         </div>
     </section>
     {% else %}

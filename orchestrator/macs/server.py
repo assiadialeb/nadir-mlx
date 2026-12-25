@@ -20,7 +20,7 @@ from django.db import DatabaseError
 from fastapi import Depends, FastAPI, HTTPException, Request
 from starlette.responses import Response
 
-from orchestrator.macs import links
+from orchestrator.macs import links, orders
 from orchestrator.macs.engines import my_engines
 from orchestrator.macs.identity import LinkError, tls
 from orchestrator.macs.load import my_load
@@ -43,13 +43,29 @@ def create_app(link_id: int) -> FastAPI:
     @app.get("/state")
     def state() -> dict[str, Any]:
         MacLink.objects.filter(pk=link_id, is_accepted=False).update(is_accepted=True)
-        return {**links.about_me(), "addresses": links.my_addresses(), "load": my_load(), "engines": my_engines()}
+        may_manage = MacLink.objects.filter(pk=link_id, may_manage=True).exists()
+        return {
+            **links.about_me(), "addresses": links.my_addresses(), "load": my_load(), "engines": my_engines(), "may_manage": may_manage,
+        }
 
     @app.post("/engines/{number}/{path:path}")
     async def use(number: int, path: str, request: Request) -> Response:
         from orchestrator.macs.engine_door import use_engine  # It needs the gateway, that needs this file.
 
         return await use_engine(number, f"/{path}", request)
+
+    @app.post("/models/{number}/{order}")
+    def manage(number: int, order: orders.Order) -> dict[str, bool]:
+        """Read at each order: the permission can be taken back at any time."""
+        if not MacLink.objects.filter(pk=link_id, may_manage=True).exists():
+            raise HTTPException(403, "This Mac does not let the main Mac manage its models.")
+        try:
+            orders.obey(number, order)
+        except LookupError as error:
+            raise HTTPException(404, "This model is no longer there.") from error
+        except (ValueError, RuntimeError) as error:
+            raise HTTPException(409, str(error)) from error
+        return {"done": True}
 
     @app.delete("/link")
     def end() -> dict[str, bool]:

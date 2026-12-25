@@ -37,6 +37,20 @@ The usage is counted once, on the main Mac. The helper writes nothing about thes
 
 A long conversation is not summarized when only a helper has the model.
 
+## Manage the models of a helper
+
+You can start, stop and delete the models of a helper from the main Mac. The helper decides:
+
+1. On the helper, open **Settings**, then **Other Macs**.
+2. Turn on **Let the main Mac manage my models**. It is off by default, and you can turn it off at any time.
+
+On the main Mac, **Models** shows the models of every Mac. Under the name, an icon and a text say where the model is:
+
+- **Only on** a Mac: no other one has this model. If this Mac does not answer, the model is **Not available**.
+- **On** a Mac: another one has the same model.
+
+To delete a model, select it, then choose **Delete…**. The window names the Mac: the files are deleted there.
+
 ## See what each Mac does
 
 When a Mac is linked, **Macs** is in the sidebar. For each Mac, it shows the requests in progress, the memory that its models need, its version of Nadir, and its models.
@@ -75,6 +89,7 @@ Choose **End the Link** on either Mac. The helper closes its port, and the answe
 - The code is not sent on the network. After five wrong tries, it stops working.
 - Without a link nor a code, nothing listens. With a link, only the helper listens, on the port 11382. `NADIR_LINK_PORT` changes it.
 - The private key of a Mac is encrypted. Its password is in the Keychain.
-- An assistant connected with MCP cannot link Macs.
+- An assistant connected with MCP cannot link Macs, nor let the main Mac manage a helper.
+- The main Mac changes nothing on a helper without its permission. With it, it can only start, stop and delete models: it sends no command and no path.
 
 A helper receives the questions of your users to answer them. Put it in the same place, and under the same responsibility, as the main Mac. The full reasons are in [ADR 010](https://github.com/assiadialeb/nadir-mlx/blob/main/adr/010-several-macs.md).

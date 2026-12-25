@@ -181,7 +181,7 @@ class _Call(httpx.AsyncByteStream):
         try:
             answer = await self._unless_it_stops(road.handle_async_request(request))
         except (httpx.ConnectError, httpx.ConnectTimeout):
-            if self._helper and await _in_thread(_say_here, self._helper.link, False):
+            if self._helper and await _in_thread(_note, self._helper.link, is_here=False):
                 await _in_thread(clear_gateway_route_cache)
             raise
         self._held.push_async_callback(answer.aclose)
@@ -301,8 +301,8 @@ def _place(url: httpx.URL) -> str:
     return url.netloc.decode("ascii")
 
 
-def _in_thread(work: Any, *given: Any) -> Any:
-    return sync_to_async(work, thread_sensitive=False)(*given)
+def _in_thread(work: Any, *given: Any, **named: Any) -> Any:
+    return sync_to_async(work, thread_sensitive=False)(*given, **named)
 
 
 def _helpers() -> list[MacLink]:
@@ -328,13 +328,13 @@ async def _look_at(helper: _Helper) -> bool:
         helper.stop_waiting()
         if helper.link.is_here:
             logger.warning("%s does not answer: %s", helper.link.name, type(error).__name__)
-        return await _in_thread(_say_here, helper.link, False)
+        return await _in_thread(_note, helper.link, is_here=False)
     helper.failures = 0
     changed = False
     if state["engines"] != helper.announced:
         changed = await _in_thread(engines.keep_engines, helper.link, read)
         helper.announced = state["engines"]
-    changed = await _in_thread(_say_here, helper.link, True) or changed
+    changed = await _in_thread(_note, helper.link, is_here=True, may_manage=state.get("may_manage") is True) or changed
     addresses = links.clean_addresses(state.get("addresses"))
     is_time = addresses != helper.link.addresses or time.monotonic() >= helper.measure_at
     return is_time and await _move(helper, addresses) or changed
@@ -394,12 +394,14 @@ async def _ask(helper: _Helper, address: str = "") -> dict[str, Any]:
     return state
 
 
-def _say_here(link: MacLink, is_here: bool) -> bool:
-    if link.is_here == is_here:
+def _note(link: MacLink, **news: bool) -> bool:
+    """Says whether something changed."""
+    if all(getattr(link, name) == value for name, value in news.items()):
         return False
-    link.is_here = is_here
+    for name, value in news.items():
+        setattr(link, name, value)
     # The link can be gone in the meantime: nothing is written then.
-    return bool(MacLink.objects.filter(pk=link.pk).update(is_here=is_here))
+    return bool(MacLink.objects.filter(pk=link.pk).update(**news))
 
 
 fleet = Fleet()
