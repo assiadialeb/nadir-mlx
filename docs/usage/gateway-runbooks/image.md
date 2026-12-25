@@ -4,24 +4,17 @@ Validate `POST /v1/images/generations` through Nadir Gateway (`:11380`) for a **
 
 ## Prerequisites
 
-- Django + gateway running
-- mflux installed: `pip install --no-deps -r requirements-image.txt` (already in the app; see [From source](../../from-source.md))
+- Nadir is open. The examples are commands for the **Terminal** app; if Nadir asks for a key, add `-H "Authorization: Bearer $NADIR_KEY"`
+- With an [installation from source](../../from-source.md) only: the optional image packages
 - IMAGE instance **Running** with gateway alias (e.g. `Flux-1`)
 - Confirm exact alias via `GET /v1/models` — aliases are **case-sensitive**
 
 ## Timeouts
 
-Image generation can exceed chat latency. Default gateway timeout:
+An image takes longer than a chat. Nadir waits 5 minutes at most. For a slow `quality` or a large size, allow more in the [`.env` file](../../configuration.md#the-env-file), then restart Nadir:
 
 ```bash
-NADIR_GATEWAY_PROXY_TIMEOUT_SECONDS=300   # 5 minutes (default in .env)
-```
-
-For slow `quality` presets or large sizes, increase before restarting the gateway:
-
-```bash
-export NADIR_GATEWAY_PROXY_TIMEOUT_SECONDS=600
-python manage.py run_gateway
+NADIR_GATEWAY_PROXY_TIMEOUT_SECONDS=600
 ```
 
 Upstream supports `response_format: b64_json` (default) and **`url`** (local PNG served by the gateway).
@@ -133,4 +126,4 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:11380/v1/chat/completi
 | 404 | Image file expired | Regenerate; default TTL 3600s (`IMAGE_OUTPUT_TTL_SECONDS`) |
 | 501 | edits / variations | Not supported v1 — use generations |
 | 400 | Empty prompt | Provide non-empty `prompt` |
-| 503 | Instance not RUNNING | Start IMAGE server in UI |
+| 503 | Instance not RUNNING | Start it on the **Models** page |

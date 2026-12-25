@@ -9,9 +9,6 @@ Validate `POST /v1/audio/transcriptions` and `POST /v1/audio/translations` (mult
 - Sample audio file (WAV recommended)
 - **ffmpeg** on the host for M4A / FLAC / OGG / Opus / WebM uploads (`brew install ffmpeg`)
 
-!!! note "Restart gateway"
-    Multipart relay requires gateway code that detects Starlette `UploadFile` correctly. After updating Nadir MLX, run `python manage.py run_gateway` again.
-
 !!! tip "Backends"
     All use `POST /v1/audio/transcriptions`. Parakeet ignores `language`, `prompt`, `temperature`, and `word_timestamps`. Qwen3-ASR takes `language`, `prompt` and `temperature`; Voxtral only `temperature`, and has no subtitles. `/v1/audio/translations` returns **400** on all but Whisper.
 
@@ -190,4 +187,4 @@ For SRT/VTT/plain text, keep using `POST /v1/audio/transcriptions` (non-stream).
 | 400 | ffmpeg missing | Install ffmpeg or upload WAV/MP3 |
 | 400 | translations on a model other than Whisper | Use a Whisper STT alias |
 | 400 | `srt` or `vtt` on Voxtral | Use another STT alias |
-| 503 | STT not running | Start instance in UI |
+| 503 | STT not running | Start it on the **Models** page |

@@ -2,7 +2,16 @@
 
 No configuration file is needed: Nadir starts with good defaults, and the **Settings** page changes the values that belong to the user.
 
-For a server or a scripted installation, environment variables are loaded from `.env`: at the project root with an [installation from source](from-source.md) (see `.env.example`), or in `~/Library/Application Support/Nadir` with the app.
+## The `.env` file { #the-env-file }
+
+A few settings are not in the page: they are the names in capitals of this documentation, such as `NADIR_BATCH_RETENTION_DAYS`. To change one with the Mac app:
+
+1. In the Finder, **Go > Go to Folder…**, paste `~/Library/Application Support/Nadir` and press Return.
+2. Open the file `.env` with a text editor, or create it. The Finder hides it: press **Cmd + Shift + .** to see it.
+3. Write one setting for each line, for example `NADIR_BATCH_RETENTION_DAYS=7`.
+4. Quit Nadir, and open it again.
+
+With an [installation from source](from-source.md), this file is at the root of the project: see `.env.example`.
 
 ## Settings page
 
@@ -10,7 +19,7 @@ For administrators (staff users). It covers the gateway API key, the models fold
 
 - **Priority:** the environment, then `.env`, then the Settings page, then the default. A value set in the environment or `.env` is shown as locked, with its origin.
 - **Storage:** `data/settings.json` (mode 600). API keys are in the macOS Keychain, under "Nadir MLX", never in this file. On a system without a Keychain, set them in `.env`.
-- **When it applies:** a new API key applies to the next request. The other settings apply after a restart, which the page offers when Nadir runs with `manage.py serve`. Models keep running.
+- **When it applies:** a new API key applies to the next request. The other settings apply after a restart, which the page offers. Models keep running.
 - **Network access:** the gateway cannot be opened to the network without an API key. If the Keychain cannot be read, requests are refused.
 
 ## Theme
@@ -21,11 +30,11 @@ The menu at the bottom of the sidebar offers **Light**, **Dark** and **System** 
 
 | Installation | Folder |
 |---|---|
-| New | `~/Nadir/Models`, chosen at the first `manage.py serve` |
-| Existing (a model, a download or a server) | `models/` in the checkout, as before |
+| The Mac app, or a new installation from source | `~/Nadir/Models` |
+| An installation from source that already had models | `models/` in the project |
 | Chosen by the user | Settings page, or `NADIR_MODELS_DIR` in the environment or `.env` |
 
-- **Changing it:** the Settings page moves the installed models or leaves them. Running models are stopped, then Nadir restarts and always-on models start again. Without `manage.py serve`, restart Nadir yourself.
+- **Changing it:** the Settings page moves the installed models or leaves them. Running models are stopped, then Nadir restarts and always-on models start again.
 - **Moving to another disk:** everything is copied and checked before the former copy is deleted. If the move is interrupted, start it again with the same folder.
 - **Unplugged disk:** Nadir starts and says so. Models, servers and downloads keep their records, no folder is created in its place, and always-on models start when the disk is back.
 - **Permissions:** for the desktop app, macOS may ask to allow access to an external disk or to Documents. It can be changed in System Settings > Privacy & Security > Files and Folders.
@@ -51,7 +60,9 @@ Choose the tool in **Settings > Other tools**: see [Monitoring tools](usage/moni
 |----------|---------|-------------|
 | `NADIR_MONITORING_KEYS` | — | Keys of the tool, in place of those of the page. For Langfuse: the public key, `:`, then the secret key |
 
-## Django
+## Pages and accounts (Django) { #django }
+
+Mostly for an installation from source: the Mac app chooses these values itself.
 
 | Variable | Default | Required | Description |
 |----------|---------|----------|-------------|
@@ -59,7 +70,7 @@ Choose the tool in **Settings > Other tools**: see [Monitoring tools](usage/moni
 | `DJANGO_DEBUG` | `false` | No | Set `true` only for local development |
 | `DJANGO_ALLOWED_HOSTS` | `127.0.0.1,localhost` | Production | Comma-separated hostnames |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | — | When `DEBUG=false` | Full URLs with scheme and port |
-| `DJANGO_HTTP_PORT` | `8000` | No | Documented default for the control plane |
+| `DJANGO_HTTP_PORT` | `8000` from source, `11800` with the Mac app | No | Port of the pages |
 
 ## Database
 
@@ -136,11 +147,11 @@ Per-instance overrides (lifecycle, idle minutes, concurrency) are set in **serve
 
 ## OpenAI batch API (gateway)
 
-Local `/v1/files` + `/v1/batches` for chat JSONL (privacy-first overnight eval). See [Nadir Gateway — Local batch jobs](usage/nadir-gateway.md#local-batch-jobs-openai-compatible).
+See [Overnight jobs](usage/gateway-runbooks/batch.md).
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `NADIR_GATEWAY_BATCH_WORKER_ENABLED` | `true` | Background batch worker inside `run_gateway` / `serve` |
+| `NADIR_GATEWAY_BATCH_WORKER_ENABLED` | `true` | Run the batch jobs in the background |
 | `NADIR_GATEWAY_BATCH_POLL_SECONDS` | `15` | Poll interval for `validating` jobs |
 | `NADIR_BATCH_RETENTION_DAYS` | `30` | Purge terminal jobs; delete blobs only when unreferenced |
 | `NADIR_BATCH_LINE_TIMEOUT_SECONDS` | `600` | Per-line timeout when the worker calls `/v1/chat/completions` |
@@ -151,13 +162,13 @@ Local `/v1/files` + `/v1/batches` for chat JSONL (privacy-first overnight eval).
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `NADIR_SERVE_WITH_MCP` | `false` | Start MCP with `manage.py serve`, like `--with-mcp` |
-| `NADIR_MCP_HOST` | `127.0.0.1` | Bind address for `manage.py run_mcp` |
-| `NADIR_MCP_PORT` | `11381` | Bind port for `manage.py run_mcp` |
+| `NADIR_SERVE_WITH_MCP` | `false` | Start the MCP server with Nadir. Also in **Settings > Advanced** |
+| `NADIR_MCP_HOST` | `127.0.0.1` | Address of the MCP server |
+| `NADIR_MCP_PORT` | `11381` | Port of the MCP server |
 | `NADIR_MCP_CAN_CHANGE_OPTIONS` | `false` | Let the assistant change the options of the models |
 | `NADIR_MCP_PATH` | `/mcp` | URL path (Streamable HTTP) |
 | `NADIR_MCP_API_KEY` | — | Auth for MCP; falls back to `NADIR_GATEWAY_API_KEY` |
-| `NADIR_MCP_ENABLED` | `false` | Opt-in mount of `/mcp` on Django ASGI (not required for `run_mcp`) |
+| `NADIR_MCP_ENABLED` | `false` | From source only: see [MCP on the port of the pages](from-source.md#mcp-on-the-port-of-the-pages) |
 | `NADIR_MCP_ALLOWED_HOSTS` | — | Extra Host values (loopback always allowed) |
 | `NADIR_MCP_CORS_ORIGINS` | — | Allowed browser Origins; empty rejects any `Origin` |
 

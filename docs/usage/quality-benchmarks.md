@@ -27,7 +27,7 @@ The industry tasks run with [lm-evaluation-harness](https://github.com/EleutherA
 
 ## Launch from the UI
 
-1. Open **Benchmarks** in the Nadir dashboard.
+1. Open **Benchmarks** in Nadir.
 2. Choose **Speed** (PERF), **Quality**, **Both** (COMPLETE) or **Conversation**.
 3. For speed, choose **Quick**, **Standard** or **Full**. **Customize** changes the length of the answers, the requests at the same time and their number.
 4. Choose a running text or vision model (gateway alias is resolved automatically), then **Run Test**.
@@ -148,7 +148,17 @@ Perf:     aggregate_tps 38 · TTFT p50 420 ms
 Quality:  gsm8k_exact_match 74% · gsm8k_result_match 80% · ifeval_strict_acc 72% · text_platform_pass_rate 90%
 ```
 
-In **Benchmarks > History**, choose what was tested: speed, quality, or both.
+In **Benchmarks > History**, choose what was tested: speed, quality, or both. With two finished tests or more, curves show how the results change.
+
+## Compare with another program
+
+To compare a model of Nadir with Ollama or another server, on this Mac:
+
+1. Run a **Speed** test of your model, for example **Standard**.
+2. Run the same test on the other program: choose it as the target, with its port (11434 for Ollama).
+3. Open **Compare**: Nadir proposes the pairs that used the same test.
+
+**Export JSON** saves the comparison in a file. Nothing is sent.
 
 ## Related docs
 

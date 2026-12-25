@@ -95,31 +95,19 @@ Omit `headers` when no `NADIR_MCP_API_KEY` / `NADIR_GATEWAY_API_KEY` is set (loo
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `NADIR_MCP_HOST` | `127.0.0.1` | Bind address for `run_mcp` |
-| `NADIR_MCP_PORT` | `11381` | Bind port for `run_mcp` |
+| `NADIR_MCP_HOST` | `127.0.0.1` | Address that it listens to |
+| `NADIR_MCP_PORT` | `11381` | Its port |
 | `NADIR_MCP_PATH` | `/mcp` | URL path |
 | `NADIR_MCP_API_KEY` | — | Auth for MCP (falls back to gateway key) |
 | `NADIR_MCP_CAN_CHANGE_OPTIONS` | `false` | Let the assistant change the options of the models |
-| `NADIR_MCP_ENABLED` | `false` | Opt-in mount of `/mcp` on Django ASGI only — does **not** affect `run_mcp` / `serve --with-mcp` |
 | `NADIR_MCP_ALLOWED_HOSTS` | — | Extra Host values (loopback always allowed) |
 | `NADIR_MCP_CORS_ORIGINS` | — | Allowed browser `Origin` values; empty rejects any `Origin` |
 
-## Combined ASGI (optional)
-
-Instead of `runserver` + `run_mcp`, serve Django and MCP on one port (loopback):
-
-```bash
-export NADIR_MCP_ENABLED=true
-uvicorn mlx_orchestrator.asgi:application --host 127.0.0.1 --port 8000
-```
-
-MCP is then at `http://127.0.0.1:8000/mcp`. Do **not** enable this on a LAN bind without `NADIR_MCP_API_KEY`.
-
 ## Security
 
-- Prefer loopback bind (`manage.py run_mcp` default).
+- By default, only this Mac can reach it. Prefer to keep it so.
 - DNS-rebinding protection is **always on**: `Host` must be loopback (or `NADIR_MCP_ALLOWED_HOSTS`); any `Origin` not in `NADIR_MCP_CORS_ORIGINS` is rejected (403).
-- Non-loopback bind without an API key is refused (`run_mcp` at startup; ASGI middleware returns 401).
+- Non-loopback bind without an API key is refused.
 - Start/stop are powerful — treat the MCP key like a local admin credential.
 - Changing options and specialized models is off until you allow it in Settings (`NADIR_MCP_CAN_CHANGE_OPTIONS`).
 - The assistant can never change these options: access from the network, the code of the model, the adapter folder and the names used by your apps. A draft model must be already downloaded.

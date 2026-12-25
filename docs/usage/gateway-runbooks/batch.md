@@ -152,7 +152,7 @@ Nadir deletes the finished jobs and their files after 30 days.
 
 ## Settings
 
-The defaults are good for most people. To change one, write it in the file `.env` of the folder `~/Library/Application Support/Nadir`, for example `NADIR_BATCH_RETENTION_DAYS=7`, then restart Nadir.
+The defaults are good for most people. To change one, write it in the [`.env` file](../../configuration.md#the-env-file), for example `NADIR_BATCH_RETENTION_DAYS=7`, then restart Nadir.
 
 | Name | Default | What it does |
 |---|---|---|

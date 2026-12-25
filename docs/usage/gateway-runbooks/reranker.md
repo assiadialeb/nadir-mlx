@@ -4,7 +4,7 @@ Validate `POST /v1/rerank` through Nadir Gateway (`:11380`) for a **RUNNING** re
 
 ## Prerequisites
 
-- Django + gateway running
+- Nadir is open. The examples are commands for the **Terminal** app; if Nadir asks for a key, add `-H "Authorization: Bearer $NADIR_KEY"`
 - A ranking model **Running** (see below)
 - Gateway alias configured (e.g. `ranking`)
 
@@ -87,6 +87,6 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:11380/v1/chat/completi
 | HTTP | Cause | Action |
 |------|--------|--------|
 | 400 | Missing `model` | Always pass gateway alias in `model` |
-| 404 | Unknown alias | Verify alias in UI |
-| 503 | Instance stopped | Start reranker in UI |
+| 404 | Unknown alias | Check the name on the **Models** page |
+| 503 | Instance stopped | Start it on the **Models** page |
 | 500 upstream | The ranking failed | Read the log of the model in **Models** |

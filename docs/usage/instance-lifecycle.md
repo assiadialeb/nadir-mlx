@@ -92,7 +92,7 @@ Recommendations:
 
 ## Start / stop coordination
 
-Three processes act on instances: the UI (`runserver`), the gateway (wake, idle offload, LRU eviction, watchdog, startup reconcile) and the MCP server. They coordinate through two mechanisms ([ADR 009](https://github.com/assiadialeb/nadir-mlx/blob/main/adr/009-instance-slot-lock-desired-state.md)).
+Three processes act on instances: the pages of Nadir, the gateway (wake, idle offload, LRU eviction, watchdog, startup reconcile) and the MCP server. They coordinate through two mechanisms ([ADR 009](https://github.com/assiadialeb/nadir-mlx/blob/main/adr/009-instance-slot-lock-desired-state.md)).
 
 **Slot lock.** Every start, stop, restart, edit and delete holds an exclusive `flock` on `NADIR_RUNTIME_STATE_DIR/locks/port-<port>.lock`. The kernel releases it if the holder dies, so a crash never leaves a slot stuck. User-facing actions wait up to 2 s for the slot (so sub-millisecond health probes never reject them), then fail with *"A start or stop is already in progress"*; background actors (idle offload, eviction, watchdog, reconcile) skip the slot and retry on their next cycle. A gateway wake waits at most `NADIR_GATEWAY_WAKE_TIMEOUT_SECONDS` for the slot. Editing the port locks both the current and the target port.
 

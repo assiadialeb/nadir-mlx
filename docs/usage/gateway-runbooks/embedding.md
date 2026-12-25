@@ -4,7 +4,7 @@ Validate `POST /v1/embeddings` through Nadir Gateway (`:11380`) for a **RUNNING*
 
 ## Prerequisites
 
-- Django + gateway running (`python manage.py runserver`, `python manage.py run_gateway`)
+- Nadir is open. The examples are commands for the **Terminal** app; if Nadir asks for a key, add `-H "Authorization: Bearer $NADIR_KEY"`
 - EMBEDDING instance **Running** with a known gateway alias (e.g. `nomic-embed-text`)
 - Alias listed in `GET /v1/models` with `"metadata": {"launch_mode": "EMBEDDING"}`
 
@@ -114,7 +114,7 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:11380/v1/chat/completi
 | HTTP | Cause | Action |
 |------|--------|--------|
 | 404 | Unknown alias | Check UI alias / `GET /v1/models` |
-| 503 | Instance not RUNNING | Start embedding server in UI |
+| 503 | Instance not RUNNING | Start it on the **Models** page |
 | 400 | Chat route used | Use `/v1/embeddings` only |
 | 400 | Invalid `dimensions` or `encoding_format` | Use positive `dimensions` ≤ vector size; `float` or `base64` only |
-| 502 | Upstream down | Check instance logs in UI |
+| 502 | Upstream down | Read the log of the model: **Models**, then **Show log** |

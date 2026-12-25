@@ -241,8 +241,8 @@ The first answer of a model that sleeps can take minutes. If your app has a time
 
 The recipes below were not tried again for this page.
 
-!!! tip "Team LAN: keys, quotas, metrics"
-    Nadir keeps a **single** optional gateway API key. For multi-key auth, per-user quotas, usage dashboards, and Prometheus scrapes, put **[LiteLLM](#litellm)** (or another proxy) **in front** of Nadir. Do not expect those features inside the Nadir UI.
+!!! tip "For a team"
+    Nadir has [a key for each person](people-and-keys.md), [the usage](usage.md), [budgets](prices-and-budgets.md), and sends its measures to [Grafana and other tools](monitoring-tools.md). A proxy such as [LiteLLM](#litellm) is useful if you already have one, or for models that are not in Nadir.
 
 ---
 
@@ -338,7 +338,7 @@ Team clients  →  LiteLLM :4000 (keys, quotas, /metrics)
 Keep `NADIR_GATEWAY_HOST=127.0.0.1` and only expose LiteLLM on the LAN (with its own TLS/auth).
 
 !!! tip "Prometheus"
-    Scrape LiteLLM’s metrics endpoint — not Nadir. Nadir does not ship a first-class `/metrics` product surface.
+    Scrape the metrics of LiteLLM. Nadir has no `/metrics` page: it [sends its measures](monitoring-tools.md) itself.
 
 ---
 
@@ -350,11 +350,7 @@ An app or a library made for the Batch API of OpenAI works with the address of N
 
 ## Cursor / Claude — Nadir MCP (instance control)
 
-Agents can list/start/stop local instances via the **Streamable HTTP MCP** server:
-
-```bash
-python manage.py run_mcp   # http://127.0.0.1:11381/mcp
-```
+An assistant can list, start and stop your models. Turn it on in **Settings > Advanced**: see [MCP server](mcp.md#turn-it-on).
 
 Cursor `mcp.json`:
 
@@ -369,7 +365,7 @@ Cursor `mcp.json`:
 }
 ```
 
-Full tool list and ASGI mount options: [MCP server](mcp.md).
+Full list of the tools: [MCP server](mcp.md).
 
 ---
 

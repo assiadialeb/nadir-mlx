@@ -5,7 +5,7 @@ One OpenAI-compatible address for all your models: **`http://127.0.0.1:11380/v1`
 Clients (Open WebUI, curl, OpenAI SDKs, custom scripts) send the **gateway alias** in the `model` field. The gateway resolves the alias to an MLX instance and proxies to the correct local backend. **`on_demand`** instances are woken automatically on first request; **`always_on`** instances must already be running.
 
 !!! note "Control plane vs data plane"
-    - **Dashboard**, `:11800` with the Mac app, `:8000` from source — download models, start/stop instances, benchmarks, UI.
+    - **Nadir-MLX**, the app — download, start and stop the models, benchmarks. Its pages use the port `11800` (`8000` from source).
     - **Nadir Gateway `:11380`** — inference only (`/v1/*` OpenAI + `/api/*` Ollama façade).
     - **MLX instances `:11400–11500`** — not exposed to cluster clients; reached via the gateway.
 
@@ -18,36 +18,15 @@ Clients (Open WebUI, curl, OpenAI SDKs, custom scripts) send the **gateway alias
 
 ## Quick start
 
-### 1. Start Django and the gateway
+### 1. Open Nadir
 
-Recommended (one terminal):
-
-```bash
-source venv/bin/activate
-python manage.py serve
-# optional: python manage.py serve --with-mcp
-```
-
-Or use **two terminals** (or `tmux` / `screen`):
-
-```bash
-# Terminal 1 — control plane
-source venv/bin/activate
-python manage.py runserver
-```
-
-```bash
-# Terminal 2 — data plane
-source venv/bin/activate
-python manage.py run_gateway
-# equivalent: python -m orchestrator.gateway
-```
-
-Health check:
+The gateway starts with the app. To check it, in the Terminal:
 
 ```bash
 curl http://127.0.0.1:11380/health
 ```
+
+With an installation from source, see [Run the application](../from-source.md#6-start-ui-gateway-one-command).
 
 ### 2. Configure inference instances
 
@@ -82,7 +61,7 @@ Example response:
 }
 ```
 
-Only **RUNNING** instances appear. Internal ports are never returned.
+Every model of the **Models** page appears, also when it is stopped. Internal ports are never returned.
 
 `metadata.nadir.capabilities` tells if the model uses tools, answers in JSON, thinks and reads images: see [What a model can do](model-checks.md#for-your-apps).
 
@@ -425,7 +404,7 @@ The gateway is designed for **local-first** use. Browser CSRF and DNS-rebinding 
 | `NADIR_BATCH_FILE_MAX_MB` | `200` | Max upload for `POST /v1/files` (multipart JSONL) |
 | `NADIR_BATCH_FILES_DIR` | `data/batch_files` | Local blob store for batch input/output |
 | `NADIR_BATCH_LINE_TIMEOUT_SECONDS` | `600` | Per-line timeout when the batch worker calls `/v1/chat/completions` |
-| `NADIR_GATEWAY_BATCH_WORKER_ENABLED` | `true` | Daemon batch worker inside `run_gateway` / `serve` |
+| `NADIR_GATEWAY_BATCH_WORKER_ENABLED` | `true` | Run the batch jobs in the background |
 | `NADIR_GATEWAY_BATCH_POLL_SECONDS` | `15` | Poll interval for validating batch jobs |
 | `NADIR_BATCH_RETENTION_DAYS` | `30` | Purge terminal batches and blobs (worker cycle) |
 | `NADIR_GATEWAY_QUEUE_TIMEOUT_SECONDS` | `300` | Max wait in gateway queue when all slots are busy |
@@ -531,7 +510,7 @@ Send many questions in one file, with `/v1/files` and `/v1/batches`: Nadir answe
 
 | Symptom | Cause | Fix |
 |---------|--------|-----|
-| `{"detail":"Not Found"}` on `/v1/chat/completions` | Old gateway process | Restart: `python manage.py run_gateway` |
+| `{"detail":"Not Found"}` on `/v1/chat/completions` | Old gateway process | Open Nadir again |
 | `404 model_not_found` | Unknown alias or typo | Check alias in UI; `GET /v1/models` |
 | `503 model_unavailable` | `always_on` instance stopped / loading / failed | Start server in UI; wait for **Running** |
 | `503 model_waking_timeout` | `on_demand` cold start exceeded wake timeout | Increase `NADIR_GATEWAY_WAKE_TIMEOUT_SECONDS` and client timeout |
@@ -542,7 +521,7 @@ Send many questions in one file, with `/v1/files` and `/v1/batches`: Nadir answe
 | `400` on every request with custom Host | Trusted Host reject | Add host to `NADIR_GATEWAY_ALLOWED_HOSTS` or use `localhost` / `127.0.0.1` |
 | `403` from a browser app | Origin not allowlisted | Add the page origin to `NADIR_GATEWAY_CORS_ORIGINS` |
 | `415` from a browser form/fetch | Wrong Content-Type | Send `Content-Type: application/json` |
-| Empty `/v1/models` | No instances registered | Create at least one server (stopped `on_demand` aliases still appear) |
+| Empty `/v1/models` | No model yet, or this key may use none | Add a model in **Discover**, or see [People, groups and keys](people-and-keys.md) |
 | Gateway refuses to start on LAN IP | No API key | Set `NADIR_GATEWAY_API_KEY` or bind to `127.0.0.1` |
 | A batch job waits or fails | Several reasons | See [Overnight jobs](gateway-runbooks/batch.md#if-it-does-not-work) |
 

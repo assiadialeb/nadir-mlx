@@ -1,17 +1,16 @@
 # Troubleshooting
 
-Common operator issues on macOS.
+For the Mac app. If you installed Nadir from its source code, see also [From source](from-source.md#if-it-does-not-work).
 
 ## Port still in use after stop
 
-The stop flow waits up to `MLX_STOP_PORT_RELEASE_TIMEOUT_SECONDS` (default **12**) for the kernel to release the port.
+Nadir waits up to 12 seconds for the port of a model to be free, and only then shows the model as stopped. If it still fails, see in the Terminal which program uses the port, for example 11400:
 
 ```bash
-lsof -nP -iTCP:<PORT> -sTCP:LISTEN
-kill -9 <PID>
+lsof -nP -iTCP:11400 -sTCP:LISTEN
 ```
 
-The UI verifies port release before marking an instance as stopped. During a manual stop, the health watchdog pauses for that instance to avoid races with auto-restart.
+If it is another app, quit it. If it is Python, quit Nadir and open it again.
 
 ## A model does not start
 
@@ -23,8 +22,8 @@ A model that Discover shows as **Not supported** cannot be downloaded: see [the 
 
 | Symptom | Fix |
 |---------|-----|
-| `{"detail":"Not Found"}` on `/v1/chat/completions` | Restart gateway: `python manage.py run_gateway` |
-| `404 model_not_found` | Check gateway alias in UI; `curl …/v1/models` |
+| `{"detail":"Not Found"}` on `/v1/chat/completions` | Check the address, which ends with `/v1`. If it is right, quit Nadir and open it again |
+| `404 model_not_found` | Check the name on the **Models** page: it is the **Name in your apps** |
 | `400 unsupported_endpoint` | Use the route matching launch mode (embeddings vs chat, etc.) |
 
 See [Nadir Gateway — Troubleshooting](usage/nadir-gateway.md#troubleshooting).
@@ -33,7 +32,7 @@ See [Nadir Gateway — Troubleshooting](usage/nadir-gateway.md#troubleshooting).
 
 | Code | When | Action |
 |------|------|--------|
-| `model_unavailable` | `always_on` instance stopped or failed | Start server in UI; wait for **Running** |
+| `model_unavailable` | `always_on` instance stopped or failed | Start it on the **Models** page, and wait for **Running** |
 | `model_waking_timeout` | `on_demand` cold start too slow | Increase `NADIR_GATEWAY_WAKE_TIMEOUT_SECONDS` and client timeout |
 | Immediate 503 on stopped alias | Wrong lifecycle | Set `on_demand` if you expect wake-on-request |
 
@@ -46,7 +45,7 @@ See [Instance lifecycle](usage/instance-lifecycle.md).
 | 400 | Invalid `Host` | Use `localhost` / `127.0.0.1`, or add the host to `NADIR_GATEWAY_ALLOWED_HOSTS` |
 | 403 | Browser `Origin` not allowlisted | Add the page origin to `NADIR_GATEWAY_CORS_ORIGINS` |
 | 415 | Non-JSON `Content-Type` on a JSON route | Send `Content-Type: application/json` |
-| Startup error on LAN bind | Missing API key | Set `NADIR_GATEWAY_API_KEY` or bind to `127.0.0.1` |
+| Startup error on LAN bind | Missing API key | Create a key in **Settings**, or let only this Mac in |
 
 See [Nadir Gateway — Security](usage/nadir-gateway.md#security).
 
@@ -66,11 +65,11 @@ A new address is found without any action, in less than a minute. See [Several M
 
 ## Size of the logs
 
-Nothing to clean: Nadir keeps each log of a model, and the log of the Mac app, around 10 MB at most. Above that, only the most recent lines are kept (about 5 MB). The check runs every 30 seconds under `manage.py serve` and in the Mac app.
+Nothing to clean: Nadir keeps each log of a model, and the log of the Mac app, around 10 MB at most. Above that, only the most recent lines are kept (about 5 MB). The check runs every 30 seconds.
 
 ## Model download stuck
 
-Check `./logs/` and the Downloads section on the dashboard. Incomplete folders in `./models/` are detected automatically on restart.
+Open **Discover**: it shows the downloads, and the reason when one fails. A download that Nadir could not finish is found again at the next start.
 
 ## Reranker fails to load
 
@@ -106,20 +105,10 @@ See [Overnight jobs](usage/gateway-runbooks/batch.md#if-it-does-not-work).
 
 ## Quality benchmark failures
 
-- **The public tests were skipped**: only in an old installation from source. Run `pip install -r requirements.txt` again
 - The first test needs the internet, to download the questions
 - Ensure the target instance stays **Running** for the full job
 - See [Quality benchmarks](usage/quality-benchmarks.md)
 
-## Django / database
-
-| Symptom | Check |
-|---------|-------|
-| `No module named 'django'` | `pip install -r requirements.txt` |
-| PostgreSQL connection refused | `NADIR_DB_*` values; server running on configured port |
-| CSRF error in production | `DJANGO_CSRF_TRUSTED_ORIGINS` with full URL |
-| Missing logo / broken UI icons | `DJANGO_DEBUG` defaults to `false`; run `python manage.py serve` (collectstatic) or `python manage.py collectstatic --noinput`. Prefer `serve` over bare `runserver` after a fresh clone. |
-
 ## Getting help
 
-Open an issue on [GitHub](https://github.com/assiadialeb/nadir-mlx/issues) with logs from `./logs/`, gateway response body, and launch mode.
+Open an issue on [GitHub](https://github.com/assiadialeb/nadir-mlx/issues) with what you did, the message that you saw, the version of Nadir, and the kind of the model. The logs are in **Activity**, and in `~/Library/Application Support/Nadir/logs`. Read them before you send them: remove what is private.

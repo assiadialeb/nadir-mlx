@@ -13,7 +13,7 @@ End-to-end **privacy-first** retrieval stack through Nadir Gateway (`:11380`). A
 | Reranker | `RERANKER` | `jina-reranker-v3` | e.g. `11441` |
 | Generator | `TEXT` or `MULTIMODAL` | `qwen-chat` | e.g. `11442` |
 
-Start all three instances in the Nadir UI (or via API), then confirm discovery:
+Start the three models on the **Models** page, then check that they are there:
 
 ```bash
 curl -s http://127.0.0.1:11380/v1/models | python3 -m json.tool
@@ -195,7 +195,7 @@ if __name__ == "__main__":
 | Symptom | Action |
 |---------|--------|
 | 404 on `model` | Verify alias in `GET /v1/models`. |
-| 503 model unavailable | Start the EMBEDDING / RERANKER / TEXT instance in the UI. |
+| 503 model unavailable | Start the model on the **Models** page. |
 | Empty embeddings | Confirm EMBEDDING launch mode, not TEXT. |
 | Rerank 400 on chat route | Use `POST /v1/rerank`, not `/v1/chat/completions`. |
 
