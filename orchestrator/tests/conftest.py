@@ -11,10 +11,13 @@ from types import ModuleType
 from typing import Any
 from unittest.mock import MagicMock
 
+import httpx
 import pytest
+from fastapi.testclient import TestClient
 
 from orchestrator import budgets
 from orchestrator.batch_file_store import batch_files_dir
+from orchestrator.gateway_telemetry_services import flush_gateway_timing_writes
 
 pytest_plugins = ("orchestrator.tests.plugins.vela_rp_marks", "orchestrator.tests.company")
 
@@ -157,6 +160,20 @@ def usage_lines(monkeypatch) -> deque[Any]:
     monkeypatch.setattr("orchestrator.usage._start_writer", lambda: None)
     monkeypatch.setattr("orchestrator.usage._register.waiting", waiting)
     return waiting
+
+
+@pytest.fixture(autouse=True)
+def _late_writes_end_with_the_request(monkeypatch) -> None:
+    """Two threads cannot write in the database of the tests: a request waits for what it writes after its answer."""
+    send = TestClient.send
+
+    def _send(client: TestClient, *args: Any, **options: Any) -> httpx.Response:
+        try:
+            return send(client, *args, **options)
+        finally:
+            flush_gateway_timing_writes()
+
+    monkeypatch.setattr(TestClient, "send", _send)
 
 
 @pytest.fixture(autouse=True)
