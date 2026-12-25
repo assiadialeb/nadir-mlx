@@ -6,11 +6,12 @@ They are kept in ``server_config["specialized"]``. Only the gateway uses them: t
 from __future__ import annotations
 
 import math
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 from typing import Any
 
 from orchestrator.gateway_aliases import normalize_gateway_alias, validate_gateway_alias_format
 from orchestrator.protection import checked_names
+from orchestrator.skills import checked_skill_names, text_of_skills_on
 
 MOST = 20
 LONGEST_PROMPT = 50_000
@@ -32,10 +33,22 @@ class SpecializedModel:
     protection: tuple[str, ...] = ()
     # A summary replaces the start of a long conversation (MLX-213).
     summarize: bool = False
+    # Their text follows the instructions (MLX-254).
+    skills: tuple[str, ...] = ()
+
+    @property
+    def instructions(self) -> str:
+        """What this name adds to each request. The skills are read now: a change of a skill needs no restart."""
+        return "\n\n".join(filter(None, [self.system_prompt, text_of_skills_on(self.skills)]))
+
+
+# A Mac with a newer version of Nadir can say more.
+_FIELDS = frozenset(field.name for field in fields(SpecializedModel))
 
 
 def specialized_models(server_config: dict[str, Any] | None) -> list[SpecializedModel]:
-    return [SpecializedModel(**item) for item in (server_config or {}).get("specialized") or []]
+    items = (server_config or {}).get("specialized") or []
+    return [SpecializedModel(**{key: value for key, value in item.items() if key in _FIELDS}) for item in items]
 
 
 def find_specialized(server_config: dict[str, Any] | None, name: str) -> SpecializedModel | None:
@@ -87,9 +100,10 @@ def _checked(item: dict[str, Any]) -> SpecializedModel:
         reasoning=reasoning,
         protection=tuple(checked_names(item.get("protection") or [])),
         summarize=item.get("summarize") is True,
+        skills=checked_skill_names(item.get("skills") or [], name),
     )
     if model == SpecializedModel(name=name):
-        raise ValueError(f"{name}: write its instructions, or choose a setting.")
+        raise ValueError(f"{name}: write its instructions, choose a skill, or choose a setting.")
     return model
 
 

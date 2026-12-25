@@ -7,7 +7,7 @@
 | **Tools** | Ways to act: read a file, search a site, add an event. They come from MCP servers |
 | **Skills** | Instructions, to do a task your way |
 
-Both serve in the [Playground](playground.md).
+Both serve in the [Playground](playground.md). A skill can also serve for the apps that use the API.
 
 ## Tools
 
@@ -49,13 +49,16 @@ Open **Tools and Skills**, then **Skills**:
 
 - **Write a Skill**: give a name, a description and the instructions.
 - **Add a Folder** or **Add a .zip File**: a skill made elsewhere, with its `SKILL.md` file at the top of its folder. `SKILL.md` starts with a `name` and a `description` between two lines of three hyphens; the instructions follow.
-- **Read**, **Edit** or **Remove** a skill. The switch hides it from the playground without removing it.
+- **Read**, **Edit** or **Remove** a skill. With the switch off, nothing uses it, but its text is kept.
 
-Then tick the skills of your conversation in the options of the [Playground](playground.md#skills).
+Then choose where it serves:
+
+- **In a conversation**: tick it in the options of the [Playground](playground.md#skills).
+- **For your apps**: tick it in a [specialized model](specialized-models.md#add-skills). Every request with this name follows it.
 
 Good to know:
 
 - A skill commands the model. Read one that comes from the internet before you use it.
 - Only the instructions are kept. Nadir shows the names of the other files, but the model cannot read them, and Nadir never runs a script.
-- Skills only apply to the playground. The answers that your apps get do not change.
+- The page says which specialized models use a skill, and warns you before you remove it.
 - They are kept in `data/skills`, with the data of Nadir: an update of the app does not touch them.

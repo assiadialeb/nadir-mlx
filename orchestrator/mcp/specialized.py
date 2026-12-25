@@ -25,6 +25,7 @@ def list_specialized(instance: InferenceInstance) -> dict[str, Any]:
         "specialized_models": [
             {
                 "name": special.name,
+                "skills": list(special.skills),
                 "has_instructions": bool(special.system_prompt),
                 "temperature": special.temperature,
                 "max_tokens": special.max_tokens,

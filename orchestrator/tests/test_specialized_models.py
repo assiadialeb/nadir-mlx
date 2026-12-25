@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import pytest
 
-from orchestrator import lifecycle_services
+from orchestrator import lifecycle_services, skills
 from orchestrator.gateway.route_cache import get_route_snapshot
 from orchestrator.gateway.selectors import build_route_snapshot_from_db
 from orchestrator.gateway.services.chat_request import with_instructions
@@ -66,7 +66,8 @@ def names_of(server: InferenceInstance) -> list[str]:
 @pytest.mark.ac("MLX-185:AC1")
 def test_the_window_adds_edits_and_removes(page, server) -> None:
     url = f"/models/{server.pk}/specialized/"
-    assert page.get(url).json() == {"items": [CODE, HELP], "reasoning": ["off", "on"]}
+    shown = page.get(url).json()
+    assert (shown["items"], shown["reasoning"]) == ([CODE, HELP], ["off", "on"])
     edited = {"name": " qwen-help ", "system_prompt": "Be kind.", "temperature": "0.5", "max_tokens": "", "reasoning": ""}
     assert save(page, server, [edited, {"name": "new", "reasoning": "off"}]).status_code == 200
     assert page.get(url).json()["items"] == [
@@ -355,3 +356,76 @@ def test_the_models_page_opens_the_window(page, server) -> None:
     assert f'data-specialized="/models/{server.pk}/specialized/"' in html
     assert "do not protect anything" in html
     assert find_specialized(server.server_config, "nothing") is None
+
+
+# --- Skills (MLX-254) ---
+
+SKILL = "Answer in one line only, without a greeting."
+
+
+@pytest.fixture()
+def skill(settings, tmp_path) -> skills.Skill:
+    settings.NADIR_HOME = tmp_path / "nadir"
+    kept = skills.new_skill({"name": "short", "description": "Short answers."}, SKILL)
+    skills.save_skill(kept)
+    return kept
+
+
+def system_text(engine) -> str:
+    content = engine.sent["messages"][0]["content"]
+    return content if isinstance(content, str) else "".join(part["text"] for part in content)
+
+
+@pytest.mark.ticket("MLX-254")
+@pytest.mark.ac("MLX-254:AC1")
+@pytest.mark.ac("MLX-254:AC3")
+def test_skills_are_chosen_for_a_name(page, server, skill) -> None:
+    shown = page.get(f"/models/{server.pk}/specialized/").json()
+    assert [(item["name"], item["tokens"] > 5) for item in shown["skills"]] == [("short", True)]
+    assert "context" in shown
+    assert SKILL not in json.dumps(shown)
+    items = [{"name": "brief", "skills": ["short", "short"]}, {**HELP, "skills": []}]
+    assert save(page, server, items).json() == {}
+    server.refresh_from_db()
+    assert server.server_config["specialized"] == [{"name": "brief", "skills": ["short"]}, HELP]
+    for wrong in ("short", ["../secret"], [3]):
+        assert "list of names" in save(page, server, [{"name": "brief", "skills": wrong}]).json()["error"]
+
+
+@pytest.mark.ticket("MLX-254")
+@pytest.mark.ac("MLX-254:AC2")
+@pytest.mark.ac("MLX-254:AC4")
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize("api", APIS)
+def test_the_skills_follow_the_instructions_in_every_api(engine, skill, api, stream) -> None:
+    engine.target = replace(engine.target, special=replace(SPECIAL, skills=("short",)))
+    text = ask(api, system=True, stream=stream)
+    assert system_text(engine) == f"{RULES}\n\n# Skill: short\n\nShort answers.\n\n{SKILL}\n\nApp"
+    assert SKILL not in text
+
+
+@pytest.mark.ticket("MLX-254")
+@pytest.mark.ac("MLX-254:AC5")
+def test_a_change_of_a_skill_applies_to_the_next_request(engine, skill) -> None:
+    engine.target = replace(engine.target, special=SpecializedModel("qwen-code", skills=("short", "gone")))
+    for change, expected in (
+        (replace(skill, instructions="Two lines."), "Two lines."),
+        (replace(skill, is_on=False), None),
+    ):
+        skills.save_skill(change, replaces="short")
+        ask("chat", system=False, stream=False)
+        assert (expected in system_text(engine)) if expected else (engine.sent["messages"] == QUESTION)
+
+
+@pytest.mark.ticket("MLX-254")
+@pytest.mark.ac("MLX-254:AC5")
+def test_the_page_of_the_skills_warns_when_a_model_uses_one(client, django_user_model, server, skill) -> None:
+    client.force_login(django_user_model.objects.create_superuser("teacher"))
+    assert "Used by" not in client.get("/skills/").content.decode()
+    server.server_config["specialized"] = [{"name": "brief", "skills": ["short"]}]
+    server.save(update_fields=["server_config"])
+    assert 'data-confirm="Used by brief: your apps will get answers without it.' in client.get("/skills/").content.decode()
+    form = {"replaces": "short", "name": "other", "description": "Short.", "instructions": SKILL}
+    assert "Keep the name short: brief uses this skill." in client.post("/skills/save/", form).content.decode()
+    client.post("/skills/short/switch/")
+    assert "that now answer without it" in client.get("/skills/").content.decode()

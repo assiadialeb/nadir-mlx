@@ -1,4 +1,4 @@
-"""Skills of the Playground: instructions that teach a model how to do a task (MLX-174).
+"""Skills: instructions that teach a model how to do a task (MLX-174).
 
 Each skill has its folder in the data of Nadir, with its ``SKILL.md`` and what Nadir knows
 about it. The other files of a skill are never kept, read or run: only their names are shown.
@@ -278,8 +278,56 @@ def skills_text(names: Any) -> str:
             skill = None
         if skill is None or not skill.is_on:
             raise SkillError(f"The skill {name[:LONGEST_NAME]} is off, or no longer there. Reload the page.")
-        texts.append(f"# Skill: {skill.name}\n\n{skill.description}\n\n{skill.instructions}")
+        texts.append(_for_the_model(skill))
     return "\n\n".join(texts)
+
+
+def _for_the_model(skill: Skill) -> str:
+    return f"# Skill: {skill.name}\n\n{skill.description}\n\n{skill.instructions}"
+
+
+# --- For a specialized model ---
+
+
+def checked_skill_names(names: Any, owner: str) -> tuple[str, ...]:
+    """
+    Raises:
+        SkillError: with a message for the user.
+    """
+    if not isinstance(names, (list, tuple)) or not all(isinstance(name, str) and _NAME.fullmatch(name) for name in names):
+        raise SkillError(f"{owner}: the skills must be a list of names.")
+    return tuple(dict.fromkeys(names))
+
+
+def text_of_skills_on(names: Iterable[str]) -> str:
+    """Without those that are off or removed: the apps still get their answers, and the Skills page says it."""
+    skills = []
+    for name in names:
+        try:
+            skills.append(get_skill(name))
+        except (SkillError, OSError):
+            continue
+    return "\n\n".join(_for_the_model(skill) for skill in skills if skill.is_on)
+
+
+def models_with(name: str) -> list[str]:
+    """The specialized models that use this skill, on every Mac."""
+    configs = InferenceInstance.anywhere.values_list("server_config", flat=True)
+    items = [item for config in configs for item in (config or {}).get("specialized") or []]
+    return sorted({item["name"] for item in items if name in (item.get("skills") or [])})
+
+
+def skills_to_choose(instance: InferenceInstance) -> dict[str, Any]:
+    """The skills for the window of the specialized models, with the tokens that each one takes."""
+    count, is_exact = token_counter(instance)
+    return {
+        "skills": [
+            {"name": skill.name, "description": skill.description, "tokens": count(_for_the_model(skill))}
+            for skill in all_skills() if skill.is_on
+        ],
+        "isExact": is_exact,
+        "context": context_tokens(instance),
+    }
 
 
 def skills_size(names: list[str], instance: InferenceInstance) -> dict[str, Any]:

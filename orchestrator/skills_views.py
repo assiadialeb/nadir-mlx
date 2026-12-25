@@ -1,4 +1,4 @@
-"""The Skills page: add, read, turn off and remove the skills of the Playground."""
+"""The Skills page: add, read, turn off and remove the skills."""
 
 from __future__ import annotations
 
@@ -25,6 +25,7 @@ from .skills import (
     all_skills,
     from_upload,
     get_skill,
+    models_with,
     new_skill,
     remove_skill,
     save_skill,
@@ -34,7 +35,7 @@ from .skills import (
 
 def _page(request: HttpRequest, form: dict[str, Any], *, status: int = 200) -> HttpResponse:
     return render(request, "orchestrator/skills.html", {
-        "skills": all_skills(),
+        "skills": [(skill, models_with(skill.name)) for skill in all_skills()],
         "shown": request.GET.get("show", ""),
         "form": form,
         "longest_name": LONGEST_NAME,
@@ -110,6 +111,8 @@ def save_skill_view(request: HttpRequest) -> HttpResponse:
 def _written(form: dict[str, str], before: Skill | None) -> Skill:
     meta = {**(before.others if before else {}), "name": slugify(form["name"]), "description": form["description"]}
     skill = new_skill(meta, form["instructions"].replace("\r\n", "\n"))
+    if before and skill.name != before.name and (names := models_with(before.name)):
+        raise SkillError(f"Keep the name {before.name}: {', '.join(names)} uses this skill.")
     return replace(skill, is_on=before.is_on, left_out=before.left_out) if before else skill
 
 

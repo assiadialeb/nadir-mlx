@@ -23,6 +23,11 @@
         <legend class="sr-only">Specialized model</legend>
         <label class="setting"><span>Name<span class="setting-help">What your apps send as the model name.</span></span><input name="name" class="field" required maxlength="255" autocomplete="off" placeholder="qwen-code"></label>
         <label class="block px-4 py-3 space-y-2 border-t border-slate-200 text-sm"><span>Instructions<span class="setting-help">They come before those of the app.</span></span><textarea name="system_prompt" rows="5" maxlength="50000" class="field w-full p-3"></textarea></label>
+        <div class="px-4 py-3 space-y-2 border-t border-slate-200 text-sm" role="group" aria-label="Skills" data-skills hidden>
+            <span>Skills<span class="setting-help">They follow the instructions, in each request. An app never sees them.</span></span>
+            <div class="flex flex-wrap gap-x-4 gap-y-2" data-skill-list></div>
+            <p class="text-xs text-slate-500" role="status" data-skill-size hidden></p>
+        </div>
         <details class="border-t border-slate-200">
             <summary class="details-link">Settings{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</summary>
             <p class="setting-help border-t border-slate-200 px-4 py-2">Used when the app does not say. Empty: the options of the model.</p>

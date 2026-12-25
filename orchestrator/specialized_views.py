@@ -13,6 +13,7 @@ from .instance_changes import change_specialized
 from .instance_locks import InstanceSlotBusy
 from .models import InferenceInstance
 from .reasoning_levels import reasoning_choices
+from .skills import skills_to_choose
 
 
 @login_required
@@ -23,6 +24,7 @@ def specialized_view(request: HttpRequest, instance_id: int) -> JsonResponse:
         return JsonResponse({
             "items": (instance.server_config or {}).get("specialized") or [],
             "reasoning": reasoning_choices(instance),
+            **skills_to_choose(instance),
         })
     try:
         change_specialized(instance, json.loads(request.body))
