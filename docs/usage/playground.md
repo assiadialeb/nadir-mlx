@@ -91,26 +91,13 @@ Good to know:
 
 ## Skills
 
-A skill is a set of instructions that teaches a model how to do a task: write in a style, review a text, follow a procedure. It works with any model that chats.
+A [skill](tools-and-skills.md#skills) teaches a model how to do a task. In **Options**, tick those of your conversation. Above your message, Nadir shows which ones are in use and how much of what the model can read they take. A long skill makes the first answer slower.
 
-Open **Options**, then **Manage Skills**:
-
-- **Write a Skill**: give a name, a description and the instructions.
-- **Add a Folder** or **Add a .zip File**: a skill made elsewhere, with its `SKILL.md` file at the top of its folder. `SKILL.md` starts with a `name` and a `description` between two lines of three hyphens; the instructions follow.
-- **Read**, **Edit** or **Remove** a skill. The switch hides it from the playground without removing it.
-
-Then tick the skills of your conversation in **Options**. Above your message, Nadir shows which ones are in use and how much of what the model can read they take. A long skill makes the first answer slower.
-
-Good to know:
-
-- A skill commands the model. Read one that comes from the internet before you use it.
-- Only the instructions are kept. Nadir shows the names of the other files, but the model cannot read them, and Nadir never runs a script.
-- Skills only apply to the playground. The answers that your apps get do not change.
-- They are kept in `data/skills`, with the data of Nadir: an update of the app does not touch them.
+An administrator adds and changes them in **Tools and Skills**, in the sidebar.
 
 ## Tools
 
-In **Options**, choose what a model can use to act: **Nadir**, or the MCP servers you add. Nothing is chosen at first. Your choice is kept for the next conversations, and a line above your message says which tools are in use.
+In **Options**, choose what a model can use to act: **Nadir**, or the [MCP servers](tools-and-skills.md#tools) that you added in **Tools and Skills**. A server is there once it has an allowed tool. Nothing is chosen at first. Your choice is kept for the next conversations, and a line above your message says which tools are in use.
 
 With **Nadir**, a model can look at your models and manage them. For example: "Which models are running?" or "Stop the image model and start Whisper". These are the [tools of the MCP server](mcp.md#tools): you do not need to turn it on.
 
@@ -123,27 +110,6 @@ With **Nadir**, a model can look at your models and manage them. For example: "W
 - To let it change the options of the models, turn on **Let it change their options** in **Settings > Advanced**.
 
 Only an administrator can use the tools, and only with a model that was taught to call them: for the others, the page says so. A small model can choose the wrong action: read before you allow.
-
-### Add an MCP server
-
-Choose **Manage Servers**, next to the tools. A server is one of two kinds.
-
-| Kind | What you give |
-| --- | --- |
-| Web address | An address such as `https://example.com/mcp`, and a key if the server asks for one |
-| Program | The command that starts it, such as `npx -y @modelcontextprotocol/server-filesystem ~/Documents`, and its keys |
-
-Nadir connects at once, and only keeps a server that answers. It then shows the tools of the server, and about how many tokens they take in each message: a small model gets lost when there are many.
-
-- **A program runs with your rights.** It can read, change and send your files. Nadir shows the command, and asks if you trust it.
-- A program only runs for the time of an action: it remembers nothing from one action to the next.
-- **The keys are in the Keychain of the Mac.** Nadir never shows them again, never writes them in a log and never gives them to a model.
-- Nadir asks you before each action of an added server, even those that only read: it cannot check what a server says of itself. If you trust a server, turn on **Do not ask for the tools that only read**.
-- **Check Now** asks the server for its tools again, and says what changed. Until then, the tools stay those you saw.
-- An address must start with `https`, except on this Mac or your local network.
-- Servers that need a sign-in page do not work: use a key.
-
-A server receives what the model sends it, and the model reads its answers: a text written by someone else can try to command it. Only add servers you trust, and read each action.
 
 ## Under each answer of a chat
 

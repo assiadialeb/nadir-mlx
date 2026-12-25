@@ -1,0 +1,4 @@
+<nav aria-label="Tools and skills" class="flex gap-1">
+    <a href="{% url 'mcp_servers' %}" class="btn"{% if tab == 'tools' %} aria-current="page"{% endif %}>Tools</a>
+    <a href="{% url 'skills' %}" class="btn"{% if tab == 'skills' %} aria-current="page"{% endif %}>Skills</a>
+</nav>

@@ -9,7 +9,7 @@
         <h1 class="text-lg font-bold">Skills</h1>
         <p class="text-xs text-slate-500">Instructions that teach a model how to do a task. Choose them in the options of the Playground.</p>
     </div>
-    <a href="{% url 'playground' %}" class="btn">Playground</a>
+    {% include 'orchestrator/partials/tools_tabs.html' with tab='skills' %}
     <button type="button" class="btn" id="skill-choose-folder">Add a Folder</button>
     <button type="button" class="btn" id="skill-choose-zip">Add a .zip File</button>
     {% if form.replaces %}<a href="{% url 'skills' %}" class="btn btn--main">Write a Skill</a>{% else %}<button type="button" class="btn btn--main" data-sheet="skill-sheet">Write a Skill</button>{% endif %}
