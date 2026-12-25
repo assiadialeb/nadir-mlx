@@ -296,7 +296,7 @@ general_settings:
 
 ### Multi-Mac example
 
-Same public `model_name`, two Nadir hosts:
+If your Macs are on the same network, [link them in Nadir](several-macs.md) instead: LiteLLM then needs one address only. For Macs that cannot be linked, give the same public `model_name` to two Nadir hosts:
 
 ```yaml
 model_list:

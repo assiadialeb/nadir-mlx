@@ -103,6 +103,7 @@ Keep the database on a local disk: the WAL journal does not work on a network sh
 |----------|---------|-------------|
 | `NADIR_GATEWAY_HOST` | `127.0.0.1` | Gateway bind address |
 | `NADIR_GATEWAY_PORT` | `11380` | Must stay **outside** `11400–11500` |
+| `NADIR_LINK_PORT` | `11382` | Port of the link between [several Macs](usage/several-macs.md). Only a Mac that helps another one listens |
 | `NADIR_GATEWAY_PROXY_TIMEOUT_SECONDS` | `300` | Upstream proxy timeout |
 | `NADIR_GATEWAY_MAX_CONCURRENT_UPSTREAM` | `16` | Max parallel upstream requests per instance (`0` = unlimited) |
 | `NADIR_GATEWAY_MAX_CONCURRENT_GLOBAL` | `8` | Max parallel upstream requests across all instances (`0` = unlimited). Default 8 keeps interactive priority meaningful on 48 GB / M4 Max class Macs (raise for single-model throughput) |

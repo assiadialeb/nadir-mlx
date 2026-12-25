@@ -22,7 +22,7 @@ Running MLX locally usually means juggling CLI commands, virtual environments, a
 - **Run overnight chat evals** with local OpenAI **`/v1/files`** + **`/v1/batches`** (JSONL on disk; worker bundled with `serve` / `run_gateway`)
 - **Integrate** with any OpenAI-compatible client (curl, SDKs, Open WebUI, Claude Code, LiteLLM, etc.)
 
-Everything runs on your machine. Model weights, logs, and SQLite/PostgreSQL state stay local.
+Everything runs on your Macs. Model weights, logs, and SQLite/PostgreSQL state stay local.
 
 ---
 
@@ -57,6 +57,7 @@ To contribute, or to run Nadir without the app: [installation from source](docs/
 | **People, groups and keys** | A key for each person and each app, and the models that each team can use ([how it works](docs/usage/people-and-keys.md)) |
 | **Usage** | Tokens, images and sound by person, group and model, without keeping what is written ([what is counted](docs/usage/usage.md)) |
 | **Prices and budgets** | A price for each model, a monthly budget for each person or team ([full example](docs/usage/prices-and-budgets.md)) |
+| **Several Macs** | One address, one key and one list of models for all your Macs. Nadir chooses the Mac that answers first, and continues when one stops ([how it works](docs/usage/several-macs.md)) |
 | **Batch API** | OpenAI-compatible `/v1/files` + `/v1/batches` for chat JSONL; streaming upload; incremental output; auto worker |
 | **Gateway façades** | Anthropic Messages, OpenAI Responses, Ollama `/api/*` on the same port as chat |
 | **MCP server** | Claude, Cursor and others can start, stop, tune and measure the models (`serve --with-mcp`) |
@@ -99,7 +100,7 @@ Quantization (`4bit`, `8bit`, …) is inferred from the folder name when present
 
 ```mermaid
 flowchart TB
-    subgraph UI["Django control plane :8000"]
+    subgraph UI["Django control plane"]
         Dashboard[Dashboard]
         Search[HF Search]
         Benchmark[Benchmarks]
@@ -154,9 +155,10 @@ See [Nadir Gateway](docs/usage/nadir-gateway.md) for the control-plane vs data-p
 
 | Port | Service |
 |------|---------|
-| `8000` | Dashboard |
+| `11800` | Dashboard of the Mac app. From source: `8000` |
 | `11380` | Nadir Gateway (`NADIR_GATEWAY_PORT`) — OpenAI, Anthropic, Ollama, batch |
 | `11381` | Nadir MCP (`NADIR_MCP_PORT`, optional — `run_mcp`) |
+| `11382` | Link between Macs (`NADIR_LINK_PORT`), only on a Mac that helps another one |
 | `11400–11500` | MLX inference instances (auto-assigned) |
 
 ---
@@ -211,7 +213,7 @@ nadir-mlx/
 | `./db.sqlite3` | Django ORM (downloads, instances, benchmarks); `-wal` and `-shm` files next to it belong to it |
 | `./venv/` | Python virtual environment |
 
-Port range for inference instances defaults to **11400–11500**. The orchestrator UI runs on **8000** by default. The Nadir Gateway runs on **11380** (`NADIR_GATEWAY_PORT`).
+Port range for inference instances defaults to **11400–11500**. The dashboard runs on **11800** with the Mac app, and on **8000** from source. The Nadir Gateway runs on **11380** (`NADIR_GATEWAY_PORT`).
 
 Instance form fields, lifecycle (`ops`), and **Advanced (JSON)** keys per launch mode: **[docs/usage/server-config-reference.md](docs/usage/server-config-reference.md)**.
 
