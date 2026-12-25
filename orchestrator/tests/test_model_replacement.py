@@ -463,5 +463,7 @@ def test_a_stand_in_is_hidden_until_it_answers(server) -> None:
 
 @pytest.mark.ac("MLX-223:AC5")
 def test_a_model_that_cannot_be_asked_or_reached(server) -> None:
-    assert why_no_answer(InferenceInstance(port=11476, launch_mode="TTS")) == ""
-    assert "did not answer (ConnectError)" in why_no_answer(InferenceInstance(port=11476, model_name="New", server_config={}))
+    port = get_free_port()  # Not the one of the running server.
+    assert port != server.port
+    assert why_no_answer(InferenceInstance(port=port, launch_mode="TTS")) == ""
+    assert "did not answer (ConnectError)" in why_no_answer(InferenceInstance(port=port, model_name="New", server_config={}))
