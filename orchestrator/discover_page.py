@@ -39,7 +39,7 @@ def _card(model: dict[str, Any]) -> dict[str, Any]:
         "is_warning": is_warning,
         "facts": _facts(model, size_label),
         "support": LABELS[model["support"]],
-        "refusal": not_supported_reason(model["config"]) if is_refused else "",
+        "refusal": not_supported_reason(model["name"], model["config"]) if is_refused else "",
         "can_get": model["download_status"] in ("NOT_STARTED", "FAILED") and not is_refused,
     }
 

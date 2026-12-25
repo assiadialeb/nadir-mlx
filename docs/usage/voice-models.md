@@ -8,6 +8,7 @@ Nadir runs these models with [mlx-audio](https://github.com/Blaizzy/mlx-audio). 
 |--------|------|------------|---------------|---------|
 | Kokoro | Voice | `mlx-community/Kokoro-82M-4bit` | [hexgrad/Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) | Apache 2.0 |
 | Qwen3-TTS, with ready-made voices | Voice | `mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-4bit` | [Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice) | Apache 2.0 |
+| Qwen3-TTS, with a described voice | Voice | `mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-4bit` | [Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign) | Apache 2.0 |
 | Whisper | Transcription | `mlx-community/whisper-large-v3-turbo-asr-fp16` | [openai/whisper-large-v3-turbo](https://huggingface.co/openai/whisper-large-v3-turbo) | MIT |
 | Parakeet | Transcription | `mlx-community/parakeet-tdt-0.6b-v3` | [nvidia/parakeet-tdt-0.6b-v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) | CC BY 4.0 |
 | Qwen3-ASR | Transcription | `mlx-community/Qwen3-ASR-1.7B-8bit` | [Qwen/Qwen3-ASR-1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) | Apache 2.0 |
@@ -34,7 +35,25 @@ curl http://127.0.0.1:11380/v1/audio/speech \
 - A long text is read part by part, then given as one sound.
 - The voice changes a little each time, even with the same text.
 
-The versions of Qwen3-TTS that copy a recording (**Base**) or that need the description of a voice (**VoiceDesign**) are refused.
+The version of Qwen3-TTS that copies a recording (**Base**) is refused.
+
+## Qwen3-TTS VoiceDesign
+
+This version has no list of voices: you describe the one you want.
+
+```bash
+curl http://127.0.0.1:11380/v1/audio/speech \
+  -H "Content-Type: application/json" \
+  -d '{"model": "<alias>", "input": "Bonjour et bienvenue.", "instructions": "Une femme, voix grave et calme.", "language": "fr"}' \
+  --output speech.wav
+```
+
+- **Description**: in `instructions`, as with OpenAI, 1,000 characters at most. When the app sends none, Nadir uses **Description of the voice**, in the options of the model. Without either, the answer is **400**.
+- `voice` and `speed` are ignored.
+- The language of the texts does not depend on the one of the description.
+- **The voice changes a little at each request**, even with the same description and the same text. A fixed seed, or less chance in the choice of the sounds, did not keep it in our tests. For the same voice every time, use a ready-made one: CustomVoice or Kokoro.
+- A long text is cut in parts of 1,200 characters at most, more than a minute of sound. The voice stays the same inside a part, and can change a little from one to the next.
+- The description is not written in the logs, and does not go to your [monitoring tools](monitoring-tools.md).
 
 ## Qwen3-ASR
 
@@ -49,7 +68,7 @@ It finds the language by itself, and gives only the text: `srt` and `vtt` return
 - **Chatterbox** and the models that copy the voice of a recording. Nadir does not copy voices.
 - Models whose files ask to run their own code.
 
-Nadir gives the reason when you press **Start**.
+Nadir says it in **Discover**, before the download, when the name of the model tells it. Otherwise, **Models** gives the reason.
 
 ## Other families
 

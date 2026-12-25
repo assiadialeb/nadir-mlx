@@ -36,7 +36,7 @@ from .server_config_schema import (
     text_mtp_preview_enabled,
     validate_and_normalize_server_config,
 )
-from .audio_models import refusal as audio_refusal
+from .audio_models import VOICE_DESCRIPTION_ENV, refusal as audio_refusal
 from .model_utils import (
     is_model_complete,
     prepare_model_for_multimodal_inference,
@@ -654,6 +654,8 @@ def _get_launch_env(
         env["NADIR_GATEWAY_ALIAS"] = _config_model_id(server_config, model_name)
     if launch_mode in ("IMAGE", "TTS", "STT"):
         env["TQDM_DISABLE"] = "1"
+        # Not in the command: every program of the Mac can read it.
+        env[VOICE_DESCRIPTION_ENV] = str(server_config.get("voice_description") or "")
         if launch_mode == "IMAGE":
             quality = server_config.get("default_quality")
             if quality:

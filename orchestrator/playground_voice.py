@@ -11,11 +11,12 @@ from typing import Any
 
 import httpx
 
+from orchestrator.audio_models import LONGEST_DESCRIPTION
 from orchestrator.kokoro_voices import KOKORO_LANG_CODES, KOKORO_VOICES
 from orchestrator.models import InferenceInstance
 from orchestrator.playground import model_alias, number_between
 from orchestrator.playground_work import do_work
-from orchestrator.voice_options import own_voices
+from orchestrator.voice_options import is_described, own_voices
 
 # Languages of the voices, each with its (id, name).
 VOICES = [
@@ -29,6 +30,12 @@ LANGUAGES = [
     ("it", "Italian"), ("ja", "Japanese"), ("pt", "Portuguese"), ("es", "Spanish"),
 ]
 MOST_SOUND_BYTES = 25 * 1024 * 1024
+# To start from, for a model whose voice is described.
+DESCRIPTIONS = (
+    "A woman of about forty, low and calm voice, slow pace.",
+    "A young man, clear, cheerful and energetic voice.",
+    "Une jeune femme, voix douce et chaleureuse, rythme naturel.",
+)
 _LONGEST_TEXT = 5000
 _TOO_LONG = "The model took too long. Try again with less."
 _UNEXPECTED = "The page sent an unexpected message. Reload it."
@@ -47,6 +54,8 @@ def speech_request(data: dict[str, Any], instance: InferenceInstance) -> dict[st
         raise ValueError(f"This text is too long: {_LONGEST_TEXT} characters at most.")
     # Every browser plays WAV, and it needs no other program.
     request: dict[str, Any] = {"model": model_alias(instance), "input": text, "response_format": "wav"}
+    if is_described(instance.model_name):
+        return {**request, **_description(data)}
     voice = data.get("voice") or ""
     own = own_voices(instance.model_name)
     if voice:
@@ -61,6 +70,14 @@ def speech_request(data: dict[str, Any], instance: InferenceInstance) -> dict[st
         request["lang_code"] = voice[0]
     speed = number_between(data.get("speed"), "The speed", 0.25, 4)
     return request if speed is None else {**request, "speed": speed}
+
+
+def _description(data: dict[str, Any]) -> dict[str, str]:
+    """The voice that the user wants, or nothing for the one of the options of the model."""
+    description = str(data.get("description") or "").strip()
+    if len(description) > LONGEST_DESCRIPTION:
+        raise ValueError(f"This description is too long: {LONGEST_DESCRIPTION} characters at most.")
+    return {"instructions": description} if description else {}
 
 
 def speak(request: dict[str, Any]) -> Iterator[dict[str, Any]]:

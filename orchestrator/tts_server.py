@@ -18,7 +18,16 @@ from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from orchestrator import qwen3_tts_voices as qwen3
-from orchestrator.audio_models import KOKORO, QWEN3_TTS, load_audio_model, read_audio_model, refusal
+from orchestrator.audio_models import (
+    KOKORO,
+    LONGEST_DESCRIPTION,
+    QWEN3_TTS,
+    VOICE_DESCRIPTION_ENV,
+    is_voice_described,
+    load_audio_model,
+    read_audio_model,
+    refusal,
+)
 from orchestrator.fastapi_openapi import OPENAPI_INFERENCE_ERRORS, InferenceApiError, to_http_exception
 from orchestrator.inference_auth import require_inference_api_key
 from orchestrator.kokoro_tts_utils import (
@@ -43,6 +52,8 @@ app = FastAPI(title="MLX TTS Server")
 _state: dict[str, object] = {}
 # Qwen3-TTS stops after 160 seconds of sound: a long text is read part by part.
 _LONGEST_PART = 500
+# A described voice changes from one part to the next, and not inside a part: about 100 seconds of sound.
+_LONGEST_DESCRIBED_PART = 1200
 _END_OF_SENTENCE = re.compile(r"(?<=[.!?…;])\s+|(?<=[。！？；])|\n+")
 
 
@@ -50,6 +61,8 @@ class SpeechRequest(BaseModel):
     model: str = "default_model"
     input: str
     voice: Optional[str] = None
+    # The description of the voice, for a model that has no list of voices.
+    instructions: Optional[str] = None
     speed: Optional[float] = Field(default=None, ge=0.25, le=4.0)
     lang_code: Optional[str] = None
     language: Optional[str] = None
@@ -158,12 +171,12 @@ def _samples(audio: Any) -> np.ndarray:
     return np.atleast_1d(np.squeeze(np.asarray(audio)))
 
 
-def _parts(text: str) -> list[str]:
+def _parts(text: str, longest: int = _LONGEST_PART) -> list[str]:
     """The text cut at the ends of its sentences, in parts that the model reads whole."""
     parts: list[str] = []
     for sentence in _END_OF_SENTENCE.split(text):
-        for piece in textwrap.wrap(sentence, _LONGEST_PART):
-            if parts and len(parts[-1]) + len(piece) < _LONGEST_PART:
+        for piece in textwrap.wrap(sentence, longest):
+            if parts and len(parts[-1]) + len(piece) < longest:
                 parts[-1] = f"{parts[-1]} {piece}"
             else:
                 parts.append(piece)
@@ -182,7 +195,8 @@ def _synthesize_other(model: Any, text: str, options: dict[str, Any]) -> tuple[n
     """Speech of a family other than Kokoro."""
     asked = [(text, options)]
     if _family() == QWEN3_TTS:
-        asked = [(part, options | {"max_tokens": _longest_sound(part)}) for part in _parts(text)]
+        longest = _LONGEST_DESCRIBED_PART if "instruct" in options else _LONGEST_PART
+        asked = [(part, options | {"max_tokens": _longest_sound(part)}) for part in _parts(text, longest)]
     try:
         results = [result for part, given in asked for result in model.generate(part, **given)]
         sound = [_samples(result.audio) for result in results]
@@ -197,6 +211,25 @@ def _synthesize_other(model: Any, text: str, options: dict[str, Any]) -> tuple[n
     return np.concatenate(sound), int(results[0].sample_rate)
 
 
+def _own_voice(body: SpeechRequest, default: str) -> dict[str, str]:
+    """A voice of the list, or the description of one.
+
+    Raises:
+        ValueError: with a message for the app.
+    """
+    if not _state.get("is_described"):
+        return {"voice": qwen3.choose_voice(body.voice, default, _state["voices"])}
+    description = (body.instructions or "").strip() or str(_defaults().get("description") or "").strip()
+    if not description:
+        raise ValueError(
+            "This model needs the description of a voice. Send it in 'instructions', "
+            "or write it in the options of the model, in Nadir."
+        )
+    if len(description) > LONGEST_DESCRIPTION:
+        raise ValueError(f"The description of the voice is too long: {LONGEST_DESCRIPTION} characters at most.")
+    return {"instruct": description}
+
+
 def _speech_options(body: SpeechRequest) -> dict[str, str]:
     """What a family other than Kokoro gets with the text. Nothing when it was never tried."""
     if _family() != QWEN3_TTS:
@@ -205,7 +238,7 @@ def _speech_options(body: SpeechRequest) -> dict[str, str]:
     voice, language = (str(_defaults().get(name) or "") for name in ("voice_id", "lang_code"))
     try:
         return {
-            "voice": qwen3.choose_voice(body.voice, voice, _state["voices"]),
+            **_own_voice(body, voice),
             "lang_code": qwen3.choose_language(
                 body.lang_code or body.language, language, qwen3.languages_of(model_path)
             ),
@@ -417,7 +450,9 @@ def main() -> None:
         "speaking_rate": args.default_speed,
         "lang_code": args.default_lang_code,
         "response_format": default_response_format,
+        "description": os.environ.get(VOICE_DESCRIPTION_ENV, ""),
     }
+    _state["is_described"] = is_voice_described(model_path)
     if audio_model.family == QWEN3_TTS:
         _use_qwen3_voices(model_path)
 

@@ -73,7 +73,7 @@
                         <span class="text-amber-700">{% include 'orchestrator/partials/icon.html' with name='warning' size=22 %}</span>
                         <div class="flex-1 min-w-0">
                             <span class="font-semibold break-all">{{ row.name }}</span>
-                            <span class="setting-help"><strong>Not supported.</strong> Cannot be served: the installed MLX libraries do not support this model{% if row.model.model_type %} (type <code>{{ row.model.model_type }}</code>){% endif %}.</span>
+                            <span class="setting-help"><strong>Not supported.</strong> {% if row.model.refusal %}{{ row.model.refusal }}{% else %}Cannot be served: the installed MLX libraries do not support this model{% if row.model.model_type %} (type <code>{{ row.model.model_type }}</code>){% endif %}.{% endif %}</span>
                         </div>
                         <button type="button" class="btn" data-delete data-model="{{ row.name }}" data-size="{{ row.model.disk_size_label }}">Delete…</button>
                     </div>
