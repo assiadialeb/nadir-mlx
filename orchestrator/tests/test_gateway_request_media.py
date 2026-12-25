@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from orchestrator import embedding_server
+from orchestrator.embedding_response import for_texts
 from orchestrator.gateway.caller import Caller, set_caller
 from orchestrator.gateway.router import GatewayRouteError
 from orchestrator.gateway.services import request_media
@@ -243,7 +243,7 @@ def test_ac6_a_search_model_that_reads_images_receives_a_text():
         def __call__(self, images=None, text=None, **options):
             received.update(images=images, text=text, **options)
 
-    embedding_server._for_texts(Processor())(["/etc/hosts"], padding=True)
+    for_texts(Processor())(["/etc/hosts"], padding=True)
     assert received == {"images": None, "text": ["/etc/hosts"], "padding": True}
     plain = object()
-    assert embedding_server._for_texts(plain) is plain
+    assert for_texts(plain) is plain
