@@ -3,13 +3,12 @@
 Validate `POST /v1/chat/completions` through Nadir Gateway (`:11380`) for a **RUNNING** TEXT or MULTIMODAL instance.
 
 !!! note "Gateway vs backend"
-    The gateway **relays** `tools`, `tool_choice`, and `response_format` unchanged. Tool parsing and JSON enforcement happen in **mlx-lm** / **mlx-vlm** on the instance port.
+    The gateway passes `tools` and `response_format` to the engine of the model. The engine reads the calls of tools, and Nadir imposes the JSON format there.
 
 ## Prerequisites
 
-- Django + gateway running
+- Nadir is open. The examples are commands for the **Terminal** app; if Nadir asks for a key, add `-H "Authorization: Bearer $NADIR_KEY"`
 - TEXT instance **Running** with a known alias (tool-capable models: see [chat-tools-model-matrix.md](../chat-tools-model-matrix.md))
-- `mlx-lm` recent enough for server tool calling (2025-06+)
 
 ## 1. Discovery
 
@@ -64,9 +63,9 @@ curl -s http://127.0.0.1:11380/v1/chat/completions \
 
 **Expected (tool-capable model):** HTTP 200, `choices[0].message.tool_calls` with `function.name` and JSON `arguments`.
 
-**Expected (model without tool support):** HTTP 200 with plain text, or mlx-lm warning in instance logs — tools ignored upstream.
+**Expected (model without tool support):** HTTP 200 with plain text, or a warning in the log of the model: it does not read the tools.
 
-## 4. JSON object mode (relay)
+## 4. JSON object
 
 ```bash
 curl -s http://127.0.0.1:11380/v1/chat/completions \
@@ -80,9 +79,9 @@ curl -s http://127.0.0.1:11380/v1/chat/completions \
   }' | python3 -m json.tool
 ```
 
-**Expected:** Gateway forwards `response_format`. Valid JSON in `message.content` depends on the model — validate with `python3 -m json.tool` on the content string.
+**Expected:** `message.content` is a JSON object. Nadir imposes it: the model cannot write anything else. An answer cut by `max_tokens` is not complete. See [which models can do it](../nadir-gateway-coverage-matrix.md#json-format-and-choice-of-a-tool).
 
-## 5. JSON schema mode (relay)
+## 5. JSON schema
 
 ```bash
 curl -s http://127.0.0.1:11380/v1/chat/completions \
@@ -111,7 +110,7 @@ curl -s http://127.0.0.1:11380/v1/chat/completions \
   }' | python3 -m json.tool
 ```
 
-**Expected:** Payload reaches mlx-lm unchanged. Schema compliance is **not** guaranteed by mlx-lm v1 — treat as best-effort.
+**Expected:** The names and the types of the fields follow the schema. The values are still the work of the model.
 
 ## 6. Streaming with tools
 
@@ -134,18 +133,18 @@ curl -N http://127.0.0.1:11380/v1/chat/completions \
   }'
 ```
 
-**Expected:** `text/event-stream` chunks; tool call fragments depend on mlx-lm streaming support.
+**Expected:** `text/event-stream` chunks; the call of a tool can come in several parts.
 
 ## Troubleshooting
 
 | HTTP | Cause | Action |
 |------|--------|--------|
 | 404 | Unknown alias | Check `GET /v1/models` |
-| 503 | Instance stopped | Start TEXT server in UI |
+| 503 | The model is stopped | Start it on the **Models** page |
 | 400 | Wrong route (e.g. EMBEDDING alias) | Use `/v1/chat/completions` only |
-| 422 / 500 | Upstream mlx-lm error | Inspect instance logs; gateway relays body |
+| 422 / 500 | Error of the engine | Read the log of the model: **Models**, then **Show log** |
 | 200 but no `tool_calls` | Model lacks `tool_parser_type` | See model matrix; pick tool-capable weights |
-| 200 but invalid JSON | mlx-lm ignores `response_format` | Strengthen prompt or pick instruction-tuned model |
+| 200 but incomplete JSON | The answer reached `max_tokens` | Allow a longer answer |
 
 ## References
 

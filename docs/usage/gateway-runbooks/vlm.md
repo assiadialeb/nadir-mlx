@@ -7,7 +7,7 @@ Validate multimodal `POST /v1/chat/completions` with **images in messages** thro
 
 ## Prerequisites
 
-- Django + gateway running
+- Nadir is open. The examples are commands for the **Terminal** app; if Nadir asks for a key, add `-H "Authorization: Bearer $NADIR_KEY"`
 - **MULTIMODAL** instance **Running** (e.g. Gemma 3/4 VLM, Qwen-VL) with a known alias
 - Alias listed in `GET /v1/models` with `"metadata": {"launch_mode": "MULTIMODAL"}`
 
@@ -136,11 +136,11 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:11380/v1/completions \
 | Symptom | Cause | Action |
 |---------|--------|--------|
 | 404 | Unknown alias | Check `GET /v1/models` |
-| 503 | VLM instance stopped | Start MULTIMODAL server in UI |
+| 503 | The model is stopped | Start it on the **Models** page |
 | 502 / 504 | Upstream timeout | Increase `NADIR_GATEWAY_PROXY_TIMEOUT_SECONDS`; shrink image |
 | 200 but ignores image | Text-only payload | Use `content` array with `image_url` block |
 | Wrong image in multi-image message | mlx-vlm limitation | Send one image per request ([matrix](../vlm-vision-model-matrix.md)) |
-| Garbage output | MLX / model mismatch | Update `mlx`, `mlx-vlm`; check instance logs |
+| Garbage output | MLX / model mismatch | Update Nadir; read the log of the model |
 | `(1, 1, 1), \|u1` on tiny PNG | Image too small for mlx-vlm / PIL | Use ≥32×32 RGB; real photo or script in [matrix](../vlm-vision-model-matrix.md) |
 
 ## References

@@ -139,6 +139,28 @@ Use **`http://127.0.0.1:11380/v1`** as `api_base` in your client. Pass the **gat
 3. On the **Models** page, turn the model on
 4. Point your client at the gateway (`:11380/v1`) or the instance port for debugging
 
+## If it does not work
+
+| Symptom | Check |
+|---------|-------|
+| `No module named 'django'` | `source venv/bin/activate`, then `pip install -r requirements.txt` |
+| `404` on `/v1/chat/completions` | Restart `python manage.py serve` (or `run_gateway`) |
+| PostgreSQL connection refused | `NADIR_DB_*` values; server running on the configured port |
+| CSRF error in production | `DJANGO_CSRF_TRUSTED_ORIGINS` with the full URL |
+| Missing logo or icons | Run `python manage.py serve`, or `python manage.py collectstatic --noinput`: `DJANGO_DEBUG` is `false` by default |
+| The public quality tests were skipped | `pip install -r requirements.txt` again |
+
+## MCP on the port of the pages
+
+Instead of `run_mcp`, one server can give the pages and MCP, on this Mac only:
+
+```bash
+export NADIR_MCP_ENABLED=true
+uvicorn mlx_orchestrator.asgi:application --host 127.0.0.1 --port 8000
+```
+
+MCP is then at `http://127.0.0.1:8000/mcp`. This variable has no effect on `run_mcp`, nor on `serve --with-mcp`.
+
 ## Verify installation
 
 | Check | Expected |

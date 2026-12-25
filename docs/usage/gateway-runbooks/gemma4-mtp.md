@@ -7,8 +7,8 @@ Operational procedure for **Multi-Token Prediction (MTP)** on Gemma 4 E2B/E4B vi
 
 ## Prerequisites
 
-- Django control plane (`:8000`) and Nadir Gateway (`:11380`) running
-- Local model folders installed under `MODELS_DIR`:
+- Nadir is open
+- Both models are downloaded:
   - Target, e.g. `gemma-4-E4B-it-qat-4bit`
   - Assistant, e.g. `gemma-4-E4B-it-assistant-bf16`
 - Apple Silicon host with enough unified memory for both checkpoints
@@ -34,7 +34,7 @@ Operational procedure for **Multi-Token Prediction (MTP)** on Gemma 4 E2B/E4B vi
 }
 ```
 
-Use the **folder name** under `MODELS_DIR`, or an absolute path. Nadir rejects QAT/4bit assistant paths at save time.
+Use the name of the folder of the model, or an absolute path. Nadir rejects QAT/4bit assistant paths at save time.
 
 ## 2. Verify registration
 
@@ -83,10 +83,10 @@ Use the **Benchmark** page with the same instance, or compare draft on/off in a 
 
 ## Read logs
 
+In Nadir, open **Models**, select the model, then **Show log**. Or in the Terminal:
+
 ```bash
-# From Django UI: Models → model → Show log
-# Or on disk:
-tail -f logs/<model-folder>_<port>.log
+tail -f ~/Library/Application\ Support/Nadir/logs/<model-folder>_<port>.log
 ```
 
 Search for `MaskedEmbedder`, `reshape`, or `draft_kind`. Nadir logs MTP-related failures with model id context when detected.

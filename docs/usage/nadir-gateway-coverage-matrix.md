@@ -33,7 +33,7 @@ Last updated: December 2026 — no part of an Anthropic or Responses request is 
 | Ollama façade | ✅ `/`, `/api/version`, `/api/tags`, `/api/ps`, `/api/show`, `/api/chat`, `/api/generate`, `/api/embed` + legacy `/api/embeddings` |
 | Multi-worker uvicorn | ❌ single process by default |
 | `/v1/files` (`purpose=batch`) | ✅ streaming upload / list / delete / content; `NADIR_BATCH_FILE_MAX_MB` (default 200) |
-| `/v1/batches` (chat JSONL) | ✅ create / get / list / cancel; auto worker in `run_gateway` + `process_gateway_batches`; incremental `request_counts` + append output/error JSONL |
+| `/v1/batches` (chat JSONL) | ✅ create / get / list / cancel; in the background; incremental `request_counts` + append output/error JSONL |
 | Batch retention purge | ✅ terminal jobs + unreferenced blobs after `NADIR_BATCH_RETENTION_DAYS`; shared `input_file_id` safe across jobs |
 | Stale `in_progress` after restart | ✅ first worker cycle reconciles to `failed` (fail-closed); CLI `--reconcile-stale` |
 | OpenAI Batch parity | ✅ line `id`, `errors` list shape, separate `error_file`; ⏸️ resume/checkpoint, embeddings batch, webhooks, orphan uploads — [ADR 008](https://github.com/assiadialeb/nadir-mlx/blob/main/adr/008-files-batches-spike.md) |
@@ -113,7 +113,7 @@ The engine gives its token counts at the end of an answer. For an answer cut thi
 | `POST /v1/completions` (legacy) | ✅ TEXT only |
 | **SSE streaming** (`stream: true`) | ✅ gateway + upstream |
 | **Tools / function calling** | ⚠️ gateway relay ✅; mlx-lm model-dependent ([matrix](chat-tools-model-matrix.md)) |
-| **`response_format` json_object / json_schema** | ⚠️ relay ✅; enforcement upstream best-effort |
+| **`response_format` json_object / json_schema** | ✅ imposed, see [JSON format and choice of a tool](#json-format-and-choice-of-a-tool) |
 | `logprobs`, `n>1` | ⚠️ mlx-lm limits |
 | `/v1/completions` on VLM alias | ❌ 400 (by design) |
 

@@ -90,5 +90,5 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:11380/v1/chat/completi
 | 400 unsupported format | Use `wav`, `mp3`, `opus`, `aac`, `flac`, or `pcm` |
 | 400 ffmpeg / AAC | Install ffmpeg on the MLX host |
 | 400 unknown voice | Use a voice of the model: `GET /v1/audio/voices` on its own port lists them |
-| 503 | Start TTS instance in UI |
+| 503 | Start it on the **Models** page |
 | Empty WAV | Check `input` is non-empty |

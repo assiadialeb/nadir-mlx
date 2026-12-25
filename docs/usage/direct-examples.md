@@ -59,7 +59,7 @@ Response images are returned as base64 PNG in `data[].b64_json`. First launch ma
 
 ## Text-to-speech (TTS mode)
 
-Kokoro requires **`misaki[en]`** for G2P (English + espeak for French, Spanish, etc.). It is included in `requirements.txt`; after upgrading dependencies, **restart the TTS server**.
+Kokoro requires **`misaki[en]`** for G2P (English + espeak for French, Spanish, etc.). It is included in the Mac app. From source, it is in `requirements.txt`; after upgrading dependencies, **restart the TTS server**.
 
 **Multilingual:** set `lang_code` in the server UI (`f` = French, `a` = American English, …). Default is French (`ff_siwis`).
 

@@ -1,58 +1,48 @@
 # Nadir MLX
 
-**Local-first orchestrator for Apple Silicon MLX inference.**
+**Run AI models on your Mac, for all your apps.**
 
-Nadir MLX is a Django control plane that downloads Hugging Face models, launches OpenAI-compatible inference endpoints on your Mac, and benchmarks them — without sending prompts or weights to the cloud.
+Nadir-MLX is an app for Mac with Apple Silicon. It downloads the models, runs them on your Mac, and gives your apps one address to use them. Your questions and your files are not sent to the cloud.
 
-## Why Nadir MLX?
+[Install Nadir-MLX](installation.md){ .md-button .md-button--primary }
 
-- **Search & download** MLX models from Hugging Face
-- **Launch** one or more inference servers on dedicated ports (`11400–11500`)
-- **Monitor** live logs and instance status from the browser
-- **Benchmark** throughput, latency, and optional quality suites
-- **Integrate** via the **Nadir Gateway** (`:11380/v1`) with any OpenAI-compatible client
-- **Specialize** one loaded model under several names, each with its own instructions: `qwen-code`, `qwen-support`
+## What it does
+
+- **Find** the models that suit your Mac, and download them from Hugging Face
+- **Start** several models at once: chat, reading images, search, ranking, image creation, voice and transcription
+- **Use them** in your apps, at one address that works like OpenAI, Anthropic and Ollama
+- **Specialize** one model under several names, each with its own instructions, skills and tools: `qwen-code`, `qwen-support`
+- **Protect** personal data and secrets before a model reads them
+- **Share** with a team: a key for each person, the usage and the budgets
 - **Link several Macs**: your apps keep one address, and Nadir chooses the Mac that answers first
-- **Run overnight chat evals** with local OpenAI **`/v1/files`** + **`/v1/batches`** (JSONL stays on disk; auto worker in `serve` / `run_gateway`)
+- **Measure** the speed and the quality of your models
+- **Leave long work for the night**: [hundreds of questions in one file](usage/gateway-runbooks/batch.md)
 
-Everything runs on your Macs. Model weights, logs, and local database state stay there.
-
-## Architecture
+## How it works
 
 ```mermaid
-flowchart TB
-    subgraph UI["Django control plane"]
-        Dashboard[Dashboard]
-        Search[HF Search]
-        Benchmark[Benchmarks]
-    end
-
-    subgraph Gateway["Nadir Gateway :11380"]
-        Router[alias router]
-        Proxy["/v1 proxy"]
-    end
-
-    Client[OpenAI-compatible client]
-    Instances[MLX instances :11400-11500]
-
-    Client -->|"model = gateway alias"| Gateway
-    Gateway --> Router
-    Gateway --> Proxy
-    Proxy --> Instances
-    Dashboard --> Instances
+flowchart LR
+    Apps["Your apps"] --> Gateway["Nadir-MLX<br/>one address, one key"]
+    Gateway --> Chat["Chat and images"]
+    Gateway --> Search["Search and ranking"]
+    Gateway --> Images["Image creation"]
+    Gateway --> Sound["Voice and transcription"]
+    Gateway -.-> Mac["Your other Macs"]
 ```
+
+Your apps talk to `http://127.0.0.1:11380/v1`, with the name of a model. Nadir finds the model, wakes it if it sleeps, and gives the answer.
 
 | Port | Service |
 |------|---------|
-| `11800` | Dashboard of the Mac app. From source: `8000` |
+| `11800` | Pages of the app. From source: `8000` |
 | `11380` | Nadir Gateway (`NADIR_GATEWAY_PORT`) |
 | `11381` | MCP server, when it is on (`NADIR_MCP_PORT`) |
 | `11382` | Link between Macs, only on a Mac that helps another one (`NADIR_LINK_PORT`) |
-| `11400–11500` | MLX inference instances (auto-assigned) |
+| `11400–11500` | The models, one port each. Only for Nadir |
 
-## Launch modes
+## Kinds of models
 
-| Mode | API (via gateway) |
+| Kind | API |
 |------|-------------------|
 | **TEXT** | `POST /v1/chat/completions` |
 | **MULTIMODAL** | `POST /v1/chat/completions` (vision) |
@@ -67,15 +57,16 @@ flowchart TB
 | Topic | Page |
 |-------|------|
 | Install the Mac app | [Installation](installation.md) |
-| Install from source | [From source](from-source.md) |
+| Contribute, or run Nadir without the app | [From source](from-source.md) |
 | Settings and environment variables | [Configuration](configuration.md) |
-| Gateway & curl examples | [Nadir Gateway](usage/nadir-gateway.md) |
-| Bulk JSONL / batch jobs | [Batch runbook](usage/gateway-runbooks/batch.md) · [Integration recipes](usage/integration-recipes.md#overnight-bulk-jobs-openai-batch-api) |
-| Client integrations | [Integration recipes](usage/integration-recipes.md) |
+| The address of your apps, with examples | [Nadir Gateway](usage/nadir-gateway.md) |
+| Many questions in one file, overnight | [Overnight jobs](usage/gateway-runbooks/batch.md) |
+| Settings for your apps | [Integration recipes](usage/integration-recipes.md) |
 | Manage and tune the models from Claude or Cursor (MCP) | [MCP server](usage/mcp.md) |
 | Gateway security | [Nadir Gateway — Security](usage/nadir-gateway.md#security) |
-| Wake / idle / eviction | [Instance lifecycle](usage/instance-lifecycle.md) |
+| When a model starts, sleeps and stops | [Instance lifecycle](usage/instance-lifecycle.md) |
 | Try the models | [Playground](usage/playground.md) |
+| Give tools and skills to a model | [Tools and skills](usage/tools-and-skills.md) |
 | One model under several names, each with its own instructions | [Specialized models](usage/specialized-models.md) |
 | Conversations longer than the limit of a model | [Long conversations](usage/nadir-gateway.md#long-conversations) |
 | Hide personal data and secrets before a model reads them | [Protection rules](usage/protection-rules.md) |
