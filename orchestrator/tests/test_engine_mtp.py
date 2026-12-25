@@ -6,13 +6,17 @@ import inspect
 import logging
 import sys
 from types import ModuleType, SimpleNamespace
+from unittest.mock import MagicMock
 
+import mlx.core
+import numpy
 import pytest
 
 from orchestrator import engine_mtp
 from orchestrator.server_manager import _build_launch_command
 
-mx = pytest.importorskip("mlx.core")
+# Without MLX, as on Linux, conftest puts a mock in its place. For these arrays, numpy does the same work.
+mx = numpy if isinstance(mlx.core, MagicMock) else mlx.core
 
 pytestmark = pytest.mark.ticket("MLX-215")
 
@@ -62,6 +66,8 @@ class Batch:
 
 @pytest.fixture()
 def batch(monkeypatch):
+    monkeypatch.setattr(mlx, "core", mx)
+    monkeypatch.setitem(sys.modules, "mlx.core", mx)
     kind = type("MTPBatch", (Batch,), {"step": Batch.step})
     module = ModuleType("mlx_vlm.speculative.mtp")
     module.MTPBatch = kind
