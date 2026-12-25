@@ -132,7 +132,7 @@
             <ul>
                 {% for key, example in examples %}
                 <li class="setting border-t border-slate-200"><span class="min-w-0">{{ example.rule.title }}<span class="setting-help">{{ example.about }}</span>
-                    <span class="setting-help">{% with sample=example.sample %}{{ sample.0 }}<strong class="text-amber-900">{{ sample.1 }}</strong>{{ sample.2 }}{% endwith %}</span></span>
+                    <span class="setting-help">{% with sample=example.sample %}{{ sample.0 }}<strong>{{ sample.1 }}</strong>{{ sample.2 }}{% endwith %}</span></span>
                     <a href="?example={{ key }}#own" class="btn shrink-0" aria-label="Use the example {{ example.rule.title }}">Use…</a></li>
                 {% endfor %}
             </ul>
