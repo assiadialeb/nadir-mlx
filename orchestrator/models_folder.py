@@ -88,6 +88,14 @@ def unavailable_reason() -> str:
     return folder_problem()
 
 
+def free_bytes() -> int | None:
+    """Free space of the disk of the models."""
+    try:
+        return shutil.disk_usage(settings.MODELS_DIR).free
+    except OSError:
+        return None
+
+
 def assert_available() -> None:
     reason = unavailable_reason()
     if reason:

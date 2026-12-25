@@ -30,6 +30,7 @@ from orchestrator.huggingface_client import huggingface_get
 from orchestrator.model_support import hub_config, hub_support, installed_support, remember_configs
 from orchestrator.security_utils import sanitize_hf_search_query, validate_huggingface_api_url
 from orchestrator.mac_model_fit import (
+    MacHardwareProfile,
     enrich_hf_model_mac_fit,
     load_mac_hardware_profile,
 )
@@ -333,6 +334,7 @@ def fetch_hf_models(
     *,
     limit: int = HF_FETCH_LIMIT_DEFAULT,
     mlx_community: bool = False,
+    profile: MacHardwareProfile | None = None,
 ) -> list[dict[str, Any]]:
     """Search Hugging Face models, optionally limited to mlx-community.
 
@@ -359,7 +361,7 @@ def fetch_hf_models(
         record.repo_id: record
         for record in ModelDownload.objects.filter(repo_id__in=list(payload_by_repo))
     }
-    profile = load_mac_hardware_profile()
+    profile = profile or load_mac_hardware_profile()
     return [
         parse_hf_model_from_api(model_data, download_records, profile=profile)
         for model_data in payload_by_repo.values()

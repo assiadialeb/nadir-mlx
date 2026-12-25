@@ -1,11 +1,14 @@
 import os
+import logging
 import threading
+from collections.abc import Callable
 
 from huggingface_hub import snapshot_download
 from django.conf import settings
 
 from .first_model import start_if_first
 from .huggingface_client import download_error, huggingface_key
+from .instance_locks import USER_ACTION_SLOT_WAIT_SECONDS, download_lock, is_downloading
 from .models import ModelDownload
 from .models_folder import assert_available
 from .model_support import refuse_unknown_architecture
@@ -18,7 +21,18 @@ from .model_utils import (
 from .ui_selectors import infer_hf_model_capabilities, main_mode
 
 
-def _download_thread(repo_id: str, download_id: int) -> None:
+logger = logging.getLogger(__name__)
+
+
+def _download(repo_id: str, download_id: int, when_ready: Callable[[str], None] | None) -> None:
+    with download_lock(repo_id, wait_seconds=USER_ACTION_SLOT_WAIT_SECONDS) as is_mine:
+        if is_mine:
+            # A page can have found it without its lock, just before.
+            ModelDownload.objects.filter(pk=download_id).update(status="DOWNLOADING", error_message="")
+            _download_thread(repo_id, download_id, when_ready)
+
+
+def _download_thread(repo_id: str, download_id: int, when_ready: Callable[[str], None] | None = None) -> None:
     record = ModelDownload.objects.get(id=download_id)
     local_dir = record.local_path
 
@@ -49,7 +63,10 @@ def _download_thread(repo_id: str, download_id: int) -> None:
             record.error_message = download_error(exc, repo_id)
         record.save(update_fields=["status", "error_message"])
     if record.status == "COMPLETED":
-        start_if_first(get_folder_name(repo_id))
+        try:
+            (when_ready or start_if_first)(get_folder_name(repo_id))
+        except Exception:
+            logger.exception("%s is downloaded, but could not be added", repo_id)
 
 
 def _reject_folder_used_by_other_repo(repo_id: str, local_dir: str) -> None:
@@ -73,7 +90,8 @@ def _reject_folder_used_by_other_repo(repo_id: str, local_dir: str) -> None:
         )
 
 
-def start_model_download(repo_id: str) -> ModelDownload:
+def start_model_download(repo_id: str, when_ready: Callable[[str], None] | None = None) -> ModelDownload:
+    """``when_ready`` receives the folder, in place of the start of a first model."""
     validate_hf_repo_id(repo_id)
     assert_available()
     folder_name = get_folder_name(repo_id)
@@ -96,7 +114,7 @@ def start_model_download(repo_id: str) -> ModelDownload:
 
     record = ModelDownload.objects.filter(repo_id=repo_id).first()
     if record:
-        if record.status == "DOWNLOADING":
+        if record.status == "DOWNLOADING" and is_downloading(repo_id):
             return record
         record.status = "DOWNLOADING"
         record.error_message = ""
@@ -110,8 +128,8 @@ def start_model_download(repo_id: str) -> ModelDownload:
         )
 
     thread = threading.Thread(
-        target=_download_thread,
-        args=(repo_id, record.id),
+        target=_download,
+        args=(repo_id, record.id, when_ready),
         daemon=True,
     )
     thread.start()

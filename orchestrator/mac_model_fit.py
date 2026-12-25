@@ -298,6 +298,15 @@ def enrich_hf_model_mac_fit(
     return model
 
 
+def check_disk(models: list[dict[str, Any]], free: int | None) -> None:
+    """A model that fits the memory must also fit the disk (MLX-242)."""
+    for model in models:
+        is_there = model["download_status"] == "COMPLETED"
+        if free is None or is_there or model["mac_fit_tier"] == "too_large" or model["disk_size_bytes"] <= free:
+            continue
+        model.update(mac_fit_tier="too_large", mac_fit_label="Not enough free disk", interactive_recommendation_score=0)
+
+
 def hub_mac_profile_summary(profile: MacHardwareProfile | None = None) -> str:
     """One-line copy for the HF catalog header."""
     profile = profile or load_mac_hardware_profile()

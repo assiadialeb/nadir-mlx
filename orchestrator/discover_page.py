@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from orchestrator.mac_model_fit import hub_mac_profile_summary
+from orchestrator.mac_model_fit import MacHardwareProfile, hub_mac_profile_summary
 from orchestrator.model_rows import kind_choices, model_kind, model_modes
 from orchestrator.model_support import LABELS, NOT_SUPPORTED, not_supported_reason
 from orchestrator.ui_selectors import SORT_OPTIONS_HUB, format_disk_size, main_mode
@@ -12,16 +12,20 @@ from orchestrator.ui_selectors import SORT_OPTIONS_HUB, format_disk_size, main_m
 DEFAULT_SORT = "mac_recommended"
 
 
-def discover_context(models: list[dict[str, Any]]) -> dict[str, Any]:
+def discover_context(models: list[dict[str, Any]], where: str = "this Mac", profile: MacHardwareProfile | None = None) -> dict[str, Any]:
+    """``where``: the Mac that would have these models, with its profile when it is another one."""
+    for model in models:
+        model["mac_fit_label"] = model["mac_fit_label"].replace("this Mac", where)
     return {
-        "cards": [_card(model) for model in models],
-        "mac_summary": hub_mac_profile_summary(),
+        "cards": [_card(model, where) for model in models],
+        "where": where,
+        "mac_summary": hub_mac_profile_summary(profile),
         "sort_options": SORT_OPTIONS_HUB,
         "kind_choices": kind_choices(),
     }
 
 
-def _card(model: dict[str, Any]) -> dict[str, Any]:
+def _card(model: dict[str, Any], where: str) -> dict[str, Any]:
     size = int(model["disk_size_bytes"])
     size_label = format_disk_size(size) if size else ""
     note, is_warning = _note(model)
@@ -37,7 +41,7 @@ def _card(model: dict[str, Any]) -> dict[str, Any]:
         "size": size_label,
         "note": " · ".join(part for part in (note, size_label) if part),
         "is_warning": is_warning,
-        "facts": _facts(model, size_label),
+        "facts": _facts(model, size_label, where),
         "support": LABELS[model["support"]],
         "refusal": not_supported_reason(model["name"], model["config"]) if is_refused else "",
         "can_get": model["download_status"] in ("NOT_STARTED", "FAILED") and not is_refused,
@@ -53,11 +57,11 @@ def _note(model: dict[str, Any]) -> tuple[str, bool]:
     return model["mac_fit_label"], model["mac_fit_tier"] in ("tight", "too_large")
 
 
-def _facts(model: dict[str, Any], size_label: str) -> list[tuple[str, str]]:
+def _facts(model: dict[str, Any], size_label: str, where: str) -> list[tuple[str, str]]:
     kinds = [model_kind(mode, reads_images=model["reads_images"])["kind"] for mode in model_modes(model)]
     memory = model["mac_fit_footprint_label"] if model["mac_footprint_bytes"] else ""
     facts = (
-        ("This Mac", model["mac_fit_label"] or "Unknown"),
+        (f"{where[0].upper()}{where[1:]}", model["mac_fit_label"] or "Unknown"),
         ("Memory needed", f"About {memory}" if memory else "Unknown"),
         ("Download", f"About {size_label}" if size_label else "Unknown"),
         ("Support", LABELS[model["support"]]),
