@@ -560,9 +560,20 @@ def is_rerank_focused_model(model_path: os.PathLike[str] | str) -> bool:
     return "rerank" in architectures
 
 
+def rerank_engine(name: str, config: dict[str, Any]) -> Literal["jina", "qwen", ""]:
+    """How Nadir ranks with this model. Empty: it cannot."""
+    architectures = config.get("architectures") or []
+    if "JinaForRanking" in architectures:
+        return "jina"
+    # A chat model has the same architecture: only the name tells them apart.
+    is_qwen = "Qwen3ForCausalLM" in architectures and "qwen3-reranker" in name.lower()
+    return "qwen" if is_qwen else ""
+
+
 def supports_rerank_mode(model_path: os.PathLike[str] | str) -> bool:
-    """Return True when the model can be served with local-reranker (MLX backend)."""
-    return is_rerank_focused_model(model_path)
+    """Return True when Nadir can rank with the model."""
+    path = coerce_model_path(model_path)
+    return is_rerank_focused_model(path) and bool(rerank_engine(path.name, _read_model_config(path)))
 
 
 def supports_embedding_mode(model_path: os.PathLike[str] | str) -> bool:
@@ -626,7 +637,7 @@ def get_model_capabilities(folder_name: str) -> dict[str, bool]:
         and not tts_focused
         and not stt_focused,
         "supports_embedding": supports_embedding_mode(model_path),
-        "supports_rerank": supports_rerank_mode(model_path),
+        "supports_rerank": rerank_focused,
         "supports_image": supports_image_mode(model_path),
         "supports_tts": supports_tts_mode(model_path),
         "supports_stt": supports_stt_mode(model_path),

@@ -23,11 +23,12 @@ from orchestrator.model_utils import (
     get_model_type,
     model_reads_images,
     writes_text_only,
+    supports_rerank_mode,
 )
 from orchestrator.models import InferenceInstance, ModelDownload
 from orchestrator.registry_builder import infer_family_id
 from orchestrator.huggingface_client import huggingface_get
-from orchestrator.model_support import hub_config, hub_support, installed_support, remember_configs
+from orchestrator.model_support import CANNOT_RANK, hub_config, hub_support, installed_support, remember_configs
 from orchestrator.security_utils import sanitize_hf_search_query, validate_huggingface_api_url
 from orchestrator.mac_model_fit import (
     enrich_hf_model_mac_fit,
@@ -395,6 +396,8 @@ def list_installed_models() -> list[dict[str, Any]]:
         capabilities = get_model_capabilities(model_name)
         is_audio = capabilities["supports_tts"] or capabilities["supports_stt"]
         refusal = audio_refusal(get_model_path(model_name)) if is_audio else ""
+        if capabilities["supports_rerank"] and not supports_rerank_mode(get_model_path(model_name)):
+            refusal = CANNOT_RANK
         can_run = any(capabilities.values()) and not refusal
         models.append(
             {
