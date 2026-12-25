@@ -1,0 +1,100 @@
+"""Use fast generation (MTP) only while few requests run together (MLX-215).
+
+The accelerator of mlx-vlm proposes the next tokens of each request, one request after the other: with many, this takes longer than it gains.
+Here it then rests. The model goes on alone, with the same weights and in the same group, so the change is immediate in both directions.
+"""
+
+from __future__ import annotations
+
+import importlib
+import inspect
+import logging
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    import mlx.core as mx
+
+logger = logging.getLogger(__name__)
+
+FLAG = "mtp-rests-from"
+# From how many requests at once, for the families that were measured with an accelerator that rests.
+_RESTS_FROM = {"qwen4_vlm": 8}
+# What a resting accelerator did not read is kept in memory: about 20 KB for each token.
+_MOST_MISSED = 256
+_STEP = ["self", "budgets", "positions", "thinking_budget_criteria"]
+
+
+class _Resting:
+    """Stands for the accelerator of one request: proposes nothing, and notes what it will have to read."""
+
+    def __init__(self, draft: Any) -> None:
+        self.draft = draft
+        self.accept_lens: list[float] = []
+        self._missed: list[tuple[mx.array, int]] = []
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.draft, name)
+
+    def draft_block(self, _bonus: Any, _hidden: Any, _cache: Any, _size: int, _sampler: Any, dtype: Any, **_options: Any) -> mx.array:
+        import mlx.core as mx
+
+        return mx.zeros((1, 0), dtype=dtype)
+
+    def accept_verified_tokens(
+        self, hidden: mx.array, _proposed: Any, _accepted: int, tokens: list[int], *how: Any, **options: Any,
+    ) -> None:
+        self._missed.append((hidden[:, :1], tokens[-1]))
+        self._how = how, options
+        if len(self._missed) == _MOST_MISSED:
+            self.catch_up()
+
+    def set_shared_kv(self, *_given: Any, **_options: Any) -> None:
+        """Its place in the text is the one of the first token that it did not read."""
+
+    def catch_up(self) -> None:
+        """Read at once all that was missed."""
+        import mlx.core as mx
+
+        if self._missed:
+            hidden, tokens = zip(*self._missed, strict=True)
+            self._missed = []
+            how, options = self._how
+            before = mx.array([tokens[:-1]], dtype=how[1])
+            self.draft.accept_verified_tokens(
+                mx.concatenate(hidden, axis=1), before, len(tokens) - 1, [tokens[-1]], *how, **options,
+            )
+
+
+def flags(model_name: str, advanced: dict[str, Any]) -> dict[str, int | None]:
+    from orchestrator.model_registry import resolve_registry_family
+
+    is_fast = advanced.get("draft_kind") == "mtp"
+    return {FLAG: _RESTS_FROM.get(resolve_registry_family(model_name) or "") if is_fast else None}
+
+
+def install_in_mlx_vlm(rests_from: int) -> None:
+    try:
+        batch = importlib.import_module("mlx_vlm.speculative.mtp").MTPBatch
+        step = batch.step
+        if list(inspect.signature(step).parameters) != _STEP:
+            raise AttributeError("step")
+    except (ImportError, AttributeError):
+        logger.warning("Fast generation (MTP) stays on when many requests run together: this mlx-vlm works in another way.")
+        return
+
+    def _step(self: Any, *given: Any, **options: Any) -> Any:
+        is_crowded = len(self.rows) >= rests_from
+        for row in self.rows:
+            if is_crowded and not isinstance(row.draft, _Resting):
+                row.draft = _Resting(row.draft)
+            elif not is_crowded and isinstance(row.draft, _Resting):
+                row.rng.draft_call(row.draft.catch_up)
+                row.draft = row.draft.draft
+        size = self.block_size
+        self.block_size = 1 if is_crowded else size
+        try:
+            return step(self, *given, **options)
+        finally:
+            self.block_size = size
+
+    batch.step = _step

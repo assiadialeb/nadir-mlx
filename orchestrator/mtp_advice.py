@@ -7,6 +7,7 @@ not measured gets no advice. Nothing changes by itself: the Models page shows th
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -27,8 +28,8 @@ FEWEST_REQUESTS = 50
 # Below this, requests almost never meet: turning it on is safe.
 _ALONE = 1.2
 # From how many requests at the same time the fast generation was measured slower than the usual one.
-# Qwen4 is still faster with 4 requests, and slower with 8.
-_SLOWER_FROM = {"mistral5_vlm": 2.0, "qwen4_vlm": 8.0}
+# The accelerator of Qwen4 rests by itself when it is slower: see engine_mtp.
+_SLOWER_FROM = {"mistral5_vlm": 2.0, "qwen4_vlm": math.inf}
 _MTP_KEYS = ("draft_kind", "draft_model", "draft_block_size")
 
 TURN_ON = "on"
