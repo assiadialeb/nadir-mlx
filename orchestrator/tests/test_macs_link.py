@@ -237,6 +237,8 @@ def door(on, settings, monkeypatch):
 def linked(door):
     door.link = door.new_link(1)
     wait_for(lambda: is_open(door.port))
+    # It has read its identity when it answers: the test can be another Mac from now on.
+    ssl.get_server_certificate(("127.0.0.1", door.port), timeout=5)
     return door
 
 
@@ -275,7 +277,8 @@ def test_ac5_a_new_link_replaces_the_former_one(on, linked):
     new.certificate = on("tower")
     on("laptop")
     linked.link, looks = new, linked.looks
-    wait_for(lambda: linked.looks > looks + 3)  # The new port is open, with the certificate of the laptop.
+    wait_for(lambda: linked.looks > looks + 3)
+    ssl.get_server_certificate(("127.0.0.1", linked.port), timeout=5)  # The new port has the certificate of the laptop.
 
     def accepts(mac: str) -> bool:
         on(mac)

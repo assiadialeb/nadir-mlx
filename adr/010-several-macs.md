@@ -36,7 +36,7 @@ So a relay costs nothing that a user can see, and moving a long conversation to 
 
 The main Nadir prepares the request as for an engine of its own Mac: rules applied, name and instructions added. In the code, an engine of a helper is one more `GatewayTarget`, so chat, voice, images, search and the four API formats keep one path.
 
-- The helper opens one more port, **11382**, only while a link exists. It is a process of its own.
+- The helper opens one more port, **11382**, only while a link exists. Its gateway keeps it, so the requests of both Macs wait in one queue.
 - Through it, the main Nadir can read the state, and use the engines. Nothing else: no page, no setting, no start of a program. Images and sounds travel inside the request: the helper follows no path and no address.
 - The helper never calls the main Nadir after the link is made.
 
