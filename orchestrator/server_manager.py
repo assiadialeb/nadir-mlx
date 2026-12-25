@@ -16,6 +16,7 @@ from django.conf import settings
 from django.utils import timezone
 
 from mlx_orchestrator.paths import python_executable
+from orchestrator import engine_mtp
 from orchestrator.gateway.route_cache import clear_gateway_route_cache
 from orchestrator.lifecycle_selectors import is_on_demand_lifecycle
 from orchestrator.model_check import ask_after_start
@@ -585,6 +586,8 @@ def _build_launch_command(
         mode_args = _CLI_ARGS_BY_MODE.get(launch_mode)
         if mode_args is not None:
             _append_cli_args(command, mode_args(server_config, advanced))
+        if launch_mode == "MULTIMODAL":
+            _append_cli_args(command, engine_mtp.flags(model_name, advanced))
         return command
 
     _append_cli_args(command, _text_cli_args(server_config, advanced))

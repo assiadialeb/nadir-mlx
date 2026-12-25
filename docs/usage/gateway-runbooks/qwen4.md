@@ -60,7 +60,15 @@ With the fast generation, the log of the model says `Drafter ready; speculative 
 | 4 | 86 / **94** | 84 / **99** | 83 / **102** |
 | 8 | **145** / 111 | **140** / 129 | **151** / 135 |
 
-Keep it on for a few people or apps. Turn it off when about eight requests usually run together: Nadir tells you when your real use does not fit, see [Is it useful for you?](../draft-mtp-compatibility-matrix.md#is-it-useful-for-you) `Qwen4-35B-A3B` was not measured, and gets the same advice.
+From 8 requests together, the accelerator rests by itself, and works again when fewer run. You have nothing to choose: keep it on. The change is immediate, it concerns the answers in progress too, and their text stays the same.
+
+| Requests together | Without | With, before | With, now |
+|---|---|---|---|
+| 1 | 42 | 60 | **62** |
+| 4 | 98 | 114 | **114** |
+| 8 | **166** | 142 | 154 |
+
+Second measure, answers of 200 tokens, in tokens per second for all the requests together. `Qwen4-35B-A3B` was not measured, and works in the same way.
 
 To check on your Mac, run the same benchmark with and without the profile.
 

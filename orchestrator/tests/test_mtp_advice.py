@@ -115,9 +115,9 @@ def test_advises_only_when_the_setting_does_not_fit(fast, together, turn):
 
 @pytest.mark.ac("MLX-193:AC1")
 @pytest.mark.parametrize(("fast", "together", "turn"), [
-    (True, 4, None), (True, 8, "off"), (False, 1, "on"), (False, 4, None),
+    (True, 4, None), (True, 8, None), (False, 1, "on"), (False, 4, None),
 ])
-def test_qwen4_stays_faster_with_four_requests(monkeypatch, fast, together, turn):
+def test_qwen4_is_never_turned_off(monkeypatch, fast, together, turn):
     monkeypatch.setattr("orchestrator.perf_profiles.folder_includes_mtp", lambda name: True)
     server = _server(fast=fast, name="Qwen3.8-Flash-Next-4bit-mtp")
     _requests(server, 64, together)
