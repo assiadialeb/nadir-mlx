@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import ssl
 import time
 from collections.abc import AsyncIterator, Awaitable
@@ -41,6 +42,9 @@ _LOOK_SECONDS = 2.0
 _ANSWER_SECONDS = 3.0
 _MOST_FAILURES = 2
 _TRIES = 3
+_TRY_AGAIN_SECONDS = 30.0
+# The address in use is kept when another one is only a little faster.
+_FASTER = 0.8
 # The Mac or its network stopped. A Mac that is only slow is not replaced.
 _STOPPED = (httpx.NetworkError, httpx.RemoteProtocolError, httpx.ConnectTimeout)
 # The same, when a helper says it of its engine.
@@ -55,6 +59,8 @@ class _Helper:
     failures: int = 0
     answers: int = 0
     announced: Any = None
+    # When to measure its addresses again. The network card of a new cable can be ready after the first try (MLX-241).
+    measure_at: float = 0.0
     _waits: set[asyncio.Timeout] = field(default_factory=set)
 
     async def unless_it_stops(self, work: Awaitable[_Given]) -> _Given:
@@ -138,11 +144,14 @@ class _Call(httpx.AsyncByteStream):
         ))
         self._engine = seat.instance_id
         choice.remember(asked, seat.instance_id)
-        since, at_once = time.monotonic(), engine_load(seat.instance_id)
+        since, at_once, is_warm = time.monotonic(), engine_load(seat.instance_id), seat.instance_id in choice.warm
         answer = await self._send(found[seat.instance_id])
 
         def measure(size: int) -> None:
-            if answer.status_code == 200:
+            if answer.status_code != 200:
+                return
+            choice.warm.add(seat.instance_id)
+            if is_warm:
                 choice.measure(asked, seat.instance_id, time.monotonic() - since, size, at_once)
 
         self._measure = measure
@@ -328,15 +337,20 @@ async def _look_at(helper: _Helper) -> bool:
         helper.announced = state["engines"]
     changed = await _in_thread(_say_here, helper.link, True) or changed
     addresses = links.clean_addresses(state.get("addresses"))
-    return addresses != helper.link.addresses and await _move(helper, addresses) or changed
+    is_time = addresses != helper.link.addresses or time.monotonic() >= helper.measure_at
+    return is_time and await _move(helper, addresses) or changed
 
 
 async def _move(helper: _Helper, addresses: list[str]) -> bool:
     """Use the address that answers the fastest, for example a new cable. Says whether it is another one."""
-    times = await asyncio.gather(*(_time(helper, address) for address in addresses))
-    # A local name must be searched on the network at each connection: only when nothing else answers.
-    answered = [(address.endswith(".local"), time, address) for address, time in zip(addresses, times, strict=True) if time]
     former = helper.link.address
+    times = await asyncio.gather(*(_time(helper, address) for address in addresses))
+    helper.measure_at = time.monotonic() + _TRY_AGAIN_SECONDS if None in times else math.inf
+    # A local name must be searched on the network at each connection: only when nothing else answers.
+    answered = [
+        (address.endswith(".local"), seconds * (_FASTER if address == former else 1), address)
+        for address, seconds in zip(addresses, times, strict=True) if seconds is not None
+    ]
     address = min(answered)[2] if answered else former
     if (address, addresses) != (former, helper.link.addresses):
         link = MacLink.objects.filter(pk=helper.link.pk)

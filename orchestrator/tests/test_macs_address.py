@@ -90,6 +90,31 @@ async def test_ac2_a_new_cable_is_used_when_it_is_faster(two_macs, network):
 
 
 @pytest.mark.anyio
+@pytest.mark.ticket("MLX-241")
+@pytest.mark.ac("MLX-241:AC1")
+async def test_an_address_that_was_not_ready_is_tried_again(two_macs, network):
+    network.at, network.gives = {CABLE: 0.03}, [CABLE, NEW_CABLE]
+    assert (await look(two_macs)).address == CABLE
+    network.at[NEW_CABLE] = 0.0
+    assert (await look(two_macs)).address == CABLE  # Not at each look.
+    two_macs.helper.measure_at = 0
+    assert (await look(two_macs)).address == NEW_CABLE
+
+
+@pytest.mark.anyio
+@pytest.mark.ticket("MLX-241")
+@pytest.mark.ac("MLX-241:AC2")
+@pytest.mark.parametrize(("seconds", "used"), [(0.9, CABLE), (0.5, NEW_CABLE)])
+async def test_the_address_stays_for_a_small_difference(two_macs, network, monkeypatch, seconds, used):
+    async def time(_helper, address):
+        return {CABLE: 1.0, NEW_CABLE: seconds}[address]
+
+    monkeypatch.setattr(fleet_module, "_time", time)
+    network.gives = [CABLE, NEW_CABLE]
+    assert (await look(two_macs)).address == used
+
+
+@pytest.mark.anyio
 @pytest.mark.ac("AC3")
 async def test_ac3_the_answers_in_progress_end_at_the_former_address(two_macs, network):
     end = asyncio.Event()
