@@ -100,7 +100,7 @@ class PricedName:
 def names_to_price() -> list[PricedName]:
     """Each model, followed by its other names."""
     names = []
-    for instance in InferenceInstance.objects.order_by("model_name"):
+    for instance in InferenceInstance.named().order_by("model_name"):
         aliases = instance_gateway_aliases(instance)
         units = _UNITS_OF_MODES.get(instance.launch_mode, _TEXT)
         names += [PricedName(name, aliases[0], units) for name in aliases]

@@ -28,6 +28,7 @@ from orchestrator.lifecycle_selectors import (
     speculative_wake_enabled,
     warmup_on_load_enabled,
 )
+from orchestrator.macs.links import base_url
 from orchestrator.model_check import capabilities, read_checks
 from orchestrator.model_utils import instance_reads_images
 from orchestrator.models import InferenceInstance
@@ -81,8 +82,10 @@ def _has_accelerator(instance: InferenceInstance) -> bool:
 def _identity(instance: InferenceInstance, name: str) -> Identity | None:
     if instance.launch_mode not in CHAT_MODES:
         return None
-    others = normalize_gateway_aliases_list((instance.server_config or {}).get("gateway_aliases"), primary_alias=name)
-    return identity_of(instance.model_name, name, tuple(others))
+    others = tuple(normalize_gateway_aliases_list((instance.server_config or {}).get("gateway_aliases"), primary_alias=name))
+    if instance.mac_id:
+        return Identity(name, others, tuple(instance.facts["real_names"]), instance.facts["has_system_role"])
+    return identity_of(instance.model_name, name, others)
 
 
 def target_for_name(target: GatewayTarget, instance: InferenceInstance, name: str) -> GatewayTarget:
@@ -111,7 +114,7 @@ def _gateway_target_from_instance(instance: InferenceInstance) -> GatewayTarget:
         api_path=api_path,
         max_concurrent_upstream=_instance_max_concurrent_upstream(instance),
         decode_concurrency=_instance_decode_concurrency(instance),
-        reasoning_levels=reasoning_levels(instance.model_name) if instance.launch_mode == "MULTIMODAL" else (),
+        reasoning_levels=_levels(instance),
         reasoning_level=str((instance.server_config or {}).get("reasoning_effort") or ""),
         has_accelerator=_has_accelerator(instance),
         reads_images=_reads_images(instance),
@@ -121,11 +124,27 @@ def _gateway_target_from_instance(instance: InferenceInstance) -> GatewayTarget:
     )
 
 
+def on_helper(target: GatewayTarget, row: InferenceInstance) -> GatewayTarget:
+    """The same model, with the engine of a helper."""
+    return replace(
+        target, helper=f"{base_url(row.mac.address, row.mac.port)}/engines/{row.elsewhere['id']}",
+        has_accelerator=_has_accelerator(row), reads_images=_reads_images(row),
+    )
+
+
+def _levels(instance: InferenceInstance) -> tuple[str, ...]:
+    if instance.mac_id:
+        return tuple(instance.facts["reasoning_levels"])
+    return reasoning_levels(instance.model_name) if instance.launch_mode == "MULTIMODAL" else ()
+
+
 def _reads_images(instance: InferenceInstance) -> bool:
     return instance.launch_mode != "MULTIMODAL" or instance_reads_images(instance)
 
 
-def _nadir_model_metadata(instance: InferenceInstance, checks: dict[str, dict[str, Any]]) -> dict[str, object]:
+def _nadir_model_metadata(
+    instance: InferenceInstance, checks: dict[str, dict[str, Any]], status: str,
+) -> dict[str, object]:
     config = instance.server_config or {}
     can_do = capabilities(instance, checks)
     return {
@@ -134,7 +153,7 @@ def _nadir_model_metadata(instance: InferenceInstance, checks: dict[str, dict[st
         "nadir": {
             "reads_images": instance_reads_images(instance),
             "lifecycle_mode": get_lifecycle_mode(instance.server_config),
-            "status": instance.status.lower(),
+            "status": status.lower(),
             "idle_minutes": get_idle_minutes(instance.server_config),
             "pinned": is_pinned_lifecycle(instance.server_config),
             "warmup_on_load": warmup_on_load_enabled(instance.server_config),
@@ -158,10 +177,12 @@ def _register_running_aliases(
     running_targets: dict[str, GatewayTarget],
     instance: InferenceInstance,
 ) -> None:
-    if instance.status != "RUNNING":
+    engines = instance.engines_of_helpers() if instance.mac_id else []
+    if not engines and (instance.status != "RUNNING" or instance.mac_id):
         return
     try:
         base_target = _gateway_target_from_instance(instance)
+        base_target = on_helper(base_target, engines[0]) if engines else base_target
     except GatewayRouteError:
         return
     for alias in instance_gateway_aliases(instance):
@@ -177,8 +198,9 @@ def _append_model_entry(
     instance: InferenceInstance,
     created_at: int,
     checks: dict[str, dict[str, Any]],
+    status: str,
 ) -> None:
-    metadata = _nadir_model_metadata(instance, checks)
+    metadata = _nadir_model_metadata(instance, checks, status)
     for alias in instance_gateway_aliases(instance):
         alias_key = alias.casefold()
         if alias_key in seen_model_aliases:
@@ -195,6 +217,12 @@ def _append_model_entry(
         )
 
 
+def _ready_on_helpers() -> set[int]:
+    """The models that a helper has in memory."""
+    rows = InferenceInstance.anywhere.filter(mac__is_here=True, problem="", status="RUNNING")
+    return {same_as or pk for pk, same_as in rows.values_list("pk", "same_as")}
+
+
 def build_route_snapshot_from_db() -> RouteCacheSnapshot:
     """Load all gateway routing data from the database in one pass."""
     running_targets: dict[str, GatewayTarget] = {}
@@ -208,9 +236,10 @@ def build_route_snapshot_from_db() -> RouteCacheSnapshot:
         _record_alias_status(alias_status, instance)
         _register_running_aliases(running_targets, instance)
 
-    checks = read_checks()
+    checks, on_helpers = read_checks(), _ready_on_helpers()
     for instance in sorted(instances, key=lambda row: row.model_name):
-        _append_model_entry(model_entries, seen_model_aliases, instance, created_at, checks)
+        status = "RUNNING" if instance.pk in on_helpers else "STOPPED" if instance.mac_id else instance.status
+        _append_model_entry(model_entries, seen_model_aliases, instance, created_at, checks, status)
 
     return RouteCacheSnapshot(
         built_at=time.monotonic(),

@@ -25,7 +25,12 @@ class ModelDownload(models.Model):
         return f"{self.repo_id} ({self.status})"
 
 
-class _WithoutStandIns(models.Manager):
+class _OfThisMac(models.Manager):
+    def get_queryset(self):
+        return super().get_queryset().filter(mac__isnull=True)
+
+
+class _WithoutStandIns(_OfThisMac):
     def get_queryset(self):
         return super().get_queryset().filter(stand_in_for__isnull=True)
 
@@ -100,16 +105,43 @@ class InferenceInstance(models.Model):
         help_text="Takes the requests of this row while its model is replaced (MLX-223).",
     )
 
+    # A model of a helper (MLX-226). Only ``anywhere`` and the two lists below give these rows.
+    mac = models.ForeignKey("MacLink", null=True, blank=True, on_delete=models.CASCADE, related_name="engines")
+    # Its number there, the facts that need its files, and the names that it had here.
+    elsewhere = models.JSONField(default=dict, blank=True)
+    # The first Mac that had the same model: this row is one more engine for its names.
+    same_as = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL, related_name="twins")
+    problem = models.TextField(blank=True, default="")
+
     objects = _WithoutStandIns()
-    every = models.Manager()
+    every = _OfThisMac()
+    anywhere = models.Manager()
 
     @classmethod
     def answering(cls):
         """The rows that the gateway can use. A stand-in counts from its first answer until its row runs the same model."""
         is_replaced = models.Q(stand_in_for__status="RUNNING", stand_in_for__model_name=models.F("model_name"))
-        return cls.every.filter(
+        return cls._with_names().filter(
             models.Q(stand_in_for__isnull=True) | models.Q(status="RUNNING") & ~is_replaced
         )
+
+    @classmethod
+    def named(cls):
+        """The models whose names the apps can ask for, on every Mac."""
+        return cls._with_names().filter(stand_in_for__isnull=True)
+
+    @classmethod
+    def _with_names(cls):
+        return cls.anywhere.filter(models.Q(mac__isnull=True) | models.Q(same_as__isnull=True, problem=""))
+
+    def engines_of_helpers(self):
+        """The helpers that answer now with this model, those that have it in memory first."""
+        rows = InferenceInstance.anywhere.filter(models.Q(pk=self.pk) | models.Q(same_as=self), mac__is_here=True, problem="")
+        return sorted(rows.select_related("mac"), key=lambda row: row.status != "RUNNING")
+
+    @property
+    def facts(self):
+        return self.elsewhere["facts"]
 
     def __str__(self):
         return f"{self.model_name} on port {self.port} ({self.launch_mode}, PID: {self.pid})"
@@ -555,6 +587,8 @@ class MacLink(models.Model):
     certificate = models.TextField()
     # On a helper: the main Mac has used the link.
     is_accepted = models.BooleanField(default=False)
+    # A helper that answers now.
+    is_here = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

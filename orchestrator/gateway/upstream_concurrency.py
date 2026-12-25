@@ -158,6 +158,9 @@ async def upstream_concurrency_slot(target: GatewayTarget) -> AsyncIterator[None
     """Acquire global + instance slots atomically; wait in queue until timeout."""
     from orchestrator.gateway.request_timing import get_active_collector
 
+    if target.helper:
+        yield  # It waits in the queue of its Mac.
+        return
     collector = get_active_collector()
     priority: RequestPriority = current_request_priority()
     instance_limit = resolve_max_concurrent_upstream(target)

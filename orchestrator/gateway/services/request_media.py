@@ -32,22 +32,22 @@ _OWN_LINK = re.compile(rf"https?://[^/?#]+{IMAGE_FILES_PATH}/([a-f0-9]{{32}})")
 _WHERE = "put the image in the request (data:image/png;base64,…), or give a public web address."
 
 
-async def with_media_inside(chat: dict[str, Any]) -> dict[str, Any]:
-    """The same chat, without any place to open. Raises a 400 for the others."""
+async def with_media_inside(chat: dict[str, Any], *, may_fetch: bool = True) -> dict[str, Any]:
+    """The same chat, without any place to open. Raises a 400 for the others, and without ``may_fetch`` for any place."""
     messages = chat.get("messages")
     if not isinstance(messages, list):
         return chat
-    downloads = _Downloads()
+    downloads = _Downloads() if may_fetch else None
     return {**chat, "messages": [await _message(message, downloads) for message in messages]}
 
 
-async def _message(message: Any, downloads: _Downloads) -> Any:
+async def _message(message: Any, downloads: _Downloads | None) -> Any:
     if not isinstance(message, dict) or not isinstance(message.get("content"), list):
         return message
     return {**message, "content": [await _part(part, downloads) for part in message["content"]]}
 
 
-async def _part(part: Any, downloads: _Downloads) -> Any:
+async def _part(part: Any, downloads: _Downloads | None) -> Any:
     kind = part.get("type") if isinstance(part, dict) else None
     if kind in _IMAGES:
         value = part.get("image_url")
@@ -61,11 +61,13 @@ async def _part(part: Any, downloads: _Downloads) -> Any:
     return part
 
 
-async def _image(address: Any, downloads: _Downloads) -> str:
+async def _image(address: Any, downloads: _Downloads | None) -> str:
     if not isinstance(address, str):
         raise refuse("messages", _WHERE)
     if address.startswith("data:image/"):
         return address
+    if downloads is None:
+        raise refuse("messages", _WHERE)
     if own := _OWN_LINK.fullmatch(address):
         return await run_in_threadpool(_own_image, own[1])
     if address.startswith(("http://", "https://")):

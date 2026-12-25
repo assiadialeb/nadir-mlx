@@ -161,6 +161,8 @@ def validate_instance_gateway_aliases(
 
 def find_instance_by_gateway_alias(alias: str) -> InferenceInstance | None:
     """Resolve a gateway alias to a stored inference instance."""
+    from django.db.models import F
+
     from orchestrator.models import InferenceInstance
 
     normalized = normalize_gateway_alias(alias)
@@ -168,7 +170,7 @@ def find_instance_by_gateway_alias(alias: str) -> InferenceInstance | None:
         return None
     alias_key = normalized.casefold()
 
-    for instance in InferenceInstance.answering().order_by("-created_at"):
+    for instance in InferenceInstance.answering().order_by(F("mac_id").asc(nulls_first=True), "-created_at"):
         for existing_alias in instance_gateway_aliases(instance):
             if existing_alias.casefold() == alias_key:
                 return instance

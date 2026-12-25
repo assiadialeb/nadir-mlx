@@ -20,6 +20,7 @@ LaunchMode = Literal[
 
 CHAT_COMPLETIONS_PATH = "/v1/chat/completions"
 COMPLETIONS_PATH = "/v1/completions"
+COUNT_TOKENS_PATH = "/v1/messages/count_tokens"
 EMBEDDINGS_PATH = "/v1/embeddings"
 RERANK_PATH = "/v1/rerank"
 IMAGES_PATH = "/v1/images/generations"
@@ -90,6 +91,8 @@ class GatewayTarget:
     summarize: bool = False
     # Who the model says that it is. Only for a model that chats.
     identity: Identity | None = None
+    # The address of this engine on a helper (MLX-226). Empty on this Mac.
+    helper: str = ""
 
     @property
     def rules(self) -> tuple[str, ...]:
@@ -103,7 +106,7 @@ class GatewayTarget:
 
     @property
     def base_url(self) -> str:
-        return f"http://{self.host}:{self.port}"
+        return self.helper or f"http://{self.host}:{self.port}"
 
     @property
     def upstream_url(self) -> str:

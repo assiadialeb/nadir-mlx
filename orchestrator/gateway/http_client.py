@@ -13,6 +13,7 @@ from fastapi import FastAPI
 from starlette.concurrency import run_in_threadpool
 
 from orchestrator.env_utils import env_float
+from orchestrator.macs.fleet import fleet
 from orchestrator.macs.server import keep_the_door
 from orchestrator.usage import close_register
 
@@ -38,14 +39,14 @@ def _client_timeout() -> httpx.Timeout:
 def get_http_client() -> httpx.AsyncClient:
     """Return the process-wide client, creating one on demand for tests."""
     if _shared.client is None or _shared.client.is_closed:
-        _shared.client = httpx.AsyncClient(timeout=_client_timeout())
+        _shared.client = httpx.AsyncClient(timeout=_client_timeout(), mounts={"https://": fleet})
     return _shared.client
 
 
 def startup_http_client() -> None:
     """Create the shared upstream HTTP client."""
     if _shared.client is None or _shared.client.is_closed:
-        _shared.client = httpx.AsyncClient(timeout=_client_timeout())
+        _shared.client = httpx.AsyncClient(timeout=_client_timeout(), mounts={"https://": fleet})
 
 
 async def shutdown_http_client() -> None:
@@ -59,12 +60,13 @@ async def shutdown_http_client() -> None:
 async def gateway_lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """FastAPI lifespan hook that owns the shared httpx client."""
     startup_http_client()
-    link = asyncio.create_task(keep_the_door())
+    macs = [asyncio.create_task(work) for work in (keep_the_door(), fleet.follow())]
     try:
         yield
     finally:
-        link.cancel()
-        with suppress(asyncio.CancelledError):
-            await link
+        for work in macs:
+            work.cancel()
+            with suppress(asyncio.CancelledError):
+                await work
         await shutdown_http_client()
         await run_in_threadpool(close_register)

@@ -70,7 +70,8 @@ Only the main Mac writes in it, as today, so **several Macs do not need PostgreS
 ### 6. One name, one model
 
 - The helper announces each model: its files, its kind, its engine settings and its state.
-- The main Nadir decides its names, specialized models, instructions, rules and prices. A model that only a helper has is closed to all the groups until the administrator opens it.
+- The main Nadir decides the rules, the prices and the groups. A model that only a helper has is closed to all the groups until the administrator opens it.
+- The names, instructions and specialized models of a model that only a helper has are written there, with its settings. When both Macs have it, those of the main Mac are used.
 - Two Macs share a name only when the model is the same: same configuration, conversation template and weight files (names, sizes and headers), and same settings that change an answer. Otherwise the administrator sees the difference, and the name stays with the Mac that had it first.
 - The clients never see which Mac answers, nor the real model (MLX-210).
 
@@ -125,5 +126,6 @@ The helper does not apply the rules again. It would need the rules and the value
 - `cryptography` comes with `mlx-vlm` today: it becomes a direct and pinned dependency.
 - macOS can ask to accept incoming connections on the helper.
 - A cable is advised between the Macs. When a helper has several addresses, the fastest is used.
-- To solve in MLX-226: the link to a created image points to a file of the Mac that made it.
+- An image made by a helper travels inside its answer. The main Mac keeps it, and gives the link.
+- A long conversation is not summarized when only a helper has the model: the main Mac would need its files.
 - Second human review for MLX-225 and MLX-226.

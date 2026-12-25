@@ -38,7 +38,7 @@ def _model_rows(connection: Connection | None) -> list[dict[str, Any]]:
             "id": instance.pk, "special": special, "name": special or instance_gateway_alias(instance),
             "has_texts": monitoring_names.sends_texts(instance.pk, special, connection.url, connection.id),
         }
-        for instance in InferenceInstance.objects.filter(launch_mode__in=CHAT_MODES).order_by("model_name", "port")
+        for instance in InferenceInstance.named().filter(launch_mode__in=CHAT_MODES).order_by("model_name", "port")
         for special in ("", *specialized_names(instance.server_config))
     ]
 
@@ -172,7 +172,7 @@ def turn_view(request: HttpRequest) -> HttpResponse:
 @require_POST
 def texts_view(request: HttpRequest, instance_id: int) -> HttpResponse:
     """Send the texts of one name, or only its measures. It applies to the next request."""
-    instance = get_object_or_404(InferenceInstance, id=instance_id)
+    instance = get_object_or_404(InferenceInstance.named(), id=instance_id)
     tool_id = _tool_id(request.POST)
     connection, is_on = monitoring.saved_connection(tool_id), request.POST.get("is_on") == "true"
     special = request.POST.get("special", "")

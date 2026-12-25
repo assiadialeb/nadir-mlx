@@ -38,7 +38,7 @@ from orchestrator.gateway.protocol.anthropic_translate import (
 )
 from orchestrator.gateway.protocol.chat_sse import ToolCallAccumulator, is_keep_alive, parse_chat_sse_line
 from orchestrator.gateway.route_cache import get_route_snapshot
-from orchestrator.gateway.router import GatewayTarget
+from orchestrator.gateway.router import COUNT_TOKENS_PATH, GatewayTarget
 from orchestrator.gateway.services.chat_proxy import validate_chat_target
 from orchestrator.gateway.services.http_proxy import (
     forward_request_headers,
@@ -48,7 +48,6 @@ from orchestrator.gateway.services.http_proxy import (
 from orchestrator.gateway.services.protected_chat import ask_model
 from orchestrator.gateway.thinking_control import kwargs_from_anthropic
 
-COUNT_TOKENS_PATH = "/v1/messages/count_tokens"
 _COUNTED_FIELDS = ("messages", "system", "tools", "tool_choice", "max_tokens")
 _COUNT_TIMEOUT_SECONDS = 10.0
 
@@ -124,21 +123,22 @@ def _with_instructions(body: dict[str, Any], instructions: str) -> dict[str, Any
     return {**body, "system": [{"type": "text", "text": instructions}, *blocks]}
 
 
-def _has_image_address(content: Any) -> bool:
+def has_image_address(content: Any) -> bool:
     """Whether an image is given by its address, at any depth: a tool can give one too."""
     if isinstance(content, list):
-        return any(map(_has_image_address, content))
+        return any(map(has_image_address, content))
     if not isinstance(content, dict):
         return False
-    if content.get("type") == "image":
-        return content["source"]["type"] != "base64"
-    return _has_image_address(content.get("content"))
+    source = content.get("source")
+    if content.get("type") == "image" and not (isinstance(source, dict) and source.get("type") == "base64"):
+        return True
+    return any(map(has_image_address, content.values()))
 
 
 async def _count_with_the_model(target: GatewayTarget, body: dict[str, Any], headers: Any) -> int | None:
     readable = readable_request(body)
     # The engine would open the address of an image itself (MLX-237): then the guess is enough.
-    if _has_image_address(readable["messages"]):
+    if has_image_address(readable["messages"]):
         return None
     request = {field: readable[field] for field in _COUNTED_FIELDS if readable.get(field) is not None}
     request["model"] = target.upstream_model

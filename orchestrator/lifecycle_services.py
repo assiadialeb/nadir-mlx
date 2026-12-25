@@ -225,6 +225,30 @@ def instance_activity_at(instance: InferenceInstance) -> datetime:
     return instance.created_at
 
 
+def make_ready(instance: InferenceInstance, alias: str) -> GatewayTarget:
+    """The engine that answers for this model: on this Mac, on a helper, or here after a wake."""
+    if not instance.mac_id:
+        instance.refresh_from_db()
+        if _instance_is_ready(instance):
+            return _gateway_target_from_instance(instance)
+    if on_a_helper := _on_a_helper(instance):
+        return on_a_helper
+    if instance.mac_id:
+        raise _route_error_unavailable(alias)  # Its Mac does not answer.
+    with _wake_lock_for_alias(alias):
+        return _ensure_under_wake_lock(instance, alias)
+
+
+def _on_a_helper(instance: InferenceInstance) -> GatewayTarget | None:
+    from orchestrator.gateway.selectors import on_helper
+
+    rows = instance.engines_of_helpers()
+    if not instance.mac_id and is_on_demand_lifecycle(instance.server_config):
+        rows = [row for row in rows if row.status == "RUNNING"]
+    # Its Mac wakes it when it sleeps.
+    return on_helper(_gateway_target_from_instance(instance), rows[0]) if rows else None
+
+
 def ensure_instance_ready(alias: str) -> GatewayTarget:
     """Wake on_demand instances when needed and return a routable gateway target."""
     from orchestrator.gateway.selectors import target_for_name
@@ -241,12 +265,7 @@ def ensure_instance_ready(alias: str) -> GatewayTarget:
     if instance is None:
         raise unknown_model(cleaned)
 
-    instance.refresh_from_db()
-    if _instance_is_ready(instance):
-        target = _gateway_target_from_instance(instance)
-    else:
-        with _wake_lock_for_alias(cleaned):
-            target = _ensure_under_wake_lock(instance, cleaned)
+    target = make_ready(instance, cleaned)
     special = find_specialized(instance.server_config, cleaned)
     return target_for_name(target, instance, special.name) if special else target
 

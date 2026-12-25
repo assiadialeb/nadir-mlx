@@ -361,6 +361,8 @@ def model_reads_images(model_name: str) -> bool:
 
 def instance_reads_images(instance: Any) -> bool:
     """Return True for a server that can answer about an image."""
+    if instance.mac_id:
+        return bool(instance.facts["reads_images"])
     return instance.launch_mode == "MULTIMODAL" and model_reads_images(instance.model_name)
 
 

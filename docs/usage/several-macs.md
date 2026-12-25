@@ -14,6 +14,21 @@ macOS can ask two questions: to accept incoming connections, and to find devices
 - With the same link number, two versions of Nadir work together. Otherwise, the page says which Mac to update.
 - A backup does not contain the links. After an import, link the Macs again.
 
+## Use the models of a helper
+
+Nothing changes in your apps: same address, same keys. The models of the helpers join those of the main Mac, and **Other Macs** shows the state of each one.
+
+- **A model that only a helper has** is closed to all the groups. Open it for a group in **Settings**, then **People**, like any other. Its protection rules and its price are also chosen on the main Mac.
+- **Its names and its instructions** are written on the helper, with its settings. So are its specialized models.
+- **A model on both Macs** has one line in the list, and the main Mac decides everything about it. Its files and the settings that change an answer must be the same.
+- **The same name for two different models**: the first Mac keeps it. The other model is not used, and the page says what differs. Rename it, or give both the same files and settings.
+
+A model that sleeps on a helper wakes with the first question. The helper keeps its own page and its own address: the questions of both sides wait in the same queue.
+
+The usage is counted once, on the main Mac. The helper writes nothing about these questions, and the created images are kept on the main Mac. Your apps never see which Mac answers.
+
+A long conversation is not summarized when only a helper has the model.
+
 ## End a link
 
 Choose **End the Link** on either Mac. The helper closes its port, and the answers in progress stop. When the helper ends the link, the main Mac says that it does not answer: end the link there too.

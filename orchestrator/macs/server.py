@@ -17,9 +17,11 @@ import uvicorn
 from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.db import DatabaseError
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from starlette.responses import Response
 
 from orchestrator.macs import links
+from orchestrator.macs.engines import my_engines
 from orchestrator.macs.identity import LinkError, tls
 from orchestrator.models import MacLink
 
@@ -35,7 +37,13 @@ def create_app(link_id: int) -> FastAPI:
     @app.get("/state")
     def state() -> dict[str, Any]:
         MacLink.objects.filter(pk=link_id, is_accepted=False).update(is_accepted=True)
-        return links.about_me()
+        return {**links.about_me(), "engines": my_engines()}
+
+    @app.post("/engines/{number}/{path:path}")
+    async def use(number: int, path: str, request: Request) -> Response:
+        from orchestrator.macs.engine_door import use_engine  # It needs the gateway, that needs this file.
+
+        return await use_engine(number, f"/{path}", request)
 
     @app.delete("/link")
     def end() -> dict[str, bool]:
