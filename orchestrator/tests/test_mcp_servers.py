@@ -26,7 +26,7 @@ from orchestrator.tests.test_settings_page import FakeKeychain
 
 pytestmark = [pytest.mark.ticket("MLX-173"), pytest.mark.django_db(transaction=True)]
 
-PAGE = "/playground/servers/"
+PAGE = "/tools/"
 KEY = "secret-of-the-notes"
 PROGRAM = '''
 import os, sys, time
@@ -125,7 +125,8 @@ def keep(name: str = "notes", **changes) -> None:
         Tool.model_validate({"name": "read", "description": "Reads.", "inputSchema": {}, "annotations": {"readOnlyHint": True}}),
         Tool.model_validate({"name": "odd name!", "inputSchema": {}, "annotations": {"destructiveHint": True}}),
     )
-    server = mcp_servers.Server(name, **{"address": "https://example.com/mcp", "tools": tools, **changes})
+    allowed = tuple(tool.name for tool in tools)
+    server = mcp_servers.Server(name, **{"address": "https://example.com/mcp", "tools": tools, "allowed": allowed, **changes})
     mcp_servers._write([*mcp_servers.all_servers(), server])
 
 
@@ -315,8 +316,9 @@ def test_the_tools_only_change_when_the_user_checks(page, monkeypatch) -> None:
 
 @pytest.mark.ac("MLX-173:AC8")
 def test_a_server_is_turned_off_then_removed(page, keychain, monkeypatch) -> None:
-    monkeypatch.setattr(mcp_link, "list_tools", lambda *_all: [])
+    monkeypatch.setattr(mcp_link, "list_tools", lambda *_all: [Tool(name="read", inputSchema={})])
     add(page, address="https://example.com/mcp", key=KEY)
+    page.post(f"{PAGE}notes/allow/", {"tool": "read"})
     talker = make_model("talker")
     assert 'value="notes"' in page.get("/playground/").content.decode()
     page.post(f"{PAGE}notes/switch/")
@@ -412,3 +414,107 @@ def test_a_key_that_cannot_be_read_stops_the_action(page, keychain) -> None:
     keep(keys=("Authorization",))
     result = run(page, make_model("talker"), "notes__read", servers=["notes"], agreed=True)[1]
     assert "cannot be read in the Keychain" in result["error"]
+
+
+# --- The page, and the tools that the administrator allows ---
+
+
+def tool(name: str, reads: bool | None = None, **more) -> Tool:
+    hints = {} if reads is None else {"annotations": {"readOnlyHint": reads}}
+    return Tool.model_validate({"name": name, "inputSchema": {}, **hints, **more})
+
+
+@pytest.fixture
+def offered(page, monkeypatch):
+    """A server that has just been added. Gives a way to change its tools."""
+    given = [tool("read", True), tool("write", False), tool("silent")]
+    monkeypatch.setattr(mcp_link, "list_tools", lambda *_all: list(given))
+    assert "Now choose the tools" in add(page, address="https://example.com/mcp").content.decode()
+    return given
+
+
+@pytest.mark.ticket("MLX-252")
+@pytest.mark.ac("MLX-252:AC1")
+@pytest.mark.ac("MLX-252:AC2")
+@pytest.mark.ac("MLX-252:AC3")
+def test_the_page_is_in_the_menu_and_the_former_addresses_lead_to_it(page) -> None:
+    playground = page.get("/playground/").content.decode()
+    assert 'title="Tools and Skills"' in playground
+    assert 'href="/tools/"' in playground
+    assert 'href="/skills/"' in playground
+    for address in ("/tools/", "/skills/"):
+        html = page.get(address).content.decode()
+        assert f'<a href="{address}" class="btn" aria-current="page">' in html
+    assert page.get("/playground/servers/").url == "/tools/"
+    assert page.get("/playground/skills/").url == "/skills/"
+
+
+@pytest.mark.ticket("MLX-252")
+@pytest.mark.ac("MLX-252:AC4")
+@pytest.mark.ac("MLX-252:AC5")
+def test_a_new_server_shows_two_groups_and_allows_nothing(page, offered) -> None:
+    added = mcp_servers.get_server("notes")
+    assert added.allowed == ()
+    assert added.tokens == 0
+    assert [(title, [tool.name for tool in tools]) for title, tools in added.groups] == [
+        ("Only read", ["read"]), ("Can change something", ["write", "silent"]),
+    ]
+    html = page.get(PAGE).content.decode()
+    assert "No tool allowed" in html
+    assert 'value="read" checked' not in html
+    page.post(f"{PAGE}notes/allow/", {"tool": ["read", "silent", "unknown"]})
+    assert mcp_servers.get_server("notes").allowed == ("read", "silent")
+    html = page.get(PAGE).content.decode()
+    assert "2 of 3 tools allowed" in html
+    assert 'value="read" checked' in html
+    assert 'value="write" checked' not in html
+
+
+@pytest.mark.ticket("MLX-252")
+@pytest.mark.ac("MLX-252:AC6")
+def test_a_tool_that_is_off_is_neither_shown_nor_run(page, offered, monkeypatch) -> None:
+    monkeypatch.setattr(mcp_link, "call_tool", lambda *_call: ("done", False))
+    talker = make_model("talker")
+    assert 'value="notes"' not in page.get("/playground/").content.decode()
+    assert "no allowed tool" in send(page, talker, messages=HELLO, servers=["notes"])[1][0]["error"]
+    page.post(f"{PAGE}notes/allow/", {"tool": "read"})
+    assert 'value="notes"' in page.get("/playground/").content.decode()
+    with one_answer(asks_for(("notes__write", "{}"))) as asked:
+        _status, events = send(page, talker, messages=HELLO, servers=["notes"])
+    assert [item["function"]["name"] for item in json.loads(asked[0].content)["tools"]] == ["notes__read"]
+    assert not events[-1]["calls"][0]["asks"]
+    assert "no tool named" in run(page, talker, "notes__write", servers=["notes"], agreed=True)[1]["error"]
+    assert run(page, talker, "notes__read", servers=["notes"], agreed=True)[1] == {"text": "done"}
+
+
+@pytest.mark.ticket("MLX-252")
+@pytest.mark.ac("MLX-252:AC7")
+def test_a_check_never_allows_more(page, offered) -> None:
+    page.post(f"{PAGE}notes/allow/", {"tool": ["read", "write", "silent"]})
+    offered[:] = [tool("read", False), tool("write", False, description="Writes."), tool("new", True)]
+    html = page.post(f"{PAGE}notes/check/", follow=True).content.decode()
+    assert "New or changed: read, write, new." in html
+    assert "Turned off, because they can now change something: read." in html
+    assert mcp_servers.get_server("notes").allowed == ("write",)
+    # A tool that comes back is not allowed by what was chosen before.
+    offered.append(tool("silent"))
+    assert "Turned off" not in page.post(f"{PAGE}notes/check/", follow=True).content.decode()
+    assert mcp_servers.get_server("notes").allowed == ("write",)
+
+
+@pytest.mark.ticket("MLX-252")
+@pytest.mark.ac("MLX-252:AC3")
+@pytest.mark.ac("MLX-252:AC5")
+def test_a_server_of_an_older_version_is_kept_without_its_tools(page, home) -> None:
+    keep()
+    file = home / "data" / "mcp-servers.json"
+    content = json.loads(file.read_text())
+    del content["servers"][0]["allowed"]
+    file.write_text(json.dumps(content))
+    kept = mcp_servers.get_server("notes")
+    assert (len(kept.tools), kept.allowed, kept.is_ready) == (2, (), False)
+
+
+@pytest.mark.ticket("MLX-252")
+def test_the_tools_of_a_missing_server_cannot_be_chosen(page) -> None:
+    assert "no longer there" in page.post(f"{PAGE}gone/allow/", follow=True).content.decode()

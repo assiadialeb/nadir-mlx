@@ -52,7 +52,7 @@ def playground_view(request: HttpRequest) -> HttpResponse:
         "longest_description": LONGEST_DESCRIPTION,
         "languages": LANGUAGES,
         "most_sound_bytes": MOST_SOUND_BYTES,
-        "servers": [server for server in all_servers() if server.is_on],
+        "servers": [server for server in all_servers() if server.is_ready],
         "skills": [skill for skill in all_skills() if skill.is_on],
     })
 

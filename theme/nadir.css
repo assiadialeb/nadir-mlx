@@ -259,6 +259,11 @@ select:not([multiple]) {
     background: rgb(var(--slate-900) / 0.13);
 }
 
+.btn[aria-current='page'] {
+    background: rgb(var(--indigo-500) / 0.18);
+    color: rgb(var(--indigo-700));
+}
+
 .btn:disabled {
     opacity: 0.5;
     cursor: default;

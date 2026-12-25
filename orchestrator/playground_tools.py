@@ -19,7 +19,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from orchestrator.mcp.options import can_change_options
 from orchestrator.mcp.server import mcp
-from orchestrator.mcp_servers import Server, ServerError, all_servers, run_tool
+from orchestrator.mcp_servers import Server, ServerError, all_servers, only_reads, run_tool
 from orchestrator.gpu_memory import gpu_room_bytes
 from orchestrator.memory_pressure import estimate_instance_footprint_bytes, host_available_bytes
 from orchestrator.model_utils import chat_template as _chat_template, resolve_model_dir
@@ -79,8 +79,7 @@ class Usable:
 
         An added server can lie about it: the user says whether to believe it.
         """
-        only_reads = self.tool.annotations is not None and self.tool.annotations.readOnlyHint is True
-        return not only_reads or (self.server is not None and not self.server.trusts_reads)
+        return not only_reads(self.tool) or (self.server is not None and not self.server.trusts_reads)
 
 
 def usable_tools(servers: list[str]) -> dict[str, Usable]:
@@ -92,9 +91,9 @@ def usable_tools(servers: list[str]) -> dict[str, Usable]:
             if can_change_options() or name not in _NEEDS_PERMISSION
         }
     for server in all_servers():
-        if server.name not in servers or not server.is_on:
+        if server.name not in servers or not server.is_ready:
             continue
-        for tool in server.tools:
+        for tool in server.usable:
             # Models only take some characters. The first one keeps the name.
             name = f"{server.name}__{re.sub(r'[^A-Za-z0-9_-]', '_', tool.name)}"[:64]
             usable.setdefault(name, Usable(tool, server))
@@ -110,9 +109,9 @@ def chosen_servers(data: dict[str, Any], instance: InferenceInstance) -> list[st
     servers = data.get("servers") or []
     if not isinstance(servers, list) or not all(isinstance(server, str) for server in servers):
         raise ValueError(_UNEXPECTED)
-    missing = set(servers) - {NADIR} - {server.name for server in all_servers() if server.is_on}
+    missing = set(servers) - {NADIR} - {server.name for server in all_servers() if server.is_ready}
     if missing:
-        raise ValueError(f"The MCP server {min(missing)[:40]} is off, or no longer there. Reload the page.")
+        raise ValueError(f"The MCP server {min(missing)[:40]} is off, has no allowed tool, or is no longer there. Reload the page.")
     if servers and not uses_tools(instance):
         raise ValueError("This model cannot use tools. Turn them off in Options, or choose another model.")
     return servers

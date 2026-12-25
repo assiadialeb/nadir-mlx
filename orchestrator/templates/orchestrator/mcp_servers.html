@@ -1,15 +1,15 @@
 {% extends 'orchestrator/base.html' %}
 {% load static %}
 
-{% block title %}MCP Servers — Nadir MLX{% endblock %}
+{% block title %}Tools — Nadir MLX{% endblock %}
 
 {% block page %}
 <header class="flex flex-wrap items-center gap-2 px-6 py-3 border-b border-slate-200">
     <div class="flex-1 min-w-[180px]">
-        <h1 class="text-lg font-bold">MCP Servers</h1>
-        <p class="text-xs text-slate-500">Tools that a model can use to act. Choose them in the options of the Playground.</p>
+        <h1 class="text-lg font-bold">Tools</h1>
+        <p class="text-xs text-slate-500">MCP servers that let a model act. Choose the tools you allow, then turn on the server in the options of the Playground.</p>
     </div>
-    <a href="{% url 'playground' %}" class="btn">Playground</a>
+    {% include 'orchestrator/partials/tools_tabs.html' with tab='tools' %}
     <button type="button" class="btn" data-sheet="program-sheet">Add a Program</button>
     <button type="button" class="btn btn--main" data-sheet="web-sheet">Add a Web Address</button>
 </header>
@@ -24,7 +24,7 @@
             <div class="setting-name">
                 <span>{{ server.name }}</span>
                 <span class="setting-help break-words">{{ server.shown }}</span>
-                <span class="setting-help">{% if server.command %}Program of this Mac{% else %}Web address{% endif %} · {{ server.tools|length }} tool{{ server.tools|length|pluralize }}, about {{ server.tokens }} tokens in each message{% if server.keys %} · key in the Keychain{% endif %}</span>
+                <span class="setting-help">{% if server.command %}Program of this Mac{% else %}Web address{% endif %} · {% if server.usable %}{{ server.usable|length }} of {{ server.tools|length }} tools allowed, about {{ server.tokens }} tokens in each message{% else %}<span class="text-amber-700">No tool allowed: open Tools to choose</span>{% endif %}{% if server.keys %} · key in the Keychain{% endif %}</span>
             </div>
             <form method="post" action="{% url 'mcp_server_switch' server.name %}" data-auto-submit>
                 {% csrf_token %}
@@ -33,18 +33,28 @@
             <details class="-mx-3.5 basis-[calc(100%+28px)]"{% if shown == server.name %} open{% endif %}>
                 <summary class="details-link">Tools{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</summary>
                 <div class="space-y-3 px-3.5 pt-2">
+                    {% if server.tools %}
+                    <form method="post" action="{% url 'mcp_server_allow' server.name %}" class="space-y-3">
+                        {% csrf_token %}
+                        <p class="text-xs text-slate-500">A model can only use the tools you tick. The groups come from what the server says of itself: a tool without this information is with those that can change something.</p>
+                        {% for title, tools in server.groups %}
+                        <fieldset class="space-y-2 text-xs" data-group>
+                            <legend class="font-semibold text-sm">{{ title }}</legend>
+                            <label class="flex items-center gap-2"><input type="checkbox" data-all>All of this group</label>
+                            {% for tool in tools %}
+                            <label class="flex items-start gap-2"><input type="checkbox" name="tool" value="{{ tool.name }}"{% if tool.name in server.allowed %} checked{% endif %}><span class="min-w-0 break-words"><span class="font-semibold">{{ tool.name }}</span><br><span class="text-slate-600">{{ tool.description|default:"No description."|truncatechars:300 }}</span></span></label>
+                            {% endfor %}
+                        </fieldset>
+                        {% endfor %}
+                        <button type="submit" class="btn btn--main">Save Tools</button>
+                    </form>
+                    {% else %}<p class="text-xs">This server gives no tool.</p>{% endif %}
                     <form method="post" action="{% url 'mcp_server_switch' server.name %}" data-auto-submit>
                         {% csrf_token %}
                         <input type="hidden" name="what" value="trusts_reads">
                         <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="value" value="true"{% if server.trusts_reads %} checked{% endif %}>Do not ask for the tools that only read</label>
                         <p class="text-xs text-slate-500">Nadir cannot check what a server says of its tools. Turn this on only for a server you trust.</p>
                     </form>
-                    <ul class="space-y-2 text-xs">
-                        {% for tool in server.tools %}
-                        <li class="break-words"><span class="font-semibold">{{ tool.name }}</span>{% if tool.annotations.readOnlyHint %} <span class="text-slate-500">only reads</span>{% endif %}<br><span class="text-slate-600">{{ tool.description|default:"No description."|truncatechars:300 }}</span></li>
-                        {% empty %}<li>This server gives no tool.</li>
-                        {% endfor %}
-                    </ul>
                     <div class="flex gap-2">
                         <form method="post" action="{% url 'mcp_server_check' server.name %}" data-wait="Checking…">
                             {% csrf_token %}
@@ -63,7 +73,7 @@
     {% else %}
     <div class="card p-6 text-center space-y-2">
         <p class="text-sm font-semibold">No server yet</p>
-        <p class="text-xs text-slate-500">The tools of Nadir are always there. Add a server to let a model use something else: your files, a web site, a calendar.</p>
+        <p class="text-xs text-slate-500">The tools of Nadir itself are always in the options of the Playground. Add a server to let a model use something else: your files, a web site, a calendar.</p>
     </div>
     {% endif %}
     <p class="text-xs text-slate-500">A server receives what the model sends it, and the model reads its answers. Only add servers you trust.</p>

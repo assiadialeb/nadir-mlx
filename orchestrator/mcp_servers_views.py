@@ -1,4 +1,4 @@
-"""The MCP Servers page: add, check, turn off and remove the servers of the Playground."""
+"""The Tools page: add, check, turn off and remove MCP servers, and choose their tools."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from .mcp_servers import (
     ServerError,
     add_server,
     all_servers,
+    allow_tools,
     change_server,
     check_server,
     program_keys,
@@ -68,7 +69,7 @@ def add_server_view(request: HttpRequest) -> HttpResponse:
         return _page(request, {
             **form, "error": str(error), "had_key": bool(field("key") or field("keys")),
         }, status=400)
-    messages.success(request, f"{server.name} is added. Choose it in the options of the Playground.")
+    messages.success(request, f"{server.name} is added. Now choose the tools that a model can use.")
     return _back(server.name)
 
 
@@ -87,14 +88,28 @@ def switch_server_view(request: HttpRequest, name: str) -> HttpResponse:
 
 @staff_only
 @require_POST
+def allow_tools_view(request: HttpRequest, name: str) -> HttpResponse:
+    try:
+        allow_tools(name, request.POST.getlist("tool"))
+    except ServerError as error:
+        messages.error(request, str(error))
+        return _back()
+    messages.success(request, f"The tools of {name} are saved.")
+    return _back(name)
+
+
+@staff_only
+@require_POST
 def check_server_view(request: HttpRequest, name: str) -> HttpResponse:
     try:
-        server, changed = check_server(name)
+        server, changed, stopped = check_server(name)
     except ServerError as error:
         messages.error(request, f"{name}: {error}")
         return _back()
     news = f" New or changed: {', '.join(changed)}." if changed else ""
     messages.success(request, f"{name} answers, with {len(server.tools)} tools.{news}")
+    if stopped:
+        messages.warning(request, f"Turned off, because they can now change something: {', '.join(stopped)}.")
     return _back(name)
 
 

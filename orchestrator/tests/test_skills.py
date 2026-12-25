@@ -21,7 +21,7 @@ pytestmark = [pytest.mark.ticket("MLX-174"), pytest.mark.django_db]
 
 STATIC = Path(__file__).resolve().parents[1] / "static/orchestrator/js"
 TEXT = "---\nname: short\ndescription: Answers in one line.\nlicense: MIT\n---\n\n# Rule\n\nOne line only.\n"
-PAGE = "/playground/skills/"
+PAGE = "/skills/"
 
 
 @pytest.fixture(autouse=True)

@@ -1,8 +1,9 @@
-"""MCP servers that the user adds to the Playground: web addresses, and programs of the Mac (MLX-173).
+"""MCP servers that the user adds: web addresses, and programs of the Mac (MLX-173).
 
 ``data/mcp-servers.json`` holds the servers and the tools they gave when the user added or
 checked them. A server that does not answer slows nothing down, and cannot change its tools
-unseen. The keys are in the Keychain: the file only has their names.
+unseen. A model only gets the tools that the administrator allows, none at first (MLX-252). The
+keys are in the Keychain: the file only has their names.
 """
 
 from __future__ import annotations
@@ -53,6 +54,16 @@ class Server:
     # Whether tools that say they only read run without asking.
     trusts_reads: bool = False
     tools: tuple[Tool, ...] = ()
+    # Names of the tools that a model can use.
+    allowed: tuple[str, ...] = ()
+
+    @property
+    def usable(self) -> tuple[Tool, ...]:
+        return tuple(tool for tool in self.tools if tool.name in self.allowed)
+
+    @property
+    def is_ready(self) -> bool:
+        return self.is_on and bool(self.usable)
 
     @property
     def shown(self) -> str:
@@ -62,7 +73,19 @@ class Server:
     @property
     def tokens(self) -> int:
         """About how much of each message the tools take: four characters for a token."""
-        return sum(len(tool.model_dump_json(exclude_none=True)) for tool in self.tools) // 4
+        return sum(len(tool.model_dump_json(exclude_none=True)) for tool in self.usable) // 4
+
+    @property
+    def groups(self) -> list[tuple[str, list[Tool]]]:
+        """The tools that only read, then the others."""
+        reads = [tool for tool in self.tools if only_reads(tool)]
+        changes = [tool for tool in self.tools if not only_reads(tool)]
+        return [(name, tools) for name, tools in (("Only read", reads), ("Can change something", changes)) if tools]
+
+
+def only_reads(tool: Tool) -> bool:
+    """What the server says of its tool. A server can lie, or say nothing."""
+    return tool.annotations is not None and tool.annotations.readOnlyHint is True
 
 
 # --- What the user writes ---
@@ -180,6 +203,7 @@ def all_servers() -> list[Server]:
                 "command": tuple(item["command"]),
                 "keys": tuple(item["keys"]),
                 "tools": tuple(Tool.model_validate(tool) for tool in item["tools"]),
+                "allowed": tuple(item.get("allowed", ())),
             }))
         except (KeyError, TypeError, ValueError):
             continue
@@ -215,6 +239,14 @@ def change_server(name: str, **changes: Any) -> None:
         ServerError: the server is not there.
     """
     _replace(replace(get_server(name), **changes))
+
+
+def allow_tools(name: str, tools: list[str]) -> None:
+    """
+    Raises:
+        ServerError: the server is not there.
+    """
+    change_server(name, allowed=tuple(tool.name for tool in get_server(name).tools if tool.name in tools))
 
 
 def remove_server(name: str) -> None:
@@ -275,8 +307,10 @@ def _ask_tools(server: Server, keys: dict[str, str]) -> tuple[Tool, ...]:
         raise ServerError(str(error)) from error
 
 
-def check_server(name: str) -> tuple[Server, list[str]]:
-    """Ask a server for its tools again. Gives the names of those that are new or changed.
+def check_server(name: str) -> tuple[Server, list[str], list[str]]:
+    """Ask a server for its tools again. Gives the names of those that are new or changed, then of those turned off.
+
+    A tool that only read, and can now change something, was not allowed for that.
 
     Raises:
         ServerError: with the reason for the user.
@@ -284,9 +318,11 @@ def check_server(name: str) -> tuple[Server, list[str]]:
     server = get_server(name)
     before = {tool.name: tool for tool in server.tools}
     tools = _ask_tools(server, _keys(server))
-    server = replace(server, tools=tools)
+    kept = [tool for tool in tools if tool.name in server.allowed]
+    stopped = [tool.name for tool in kept if not only_reads(tool) and tool.name in before and only_reads(before[tool.name])]
+    server = replace(server, tools=tools, allowed=tuple(tool.name for tool in kept if tool.name not in stopped))
     _replace(server)
-    return server, [tool.name for tool in tools if before.get(tool.name) != tool]
+    return server, [tool.name for tool in tools if before.get(tool.name) != tool], stopped
 
 
 def run_tool(server: Server, tool: str, values: dict[str, Any]) -> tuple[str, bool]:
