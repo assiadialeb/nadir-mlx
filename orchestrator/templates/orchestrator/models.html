@@ -23,7 +23,15 @@
             </div>
         </div>
         <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-            <label class="inline-flex items-center gap-2">Fits this Mac <input type="checkbox" role="switch" class="switch" name="fits_mac" value="1"{% if filter_fits_mac %} checked{% endif %}></label>
+            {% if macs %}
+            <label class="inline-flex items-center gap-2">Install on
+                <select name="mac" class="field">
+                    <option value="">This Mac</option>
+                    {% for link in macs %}<option value="{{ link.pk }}"{% if link == mac %} selected{% endif %}>{{ link.name }}</option>{% endfor %}
+                </select>
+            </label>
+            {% endif %}
+            <label class="inline-flex items-center gap-2">Fits {{ where }} <input type="checkbox" role="switch" class="switch" name="fits_mac" value="1"{% if filter_fits_mac %} checked{% endif %}></label>
             <label class="inline-flex items-center gap-2">mlx-community only <input type="checkbox" role="switch" class="switch" name="mlx_community" value="1"{% if filter_mlx_community %} checked{% endif %}></label>
             <select name="sort" aria-label="Sort" class="field">
                 {% for value, label in sort_options %}
@@ -38,7 +46,7 @@
     {% include 'orchestrator/partials/messages.html' %}
 
     <div>
-        <h2 class="text-xl font-bold">{% if is_browsing %}Good choices for your Mac{% else %}{{ cards|length }} model{{ cards|length|pluralize }}{% endif %}</h2>
+        <h2 class="text-xl font-bold">{% if is_browsing %}Good choices for {% if mac %}{{ where }}{% else %}your Mac{% endif %}{% else %}{{ cards|length }} model{{ cards|length|pluralize }}{% endif %}</h2>
         <p class="text-sm text-slate-500" role="status" id="discover-status">{{ mac_summary }}</p>
     </div>
 

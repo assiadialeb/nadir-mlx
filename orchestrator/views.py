@@ -12,7 +12,8 @@ from django.views.decorators.http import require_POST
 from .models import InferenceInstance, BenchmarkRun, ModelDownload
 from .downloader import start_model_download
 from .model_lifecycle import delete_installed_model
-from .models_folder import folder_problem
+from .mac_model_fit import check_disk
+from .models_folder import folder_problem, free_bytes
 from . import app_access, mtp_advice
 from .model_utils import model_reads_images, reconcile_stale_downloads, sync_model_download_status, validate_model_folder_name
 from .server_manager import (
@@ -44,7 +45,8 @@ from .server_config_schema import (
 from .gateway_telemetry_services import list_recent_gateway_timings, prompt_cache_hit_rate
 from .lifecycle_selectors import LIFECYCLE_UI_CHOICES
 from .discover_page import DEFAULT_SORT, discover_context
-from .macs import rows as macs_rows
+from .macs import orders, place, rows as macs_rows
+from .macs.identity import LinkError
 from .model_rows import build_rows, download_progress, kind_choices, list_state, memory_summary, model_modes
 from .start_failure import with_advice
 from .ui_selectors import (
@@ -163,8 +165,17 @@ def models_view(request):
     fetch_limit = hf_fetch_limit_for_filters(query, capability, sort, fits_mac=fits_mac)
     found: list[dict] = []
     shown: list[dict] = []
+    mac = profile = None
     try:
-        found = fetch_hf_models(query, limit=fetch_limit, mlx_community=mlx_community)
+        mac = place.chosen_mac(request.user, request.GET.get('mac', ''))
+        profile = place.profile_of(mac) if mac else None
+    except ValueError as exc:
+        messages.error(request, str(exc))
+    try:
+        found = fetch_hf_models(query, limit=fetch_limit, mlx_community=mlx_community, profile=profile)
+        if mac:
+            place.tell_downloads(found, mac)
+        check_disk(found, mac.place.get('free_disk') if mac else free_bytes())
         shown = mlx_models_first(apply_installed_models_filters(
             found, query=query, capability=capability, sort=sort, fits_mac=fits_mac,
         ))
@@ -180,7 +191,9 @@ def models_view(request):
         'searched_count': len(found),
         'fetch_limit': fetch_limit,
         'is_browsing': sort == DEFAULT_SORT and not (query or capability),
-        **discover_context(shown),
+        'mac': mac,
+        'macs': place.macs_to_install_on(request.user),
+        **discover_context(shown, mac.name if mac else 'this Mac', profile),
     })
 
 
@@ -213,6 +226,16 @@ def delete_model_view(request):
     return redirect(f"{reverse('models')}?tab=installed")
 
 
+def _start_download(request, repo_id: str) -> str:
+    """On the chosen Mac. Says where."""
+    mac = place.chosen_mac(request.user, request.POST.get('mac', ''))
+    if mac is None:
+        start_model_download(repo_id)
+        return ""
+    orders.ask_install(mac, repo_id)
+    return f" on {mac.name}"
+
+
 # Download Trigger
 @login_required
 def download_model_view(request):
@@ -220,15 +243,15 @@ def download_model_view(request):
         repo_id = request.POST.get('repo_id')
         if repo_id:
             try:
-                start_model_download(repo_id)
-                messages.success(request, f"Download started in the background for model {repo_id}.")
-            except ValueError as exc:
+                where = _start_download(request, repo_id)
+                messages.success(request, f"Download started in the background for model {repo_id}{where}.")
+            except (ValueError, LinkError) as exc:
                 messages.error(request, str(exc))
         else:
             messages.error(request, "No model identifier specified.")
     tab = request.POST.get('tab', 'hub')
     params: dict[str, str] = {'tab': tab}
-    for key in ('q', 'cap', 'sort', 'fits_mac', 'mlx_community'):
+    for key in ('q', 'cap', 'sort', 'fits_mac', 'mlx_community', 'mac'):
         value = (request.POST.get(key) or '').strip()
         if value:
             params[key] = value
@@ -287,6 +310,7 @@ def _render_models_page(request):
         'connect_apps': APPS,
         'connect_places': PLACES,
         'downloading_models': ModelDownload.objects.filter(status='DOWNLOADING').order_by('-created_at'),
+        'downloads_elsewhere': place.downloads_elsewhere(),
         'page_data': {
             'modes': {model["name"]: model_modes(model) for model in models},
             'kinds': dict(kind_choices()),

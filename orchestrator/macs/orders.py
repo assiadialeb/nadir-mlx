@@ -19,7 +19,7 @@ from orchestrator.lifecycle_selectors import LIFECYCLE_MODE_MANUAL, is_on_demand
 from orchestrator.macs import links
 from orchestrator.macs.identity import LinkError
 from orchestrator.model_lifecycle import delete_installed_model
-from orchestrator.models import InferenceInstance
+from orchestrator.models import InferenceInstance, MacLink
 from orchestrator.mtp_draft_validation import resolve_draft_model_directory
 from orchestrator.server_config_schema import validate_and_normalize_server_config
 from orchestrator.server_manager import LaunchMode, request_instance_stop
@@ -126,22 +126,31 @@ def ask(row: InferenceInstance, order: Order) -> None:
     Raises:
         LinkError: with the reason for the user.
     """
-    _post(row, order)
+    _post_to_model(row, order)
 
 
 def ask_settings(row: InferenceInstance, settings: Settings) -> None:
     """Same errors as ``ask``."""
-    _post(row, "settings", settings.model_dump())
+    _post_to_model(row, "settings", settings.model_dump())
 
 
-def _post(row: InferenceInstance, what: str, body: dict[str, Any] | None = None) -> None:
+def ask_install(mac: MacLink, repo_id: str) -> None:
+    """Same errors as ``ask``."""
+    _post(mac, "/downloads", {"repo_id": repo_id})
+
+
+def _post_to_model(row: InferenceInstance, what: str, body: dict[str, Any] | None = None) -> None:
+    _post(row.mac, f"/models/{row.elsewhere['id']}/{what}", body)
+
+
+def _post(mac: MacLink, path: str, body: dict[str, Any] | None) -> None:
     try:
-        with links.client(row.mac) as helper:
-            answer = helper.post(f"/models/{row.elsewhere['id']}/{what}", json=body, timeout=_SECONDS)
+        with links.client(mac) as helper:
+            answer = helper.post(path, json=body, timeout=_SECONDS)
     except (httpx.HTTPError, httpx.InvalidURL) as error:
-        raise LinkError(f"{row.mac.name} does not answer.") from error
+        raise LinkError(f"{mac.name} does not answer.") from error
     if answer.status_code != 200:
-        raise LinkError(f"{row.mac.name}: {_reason(answer)}")
+        raise LinkError(f"{mac.name}: {_reason(answer)}")
 
 
 def _reason(answer: httpx.Response) -> str:

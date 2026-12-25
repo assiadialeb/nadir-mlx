@@ -13,11 +13,12 @@
     {% if card.status == 'DOWNLOADING' %}
     <span class="text-xs text-slate-500">Downloading…</span>
     {% elif card.status == 'COMPLETED' %}
-    <span class="text-xs text-slate-500">On this Mac</span>
+    <span class="text-xs text-slate-500">On {{ where }}</span>
     {% elif not card.refusal %}
     <form action="{% url 'download' %}" method="POST" id="get-{{ number }}">
         {% csrf_token %}
         <input type="hidden" name="tab" value="hub">
+        {% if mac %}<input type="hidden" name="mac" value="{{ mac.pk }}">{% endif %}
         <input type="hidden" name="sort" value="{{ filter_sort }}">
         {% if filter_query %}<input type="hidden" name="q" value="{{ filter_query }}">{% endif %}
         {% if filter_cap %}<input type="hidden" name="cap" value="{{ filter_cap }}">{% endif %}

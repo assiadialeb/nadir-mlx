@@ -238,7 +238,7 @@ def models_root_path() -> Path:
     return Path(settings.MODELS_DIR).resolve()
 
 
-_MODELS_REDIRECT_KEYS = frozenset({"tab", "q", "cap", "sort", "fits_mac", "mlx_community"})
+_MODELS_REDIRECT_KEYS = frozenset({"tab", "q", "cap", "sort", "fits_mac", "mlx_community", "mac"})
 
 
 _MODELS_REDIRECT_CHOICES = {
@@ -255,6 +255,8 @@ def _sanitize_models_redirect_value(key: str, raw_value: str) -> str | None:
     value = str(raw_value).strip()
     choices = _MODELS_REDIRECT_CHOICES.get(key)
     if choices is not None and value not in choices:
+        return None
+    if key == "mac" and not value.isdecimal():
         return None
     if key == "q" and value:
         try:

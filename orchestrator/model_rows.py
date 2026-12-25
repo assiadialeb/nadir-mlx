@@ -149,6 +149,8 @@ def _model_row(model: dict[str, Any]) -> dict[str, Any]:
 
 def list_state() -> str:
     """Changes when the Models page has something new to show, whoever changed it."""
+    from orchestrator.macs.place import downloads_elsewhere  # It needs this file.
+
     servers = [
         (pk, status, is_slot_lock_held_elsewhere(port), config)
         for pk, status, port, config in InferenceInstance.objects.order_by("pk").values_list(
@@ -158,15 +160,25 @@ def list_state() -> str:
     elsewhere = list(InferenceInstance.anywhere.filter(mac__isnull=False).order_by("pk").values_list(
         "pk", "status", "server_config", "same_as", "problem", "mac__is_here", "mac__is_aside", "mac__may_manage",
     ))
-    downloads = list(ModelDownload.objects.filter(status="DOWNLOADING").order_by("pk").values_list("pk", flat=True))
+    downloads = [
+        *ModelDownload.objects.filter(status="DOWNLOADING").order_by("pk").values_list("pk", flat=True),
+        *(download["key"] for download in downloads_elsewhere()),
+    ]
     return hashlib.sha256(json.dumps([servers, elsewhere, downloads, checks_stamp()], sort_keys=True).encode()).hexdigest()[:16]
 
 
-def download_progress() -> dict[str, dict[int, str]]:
+def download_progress() -> dict[str, dict[str, str]]:
     """What is already on the disk of each download in progress; empty without any."""
+    from orchestrator.macs.place import downloads_elsewhere  # It needs this file.
+
     downloads = ModelDownload.objects.filter(status="DOWNLOADING")
-    done = {download.pk: f"{format_disk_size(_written_bytes(download.local_path))} so far" for download in downloads}
+    done = {str(download.pk): written_so_far(download) for download in downloads}
+    done |= {download["key"]: download["done"] for download in downloads_elsewhere()}
     return {"downloads": done} if done else {}
+
+
+def written_so_far(download: ModelDownload) -> str:
+    return f"{format_disk_size(_written_bytes(download.local_path))} so far"
 
 
 def _written_bytes(folder: str) -> int:

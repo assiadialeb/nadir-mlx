@@ -24,6 +24,7 @@ from orchestrator.macs import links, orders
 from orchestrator.macs.engines import my_engines
 from orchestrator.macs.identity import LinkError, tls
 from orchestrator.macs.load import my_load
+from orchestrator.macs.place import Wish, install, my_place
 from orchestrator.models import MacLink
 
 logger = logging.getLogger(__name__)
@@ -46,6 +47,7 @@ def create_app(link_id: int) -> FastAPI:
         may_manage = MacLink.objects.filter(pk=link_id, may_manage=True).exists()
         return {
             **links.about_me(), "addresses": links.my_addresses(), "load": my_load(), "engines": my_engines(), "may_manage": may_manage,
+            "place": my_place() if may_manage else {},
         }
 
     @app.post("/engines/{number}/{path:path}")
@@ -66,6 +68,10 @@ def create_app(link_id: int) -> FastAPI:
     @app.post("/models/{number}/{order}", dependencies=[Depends(may_manage)])
     def manage(number: int, order: orders.Order) -> dict[str, bool]:
         return _done(orders.obey, number, order)
+
+    @app.post("/downloads", dependencies=[Depends(may_manage)])
+    def download(wish: Wish) -> dict[str, bool]:
+        return _done(install, wish.repo_id)
 
     @app.delete("/link")
     def end() -> dict[str, bool]:

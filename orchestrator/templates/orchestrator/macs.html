@@ -22,7 +22,7 @@
                 <form method="post" action="{% url 'settings_macs_end' main.pk %}">{% csrf_token %}<button type="submit" class="btn btn--danger">End the Link</button></form>
             </div>
             <div class="setting">
-                <span>Let the main Mac manage my models<span class="setting-help">{{ main.name }} can then start, stop, set and delete the models of this Mac. You can turn this off at any time.</span></span>
+                <span>Let the main Mac manage my models<span class="setting-help">{{ main.name }} can then install, start, stop, set and delete the models of this Mac. You can turn this off at any time.</span></span>
                 <form method="post" action="{% url 'settings_macs_manage' %}">{% csrf_token %}<input type="hidden" name="may_manage" value="{{ main.may_manage|yesno:'no,yes' }}"><button type="submit" class="switch" role="switch" aria-checked="{{ main.may_manage|yesno:'true,false' }}" aria-label="Let the main Mac manage my models"></button></form>
             </div>
         </div>

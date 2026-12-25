@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import contextlib
 import fcntl
+import hashlib
 import os
 import threading
 import time
@@ -92,6 +93,30 @@ def gateway_batch_worker_lock(*, blocking: bool = False) -> Iterator[None]:
     finally:
         fcntl.flock(fd, fcntl.LOCK_UN)
         os.close(fd)
+
+
+@contextlib.contextmanager
+def download_lock(repo_id: str, *, wait_seconds: float = 0.0) -> Iterator[bool]:
+    """Held while a model downloads. False: another thread or process downloads it."""
+    path = _batch_worker_lock_path().with_name(f"download-{hashlib.sha256(repo_id.encode()).hexdigest()[:32]}.lock")
+    deadline = time.monotonic() + wait_seconds
+    with path.open("a") as file:
+        while True:
+            try:
+                fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    yield False
+                    return
+                time.sleep(_POLL_INTERVAL_SECONDS)
+        yield True
+
+
+def is_downloading(repo_id: str) -> bool:
+    """Says the truth after a crash too: the system frees the lock."""
+    with download_lock(repo_id) as is_free:
+        return not is_free
 
 
 @contextlib.contextmanager

@@ -1,0 +1,148 @@
+"""Install a model on a helper from the main Mac (MLX-242).
+
+The helper downloads it from Hugging Face with its own key, then adds it to its list, off. It announces its memory, its
+free disk and its downloads, so that the main Mac can say whether a model fits, and what happens.
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field, field_validator
+
+from orchestrator.downloader import start_model_download
+from orchestrator.gateway_aliases import validate_instance_gateway_aliases
+from orchestrator.mac_model_fit import MacHardwareProfile, bandwidth_class_from_chip, load_mac_hardware_profile
+from orchestrator.model_registry import apply_registry_server_defaults
+from orchestrator.model_rows import written_so_far
+from orchestrator.model_utils import get_folder_name, get_model_capabilities, reconcile_stale_downloads, validate_hf_repo_id
+from orchestrator.models import InferenceInstance, MacLink, ModelDownload
+from orchestrator.models_folder import free_bytes
+from orchestrator.server_config_schema import build_default_server_config
+from orchestrator.server_manager import is_port_free
+from orchestrator.ui_selectors import main_mode
+
+logger = logging.getLogger(__name__)
+
+_MOST = 50
+_PORTS = range(11400, 11501)
+_GB = 1000**3
+
+
+class Download(BaseModel):
+    repo_id: str = Field(max_length=255)
+    status: Literal["DOWNLOADING", "FAILED"]
+    done: str = Field(default="", max_length=60)
+    error: str = Field(default="", max_length=1000)
+
+    _has_good_name = field_validator("repo_id")(validate_hf_repo_id)
+
+
+class Place(BaseModel):
+    chip: str = Field(default="", max_length=100)
+    memory: int | None = None
+    gpu_memory: int | None = None
+    free_disk: int | None = None
+    downloads: list[Download] = Field(default=[], max_length=_MOST)
+
+
+class Wish(BaseModel):
+    repo_id: str = Field(max_length=255)
+
+
+# --- On a helper ---
+
+
+def my_place() -> dict[str, Any]:
+    reconcile_stale_downloads()  # Nobody opens the pages of a helper.
+    profile, free = load_mac_hardware_profile(), free_bytes()
+    downloads = ModelDownload.objects.filter(status__in=("DOWNLOADING", "FAILED")).order_by("-pk")[:_MOST]
+    return Place(
+        chip=profile.chip_label[:100], memory=profile.total_ram_bytes, gpu_memory=profile.gpu_limit_bytes,
+        # In whole GB: the main Mac writes only what changes.
+        free_disk=None if free is None else free // _GB * _GB,
+        downloads=[
+            Download(
+                repo_id=download.repo_id, status=download.status, error=download.error_message[:1000],
+                done=written_so_far(download) if download.status == "DOWNLOADING" else "",
+            ) for download in downloads
+        ],
+    ).model_dump()
+
+
+def install(repo_id: str) -> None:
+    """
+    Raises:
+        ValueError, RuntimeError: refused, with the reason for the user.
+    """
+    logger.info("The main Mac asks: install %s", validate_hf_repo_id(repo_id))
+    if start_model_download(repo_id, when_ready=_add).status == "COMPLETED":
+        _add(get_folder_name(repo_id))
+
+
+def _add(folder: str) -> None:
+    """In the list of this Mac, off: the main Mac sees it, and its options start it."""
+    if InferenceInstance.objects.filter(model_name=folder).exists():
+        return
+    mode = main_mode(get_model_capabilities(folder))
+    config = apply_registry_server_defaults(mode, folder, build_default_server_config(mode))
+    validate_instance_gateway_aliases(config, folder)
+    taken = set(InferenceInstance.objects.values_list("port", flat=True))
+    port = next((port for port in _PORTS if port not in taken and is_port_free(port)), None)
+    if port is None:
+        raise ValueError("This Mac has no place for one more model.")
+    InferenceInstance.objects.create(
+        model_name=folder, port=port, launch_mode=mode, status="STOPPED", server_config=config,
+        desired_state=InferenceInstance.DESIRED_STATE_STOPPED,
+    )
+
+
+# --- On the main Mac ---
+
+
+def macs_to_install_on(user: Any) -> list[MacLink]:
+    if not user.is_staff:
+        return []
+    return list(MacLink.objects.filter(role=MacLink.HELPER, is_here=True, may_manage=True))
+
+
+def chosen_mac(user: Any, number: str) -> MacLink | None:
+    """None: this Mac.
+
+    Raises:
+        ValueError: never this Mac in place of another one.
+    """
+    if not number:
+        return None
+    for link in macs_to_install_on(user):
+        if str(link.pk) == number:
+            return link
+    raise ValueError("This Mac does not answer, or does not let you manage its models.")
+
+
+def profile_of(link: MacLink) -> MacHardwareProfile:
+    place = Place.model_validate(link.place)
+    return MacHardwareProfile(
+        total_ram_bytes=place.memory, chip_label=place.chip or link.name, bandwidth_class=bandwidth_class_from_chip(place.chip),
+        is_apple_silicon=True, gpu_limit_bytes=place.gpu_memory,
+    )
+
+
+def tell_downloads(found: list[dict[str, Any]], link: MacLink) -> None:
+    """What this Mac has of these models of Hugging Face, in place of what the main one has."""
+    downloads = {download.repo_id: download for download in Place.model_validate(link.place).downloads}
+    installed = set(InferenceInstance.anywhere.filter(mac=link).values_list("model_name", flat=True))
+    for model in found:
+        download = downloads.get(model["repo_id"])
+        status = "COMPLETED" if model["name"] in installed else download.status if download else "NOT_STARTED"
+        model.update(download_status=status, error_message=download.error if download else "")
+
+
+def downloads_elsewhere() -> list[dict[str, Any]]:
+    """In progress on the helpers that answer."""
+    return [
+        {"key": f"{link.pk}-{download.repo_id}", "mac": link, "repo_id": download.repo_id, "done": download.done}
+        for link in MacLink.objects.filter(role=MacLink.HELPER, is_here=True)
+        for download in Place.model_validate(link.place).downloads if download.status == "DOWNLOADING"
+    ]
