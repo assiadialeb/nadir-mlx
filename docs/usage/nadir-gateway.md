@@ -54,7 +54,7 @@ curl http://127.0.0.1:11380/health
 For each model you want to expose:
 
 1. Open Nadir → **Models** and select the model
-2. Open **Options…** to choose what it is used as (Text, Search, Images, …)
+2. Open **Options…** to choose what it is used as (Text, Embedding, Images, …)
 3. Note its **Name in your apps** (defaults to the model folder name)
 4. Choose what happens **When not in use**: **Stay ready** (`always_on`) or **Sleep** (`on_demand`, idle offload), then turn the model on
 5. For `always_on`, wait until status is **Running** before the first request. For `on_demand`, you may leave the instance **Asleep** — the gateway wakes it on first traffic.

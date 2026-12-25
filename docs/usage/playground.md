@@ -2,7 +2,7 @@
 
 Try a model without another app: open **Playground** in the sidebar, choose a model and write a message.
 
-The menu lists the Text, Vision, Images, Voice and Transcription models that are running, and those that are asleep: they wake up at the first message, which takes longer. The menu then shows them as starting, and keeps your choice. If the model you chose does not start, or is turned off, the page asks you to choose another one: it never changes the model by itself. Search and Ranking models cannot be tried there yet. To use another model, turn it on in **Models** first.
+The menu lists the Text, Vision, Images, Voice and Transcription models that are running, and those that are asleep: they wake up at the first message, which takes longer. The menu then shows them as starting, and keeps your choice. If the model you chose does not start, or is turned off, the page asks you to choose another one: it never changes the model by itself. Embedding and Ranking models cannot be tried there yet. To use another model, turn it on in **Models** first.
 
 ## What you can do
 
