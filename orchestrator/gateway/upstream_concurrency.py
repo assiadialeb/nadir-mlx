@@ -7,24 +7,24 @@ waiters are preferred; batch traffic is capped by ``NADIR_GATEWAY_BATCH_MAX_SHAR
 
 from __future__ import annotations
 
-import time
 from collections import Counter
+from collections.abc import Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, AsyncIterator
+from typing import AsyncIterator
 
 from django.conf import settings
 
 from orchestrator.env_utils import env_float, env_int, env_str
 from orchestrator.gateway.gpu_scheduler import (
+    Choose,
     GatewayUpstreamScheduler,
     RequestPriority,
+    Seat,
     current_request_priority,
+    first_seat,
 )
 from orchestrator.gateway.router import GatewayTarget
-
-if TYPE_CHECKING:
-    from orchestrator.gateway.request_timing import RequestTimingCollector
 
 MSG_QUEUE_TIMEOUT = (
     "Timed out waiting for an upstream inference slot. "
@@ -156,47 +156,53 @@ def reset_upstream_coordinator_for_tests() -> None:
 @asynccontextmanager
 async def upstream_concurrency_slot(target: GatewayTarget) -> AsyncIterator[None]:
     """Acquire global + instance slots atomically; wait in queue until timeout."""
+    if target.helper:
+        yield  # The place is chosen when the request leaves, among several Macs (MLX-227).
+        return
+    async with free_seat([seat_of(target)]):
+        yield
+
+
+def engine_load(instance_id: int) -> int:
+    """The requests that this engine works on now."""
+    return _get_coordinator().instance_in_use.get(instance_id, 0)
+
+
+def seat_of(target: GatewayTarget) -> Seat:
+    return Seat(target.instance_id, resolve_max_concurrent_upstream(target), is_here=not target.helper)
+
+
+@asynccontextmanager
+async def free_seat(seats: Sequence[Seat], choose: Choose = first_seat) -> AsyncIterator[Seat]:
+    """Wait for a place on one of these engines, in the queue of all the requests."""
+    coordinator, priority = _get_coordinator(), current_request_priority()
+    # A model of this Mac does not stop while a request can still come to it.
+    here = [seat.instance_id for seat in seats if seat.is_here]
+    _in_progress.update(here)
+    try:
+        seat = await _wait_for_a_seat(coordinator, seats, choose, priority)
+        if not seat.is_here:
+            _in_progress.subtract(here)
+            here = []
+        try:
+            yield seat
+        finally:
+            coordinator.release(seat, priority=priority)
+    finally:
+        _in_progress.subtract(here)
+
+
+async def _wait_for_a_seat(
+    coordinator: GatewayUpstreamScheduler, seats: Sequence[Seat], choose: Choose, priority: RequestPriority,
+) -> Seat:
     from orchestrator.gateway.request_timing import get_active_collector
 
-    if target.helper:
-        yield  # It waits in the queue of its Mac.
-        return
     collector = get_active_collector()
-    priority: RequestPriority = current_request_priority()
-    instance_limit = resolve_max_concurrent_upstream(target)
-    deadline = time.monotonic() + queue_timeout_seconds()
     if collector is not None:
         collector.mark_queue_enter()
-    coordinator = _get_coordinator()
-    _in_progress[target.instance_id] += 1
     try:
-        await _wait_for_a_slot(coordinator, target, instance_limit, priority, deadline, collector)
-        try:
-            yield
-        finally:
-            coordinator.release(
-                instance_id=target.instance_id,
-                instance_limit=instance_limit,
-                priority=priority,
-            )
-    finally:
-        _in_progress[target.instance_id] -= 1
-
-
-async def _wait_for_a_slot(
-    coordinator: GatewayUpstreamScheduler,
-    target: GatewayTarget,
-    instance_limit: int | None,
-    priority: RequestPriority,
-    deadline: float,
-    collector: RequestTimingCollector | None,
-) -> None:
-    try:
-        await coordinator.acquire(
-            instance_id=target.instance_id,
-            instance_limit=instance_limit,
-            priority=priority,
-            timeout_seconds=max(0.0, deadline - time.monotonic()),
+        seat = await coordinator.acquire(
+            seats, priority=priority, timeout_seconds=max(0.0, queue_timeout_seconds()), choose=choose,
         )
     except TimeoutError as exc:
         if collector is not None:
@@ -204,6 +210,7 @@ async def _wait_for_a_slot(
         raise UpstreamQueueTimeoutError(MSG_QUEUE_TIMEOUT) from exc
     if collector is not None:
         collector.mark_queue_acquired()
+    return seat
 
 
 class UpstreamQueueTimeoutError(Exception):

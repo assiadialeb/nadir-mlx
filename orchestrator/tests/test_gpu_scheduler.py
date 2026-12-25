@@ -10,8 +10,10 @@ from orchestrator.gateway.gpu_scheduler import (
     PRIORITY_BATCH,
     PRIORITY_INTERACTIVE,
     GatewayUpstreamScheduler,
+    Seat,
     PrioritySlotScheduler,
     _UpstreamWaiter,
+    first_seat,
     parse_request_priority,
 )
 
@@ -120,19 +122,14 @@ class GatewayUpstreamSchedulerTests(SimpleTestCase):
 
             async def hold(instance_id: int, label: str, delay: float) -> None:
                 await scheduler.acquire(
-                    instance_id=instance_id,
-                    instance_limit=1,
+                    [Seat(instance_id, 1)],
                     priority=PRIORITY_INTERACTIVE,
                     timeout_seconds=2.0,
                 )
                 order.append(f"{label}-start")
                 await asyncio.sleep(delay)
                 order.append(f"{label}-end")
-                scheduler.release(
-                    instance_id=instance_id,
-                    instance_limit=1,
-                    priority=PRIORITY_INTERACTIVE,
-                )
+                scheduler.release(Seat(instance_id, 1), priority=PRIORITY_INTERACTIVE)
 
             tasks = [
                 asyncio.create_task(hold(1, "A1", 0.08)),
@@ -156,37 +153,28 @@ class GatewayUpstreamSchedulerTests(SimpleTestCase):
             scheduler = GatewayUpstreamScheduler(1, batch_max_share=1.0)
             loop = asyncio.get_running_loop()
             await scheduler.acquire(
-                instance_id=1,
-                instance_limit=1,
+                [Seat(1, 1)],
                 priority=PRIORITY_INTERACTIVE,
                 timeout_seconds=1.0,
             )
             waiter_b = _UpstreamWaiter(
-                instance_id=1,
-                instance_limit=1,
+                seats=[Seat(1, 1)],
+                choose=first_seat,
                 priority=PRIORITY_INTERACTIVE,
                 future=loop.create_future(),
             )
             waiter_c = _UpstreamWaiter(
-                instance_id=1,
-                instance_limit=1,
+                seats=[Seat(1, 1)],
+                choose=first_seat,
                 priority=PRIORITY_INTERACTIVE,
                 future=loop.create_future(),
             )
             scheduler._interactive.append(waiter_b)
             scheduler._interactive.append(waiter_c)
-            scheduler.release(
-                instance_id=1,
-                instance_limit=1,
-                priority=PRIORITY_INTERACTIVE,
-            )
+            scheduler.release(Seat(1, 1), priority=PRIORITY_INTERACTIVE)
             self.assertTrue(waiter_b.future.done())
             self.assertFalse(waiter_c.future.done())
-            scheduler._release(
-                instance_id=1,
-                instance_limit=1,
-                priority=PRIORITY_INTERACTIVE,
-            )
+            scheduler._release(Seat(1, 1), priority=PRIORITY_INTERACTIVE)
             scheduler._grant_waiters()
             self.assertTrue(waiter_c.future.done())
 

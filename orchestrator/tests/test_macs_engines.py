@@ -20,6 +20,7 @@ from orchestrator.gateway.gpu_scheduler import set_request_priority
 from orchestrator.gateway.http_client import get_http_client, shutdown_http_client
 from orchestrator.gateway.route_cache import clear_gateway_route_cache
 from orchestrator.gateway.router import GatewayRouteError
+from orchestrator.gateway.selectors import engines_of
 from orchestrator.gateway.upstream_concurrency import requests_in_progress, reset_upstream_coordinator_for_tests
 from orchestrator.instance_changes import change_protection
 from orchestrator.lifecycle_services import ensure_instance_ready
@@ -65,6 +66,11 @@ def announce(mac, *found, status="RUNNING"):
 @pytest.fixture()
 def same_files(monkeypatch):
     monkeypatch.setattr(engines, "_print", lambda _row: ("weights", "chat"))
+
+
+def goes_to(name):
+    """The engines that the next request can use."""
+    return [target.base_url for target in engines_of(int(ensure_instance_ready(name).helper.rpartition("/")[2]))]
 
 
 def listed(app, headers=ALL):
@@ -208,7 +214,7 @@ def test_ac6_the_name_stays_with_the_first_helper(app, mac):
     assert "a model of Laptop" in InferenceInstance.anywhere.get(mac=second).problem
     announce(mac)
     assert InferenceInstance.anywhere.get(mac=second).problem == ""
-    assert ensure_instance_ready("chat").helper == "https://10.0.0.3:11382/engines/1"
+    assert goes_to("chat") == ["https://10.0.0.3:11382/engines/1"]
 
 
 # --- Where a request goes ---
@@ -221,8 +227,8 @@ def test_ac6_the_name_stays_with_the_first_helper(app, mac):
 def test_ac2_a_request_goes_to_the_mac_that_has_the_model_ready(mac, same_files, started, local, theirs, life):
     row = model("chat", "MULTIMODAL", status=local, ops={"lifecycle_mode": life})
     announce(mac, "other", "chat", status=theirs)
-    target = ensure_instance_ready("chat")
-    assert (target.helper, target.instance_id) == ("https://10.0.0.2:11382/engines/2", row.pk)
+    assert goes_to("chat") == ["https://10.0.0.2:11382/engines/2"]
+    assert ensure_instance_ready("chat").instance_id == row.pk
     assert started == []
 
 
@@ -256,7 +262,8 @@ def test_ac4_the_groups_and_the_budgets_are_those_of_the_main_mac(app, mac, upst
     assert upstream.requests == []
     answer = app.post("/v1/chat/completions", headers=ana, json={**body, "model": "chat"})
     assert answer.status_code == 200
-    assert str(upstream.requests[0].url) == "https://10.0.0.2:11382/engines/1/v1/chat/completions"
+    row = InferenceInstance.anywhere.get(elsewhere__id=1)
+    assert str(upstream.requests[0].url) == f"https://macs/{row.pk}/v1/chat/completions"
     assert [line.model for line in usage_lines] == ["chat"]
     assert not requests_in_progress(InferenceInstance.anywhere.get(elsewhere__id=1).pk)
 
@@ -371,7 +378,7 @@ def road(monkeypatch, mac):
 
     class Road(httpx.MockTransport):
         def __init__(self, **options):
-            assert options == {"verify": "trust", "trust_env": False}
+            assert options in ({"verify": "trust", "trust_env": False}, {"trust_env": False})
             super().__init__(answer)
 
         async def aclose(self):
@@ -395,7 +402,7 @@ async def in_thread(work):
 @pytest.mark.anyio
 @pytest.mark.ac("AC1")
 async def test_ac1_the_state_of_a_helper_is_followed(road, mac):
-    fleet = Fleet()
+    fleet = Fleet(here=None)
     engine = {"id": 7, "folder": "a", "mode": "TEXT", "status": "RUNNING", "config": {"model_id": "chat"}, "facts": FACTS}
     road.state["engines"] = [engine]
     await fleet.look()
@@ -427,7 +434,7 @@ async def test_a_helper_that_cannot_be_trusted_is_not_used(road, monkeypatch, ca
         raise LinkError("Its certificate cannot be read.")
 
     monkeypatch.setattr(fleet_module, "_trust", refuse)
-    fleet = Fleet()
+    fleet = Fleet(here=None)
     await fleet.look()
     assert (fleet.helpers, road.requests) == ({}, [])
     assert "Laptop cannot be used" in caplog.text
@@ -454,18 +461,23 @@ async def test_the_gateway_goes_on_after_a_failure(monkeypatch, caplog, error, i
 
 @pytest.mark.anyio
 @pytest.mark.ac("AC2")
-async def test_the_keys_of_this_mac_do_not_travel(road, monkeypatch):
+async def test_the_keys_of_this_mac_do_not_travel(road, mac):
+    engine = {"id": 7, "folder": "a", "mode": "EMBEDDING", "status": "RUNNING", "config": {"model_id": "search"}, "facts": FACTS}
+    road.state["engines"] = [engine]
     await shutdown_http_client()
     client = get_http_client()
     try:
         with pytest.raises(httpx.ConnectError):
-            await client.post("https://10.0.0.2:11382/engines/1/v1/embeddings", json={})
+            await client.post("https://macs/9999/v1/embeddings", json={})
         await fleet_module.fleet.look()
+        address = (await in_thread(lambda: ensure_instance_ready("search"))).helper
         set_request_priority("batch")
-        await client.post("https://10.0.0.2:11382/engines/1/v1/embeddings", json={}, headers={"authorization": "Bearer mine"})
+        await client.post(f"{address}/v1/embeddings", json={}, headers={"authorization": "Bearer mine"})
     finally:
         await shutdown_http_client()
     sent = road.requests[-1]
+    assert str(sent.url) == "https://10.0.0.2:11382/engines/7/v1/embeddings"
+    assert sent.headers["host"] == "10.0.0.2:11382"
     assert "authorization" not in sent.headers
     assert sent.headers["x-nadir-priority"] == "batch"
     assert sent.extensions["timeout"]["connect"] == 3

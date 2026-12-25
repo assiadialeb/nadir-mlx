@@ -77,9 +77,9 @@ Only the main Mac writes in it, as today, so **several Macs do not need PostgreS
 
 ### 7. Choose the Mac
 
-In this order: a Mac that has the model ready; the one that knows the conversation, if it has a free place; then the shortest expected wait, from the requests in progress and the measured speed.
+In this order: a Mac that has the model ready; the one that knows the conversation, if it has a free place; then the shortest expected answer, from the time measured on each Mac with as many requests in progress.
 
-To recognize a conversation, the main Nadir keeps in memory a fingerprint of its beginning, with the caller and the name. No text is kept, and a restart forgets it. A short conversation can move freely.
+To recognize a conversation, the main Nadir keeps in memory a fingerprint of its beginning, with the caller and the name. No text is kept, and a restart forgets it. When all the places are taken, the requests wait on the main Mac in one queue, with the limit that each helper announces. A short conversation can move freely.
 
 ### 8. When a Mac stops
 

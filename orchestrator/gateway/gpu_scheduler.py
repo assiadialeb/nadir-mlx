@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import deque
+from collections.abc import Callable, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Literal
@@ -138,12 +139,28 @@ class PrioritySlotScheduler:
             waiter.set_result(None)
 
 
+@dataclass(frozen=True)
+class Seat:
+    """An engine that can take a request. The global limit is for the engines of this Mac."""
+
+    instance_id: int
+    limit: int | None
+    is_here: bool = True
+
+
+Choose = Callable[[Sequence[Seat], Mapping[int, int]], Seat]
+
+
+def first_seat(free: Sequence[Seat], _busy: Mapping[int, int]) -> Seat:
+    return free[0]
+
+
 @dataclass
 class _UpstreamWaiter:
-    instance_id: int
-    instance_limit: int | None
+    seats: Sequence[Seat]
+    choose: Choose
     priority: RequestPriority
-    future: asyncio.Future[None] = field(repr=False)
+    future: asyncio.Future[Seat] = field(repr=False)
 
 
 class GatewayUpstreamScheduler:
@@ -180,56 +197,40 @@ class GatewayUpstreamScheduler:
 
     async def acquire(
         self,
+        seats: Sequence[Seat],
         *,
-        instance_id: int,
-        instance_limit: int | None,
         priority: RequestPriority,
         timeout_seconds: float,
-    ) -> None:
+        choose: Choose = first_seat,
+    ) -> Seat:
+        """Wait for a free place on one of the engines. ``choose`` gives the best of those that are free."""
         async with self._lock:
-            if self._can_grant(instance_id, instance_limit, priority):
-                self._grant(instance_id, instance_limit, priority)
-                return
-            waiter = _UpstreamWaiter(
-                instance_id=instance_id,
-                instance_limit=instance_limit,
-                priority=priority,
-                future=asyncio.get_running_loop().create_future(),
-            )
+            if free := self._free(seats, priority):
+                return self._grant(choose(free, self.instance_in_use), priority)
+            waiter = _UpstreamWaiter(seats, choose, priority, asyncio.get_running_loop().create_future())
             if priority == PRIORITY_INTERACTIVE:
                 self._interactive.append(waiter)
             else:
                 self._batch.append(waiter)
         try:
             async with asyncio.timeout(timeout_seconds):
-                await waiter.future
+                return await waiter.future
         except BaseException:
             async with self._lock:
                 self._remove_waiter(waiter)
                 if waiter.future.done() and not waiter.future.cancelled():
-                    self._release(instance_id, instance_limit, priority)
-                    self._grant_waiters()
+                    self.release(waiter.future.result(), priority=priority)
             raise
 
-    def release(
-        self,
-        *,
-        instance_id: int,
-        instance_limit: int | None,
-        priority: RequestPriority,
-    ) -> None:
-        self._release(instance_id, instance_limit, priority)
+    def release(self, seat: Seat, *, priority: RequestPriority) -> None:
+        self._release(seat, priority)
         self._grant_waiters()
 
-    def _can_grant(
-        self,
-        instance_id: int,
-        instance_limit: int | None,
-        priority: RequestPriority,
-    ) -> bool:
-        if not self._global_has_room(priority):
-            return False
-        return self._instance_has_room(instance_id, instance_limit)
+    def _free(self, seats: Sequence[Seat], priority: RequestPriority) -> list[Seat]:
+        return [
+            seat for seat in seats
+            if (not seat.is_here or self._global_has_room(priority)) and self._instance_has_room(seat.instance_id, seat.limit)
+        ]
 
     def _global_has_room(self, priority: RequestPriority) -> bool:
         if self.global_limit is None:
@@ -245,35 +246,22 @@ class GatewayUpstreamScheduler:
             return True
         return self.instance_in_use.get(instance_id, 0) < instance_limit
 
-    def _grant(
-        self,
-        instance_id: int,
-        instance_limit: int | None,
-        priority: RequestPriority,
-    ) -> None:
-        if self.global_limit is not None:
+    def _grant(self, seat: Seat, priority: RequestPriority) -> Seat:
+        if self.global_limit is not None and seat.is_here:
             self.global_in_use += 1
             if priority == PRIORITY_BATCH:
                 self.global_batch_in_use += 1
-        if instance_limit is not None:
-            self.instance_in_use[instance_id] = self.instance_in_use.get(instance_id, 0) + 1
+        self.instance_in_use[seat.instance_id] = self.instance_in_use.get(seat.instance_id, 0) + 1
+        return seat
 
-    def _release(
-        self,
-        instance_id: int,
-        instance_limit: int | None,
-        priority: RequestPriority,
-    ) -> None:
-        if self.global_limit is not None:
+    def _release(self, seat: Seat, priority: RequestPriority) -> None:
+        if self.global_limit is not None and seat.is_here:
             self.global_in_use = max(0, self.global_in_use - 1)
             if priority == PRIORITY_BATCH:
                 self.global_batch_in_use = max(0, self.global_batch_in_use - 1)
-        if instance_limit is not None:
-            used = max(0, self.instance_in_use.get(instance_id, 0) - 1)
-            if used == 0:
-                self.instance_in_use.pop(instance_id, None)
-            else:
-                self.instance_in_use[instance_id] = used
+        used = self.instance_in_use.pop(seat.instance_id, 0) - 1
+        if used > 0:
+            self.instance_in_use[seat.instance_id] = used
 
     def _remove_waiter(self, target: _UpstreamWaiter) -> None:
         for queue in (self._interactive, self._batch):
@@ -284,25 +272,13 @@ class GatewayUpstreamScheduler:
                 continue
 
     def _grant_waiters(self) -> None:
-        while True:
-            waiter = self._pick_grantable_waiter()
-            if waiter is None:
-                return
-            self._grant(waiter.instance_id, waiter.instance_limit, waiter.priority)
-            waiter.future.set_result(None)
-
-    def _pick_grantable_waiter(self) -> _UpstreamWaiter | None:
         for queue in (self._interactive, self._batch):
-            for waiter in queue:
-                if not self._can_grant(
-                    waiter.instance_id,
-                    waiter.instance_limit,
-                    waiter.priority,
-                ):
-                    continue
-                queue.remove(waiter)
-                return waiter
-        return None
+            for waiter in list(queue):
+                if waiter.future.done():
+                    continue  # Its request has left: it leaves the queue by itself.
+                if free := self._free(waiter.seats, waiter.priority):
+                    queue.remove(waiter)
+                    waiter.future.set_result(self._grant(waiter.choose(free, self.instance_in_use), waiter.priority))
 
 
 def _clamp_share(value: float) -> float:

@@ -17,6 +17,8 @@ from django.db import transaction
 from pydantic import BaseModel, Field, field_validator
 
 from orchestrator.gateway.identity import identity_of
+from orchestrator.gateway.selectors import _gateway_target_from_instance
+from orchestrator.gateway.upstream_concurrency import global_max_concurrent_upstream, resolve_max_concurrent_upstream
 from orchestrator.gateway_aliases import instance_gateway_aliases, validate_gateway_alias_format
 from orchestrator.model_check import capabilities, read_checks
 from orchestrator.model_utils import instance_reads_images, resolve_model_dir
@@ -47,6 +49,8 @@ class Facts(BaseModel):
     capabilities: dict[str, bool | None] | None = None
     real_names: tuple[str, ...] = ()
     has_system_role: bool = True
+    # Requests at once. None: no limit.
+    places: int | None = None
     files: str = ""
     template: str = ""
 
@@ -94,8 +98,13 @@ def _facts(row: InferenceInstance, checks: dict[str, dict[str, Any]]) -> Facts:
     return Facts(
         reads_images=instance_reads_images(row), reasoning_levels=reasoning_levels(row.model_name),
         capabilities=capabilities(row, checks), real_names=who.real, has_system_role=who.has_system_role,
-        files=files, template=template,
+        files=files, template=template, places=_places(row),
     )
+
+
+def _places(row: InferenceInstance) -> int | None:
+    limits = [resolve_max_concurrent_upstream(_gateway_target_from_instance(row)), global_max_concurrent_upstream()]
+    return min(filter(None, limits), default=None)
 
 
 def _print(row: InferenceInstance) -> tuple[str, str]:

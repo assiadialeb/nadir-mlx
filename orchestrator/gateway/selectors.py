@@ -38,6 +38,10 @@ from orchestrator.security_utils import validate_server_bind_host
 _UNAVAILABLE_STATUSES = frozenset({"STOPPED", "FAILED", "LOADING"})
 
 
+# The host of the models that several Macs can have. It is not a real address: ``Fleet`` answers for it.
+MACS = "macs"
+
+
 def _connect_host(instance: InferenceInstance) -> str:
     raw_host = str((instance.server_config or {}).get("host") or "127.0.0.1")
     if raw_host == "0.0.0.0":
@@ -124,11 +128,29 @@ def _gateway_target_from_instance(instance: InferenceInstance) -> GatewayTarget:
     )
 
 
-def on_helper(target: GatewayTarget, row: InferenceInstance) -> GatewayTarget:
-    """The same model, with the engine of a helper."""
+def on_macs(target: GatewayTarget, number: int, rows: list[InferenceInstance]) -> GatewayTarget:
+    """A model that helpers have: the Mac is chosen when the request leaves (MLX-227). ``number``: the row of the name."""
     return replace(
-        target, helper=f"{base_url(row.mac.address, row.mac.port)}/engines/{row.elsewhere['id']}",
-        has_accelerator=_has_accelerator(row), reads_images=_reads_images(row),
+        target, helper=f"https://{MACS}/{number}",
+        has_accelerator=any(map(_has_accelerator, rows)), reads_images=all(map(_reads_images, rows)),
+    )
+
+
+def engines_of(number: int) -> list[GatewayTarget]:
+    """The engines that can answer now for a model. Without a ready one, a helper that will wake it."""
+    row = InferenceInstance.answering().filter(pk=number).first()
+    if row is None:
+        return []
+    target, rows = _gateway_target_from_instance(row), row.engines_of_helpers()
+    here = [target] if not row.mac_id and row.status == "RUNNING" else []
+    ready = [helper for helper in rows if helper.status == "RUNNING"]
+    return here + [_on_helper(target, helper) for helper in ready or (rows[:1] if not here else [])]
+
+
+def _on_helper(target: GatewayTarget, row: InferenceInstance) -> GatewayTarget:
+    return replace(
+        target, instance_id=row.pk, helper=f"{base_url(row.mac.address, row.mac.port)}/engines/{row.elsewhere['id']}",
+        max_concurrent_upstream=row.facts["places"] or 0, decode_concurrency=None,
     )
 
 
@@ -182,7 +204,7 @@ def _register_running_aliases(
         return
     try:
         base_target = _gateway_target_from_instance(instance)
-        base_target = on_helper(base_target, engines[0]) if engines else base_target
+        base_target = on_macs(base_target, instance.pk, engines) if engines else base_target
     except GatewayRouteError:
         return
     for alias in instance_gateway_aliases(instance):
