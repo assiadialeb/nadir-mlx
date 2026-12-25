@@ -42,7 +42,7 @@ def validate_chat_target(target: GatewayTarget, body: dict[str, Any], endpoint_l
             param="messages",
         )
     response_format = body.get("response_format")
-    if not target.has_accelerator or not isinstance(response_format, dict):
+    if not target.refuses_json or not isinstance(response_format, dict):
         return
     if response_format.get("type") in (None, "text"):
         return
@@ -50,8 +50,8 @@ def validate_chat_target(target: GatewayTarget, body: dict[str, Any], endpoint_l
         status_code=400,
         code="invalid_request",
         message=(
-            f"'{target.alias}' uses fast generation (MTP), which cannot impose a JSON format. "
-            "Turn fast generation off in the options of this model, or send the request without "
+            f"'{target.alias}' runs in Text mode with a draft model, which cannot impose a JSON format. "
+            "Remove the draft model from the options of this model, or send the request without "
             "the format and ask for JSON in the message."
         ),
         param="response_format",

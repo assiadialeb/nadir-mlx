@@ -54,7 +54,7 @@ A part that Nadir cannot follow gets a **400** whose message starts with the fie
 | Tools of Anthropic (`web_search_…`, `code_execution_…`, `bash_…`, `computer_…`), `mcp_servers`, `container` | ❌ 400: they do not exist outside Anthropic |
 | `temperature`, `top_p`, `top_k` | ✅ |
 | `tool_choice` | ✅ sent to the engine: `auto`, `any`, `none`, `tool` |
-| `output_config.format` (or `output_format`) | ✅ on a Multimodal server, sent as `response_format`. 400 with fast generation (MTP) |
+| `output_config.format` (or `output_format`) | ✅ on a Multimodal server, sent as `response_format` |
 | `output_config.effort` | ✅ with `thinking.type: adaptive`, and for the models that have levels |
 | `thinking` | ✅ `enabled`, `adaptive` and `disabled`. `display: omitted` hides the reasoning |
 | `stop_sequences` | ✅ the answer has `stop_reason: stop_sequence` and the sequence met |
@@ -88,7 +88,8 @@ The same for the four chat APIs, on Text and Multimodal servers.
 |--------|--------------|
 | JSON format (`response_format`, `text.format`, `output_config.format`, `format` of Ollama) | ✅ imposed on the answer, token by token. The reasoning stays free, and the model can call a tool instead of answering |
 | A schema that cannot be read | ❌ 400 with the reason |
-| JSON format with fast generation (MTP) or another draft model | ❌ 400 that says what to change |
+| JSON format with fast generation (MTP) | ✅ this answer is written at the usual speed, the others stay fast |
+| JSON format on a Text model with a draft model | ❌ 400 that says what to change |
 | JSON format on a Text model whose answers have several parts with marks (gpt-oss) | ❌ 400 |
 | `tool_choice: none` | ✅ the model does not see the tools |
 | `tool_choice` with one tool | ✅ the model sees this tool only, and is told to call it |

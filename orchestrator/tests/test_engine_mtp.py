@@ -161,3 +161,81 @@ def test_only_a_measured_family_with_its_accelerator_gets_it(settings, name, adv
     settings.MODELS_DIR = "/tmp"
     command = _build_launch_command(f"/tmp/{name}", 11440, "MULTIMODAL", {"advanced": advanced}, name)
     assert (f"--{engine_mtp.FLAG}" in command) == is_there
+
+
+# --- A JSON format (MLX-257) ---
+
+
+class Worker:
+    """``ResponseGenerator`` of mlx-vlm: it refuses a format with an accelerator, then makes one group by key."""
+
+    def __init__(self, draft="accelerator"):
+        self.draft_model, self.groups = draft, {}
+
+    def generate(self, prompt, images=None, args=None):
+        if self.draft_model is not None and args is not None and args.logits_processors is not None:
+            raise ValueError("Structured response_format is not supported with speculative decoding.")
+        request = SimpleNamespace(prompt=prompt, args=args)
+        key = self._batch_key(request)
+        group = self.groups.setdefault(key, None) or self._new_batch(args)
+        self.groups[key] = group
+        group.requests.append((prompt, args and args.logits_processors))
+
+    def _batch_key(self, request):
+        return (getattr(request.args, "temperature", 1),)
+
+    def _new_batch(self, _args):
+        return SimpleNamespace(draft_model=self.draft_model, draft_kind="mtp", requests=[])
+
+
+@pytest.fixture()
+def worker_kind():
+    kind = type("ResponseGenerator", (Worker,), dict(vars(Worker)))
+    engine_mtp.answer_json_without_draft_in_mlx_vlm(SimpleNamespace(ResponseGenerator=kind))
+    return kind
+
+
+def _asks(processors=None):
+    return SimpleNamespace(temperature=0, logits_processors=processors)
+
+
+@pytest.mark.ticket("MLX-257")
+@pytest.mark.ac("MLX-257:AC1")
+@pytest.mark.ac("MLX-257:AC2")
+def test_a_json_format_has_its_own_group_without_the_accelerator(worker_kind):
+    worker, asked = worker_kind(), _asks(["json"])
+    worker.generate("text", args=_asks())
+    worker.generate("json", None, asked)
+    worker.generate("more text", args=_asks())
+    worker.generate("more json", args=_asks(["other json"]))
+    worker.generate("nothing chosen")
+    fast, plain, _default = worker.groups.values()
+    assert (fast.draft_model, fast.draft_kind) == ("accelerator", "mtp")
+    assert fast.requests == [("text", None), ("more text", None)]
+    assert (plain.draft_model, plain.draft_kind) == (None, None)
+    assert plain.requests == [("json", ["json"]), ("more json", ["other json"])]
+    assert vars(asked) == vars(_asks(["json"]))  # The server reads it again to write the answer.
+
+
+@pytest.mark.ticket("MLX-257")
+@pytest.mark.ac("MLX-257:AC2")
+def test_without_an_accelerator_nothing_changes(worker_kind):
+    worker = worker_kind(draft=None)
+    worker.generate("text", args=_asks())
+    worker.generate("json", args=_asks(["json"]))
+    assert [group.requests for group in worker.groups.values()] == [[("text", None), ("json", ["json"])]]
+
+
+@pytest.mark.ticket("MLX-257")
+@pytest.mark.ac("MLX-257:AC3")
+def test_the_installed_engine_makes_its_groups_the_same_way():
+    generation = pytest.importorskip("mlx_vlm.server.generation")
+    worker = generation.ResponseGenerator
+    assert "args" in inspect.signature(worker.generate).parameters
+    assert list(inspect.signature(worker._batch_key).parameters) == ["self", "request"]
+    assert list(inspect.signature(worker._new_batch).parameters) == ["self", "args"]
+    # The accelerator of a group is read again for each prompt, and the key is made before the group.
+    batch = inspect.getsource(sys.modules[generation.BatchGenerator.__module__].BatchGenerator)
+    assert 'draft_model=getattr(self, "draft_model", None)' in batch
+    run = inspect.getsource(worker._run_batches)
+    assert run.index("self._batch_key(request)") < run.index("self._start_batch_request(request")

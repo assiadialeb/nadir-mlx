@@ -62,6 +62,8 @@ def check_key(instance: InferenceInstance) -> str:
     except (OSError, ValueError):
         return ""
     options = [config.get("trust_remote_code"), config.get("max_kv_size"), *map(advanced.get, _OPTIONS_THAT_MATTER)]
+    if advanced.get("draft_model") and instance.launch_mode == "MULTIMODAL":
+        options.append("json")  # Nadir did not ask these models for JSON before MLX-257: ask them again.
     parts = [instance.model_name, instance.launch_mode, _engine(instance.launch_mode), files, options]
     return hashlib.sha256(json.dumps(parts, sort_keys=True, default=str).encode()).hexdigest()[:24]
 

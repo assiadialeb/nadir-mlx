@@ -131,7 +131,7 @@ def test_a_format_refused_by_the_engine_is_a_clear_400(gpt, engine, error) -> No
 
 
 def test_a_draft_model_cannot_follow_a_format(gpt, engine) -> None:
-    engine.target = replace(TEXT, has_accelerator=True)
+    engine.target = replace(TEXT, refuses_json=True)
     with pytest.raises(openai.BadRequestError) as caught:
         ask(gpt, response_format={"type": "json_object"})
     assert caught.value.param == "response_format"

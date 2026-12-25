@@ -176,9 +176,16 @@ def test_an_error_inside_the_answer_does_not_work() -> None:
 
 @pytest.mark.ac("MLX-195:AC1")
 def test_the_json_format_that_the_gateway_refuses_does_not_work(engine: Engine) -> None:
-    with patch.object(model_check_runner, "_has_accelerator", return_value=True):
+    with patch.object(model_check_runner, "_refuses_json", return_value=True):
         assert _checked(_server())["json"] is False
     assert "json" not in engine.asked
+
+
+@pytest.mark.ticket("MLX-257")
+@pytest.mark.ac("MLX-257:AC1")
+def test_a_model_with_an_accelerator_is_asked_for_json_too(engine: Engine) -> None:
+    server = _server(config={"advanced": {"draft_model": "Chat-4B", "draft_kind": "mtp"}})
+    assert _checked(server)["json"] is True
 
 
 # --- When ---

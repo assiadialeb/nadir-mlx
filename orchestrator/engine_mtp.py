@@ -1,4 +1,4 @@
-"""Use fast generation (MTP) only while few requests run together (MLX-215).
+"""Use fast generation (MTP) only while few requests run together (MLX-215), and never for a JSON format (MLX-257).
 
 The accelerator of mlx-vlm proposes the next tokens of each request, one request after the other: with many, this takes longer than it gains.
 Here it then rests. The model goes on alone, with the same weights and in the same group, so the change is immediate in both directions.
@@ -6,6 +6,7 @@ Here it then rests. The model goes on alone, with the same weights and in the sa
 
 from __future__ import annotations
 
+import copy
 import importlib
 import inspect
 import logging
@@ -98,3 +99,37 @@ def install_in_mlx_vlm(rests_from: int) -> None:
             self.block_size = size
 
     batch.step = _step
+
+
+def answer_json_without_draft_in_mlx_vlm(generation: Any) -> None:
+    """Answer a JSON format without the accelerator, and the other requests with it.
+
+    mlx-vlm refuses the format as soon as a model has an accelerator. But it runs several groups of requests
+    at once, one for each way to choose the words: these requests get a group of their own.
+    """
+    worker = generation.ResponseGenerator
+    generate, group_of, new_group = worker.generate, worker._batch_key, worker._new_batch
+    asked = inspect.signature(generate)
+
+    def _generate(self: Any, *given: Any, **options: Any) -> Any:
+        call = asked.bind(self, *given, **options)
+        args = call.arguments.get("args")
+        if self.draft_model is not None and args is not None and args.logits_processors is not None:
+            call.arguments["args"] = plain = copy.copy(args)
+            plain.logits_processors, plain.without_draft = None, args.logits_processors
+        return generate(*call.args, **call.kwargs)
+
+    def _batch_key(self: Any, request: Any) -> Any:
+        key, processors = group_of(self, request), getattr(request.args, "without_draft", None)
+        if processors is None:
+            return key
+        request.args.logits_processors = processors
+        return (*key, "without draft")
+
+    def _new_batch(self: Any, args: Any) -> Any:
+        group = new_group(self, args)
+        if getattr(args, "without_draft", None) is not None:
+            group.draft_model = group.draft_kind = None
+        return group
+
+    worker.generate, worker._batch_key, worker._new_batch = _generate, _batch_key, _new_batch
