@@ -3,15 +3,16 @@
     <button type="button" class="flex-1 min-w-0 text-left" data-select="{{ row.key }}">
         <span class="block text-sm font-semibold truncate" title="{{ row.name }}">{{ row.name }}</span>
         <span class="block text-xs text-slate-500 truncate">{{ row.kind }}{% if row.alias != row.name %} · {{ row.alias }}{% endif %}</span>
-        <span class="flex items-center gap-1.5 text-xs text-slate-600">{% include 'orchestrator/partials/icon.html' with name='macs' size=14 %}{% if row.is_only %}Only on{% else %}On{% endif %} {{ row.mac.name }}{% if row.mac.is_aside %}, put aside{% endif %}</span>
+        {% include 'orchestrator/partials/row_macs.html' %}
     </button>
     {% if row.instance.problem %}<span class="text-amber-700" title="{{ row.instance.problem }}">{% include 'orchestrator/partials/icon.html' with name='warning' size=16 %}</span>{% endif %}
-    <span class="flex items-center gap-2 text-xs text-slate-600 whitespace-nowrap"><span class="dot {{ row.dot_class }}"></span>{{ row.state }}</span>
-    {% if row.can_manage %}
+    <span class="flex items-center gap-2 text-xs text-slate-600 whitespace-nowrap"><span class="dot {{ row.line.dot_class }}"></span>{{ row.line.state }}</span>
+    {% if row.places|length > 1 %}{% include 'orchestrator/partials/everywhere_switch.html' %}
+    {% elif row.can_manage %}
     <form method="POST" action="{% url 'macs_order' row.instance.pk 'start' %}">
         {% csrf_token %}
-        <button type="submit" class="switch" role="switch" aria-checked="{{ row.is_enabled|yesno:'true,false' }}" aria-label="Run {{ row.name }} on {{ row.mac.name }}"
-            {% if row.is_enabled %}data-stop="{% url 'macs_order' row.instance.pk 'stop' %}" data-name="{{ row.name }} on {{ row.mac.name }}" data-when="{{ row.when }}"{% endif %}></button>
+        <button type="submit" class="switch" role="switch" aria-checked="{{ row.line.is_enabled|yesno:'true,false' }}" aria-label="Run {{ row.name }} on {{ row.mac.name }}"
+            {% if row.line.is_enabled %}data-stop="{% url 'macs_order' row.instance.pk 'stop' %}" data-name="{{ row.name }} on {{ row.mac.name }}" data-when="{{ row.line.when }}"{% endif %}></button>
     </form>
     {% endif %}
 </div>

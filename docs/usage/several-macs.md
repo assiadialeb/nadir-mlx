@@ -20,7 +20,7 @@ Nothing changes in your apps: same address, same keys. The models of the helpers
 
 - **A model that only a helper has** is closed to all the groups. Open it for a group in **Settings**, then **People**, like any other. Its protection rules and its price are also chosen on the main Mac.
 - **Its names and its instructions** are written on the helper, with its settings. So are its specialized models.
-- **A model on both Macs** has one line in the list, and the main Mac decides everything about it. Its files and the settings that change an answer must be the same.
+- **A model on several Macs** has one line in the list, and one group of settings: see [One model on several Macs](#one-model-on-several-macs).
 - **The same name for two different models**: the first Mac keeps it. The other model is not used, and the page says what differs. Rename it, or give both the same files and settings.
 
 When several Macs have the same model, Nadir chooses for each request:
@@ -47,13 +47,29 @@ You can install, start, stop, set and delete the models of a helper from the mai
 On the main Mac, **Models** shows the models of every Mac. Under the name, an icon and a text say where the model is:
 
 - **Only on** a Mac: no other one has this model. If this Mac does not answer, the model is **Not available**.
-- **On** a Mac: another one has the same model.
+- **2×** and the names of the Macs: they share the requests for this model.
+- **On** a Mac: another model has the same name, and they are not the same.
 
-To install a model on a helper, open **Discover** and choose the Mac in **Install on**. The page then says whether each model fits the memory and the free disk of this Mac. Choose **Get**: the helper downloads the model itself, with its own Hugging Face key if it needs one. **Models** shows the progress, and **Discover** shows why a download stopped. When it ends, the model is in the list, off. Choose its **Options…**, then start it. Open it for your groups in **Settings**, then **People**.
+To install a model on a helper, open **Discover** and choose the Mac in **Install on**. The page then says whether each model fits the memory and the free disk of this Mac. Choose **Get**: the helper downloads the model itself, with its own Hugging Face key if it needs one. **Models** shows the progress, and **Discover** shows why a download stopped. When it ends, the model is in the list, off. If another Mac already has this model, the new one takes its settings. Otherwise, choose its **Options…**. Then start it. Open it for your groups in **Settings**, then **People**.
 
 To change its settings, select it, then choose **Options…**. The helper checks them, and applies them. **Direct access**, **Allow the code of the model** and **Summarize long conversations** are only on the page of the helper.
 
 To delete a model, select it, then choose **Delete…**. The window names the Mac: the files are deleted there.
+
+## One model on several Macs
+
+A model that has the same files on several Macs is one line in **Models**. Its state says how many Macs run it, for example **Running on 1 of 2**. The switch of the line turns it on or off on every Mac that you can manage.
+
+Change its options once: the other Macs receive them, and restart the model if they must. A Mac that was off receives them when it comes back, and answers no question for this model before that.
+
+Select the model to see **Where it runs**:
+
+- Each Mac has its state and its own switch.
+- **Its Own Options…** changes what depends on the memory of this Mac: requests at the same time, memory of the conversations, model that helps to answer faster.
+- **Delete…** deletes the files on this Mac only.
+- **Add to** a Mac opens **Discover** to install the model there.
+
+If somebody changes the options on the helper itself, the main Mac does not replace them. The model is not used there, and the page says what differs. Choose **Use the Same Settings** to give it those of the model again. The page also says when a Mac refuses the settings, or does not let the main Mac manage its models: in this last case, change them on its own page.
 
 ## See what each Mac does
 

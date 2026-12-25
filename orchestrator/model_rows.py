@@ -159,6 +159,7 @@ def list_state() -> str:
     ]
     elsewhere = list(InferenceInstance.anywhere.filter(mac__isnull=False).order_by("pk").values_list(
         "pk", "status", "server_config", "same_as", "problem", "mac__is_here", "mac__is_aside", "mac__may_manage",
+        "elsewhere__copy_of", "elsewhere__followed", "elsewhere__refused",
     ))
     downloads = [
         *ModelDownload.objects.filter(status="DOWNLOADING").order_by("pk").values_list("pk", flat=True),

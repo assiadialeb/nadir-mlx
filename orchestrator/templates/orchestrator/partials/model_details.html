@@ -3,7 +3,7 @@
     <div class="flex flex-col items-center gap-2 text-center">
         <span class="tile tile--large {{ row.tile_class }}">{% include 'orchestrator/partials/icon.html' with name=row.icon size=32 %}</span>
         <h2 class="text-base font-bold break-all">{{ row.name }}</h2>
-        <p class="flex items-center gap-1.5 text-xs text-slate-500"><span class="dot {{ row.dot_class }}"></span>{{ row.state }}</p>
+        <p class="flex items-center gap-1.5 text-xs text-slate-500"><span class="dot {{ row.line.dot_class }}"></span>{{ row.line.state }}</p>
     </div>
 
     {% if row.dot == 'failed' %}
@@ -27,7 +27,7 @@
     <div class="card p-3 text-xs" role="note"><strong class="text-amber-700">LAN-exposed · no key.</strong> Every device of the network can use this model. To change it: Options, Port and network.</div>
     {% endif %}
     {% if server and row.dot != 'stopped' %}
-    <form method="POST" action="{% url 'restart_instance' server.pk %}"{% if row.memory_warning %} data-memory="{{ row.memory_warning }}" data-memory-name="{{ row.name }}"{% endif %}>{% csrf_token %}<button type="submit" class="btn w-full">{% if row.is_on %}Restart{% elif row.dot == 'asleep' %}Wake Up{% else %}Try Again{% endif %}</button></form>
+    <form method="POST" action="{% url 'restart_instance' server.pk %}"{% if row.memory_warning %} data-memory="{{ row.memory_warning }}" data-memory-name="{{ row.name }}"{% endif %}>{% csrf_token %}<button type="submit" class="btn w-full">{% if row.is_on %}Restart{% elif row.dot == 'asleep' %}Wake Up{% else %}Try Again{% endif %}{% if row.places|length > 1 %} on This Mac{% endif %}</button></form>
     {% endif %}
 
     {% with advice=row.mtp_advice %}{% if advice %}
@@ -58,6 +58,8 @@
         <button type="button" class="btn w-full mt-2" data-connect="{{ row.alias }}" data-model="{{ row.name }}" data-mode="{{ row.mode }}" data-server="{{ server.pk }}">Connect an App…</button>
         {% endif %}
     </section>
+
+    {% include 'orchestrator/partials/where_it_runs.html' %}
 
     {% if server %}
     <form method="POST" action="{% url 'lifecycle' server.pk %}" data-lifecycle-form>
@@ -119,7 +121,7 @@
             </div>
         </details>
         {% endif %}
-        <button type="button" class="details-link text-rose-600" data-delete data-model="{{ row.name }}" data-size="{{ row.model.disk_size_label }}"{% if server %} data-server-url="{% url 'delete_instance' server.pk %}"{% endif %}{% if not row.model %} data-no-files{% endif %}>Delete…</button>
+        <button type="button" class="details-link text-rose-600" data-delete data-model="{{ row.name }}" data-size="{{ row.model.disk_size_label }}"{% if server %} data-server-url="{% url 'delete_instance' server.pk %}"{% endif %}{% if not row.model %} data-no-files{% endif %}>Delete{% if row.places|length > 1 %} from This Mac{% endif %}…</button>
     </div>
 </div>
 {% endwith %}

@@ -1,41 +1,89 @@
-"""The models of the other Macs, in the Models page of the main one (MLX-242)."""
+"""The Macs in the Models page of the main one: one line for a model, wherever it runs (MLX-242, MLX-249)."""
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from orchestrator.gateway_aliases import instance_gateway_aliases
 from orchestrator.lifecycle_selectors import is_on_demand_lifecycle
+from orchestrator.macs import copies
+from orchestrator.macs.engines import has_same_files, what_differs
 from orchestrator.macs.orders import KEPT
 from orchestrator.model_rows import STATES, model_kind
-from orchestrator.models import InferenceInstance
+from orchestrator.models import InferenceInstance, MacLink
+from orchestrator.server_config_schema import ALL_FIELD_SPECS, OPS_FIELDS
+
+Row = dict[str, Any]
 
 
-def rows_of_helpers(*, query: str = "", capability: str = "") -> dict[str, list[dict[str, Any]]]:
-    """In the lists of the page: available to applications, and off."""
-    lists: dict[str, list[dict[str, Any]]] = {"available": [], "off": []}
-    models = InferenceInstance.anywhere.filter(mac__isnull=False, stand_in_for__isnull=True)
-    for model in models.select_related("mac").prefetch_related("twins").order_by("model_name", "pk"):
+def add_macs(lists: dict[str, list[Row]], to_install_on: list[MacLink], *, query: str = "", capability: str = "") -> None:
+    """Add the models of the helpers to the lists of the page: available to applications, and off."""
+    leaders, others = _models_of_helpers()
+    rows = [{**row, "places": [_here(row), *_copies(row, others)]} for row in [*lists["available"], *lists["off"]]]
+    for model in leaders:
         row = _row(model)
-        if capability in ("", row["icon"]) and query.lower() in f"{row['name']} {' '.join(row['names'])} {row['mac'].name}".lower():
-            lists["available" if row["is_available"] else "off"].append(row)
-    return lists
+        if capability not in ("", row["icon"]) or query.lower() not in _searched(row):
+            continue
+        here = []
+        files = next((mine for mine in rows if not mine["instance"] and has_same_files(mine["name"], model)), None)
+        if files:  # This Mac has them too, and never used them.
+            rows.remove(files)
+            here = [_here(files, model)]
+        rows.append({**row, "places": [*here, _place(model), *_copies(row, others)]})
+    lists["available"], lists["off"] = [], []
+    for row in rows:
+        row["line"] = _line(row)
+        known = [place["mac"] for place in row["places"]]
+        row["to_add"] = [link for link in to_install_on if link not in known]
+        lists["available" if row["line"]["is_available"] else "off"].append(row)
 
 
-def page_data(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """What the options sheet needs for these models, by number."""
-    models = [row["instance"] for row in rows if row.get("mac")]
+def _models_of_helpers() -> tuple[list[InferenceInstance], dict[int, list[InferenceInstance]]]:
+    """Those that have their own line, and the copies of each model."""
+    every = InferenceInstance.anywhere.filter(stand_in_for__isnull=True)
+    models = every.filter(mac__isnull=False).select_related("mac").prefetch_related("twins").order_by("model_name", "pk")
+    known = set(every.values_list("pk", flat=True))
+    leaders: list[InferenceInstance] = []
+    others: dict[int, list[InferenceInstance]] = {}
+    for model in models:
+        leader = model.elsewhere.get("copy_of")
+        (others.setdefault(leader, []) if leader in known else leaders).append(model)
+    return leaders, others
+
+
+def _searched(row: Row) -> str:
+    return " ".join([row["name"], *row["names"], row["mac"].name]).lower()
+
+
+def managed_rows(leader: InferenceInstance) -> list[InferenceInstance]:
+    """The model on each Mac that this one can turn on or off."""
+    rows = [leader, *InferenceInstance.anywhere.filter(elsewhere__copy_of=leader.pk).select_related("mac")]
+    return [row for row in rows if not row.mac_id or _can_manage(row)]
+
+
+def page_data(rows: list[Row]) -> Row:
+    """What the options sheet needs for the models of the helpers, by number."""
+    led = [row["instance"] for row in rows if row.get("mac")]
+    copied = [place["instance"] for row in rows for place in row["places"] if place["is_copy"]]
+    shared = [field.name for field in (*ALL_FIELD_SPECS, *OPS_FIELDS) if field.name not in copies.OWN]
     return {
-        "configs": {str(model.pk): model.server_config or {} for model in models},
+        "configs": {
+            **{str(model.pk): model.server_config or {} for model in led},
+            **{str(model.pk): copies.own_settings(model.server_config or {}) for model in copied},
+        },
         "elsewhere": {
-            str(model.pk): {
-                "fields": model.facts.get("fields"), "kept": list(KEPT), "alwaysThinks": bool(model.facts["reasoning_levels"]),
-            } for model in models
+            **{str(model.pk): _options(model, list(KEPT)) for model in led},
+            **{str(model.pk): {**_options(model, shared), "isCopy": True} for model in copied},
         },
     }
 
 
-def _row(model: InferenceInstance) -> dict[str, Any]:
+def _options(model: InferenceInstance, kept: list[str]) -> Row:
+    return {"fields": model.facts.get("fields"), "kept": kept, "alwaysThinks": bool(model.facts["reasoning_levels"])}
+
+
+def _row(model: InferenceInstance) -> Row:
     state, dot = _state(model)
     names = instance_gateway_aliases(model)
     return {
@@ -48,13 +96,8 @@ def _row(model: InferenceInstance) -> dict[str, Any]:
         "is_only": not (model.problem or model.same_as_id or model.twins.all()),
         "state": state,
         "dot": dot,
-        "dot_class": f"dot--{dot}",
-        "is_enabled": dot in ("ready", "busy", "asleep"),
-        "is_available": dot in ("ready", "busy", "asleep") and not (model.problem or model.mac.is_aside),
-        # What turning it off does, for the window that asks.
-        "when": "asleep" if dot == "asleep" else "on_demand" if is_on_demand_lifecycle(model.server_config) else "other",
         "is_on": dot in ("ready", "busy"),
-        "can_manage": model.mac.is_here and model.mac.may_manage,
+        "can_manage": _can_manage(model),
         **model_kind(model.launch_mode, reads_images=model.facts["reads_images"]),
     }
 
@@ -65,3 +108,60 @@ def _state(model: InferenceInstance) -> tuple[str, str]:
     if model.status == "STOPPED":
         return STATES["sleeping" if is_on_demand_lifecycle(model.server_config) else "stopped"]
     return STATES[model.status.lower()]
+
+
+def _can_manage(model: InferenceInstance) -> bool:
+    return model.mac.is_here and model.mac.may_manage
+
+
+# --- Where it runs ---
+
+
+def _here(row: Row, leader: InferenceInstance | None = None) -> Row:
+    """This Mac. ``leader``: it has the files only, and takes the settings of the other Mac."""
+    model = row["instance"]
+    given = json.dumps(copies.shared_settings(leader.server_config or {})) if leader else ""
+    return {
+        "name": "This Mac", "mac": None, "instance": model, "model": row["name"], "is_copy": False, "can_manage": True,
+        "mode": leader.launch_mode if leader else row["mode"], "settings": given,
+        "memory_warning": row.get("memory_warning"),
+        **_use(row["state"], row["dot"], model.server_config if model else None, is_used=True),
+    }
+
+
+def _copies(row: Row, others: dict[int, list[InferenceInstance]]) -> list[Row]:
+    leader = row["instance"]
+    return [_place(model, leader) for model in others.get(leader.pk, [])] if leader else []
+
+
+def _place(model: InferenceInstance, leader: InferenceInstance | None = None) -> Row:
+    is_late = leader is not None and copies.is_late(model, leader)
+    return {
+        "name": model.mac.name, "mac": model.mac, "instance": model, "model": model.model_name, "is_copy": leader is not None,
+        "can_manage": _can_manage(model), "mode": model.launch_mode,
+        "differs": ", ".join(what_differs(model, leader)) if leader and model.problem else "",
+        "is_late": is_late, "refused": model.elsewhere.get("refused", ""),
+        **_use(*_state(model), model.server_config, is_used=not (model.problem or model.mac.is_aside)),
+    }
+
+
+def _use(state: str, dot: str, config: Row | None, *, is_used: bool) -> Row:
+    is_enabled = dot in ("ready", "busy", "asleep")
+    return {
+        "state": state, "dot": dot, "dot_class": f"dot--{dot}", "is_enabled": is_enabled, "is_used": is_used,
+        "is_available": is_enabled and is_used,
+        # What turning it off does, for the window that asks.
+        "when": "asleep" if dot == "asleep" else "on_demand" if is_on_demand_lifecycle(config) else "other",
+    }
+
+
+def _line(row: Row) -> Row:
+    """One state for all the Macs."""
+    places = row["places"]
+    if len(places) == 1:
+        return places[0]
+    used = {place["dot"]: place for place in reversed(places) if place["is_used"]}
+    shown = next((used[dot] for dot in ("ready", "busy", "asleep") if dot in used), places[0])
+    running = sum(place["dot"] == "ready" and place["is_used"] for place in places)
+    number = f"{len(places)} Macs" if running == len(places) else f"{running} of {len(places)}"
+    return {**shown, "state": f"Running on {number}"} if running else shown

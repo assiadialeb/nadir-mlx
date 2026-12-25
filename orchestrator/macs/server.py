@@ -71,7 +71,7 @@ def create_app(link_id: int) -> FastAPI:
 
     @app.post("/downloads", dependencies=[Depends(may_manage)])
     def download(wish: Wish) -> dict[str, bool]:
-        return _done(install, wish.repo_id)
+        return _done(install, wish)
 
     @app.delete("/link")
     def end() -> dict[str, bool]:

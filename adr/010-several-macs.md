@@ -141,4 +141,5 @@ The helper does not apply the rules again. It would need the rules and the value
 - A cable is advised between the Macs. When a helper has several addresses, the fastest is used: it gives them with its state, and the main Mac measures them when they change or when the helper is lost (MLX-240).
 - An image made by a helper travels inside its answer. The main Mac keeps it, and gives the link.
 - A long conversation is not summarized when only a helper has the model: the main Mac would need its files.
+- A model that has the same files on several Macs has one group of settings (MLX-249). The main Mac sends them, once for each change, with the order of 10. A helper that refuses them, or that was changed on its own page, keeps its settings until the administrator asks again. What depends on the memory of a Mac is never sent.
 - Second human review for MLX-225, MLX-226 and MLX-242.

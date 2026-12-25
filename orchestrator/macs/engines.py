@@ -20,6 +20,7 @@ from orchestrator.gateway.identity import identity_of
 from orchestrator.gateway.selectors import _gateway_target_from_instance
 from orchestrator.gateway.upstream_concurrency import global_max_concurrent_upstream, resolve_max_concurrent_upstream
 from orchestrator.gateway_aliases import instance_gateway_aliases, validate_gateway_alias_format
+from orchestrator.macs import copies
 from orchestrator.model_check import capabilities, read_checks
 from orchestrator.model_utils import instance_reads_images, resolve_model_dir
 from orchestrator.models import GroupModel, InferenceInstance, MacLink
@@ -30,12 +31,12 @@ from orchestrator.specialized_models import specialized_models
 
 _MOST = 200
 # Settings that do not change an answer, or that the main Mac decides.
-_FREE = frozenset({
+_FREE = (copies.OWN - {"adapter_path"}) | {
     "model_id", "gateway_aliases", "specialized", "protection", "summarize", "ops", "host", "registry",
-    "reasoning_effort", "max_concurrent_upstream", "prompt_cache", "advanced",
-    "draft_model", "draft_kind", "draft_block_size", "num_draft_tokens", "prompt_cache_size", "prompt_cache_bytes",
-    "decode_concurrency", "prompt_concurrency", "prefill_step_size",
-})
+    "reasoning_effort", "advanced",
+}
+# Two rows that differ by one of these are two models, whatever their settings.
+_IDENTITY = {"files", "kind", "conversation template"}
 _READ_WHOLE = ("config.json", "generation_config.json", "tokenizer.json", "tokenizer_config.json", "model_index.json")
 _TEMPLATES = ("chat_template.jinja", "chat_template.json")
 _WEIGHTS = (".safetensors", ".npz")
@@ -192,34 +193,62 @@ def compare() -> bool:
     A name that comes from a helper for the first time is closed to every group (ADR 010).
     """
     taken = {name.casefold(): row for row in InferenceInstance.objects.order_by("pk") for name in instance_gateway_aliases(row)}
+    leaders = {row.pk: row for row in InferenceInstance.objects.all()}
     changed = False
     for row in InferenceInstance.anywhere.filter(mac__isnull=False).select_related("mac").order_by("mac_id", "pk"):
         names = [name.casefold() for name in instance_gateway_aliases(row)]
-        others = list(dict.fromkeys(taken[name] for name in names if name in taken))
+        others = list(dict.fromkeys(taken[name] for name in names if name in taken)) or _renamed(row, leaders)
         problem = next(filter(None, (_difference(row, other) for other in others)), "")
         same = others[0] if others and not problem else None
         held = [] if problem else [name for name in names if not same or taken.get(name) == same]
         if not problem and not same:
             taken.update(dict.fromkeys(names, row))
+            leaders[row.pk] = row
             GroupModel.objects.filter(name__in=set(held) - set(row.elsewhere.get("held", ()))).delete()
         changed |= _update(row, {
-            "problem": problem, "same_as": same, "elsewhere": {**row.elsewhere, "held": held},
+            "problem": problem, "same_as": same, "elsewhere": {**row.elsewhere, "held": held, **_copy(row, others)},
             # When the first Mac removes the model, its rules stay.
             "server_config": _with_rules(row.server_config, same.server_config or {}) if same else row.server_config,
         })
     return changed
 
 
+def has_same_files(folder: str, row: InferenceInstance) -> bool:
+    """This Mac has the files of this model of a helper."""
+    return row.model_name == folder and _print(InferenceInstance(model_name=folder)) == (row.facts["files"], row.facts["template"])
+
+
+def _renamed(row: InferenceInstance, leaders: dict[int, InferenceInstance]) -> list[InferenceInstance]:
+    """The leader of this copy, when it has another name since: the copy does not know it yet."""
+    leader = leaders.get(row.elsewhere.get("copy_of"))
+    return [leader] if leader and copies.is_late(row, leader) and not _IDENTITY & set(what_differs(row, leader)) else []
+
+
+def _copy(row: InferenceInstance, others: list[InferenceInstance]) -> dict[str, Any]:
+    """Whose settings this model follows. At first, it keeps its own: the user decides."""
+    if not others or _IDENTITY & set(what_differs(row, others[0])):
+        return {"copy_of": None, "followed": "", "refused": ""}
+    leader = others[0]
+    is_known = row.elsewhere.get("copy_of") == leader.pk
+    return {} if is_known else {"copy_of": leader.pk, "followed": copies.version(leader), "refused": ""}
+
+
+def what_differs(row: InferenceInstance, other: InferenceInstance) -> list[str]:
+    """The settings and files that make two models answer differently."""
+    mine, theirs = _to_compare(row), _to_compare(other)
+    return [name for name in dict.fromkeys([*mine, *theirs]) if mine.get(name) != theirs.get(name)]
+
+
 def _difference(row: InferenceInstance, other: InferenceInstance) -> str:
     """Why these two cannot share a name, for the administrator."""
-    mine, theirs = _to_compare(row), _to_compare(other)
-    what = [name for name in dict.fromkeys([*mine, *theirs]) if mine.get(name) != theirs.get(name)]
+    what = what_differs(row, other)
     if "files" in what:
         what = ["files"]  # Another model: its settings do not matter.
     if not what:
         return ""
     shared = {name.casefold() for name in instance_gateway_aliases(other)}
-    name = next(name for name in instance_gateway_aliases(row) if name.casefold() in shared)
+    names = instance_gateway_aliases(row)
+    name = next((name for name in names if name.casefold() in shared), names[0])
     where = other.mac.name if other.mac_id else "this Mac"
     return (
         f"“{name}” is also a model of {where}, and they are not the same: {', '.join(what)}. "
@@ -235,7 +264,7 @@ def _to_compare(row: InferenceInstance) -> dict[str, Any]:
         # Without a fingerprint, two models are never the same.
         "files": files or f"unknown {row.pk}", "kind": row.launch_mode, "conversation template": template,
         **{name: json.dumps(value, sort_keys=True) for name, value in settings.items()
-           if name not in _FREE and value not in (None, "", False, {}, [])},
+           if name not in _FREE and value is not False and value not in (None, "", {}, [])},  # Zero is a choice.
     }
 
 

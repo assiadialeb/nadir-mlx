@@ -288,8 +288,7 @@ def _render_models_page(request):
     # Sorting by Mac fit is for the catalog only.
     sort = 'name_asc' if sort == 'mac_recommended' else sort
     rows = build_rows(models, instances, query=query, capability=capability, sort=sort)
-    for name, others in macs_rows.rows_of_helpers(query=query, capability=capability).items():
-        rows[name] += others
+    macs_rows.add_macs(rows, place.macs_to_install_on(request.user), query=query, capability=capability)
     elsewhere = macs_rows.page_data([*rows['available'], *rows['off']])
     is_empty = not models and not instances and not InferenceInstance.anywhere.exists()
     return render(request, 'orchestrator/servers.html', {

@@ -8,7 +8,7 @@
             <h2 id="options-title" class="text-base font-bold break-all">Options</h2>
             <p class="text-xs text-slate-500" id="options-note"></p>
         </div>
-        <section>
+        <section id="options-basics">
             <h3 class="group-title">Basics</h3>
             <div class="card">
                 <div data-fields="basics"></div>
@@ -27,7 +27,7 @@
                 <p class="setting-help border-t border-slate-200 px-4 py-2">Used when the app does not say. Empty is a good choice.</p>
                 <div data-fields="style"></div>
             </details>
-            <details>
+            <details id="options-ops">
                 <summary class="details-link">Start and restart{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</summary>
                 <div class="border-t border-slate-200" data-fields="ops"></div>
             </details>

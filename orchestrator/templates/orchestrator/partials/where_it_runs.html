@@ -1,0 +1,66 @@
+{% if row.mac or row.places|length > 1 or row.to_add %}
+<section>
+    <h3 class="group-title">Where it runs</h3>
+    <div class="card">
+        {% for place in row.places %}
+        <div class="p-3 space-y-2 text-xs border-b border-slate-200">
+            <div class="flex items-center gap-2">
+                <span class="flex-1 min-w-0"><span class="block font-semibold break-all">{{ place.name }}</span>
+                    <span class="flex items-center gap-1.5 text-slate-500"><span class="dot {{ place.dot_class }}"></span>{{ place.state }}</span></span>
+                {% if not place.mac and place.instance %}
+                <form method="POST" action="{% url 'restart_instance' place.instance.pk %}"{% if place.memory_warning %} data-memory="{{ place.memory_warning }}" data-memory-name="{{ place.model }}"{% endif %}>
+                    {% csrf_token %}
+                    <button type="submit" class="switch" role="switch" aria-checked="{{ place.is_enabled|yesno:'true,false' }}" aria-label="Run {{ place.model }} on this Mac"
+                        {% if place.is_enabled %}data-stop="{% if place.dot == 'asleep' %}{% url 'lifecycle' place.instance.pk %}{% else %}{% url 'stop_instance' place.instance.pk %}{% endif %}" data-name="{{ place.model }} on this Mac" data-when="{{ place.when }}"{% endif %}></button>
+                </form>
+                {% elif place.settings %}
+                <form method="POST" action="{% url 'start_instance' %}"{% if place.memory_warning %} data-memory="{{ place.memory_warning }}" data-memory-name="{{ place.model }}"{% endif %}>
+                    {% csrf_token %}
+                    <input type="hidden" name="model_name" value="{{ place.model }}">
+                    <input type="hidden" name="launch_mode" value="{{ place.mode }}">
+                    <input type="hidden" name="server_config_json" value="{{ place.settings }}">
+                    <button type="submit" class="switch" role="switch" aria-checked="false" aria-label="Run {{ place.model }} on this Mac"></button>
+                </form>
+                {% elif place.mac and place.can_manage %}
+                <form method="POST" action="{% url 'macs_order' place.instance.pk 'start' %}">
+                    {% csrf_token %}
+                    <button type="submit" class="switch" role="switch" aria-checked="{{ place.is_enabled|yesno:'true,false' }}" aria-label="Run {{ place.model }} on {{ place.name }}"
+                        {% if place.is_enabled %}data-stop="{% url 'macs_order' place.instance.pk 'stop' %}" data-name="{{ place.model }} on {{ place.name }}" data-when="{{ place.when }}"{% endif %}></button>
+                </form>
+                {% endif %}
+            </div>
+            {% if place.mac %}
+            {% if not place.mac.is_here %}
+            <p role="alert">{{ place.name }} does not answer. {% if row.places|length == 1 %}No other Mac has this model: your apps cannot use it until this Mac is back.{% elif place.is_late %}It receives the new settings when it comes back.{% else %}Its requests go to the other Macs.{% endif %}</p>
+            {% elif place.is_late and place.can_manage %}
+            <p role="status">It receives the settings of this model…</p>
+            {% elif place.refused %}
+            <p class="text-amber-700">It did not take the settings. {{ place.refused }}</p>
+            {% elif place.instance.problem and place.is_copy %}
+            <p class="text-amber-700">Not used: its settings are not those of this model{% if place.differs %} ({{ place.differs }}){% endif %}.</p>
+            {% elif place.instance.problem %}
+            <p><strong class="text-amber-700">Not used.</strong> {{ place.instance.problem }}</p>
+            {% elif place.mac.is_aside %}
+            <p><strong class="text-amber-700">Put aside.</strong> {{ place.name }} receives no new request. To change it, open <a href="{% url 'macs' %}" class="underline">Macs</a>.</p>
+            {% endif %}
+            {% if place.can_manage %}
+            <div class="flex flex-wrap gap-x-4 gap-y-1">
+                {% if place.is_copy and not place.is_late %}{% if place.refused or place.instance.problem %}
+                <form method="POST" action="{% url 'macs_follow' place.instance.pk %}">{% csrf_token %}<button type="submit" class="text-indigo-600">Use the Same Settings</button></form>
+                {% endif %}{% endif %}
+                {% if place.is_copy %}<button type="button" class="text-indigo-600" data-options="{{ place.model }}" data-title="{{ place.model }} on {{ place.name }}" data-mode="{{ place.mode }}" data-server="{{ place.instance.pk }}" data-url="{% url 'macs_model_settings' place.instance.pk %}"{% if place.is_enabled and place.dot != 'asleep' %} data-on{% endif %}>Its Own Options…</button>{% endif %}
+                <button type="button" class="text-rose-600" data-delete-elsewhere="{% url 'macs_order' place.instance.pk 'delete' %}" data-name="{{ place.model }}" data-mac="{{ place.name }}">Delete…</button>
+            </div>
+            {% elif place.mac.is_here %}
+            <p class="text-slate-500">To manage it from here, open <strong>Settings</strong>, then <strong>Other Macs</strong> on {{ place.name }}, and turn on <strong>Let the main Mac manage my models</strong>.</p>
+            {% endif %}
+            {% endif %}
+        </div>
+        {% endfor %}
+        {% for link in row.to_add %}
+        <a href="{% url 'models' %}?tab=hub&amp;mac={{ link.pk }}&amp;q={{ row.name|urlencode }}" class="details-link">Add to {{ link.name }}…{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</a>
+        {% endfor %}
+    </div>
+    {% if row.places|length > 1 %}<p class="mt-2 text-xs text-slate-500">The options of this model are the same on every Mac. Nadir chooses the Mac that answers.</p>{% endif %}
+</section>
+{% endif %}

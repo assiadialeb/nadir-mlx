@@ -14,9 +14,10 @@ from orchestrator.app_settings import network_addresses
 from orchestrator.gateway.route_cache import clear_gateway_route_cache
 from orchestrator.gateway_aliases import instance_gateway_aliases
 from orchestrator.lifecycle_selectors import is_on_demand_lifecycle
-from orchestrator.macs import links, orders, pairing
+from orchestrator.macs import copies, links, orders, pairing
 from orchestrator.macs.identity import LinkError
 from orchestrator.macs.load import Load, load_of_this_mac
+from orchestrator.macs.rows import managed_rows
 from orchestrator.models import InferenceInstance, MacLink
 from orchestrator.server_config_schema import config_for_another_mac
 from orchestrator.server_manager import parse_launch_mode
@@ -102,14 +103,40 @@ def order_view(request: HttpRequest, row_id: int, order: str) -> HttpResponse:
 
 @staff_only
 @require_POST
+def everywhere_view(request: HttpRequest, row_id: int, order: str) -> HttpResponse:
+    """Start or stop a model on every Mac that has it (MLX-249)."""
+    if order not in (orders.Order.START, orders.Order.STOP):
+        raise Http404
+    leader = get_object_or_404(InferenceInstance.anywhere.select_related("mac"), pk=row_id)
+    refused = orders.ask_everywhere(managed_rows(leader), orders.Order(order))
+    for reason in refused:
+        messages.error(request, reason)
+    if not refused:
+        messages.success(request, f"{leader.model_name} is {'starting' if order == orders.Order.START else 'off'} on every Mac.")
+    return redirect("servers")
+
+
+@staff_only
+@require_POST
+def follow_view(request: HttpRequest, row_id: int) -> HttpResponse:
+    """Give a copy the settings of the model again (MLX-249)."""
+    copies.ask_again(get_object_or_404(InferenceInstance.anywhere, pk=row_id, mac__isnull=False))
+    return redirect("servers")
+
+
+@staff_only
+@require_POST
 def model_settings_view(request: HttpRequest, row_id: int) -> HttpResponse:
     """The options of a model of another Mac (MLX-242). That Mac checks them, and applies them."""
     row = get_object_or_404(InferenceInstance.anywhere.select_related("mac"), pk=row_id, mac__isnull=False)
     try:
-        mode = parse_launch_mode(request.POST.get("launch_mode"))
+        leader = copies.leader_of(row)
+        mode = parse_launch_mode(leader.launch_mode if leader else request.POST.get("launch_mode"))
         config = config_for_another_mac(request.POST, mode)
         for name in orders.KEPT:
             config.pop(name, None)
+        if leader:  # Only what depends on its Mac is its own.
+            config = copies.with_settings_of(leader, config)
         orders.ask_settings(row, orders.Settings(mode=mode, config=config, restart=request.POST.get("restart_after") == "1"))
     except (LinkError, ValueError) as error:
         messages.error(request, str(error))
