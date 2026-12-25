@@ -24,12 +24,12 @@ def refuses(code: str) -> httpx.Response:
     return httpx.Response(400, json={"error": {"code": code, "message": "No."}})
 
 
-def read(page, answers, *before, model=None, pictures=(PICTURE, OTHER)):  # noqa: F811
+def read(page, answers, *before, model=None, pictures=(PICTURE, OTHER), words="Read this."):  # noqa: F811
     """The text shown, the last event, and what the model was asked."""
     waiting = iter(answers)
     model = model or make_model("GLM-OCR-8bit", mode="MULTIMODAL")
     with one_answer(lambda _request: next(waiting)) as asked:
-        _, events = send(page, model, messages=[*before, say("Read this.", images=list(pictures), at="2026-12-26T10:00")])
+        _, events = send(page, model, messages=[*before, say(words, images=list(pictures), at="2026-12-26T10:00")])
     text = "".join(event.get("text", "") for event in events)
     return text, events[-1], [json.loads(request.content)["messages"] for request in asked]
 
@@ -53,6 +53,12 @@ def test_each_page_is_asked_alone_then_shown_in_order(page):  # noqa: F811
 def test_a_single_page_has_no_title(page):  # noqa: F811
     text, last, _ = read(page, [says("One")], pictures=[PICTURE])
     assert (text, last["done"]["tokens"]) == ("One", 20)
+
+
+@pytest.mark.ac("MLX-262:AC6")
+def test_pages_sent_without_words_get_an_instruction(page):  # noqa: F811
+    _, _, asked = read(page, [says("One"), says("Two")], words=" ")
+    assert [question["content"][-1]["text"] for [question] in asked] == ["Free OCR."] * 2
 
 
 @pytest.mark.ac("MLX-262:AC3")

@@ -76,7 +76,7 @@ PY
 The path of a file is refused, and so is the address of this Mac or of your network. Videos are refused too.
 
 !!! warning "One page per request with an OCR model"
-    An OCR model, such as GLM-OCR, is made to read one page. With several pictures in one request, it skips pages, mixes others and ends early: in our test with 12 pages, less than half of the text came back. Send one request for each page, then put the answers together. The [Playground](../playground.md) does it for you.
+    An OCR model, such as GLM-OCR, is made to read one page. With several pictures in one request, it skips pages, mixes others and ends early: in our test with 12 pages, less than half of the text came back. Send one request for each page, then put the answers together. Always write a short instruction, such as `Free OCR.`: without one, DeepSeek-OCR-2 invented texts and repeated itself. The [Playground](../playground.md) does it for you.
 
 ## 5. Vision — gateway-hosted PNG
 

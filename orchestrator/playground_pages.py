@@ -9,6 +9,8 @@ from orchestrator.model_utils import is_ocr_model
 from orchestrator.models import InferenceInstance
 from orchestrator.playground import UNREACHABLE, chat_request, stream_answer
 
+# Without an instruction, DeepSeek-OCR describes pictures that do not exist. GLM-OCR also understands this one.
+_READ = "Free OCR."
 _CUT = "This page is not complete: it reached the maximum length, or the model repeated itself."
 
 
@@ -23,8 +25,9 @@ def page_requests(data: dict[str, Any], instance: InferenceInstance) -> list[dic
     if not isinstance(last, dict) or not isinstance(last.get("images"), list) or not is_ocr_model(instance):
         return []
     # Without its date: the model would take it for a text to read.
+    question = {**last, "at": None, "text": str(last.get("text") or "").strip() or _READ}
     return [
-        chat_request({**data, "servers": [], "messages": [{**last, "at": None, "images": [image]}]}, instance)
+        chat_request({**data, "servers": [], "messages": [{**question, "images": [image]}]}, instance)
         for image in last["images"]
     ]
 
