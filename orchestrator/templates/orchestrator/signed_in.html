@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <title>Nadir MLX</title>
+    <style>
+        :root { color-scheme: light dark; }
+        body { font: 16px/1.5 system-ui, sans-serif; display: grid; place-content: center; min-height: 90vh; text-align: center; }
+    </style>
+</head>
+<body>
+    <h1>{% if is_accepted %}Back to Nadir-MLX{% else %}This sign-in did not work{% endif %}</h1>
+    <p>{% if is_accepted %}You can close this page: Nadir-MLX continues by itself.{% else %}Close this page. In Nadir-MLX, open Tools and Skills, then try again.{% endif %}</p>
+</body>
+</html>
