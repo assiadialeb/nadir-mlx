@@ -25,6 +25,7 @@ from orchestrator.model_utils import instance_reads_images, resolve_model_dir
 from orchestrator.models import GroupModel, InferenceInstance, MacLink
 from orchestrator.protection import keep_protection
 from orchestrator.reasoning_levels import reasoning_levels
+from orchestrator.server_config_schema import own_fields_for_ui
 from orchestrator.specialized_models import specialized_models
 
 _MOST = 200
@@ -51,6 +52,8 @@ class Facts(BaseModel):
     has_system_role: bool = True
     # Requests at once. None: no limit.
     places: int | None = None
+    # The options of an audio model that are not those of its kind (MLX-242).
+    fields: list[dict[str, Any]] | None = None
     files: str = ""
     template: str = ""
 
@@ -99,6 +102,7 @@ def _facts(row: InferenceInstance, checks: dict[str, dict[str, Any]]) -> Facts:
         reads_images=instance_reads_images(row), reasoning_levels=reasoning_levels(row.model_name),
         capabilities=capabilities(row, checks), real_names=who.real, has_system_role=who.has_system_role,
         files=files, template=template, places=_places(row),
+        fields=own_fields_for_ui([row.model_name]).get(row.launch_mode, {}).get(row.model_name),
     )
 
 

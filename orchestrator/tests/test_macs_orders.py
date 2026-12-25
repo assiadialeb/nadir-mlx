@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import json
+
 import httpx
 import pytest
 from django.urls import reverse
 from fastapi.testclient import TestClient
 
-from orchestrator.macs import fleet, links, orders, server
+from orchestrator.macs import engines, fleet, links, orders, server
 from orchestrator.macs.identity import LinkError
 from orchestrator.models import InferenceInstance, MacLink
 from orchestrator.tests.company import model
@@ -53,18 +55,22 @@ def managed(two_macs):
 
 def says(monkeypatch, status=200, **answer):
     """The laptop answers this. Returns what it received."""
-    asked = []
+    sent = []
 
     def reply(request):
-        asked.append((request.method, request.url.path))
+        sent.append((request.method, request.url.path, *([json.loads(request.content)] if request.content else [])))
         return httpx.Response(status, json=answer)
 
     monkeypatch.setattr(links, "client", lambda _link: httpx.Client(transport=httpx.MockTransport(reply), base_url="https://mac"))
-    return asked
+    return sent
 
 
-def page_text(client, **asked):
-    return " ".join(client.get(reverse("servers"), asked).content.decode().split())
+def asked(mode="TEXT", *, restart=False, **config):
+    return {"mode": mode, "config": {"model_id": "chat", **config}, "restart": restart}
+
+
+def page_text(client, **query):
+    return " ".join(client.get(reverse("servers"), query).content.decode().split())
 
 
 # --- On a helper ---
@@ -77,6 +83,7 @@ def test_ac8_nothing_is_done_without_the_permission(helper, done):
     MacLink.objects.update(may_manage=False)  # Taken back while the port is open.
     assert helper.get("/state").json()["may_manage"] is False
     assert [helper.post(f"/models/{row.pk}/{order}").status_code for order in orders.Order] == [403] * 3
+    assert helper.post(f"/models/{row.pk}/settings", json=asked()).status_code == 403
     assert done == []
 
 
@@ -140,7 +147,96 @@ def test_ac7_only_the_orders_of_the_list(helper, done, monkeypatch):
     assert (refused.status_code, refused.json()["detail"]) == (409, "Cannot delete a model while a benchmark run is active.")
 
 
+@pytest.mark.ac("AC3")
+def test_ac3_the_helper_applies_the_settings(helper, done, monkeypatch):
+    monkeypatch.setattr("orchestrator.instance_changes.restart_instance_in_background", lambda row: done.append(row.model_name))
+    row = model("chat", status="STOPPED", host="0.0.0.0", trust_remote_code=True, protection=["personal"])
+    assert helper.post(f"/models/{row.pk}/settings", json=asked(max_tokens="512")).status_code == 200
+    row.refresh_from_db()
+    kept = {name: row.server_config[name] for name in ("max_tokens", "host", "trust_remote_code", "protection")}
+    assert kept == {"max_tokens": 512, "host": "0.0.0.0", "trust_remote_code": True, "protection": ["personal"]}
+    assert done == []
+    helper.post(f"/models/{row.pk}/settings", json=asked(restart=True, model_id="talk", specialized=[{"name": "x"}], protection=[]))
+    row.refresh_from_db()
+    assert (row.server_config["model_id"], row.server_config["protection"]) == ("talk", ["personal"])
+    assert not row.server_config.get("specialized")
+    assert done == ["chat"]
+
+
+@pytest.mark.ac("AC3")
+@pytest.mark.parametrize("given, reason", [
+    ({"host": "0.0.0.0"}, "Direct access: only the page"), ({"trust_remote_code": True}, "Allow the code of the model: only the page"),
+    ({"advanced": {"adapter_path": "/tmp/code"}}, "adapter_path: only the page"), ({"advanced": ["x"]}, "must be a JSON object"),
+    ({"advanced": {"draft_model": "someone/model"}}, "must be the folder"), ({"advanced": {"draft_model": "../chat"}}, "must be the folder"),
+    ({"advanced": {"draft_model": "absent"}}, "must be the folder"), ({"advanced": {"draft_model": 3}}, "must be the folder"),
+    ({"max_tokens": "-1"}, "minimum"), ({"model_id": "a b"}, "may only contain"),
+])
+def test_ac3_a_refused_setting_changes_nothing(helper, done, given, reason):
+    row = model("chat")
+    before = row.server_config
+    refused = helper.post(f"/models/{row.pk}/settings", json=asked(restart=True, **given))
+    assert refused.status_code == 409
+    assert reason in refused.json()["detail"]
+    row.refresh_from_db()
+    assert (row.server_config, row.status, done) == (before, "RUNNING", [])
+
+
+@pytest.mark.ac("AC3")
+def test_ac3_a_model_that_works_is_not_stopped_without_a_word(helper):
+    row = model("chat")
+    refused = helper.post(f"/models/{row.pk}/settings", json=asked(max_tokens=5))
+    assert "change with a restart" in refused.json()["detail"]
+    assert helper.post(f"/models/{row.pk}/settings", json=asked("GAME")).status_code == 422
+    assert helper.post(f"/models/{row.pk + 1}/settings", json=asked()).status_code == 404
+
+
+@pytest.mark.ac("AC3")
+def test_ac3_a_folder_of_this_mac_can_speed_up_a_model(helper, settings, tmp_path):
+    settings.MODELS_DIR = str(tmp_path)
+    (tmp_path / "small").mkdir()
+    row = model("chat", status="STOPPED")
+    assert helper.post(f"/models/{row.pk}/settings", json=asked(advanced={"draft_model": "small"})).status_code == 200
+
+
 # --- On the main Mac ---
+
+
+@pytest.mark.ac("AC3")
+def test_ac3_the_form_goes_to_the_helper_as_it_is(managed, boss, monkeypatch):
+    sent = says(monkeypatch, done=True)
+    address = reverse("macs_model_settings", args=[managed.there.pk])
+    form = {
+        "launch_mode": "TEXT", "config_model_id": "talk", "config_max_tokens": "", "config_advanced": '{"min_p": 0.1}',
+        "config_warmup_on_load": "on", "config_host": "0.0.0.0", "config_trust_remote_code": "on", "restart_after": "1",
+    }
+    assert "are saved on Laptop" in boss.post(address, form, follow=True).content.decode()
+    [(method, path, body)] = sent
+    assert (method, path, body["mode"], body["restart"]) == ("POST", "/models/7/settings", "TEXT", True)
+    assert body["config"] == {
+        "model_id": "talk", "advanced": {"min_p": 0.1}, "enable_thinking": False, "warmup_on_load": True, "pinned": False,
+        "speculative_wake": False, "auto_restart": False,
+    }
+    for wrong in ({"config_advanced": "{"}, {"launch_mode": "GAME"}):
+        assert "are saved" not in boss.post(address, {**form, **wrong}, follow=True).content.decode()
+    assert len(sent) == 1
+
+
+@pytest.mark.ac("AC3")
+def test_ac3_the_page_has_what_the_options_need(managed, boss):
+    page = boss.get(reverse("servers"))
+    data, number = page.context["page_data"], str(managed.there.pk)
+    assert data["configs"][number]["model_id"] == "chat"
+    assert data["elsewhere"][number] == {"fields": None, "kept": list(orders.KEPT), "alwaysThinks": False}
+    assert reverse("macs_model_settings", args=[number]) in page.content.decode()
+
+
+@pytest.mark.ac("AC3")
+def test_ac3_a_voice_model_gives_its_own_options(monkeypatch):
+    own = [{"name": "voice_id", "choices": [{"value": "mine", "label": "Mine"}]}]
+    monkeypatch.setattr(engines, "own_fields_for_ui", lambda _names: {"TTS": {"qwen": own}, "STT": {}})
+    assert engines._facts(model("qwen", "TTS"), {}).fields == own
+    assert engines._facts(model("kokoro", "TTS"), {}).fields is None
+    assert engines._facts(model("chat"), {}).fields is None
 
 
 @pytest.mark.ac("AC4")
@@ -186,9 +282,9 @@ def test_ac9_a_model_that_is_not_used_says_why(managed, boss):
     ("start", "is starting on Laptop"), ("stop", "is off on Laptop"), ("delete", "is deleted on Laptop"),
 ])
 def test_ac7_an_order_goes_to_the_mac_of_the_model(managed, boss, monkeypatch, order, said):
-    asked = says(monkeypatch, done=True)
+    sent = says(monkeypatch, done=True)
     answer = boss.post(reverse("macs_order", args=[managed.there.pk, order]), follow=True)
-    assert asked == [("POST", f"/models/7/{order}")]
+    assert sent == [("POST", f"/models/7/{order}")]
     assert said in answer.content.decode()
 
 
@@ -215,13 +311,13 @@ def test_ac7_a_mac_that_does_not_answer(managed, boss, monkeypatch):
 
 @pytest.mark.ac("AC7")
 def test_ac7_only_an_administrator_and_only_the_models_of_others(managed, boss, client, django_user_model, monkeypatch):
-    asked = says(monkeypatch, done=True)
+    sent = says(monkeypatch, done=True)
     assert boss.post(reverse("macs_order", args=[managed.there.pk, "run"])).status_code == 404
     assert boss.post(reverse("macs_order", args=[model("mine").pk, "delete"])).status_code == 404
     assert boss.get(reverse("macs_order", args=[managed.there.pk, "delete"])).status_code == 405
     client.force_login(django_user_model.objects.create_user("ana"))
     assert client.post(reverse("macs_order", args=[managed.there.pk, "delete"])).status_code == 403
-    assert asked == []
+    assert sent == []
 
 
 @pytest.mark.ac("AC8")

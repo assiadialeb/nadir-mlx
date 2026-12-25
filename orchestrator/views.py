@@ -44,7 +44,7 @@ from .server_config_schema import (
 from .gateway_telemetry_services import list_recent_gateway_timings, prompt_cache_hit_rate
 from .lifecycle_selectors import LIFECYCLE_UI_CHOICES
 from .discover_page import DEFAULT_SORT, discover_context
-from .macs.rows import rows_of_helpers
+from .macs import rows as macs_rows
 from .model_rows import build_rows, download_progress, kind_choices, list_state, memory_summary, model_modes
 from .start_failure import with_advice
 from .ui_selectors import (
@@ -265,8 +265,9 @@ def _render_models_page(request):
     # Sorting by Mac fit is for the catalog only.
     sort = 'name_asc' if sort == 'mac_recommended' else sort
     rows = build_rows(models, instances, query=query, capability=capability, sort=sort)
-    for name, others in rows_of_helpers(query=query, capability=capability).items():
+    for name, others in macs_rows.rows_of_helpers(query=query, capability=capability).items():
         rows[name] += others
+    elsewhere = macs_rows.page_data([*rows['available'], *rows['off']])
     is_empty = not models and not instances and not InferenceInstance.anywhere.exists()
     return render(request, 'orchestrator/servers.html', {
         **rows,
@@ -306,7 +307,8 @@ def _render_models_page(request):
                     for instance in instances if instance.launch_mode in CHAT_MODES
                 },
             },
-            'configs': {str(instance.pk): instance.server_config or {} for instance in instances},
+            'configs': {str(instance.pk): instance.server_config or {} for instance in instances} | elsewhere['configs'],
+            'elsewhere': elsewhere['elsewhere'],
         },
     })
 

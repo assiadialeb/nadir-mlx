@@ -6,6 +6,7 @@ from typing import Any
 
 from orchestrator.gateway_aliases import instance_gateway_aliases
 from orchestrator.lifecycle_selectors import is_on_demand_lifecycle
+from orchestrator.macs.orders import KEPT
 from orchestrator.model_rows import STATES, model_kind
 from orchestrator.models import InferenceInstance
 
@@ -19,6 +20,19 @@ def rows_of_helpers(*, query: str = "", capability: str = "") -> dict[str, list[
         if capability in ("", row["icon"]) and query.lower() in f"{row['name']} {' '.join(row['names'])} {row['mac'].name}".lower():
             lists["available" if row["is_available"] else "off"].append(row)
     return lists
+
+
+def page_data(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """What the options sheet needs for these models, by number."""
+    models = [row["instance"] for row in rows if row.get("mac")]
+    return {
+        "configs": {str(model.pk): model.server_config or {} for model in models},
+        "elsewhere": {
+            str(model.pk): {
+                "fields": model.facts.get("fields"), "kept": list(KEPT), "alwaysThinks": bool(model.facts["reasoning_levels"]),
+            } for model in models
+        },
+    }
 
 
 def _row(model: InferenceInstance) -> dict[str, Any]:
@@ -39,6 +53,7 @@ def _row(model: InferenceInstance) -> dict[str, Any]:
         "is_available": dot in ("ready", "busy", "asleep") and not (model.problem or model.mac.is_aside),
         # What turning it off does, for the window that asks.
         "when": "asleep" if dot == "asleep" else "on_demand" if is_on_demand_lifecycle(model.server_config) else "other",
+        "is_on": dot in ("ready", "busy"),
         "can_manage": model.mac.is_here and model.mac.may_manage,
         **model_kind(model.launch_mode, reads_images=model.facts["reads_images"]),
     }

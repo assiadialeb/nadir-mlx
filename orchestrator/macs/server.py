@@ -10,7 +10,7 @@ import asyncio
 import contextlib
 import logging
 import socket
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import uvicorn
@@ -54,18 +54,18 @@ def create_app(link_id: int) -> FastAPI:
 
         return await use_engine(number, f"/{path}", request)
 
-    @app.post("/models/{number}/{order}")
-    def manage(number: int, order: orders.Order) -> dict[str, bool]:
+    def may_manage() -> None:
         """Read at each order: the permission can be taken back at any time."""
         if not MacLink.objects.filter(pk=link_id, may_manage=True).exists():
             raise HTTPException(403, "This Mac does not let the main Mac manage its models.")
-        try:
-            orders.obey(number, order)
-        except LookupError as error:
-            raise HTTPException(404, "This model is no longer there.") from error
-        except (ValueError, RuntimeError) as error:
-            raise HTTPException(409, str(error)) from error
-        return {"done": True}
+
+    @app.post("/models/{number}/settings", dependencies=[Depends(may_manage)])
+    def change(number: int, settings: orders.Settings) -> dict[str, bool]:
+        return _done(orders.change, number, settings)
+
+    @app.post("/models/{number}/{order}", dependencies=[Depends(may_manage)])
+    def manage(number: int, order: orders.Order) -> dict[str, bool]:
+        return _done(orders.obey, number, order)
 
     @app.delete("/link")
     def end() -> dict[str, bool]:
@@ -73,6 +73,17 @@ def create_app(link_id: int) -> FastAPI:
         return {"ended": True}
 
     return app
+
+
+def _done(work: Callable[..., None], *given: Any) -> dict[str, bool]:
+    """The reason of a refusal is for the administrator of the main Mac."""
+    try:
+        work(*given)
+    except LookupError as error:
+        raise HTTPException(404, "This model is no longer there.") from error
+    except (ValueError, RuntimeError) as error:
+        raise HTTPException(409, str(error)) from error
+    return {"done": True}
 
 
 class Door(uvicorn.Server):
