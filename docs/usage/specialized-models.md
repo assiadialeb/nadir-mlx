@@ -27,7 +27,19 @@ With a specialized model, you write the instructions once, in Nadir. An app only
 4. Write the instructions. Under **Settings**, you can also choose the temperature, the longest answer, the reasoning, and whether Nadir [summarizes long conversations](nadir-gateway.md#long-conversations).
 5. **Save**. The next request uses it: the model does not restart.
 
-A name needs instructions or at least one setting. A model can have 20 specialized models.
+A name needs instructions, a skill or at least one setting. A model can have 20 specialized models.
+
+## Add skills
+
+Under the instructions, tick the [skills](tools-and-skills.md#skills) that this name must follow. They apply to every request with this name: in the Playground, and for the apps that use the API.
+
+- The window shows how many tokens they take, and how many the model can read. They are sent with each request: choose only those it needs.
+- The model reads your instructions first, then the skills, then the instructions of the app.
+- When you change a skill, the next request uses its new text. Nothing restarts.
+- A skill that is off or removed no longer applies: the apps still get answers, without it. The Skills page says which names use a skill, and warns you before you remove it.
+- With several Macs, the main Mac adds the skills, whichever Mac answers.
+
+The original name of the model has no skill. To give some to all your apps, create a specialized model and use its name.
 
 ## Three examples
 
@@ -138,4 +150,4 @@ They still take a place in what the model can read at once: the longer they are,
 !!! warning "Instructions are not a protection"
     They guide a model. A user can get around them, or make the model repeat them. Do not write a password or a secret in them, and do not count on them to forbid something. For this, see the [protection rules](protection-rules.md).
 
-Nadir does not send your instructions to the apps, and does not write them in the log of the gateway. Only the model reads them.
+Nadir does not send your instructions and your skills to the apps, and does not write them in the log of the gateway. Only the model reads them.

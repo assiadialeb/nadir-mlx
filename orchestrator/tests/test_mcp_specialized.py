@@ -53,8 +53,8 @@ def test_the_list_gives_the_settings_and_not_the_instructions(server) -> None:
     call(SET, server, name="quick", reasoning="off", max_tokens=50)
     data = call(LIST, server)["data"]
     assert data["specialized_models"] == [
-        {"name": "shop", "has_instructions": True, "max_tokens": None, "reasoning": None, "temperature": 0},
-        {"name": "quick", "has_instructions": False, "max_tokens": 50, "reasoning": "off", "temperature": None},
+        {"name": "shop", "skills": [], "has_instructions": True, "max_tokens": None, "reasoning": None, "temperature": 0},
+        {"name": "quick", "skills": [], "has_instructions": False, "max_tokens": 50, "reasoning": "off", "temperature": None},
     ]
     assert data["reasoning_choices"] == ["off", "on"]
     assert data["changes_allowed"] is True

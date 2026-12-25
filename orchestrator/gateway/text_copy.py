@@ -277,7 +277,7 @@ class _Cleaner:
         self._marks: dict[str, str] = {}
         self._counts: dict[str, int] = {}
         self._given_marks, self._identity = marks, target.identity
-        prompt = target.special.system_prompt if target.special else ""
+        prompt = target.special.instructions if target.special else ""
         self._instructions = _Instructions(prompt)
         self._find(self._always, prompt)
 

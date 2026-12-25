@@ -52,8 +52,8 @@ def _presented(messages: Any, identity: Identity) -> Any:
 
 def _specialized(request: dict[str, Any], special: SpecializedModel, asked: dict[str, Any]) -> dict[str, Any]:
     """The instructions of the user of Nadir come first. For the settings, the app wins."""
-    if special.system_prompt:
-        request["messages"] = with_instructions(request.get("messages"), special.system_prompt)
+    if instructions := special.instructions:
+        request["messages"] = with_instructions(request.get("messages"), instructions)
     if special.temperature is not None and request.get("temperature") is None:
         request["temperature"] = special.temperature
     if special.max_tokens and request.get("max_tokens") is None and request.get("max_completion_tokens") is None:

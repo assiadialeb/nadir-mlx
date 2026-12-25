@@ -7,11 +7,12 @@ import json
 import pytest
 from django.urls import reverse
 
+from orchestrator.gateway.selectors import build_route_snapshot_from_db
 from orchestrator.macs import engines
 from orchestrator.models import InferenceInstance, MacLink
 from orchestrator.playground import can_try, chat_request, playground_models
 from orchestrator.playground_voice import speech_request
-from orchestrator.skills import token_counter
+from orchestrator.skills import models_with, new_skill, save_skill, token_counter
 from orchestrator.tests.company import model
 from orchestrator.tests.test_macs_orders import boss, done, helper, managed, page_text, says
 
@@ -162,6 +163,24 @@ def test_ac4_a_renamed_one_keeps_its_rules(managed, boss, monkeypatch):
     })]
     row = announce(managed, specialized=[{**SPECIAL, "name": "law"}])
     assert row.server_config["specialized"][0]["protection"] == ["secrets"]
+
+
+@pytest.mark.ticket("MLX-254")
+@pytest.mark.ac("MLX-254:AC6")
+def test_the_skills_of_a_model_of_another_mac_come_from_this_one(managed, boss, monkeypatch, settings, tmp_path):
+    settings.NADIR_HOME = tmp_path / "nadir"
+    save_skill(new_skill({"name": "short", "description": "Short."}, "One line."))
+    row = announce(managed, specialized=[SPECIAL])
+    assert [skill["name"] for skill in boss.get(reverse("macs_specialized", args=[row.pk])).json()["skills"]] == ["short"]
+    sent = says(monkeypatch)
+    item = {"name": "legal", "skills": ["short"]}
+    assert change(boss, row, [item]).json() == {}
+    assert sent[0][2] == {"items": [item]}
+    row = announce(managed, specialized=[item])
+    target = build_route_snapshot_from_db().running_targets["legal"]
+    assert target.helper
+    assert target.special.instructions.endswith("One line.")
+    assert models_with("short") == ["legal"]
 
 
 @pytest.mark.ac("AC4")

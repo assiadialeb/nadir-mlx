@@ -105,8 +105,8 @@ async def count_anthropic_tokens(body: dict[str, Any], headers: Any) -> Response
     guess = estimate_anthropic_token_count(body)
     snapshot = await sync_to_async(get_route_snapshot, thread_sensitive=False)()
     target = snapshot.running_targets.get(guess["model"].casefold()) if current_caller().may_use(guess["model"]) else None
-    if target is not None and target.special and target.special.system_prompt:
-        body = _with_instructions(body, target.special.system_prompt)
+    if target is not None and target.special and (instructions := target.special.instructions):
+        body = _with_instructions(body, instructions)
     if target is not None and target.identity:
         body = _with_instructions(body, target.identity.instructions)
     guess = estimate_anthropic_token_count(body)

@@ -190,7 +190,7 @@ def _long_conversation(target: GatewayTarget, chat: Chat) -> _Long | None:
     messages = chat["messages"]
     besides = "\n\n".join(filter(None, [
         json.dumps(chat["tools"], ensure_ascii=False) if chat.get("tools") else "",
-        target.special.system_prompt if target.special else "",
+        target.special.instructions if target.special else "",
         target.identity.instructions if target.identity else "",
     ]))
     # A token is at least one byte: no need to count the tokens of a short conversation.

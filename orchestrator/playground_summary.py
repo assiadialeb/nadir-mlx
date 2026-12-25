@@ -53,7 +53,7 @@ def _with_past_dates(content: str | list[dict[str, Any]]) -> str | list[dict[str
 def _special_prompt(data: dict[str, Any], instance: InferenceInstance) -> str:
     """The gateway adds it to each request."""
     special = chosen_special(data, instance)
-    return special.system_prompt if special else ""
+    return special.instructions if special else ""
 
 
 def needs_summary(data: dict[str, Any], instance: InferenceInstance, request: dict[str, Any]) -> bool:

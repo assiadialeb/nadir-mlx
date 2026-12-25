@@ -20,6 +20,7 @@ from orchestrator.instance_changes import change_specialized
 from orchestrator.models import InferenceInstance
 from orchestrator.monitoring_names import LONGEST_TEXT, choose_texts, sends_texts
 from orchestrator.protection import RULES, save_rule
+from orchestrator.skills import new_skill, save_skill
 from orchestrator.specialized_models import SpecializedModel
 from orchestrator.tests import fake_engine
 from orchestrator.tests.fake_engine import TEXT
@@ -269,6 +270,17 @@ def test_short_instructions(engine, tool, prompt: str) -> None:
     _question, said = texts(tool)
     assert ("french" in said[0]["parts"][0]["content"]) is (prompt != "Speak French.")
     assert "This is it" in said[0]["parts"][0]["content"]
+
+
+@pytest.mark.ticket("MLX-254")
+@pytest.mark.ac("MLX-254:AC4")
+def test_the_text_of_a_skill_does_not_leave(engine, tool) -> None:
+    save_skill(new_skill({"name": "short", "description": "Short answers."}, "Never say more than one single line."))
+    engine.target = replace(engine.target, special=SpecializedModel("poet", skills=("short",)))
+    engine.pieces = ["My rule: never say more than one single line. This is it."]
+    ask()
+    _question, said = texts(tool)
+    assert said[0]["parts"][0]["content"].endswith("[instructions: not sent]. This is it.")
 
 
 # AC9: refused
