@@ -610,8 +610,8 @@ _LAUNCH_MODE_BY_CAPABILITY = (
     ("supports_tts", "TTS"),
     ("supports_stt", "STT"),
     ("supports_rerank", "RERANKER"),
-    ("supports_embedding", "EMBEDDING"),
     ("supports_multimodal", "MULTIMODAL"),
+    ("supports_embedding", "EMBEDDING"),
 )
 
 

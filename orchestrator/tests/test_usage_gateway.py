@@ -11,6 +11,7 @@ import pytest
 
 from orchestrator import people, usage
 from orchestrator.gateway_client_auth import UNCOUNTED
+from orchestrator.gateway_telemetry_services import flush_gateway_timing_writes
 from orchestrator.models import PeopleGroup, Person, UsageLine
 from orchestrator.tests.company import ALL, CHAT, model, person
 from orchestrator.tests.test_people_gateway import MODEL_ROUTES
@@ -104,6 +105,7 @@ def test_a_line_keeps_the_main_group_of_that_time(app, usage_lines) -> None:
 
     def ask() -> None:
         app.post("/v1/chat/completions", headers=key, json={"model": "qwen", "messages": CHAT})
+        flush_gateway_timing_writes()  # Two threads cannot write in the database of the tests.
 
     ask()
     people.change_person("boss", ana, "Ana", is_app=False, groups=[first.pk, second.pk], main_group=second.pk)
