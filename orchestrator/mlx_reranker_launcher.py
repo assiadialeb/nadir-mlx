@@ -10,15 +10,7 @@ import sys
 from pathlib import Path
 
 from orchestrator.model_code import refuse_model_code
-
-
-def _is_jina_for_ranking_model(model_path: Path) -> bool:
-    config_path = model_path / "config.json"
-    if not config_path.is_file():
-        return False
-    config = json.loads(config_path.read_text(encoding="utf-8"))
-    architectures = config.get("architectures") or []
-    return "JinaForRanking" in architectures
+from orchestrator.model_utils import rerank_engine
 
 
 def _patch_local_reranker_for_local_paths() -> None:
@@ -83,7 +75,8 @@ def main() -> None:
     if not model_path.is_dir():
         raise SystemExit(f"Model path not found: {model_path}")
 
-    if _is_jina_for_ranking_model(model_path):
+    # Without the settings of Django: the engine does not have them.
+    if rerank_engine(model_path.name, json.loads((model_path / "config.json").read_text(encoding="utf-8"))):
         exec_args = [
             sys.executable,
             "-m",

@@ -75,15 +75,15 @@ Nadir MLX supports seven inference backends, each exposing standard HTTP APIs:
 | **TEXT** | [mlx-lm](https://github.com/ml-explore/mlx-lm) | `POST /v1/chat/completions` |
 | **MULTIMODAL** | [mlx-vlm](https://github.com/ml-explore/mlx-vlm) | `POST /v1/chat/completions` (vision) |
 | **EMBEDDING** | [mlx-embeddings](https://github.com/Blaizzy/mlx-embeddings) | `POST /v1/embeddings` |
-| **RERANKER** | local-reranker + custom Jina server | `POST /v1/rerank` |
+| **RERANKER** | Built-in server for Qwen3-Reranker and Jina v3 | `POST /v1/rerank` |
 | **IMAGE** | [mflux](https://github.com/filipstrand/mflux) | `POST /v1/images/generations` |
 | **TTS** | [mlx-audio](https://github.com/Blaizzy/mlx-audio) (Kokoro / Qwen3-TTS) | `POST /v1/audio/speech` |
 | **STT** | [mlx-audio](https://github.com/Blaizzy/mlx-audio) (Whisper / Parakeet / Qwen3-ASR / Voxtral Mini Realtime) | `POST /v1/audio/transcriptions` |
 
 Reranker routing is automatic:
 
-- **`jinaai/jina-reranker-v3-mlx`** style models → [local-reranker](https://github.com/olafgeibig/local-reranker)
-- **`JinaForRanking`** mlx-community models (e.g. mxfp4) → built-in `reranker_server.py`
+- **`Qwen3-Reranker`** text models (Apache 2.0) → built-in `reranker_server.py`
+- **`JinaForRanking`** models (CC BY-NC 4.0: no commercial use without an agreement) → built-in `reranker_server.py`
 
 Image routing is automatic from the model folder name:
 
@@ -184,7 +184,7 @@ nadir-mlx/
 │   ├── downloader.py         # Hugging Face downloads
 │   ├── model_utils.py        # Capability detection
 │   ├── embedding_server.py   # OpenAI-compatible embeddings
-│   ├── reranker_server.py    # JinaForRanking rerank API
+│   ├── reranker_server.py    # Ranking API (Qwen3-Reranker, Jina v3)
 │   ├── image_server.py       # OpenAI-compatible image generation (mflux)
 │   ├── tts_server.py         # OpenAI-compatible TTS (mlx-audio)
 │   ├── stt_server.py         # OpenAI-compatible STT (mlx-audio)
@@ -307,8 +307,7 @@ Check `./logs/` and the Downloads section on the dashboard. Incomplete folders i
 
 **Reranker fails to load**
 
-- `jina-reranker-v3-mlx` → needs separate `projector.safetensors`
-- `JinaForRanking` mxfp4 models → handled by `reranker_server.py` (projector extracted from bundled weights)
+Nadir ranks with Qwen3-Reranker (text) and Jina v3 (`JinaForRanking`) models only.
 
 ---
 

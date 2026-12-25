@@ -74,8 +74,7 @@ Check `./logs/` and the Downloads section on the dashboard. Incomplete folders i
 
 ## Reranker fails to load
 
-- `jina-reranker-v3-mlx` style models → need separate `projector.safetensors`
-- `JinaForRanking` mxfp4 models → handled by `reranker_server.py` (projector from bundled weights)
+Nadir ranks with Qwen3-Reranker (text) and Jina v3 (`JinaForRanking`) models only.
 
 See [Reranker runbook](usage/gateway-runbooks/reranker.md).
 

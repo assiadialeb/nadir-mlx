@@ -1,4 +1,4 @@
-"""Jina /v1/rerank server for mlx-community JinaForRanking models (bundled projector)."""
+"""The /v1/rerank server, in the format of Jina, for JinaForRanking and Qwen3-Reranker models."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import glob
 import json
 import logging
 import sys
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -22,6 +23,8 @@ from pydantic import BaseModel
 
 from orchestrator.fastapi_openapi import OPENAPI_INFERENCE_ERRORS
 from orchestrator.model_code import refuse_model_code
+from orchestrator.model_utils import rerank_engine
+from orchestrator.qwen_reranker import QwenRanker
 from orchestrator.rerank_prompts import jina_prompt
 from orchestrator.tokenizer_compat import install_auto_fix_mistral_regex
 from safetensors.torch import save_file
@@ -55,8 +58,9 @@ class RerankResponse(BaseModel):
     results: list[RerankResult]
 
 
-app = FastAPI(title="MLX Jina Reranker Server")
+app = FastAPI(title="MLX Reranker Server")
 _state: dict[str, Any] = {}
+_one_at_a_time = threading.Lock()
 
 
 class TorchProjector(torch.nn.Module):
@@ -177,7 +181,7 @@ def health_check() -> dict[str, str]:
 
 @app.post("/v1/rerank", responses=OPENAPI_INFERENCE_ERRORS)
 def rerank_endpoint(request: RerankRequest) -> RerankResponse:
-    if _state.get("model") is None:
+    if _state.get("scores") is None:
         raise HTTPException(status_code=503, detail="Model not loaded.")
 
     documents = [_extract_document_text(item) for item in request.documents]
@@ -185,7 +189,8 @@ def rerank_endpoint(request: RerankRequest) -> RerankResponse:
         return RerankResponse(id=str(uuid.uuid4()), results=[])
 
     try:
-        scores = _compute_scores(request.query, documents)
+        with _one_at_a_time:
+            scores = _state["scores"](request.query, documents)
     except Exception as exc:
         logger.exception("Reranking failed: %s", exc)
         raise HTTPException(status_code=500, detail="Internal Server Error during reranking.") from exc
@@ -207,17 +212,8 @@ def rerank_endpoint(request: RerankRequest) -> RerankResponse:
     return RerankResponse(id=str(uuid.uuid4()), results=results)
 
 
-def _is_jina_for_ranking_model(model_path: Path) -> bool:
-    config_path = model_path / "config.json"
-    if not config_path.is_file():
-        return False
-    config = json.loads(config_path.read_text(encoding="utf-8"))
-    architectures = config.get("architectures") or []
-    return "JinaForRanking" in architectures
-
-
 def main() -> None:
-    parser = argparse.ArgumentParser(description="MLX Jina reranker server")
+    parser = argparse.ArgumentParser(description="MLX reranker server")
     parser.add_argument("--model", required=True)
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, required=True)
@@ -232,28 +228,25 @@ def main() -> None:
     model_path = Path(args.model).resolve()
     if not model_path.is_dir():
         raise SystemExit(f"Model path not found: {model_path}")
-    if not _is_jina_for_ranking_model(model_path):
-        raise SystemExit(
-            "This server only supports JinaForRanking models. "
-            "Use local-reranker for jinaai/jina-reranker-v3-mlx."
-        )
+    engine = rerank_engine(model_path.name, json.loads((model_path / "config.json").read_text(encoding="utf-8")))
+    if not engine:
+        raise SystemExit(f"Nadir cannot rank with this model: {model_path.name}")
 
     refuse_model_code(sys.argv)
     install_auto_fix_mistral_regex()
 
-    logger.info("Loading JinaForRanking model from %s", model_path)
+    logger.info("Loading ranking model from %s", model_path)
     model, config = load_model(model_path, lazy=False, strict=False)
     tokenizer = load_tokenizer(model_path, eos_token_ids=config.get("eos_token_id"))
-    projector_path = _materialize_projector_safetensors(model_path)
-    projector = _load_projector(projector_path)
-
-    _state["model"] = model
-    _state["tokenizer"] = tokenizer
-    _state["projector"] = projector
+    if engine == "qwen":
+        _state["scores"] = QwenRanker(model, tokenizer).scores
+    else:
+        projector = _load_projector(_materialize_projector_safetensors(model_path))
+        _state.update(model=model, tokenizer=tokenizer, projector=projector, scores=_compute_scores)
     _state["model_id"] = args.model_id or model_path.name
     _state["created"] = time.time()
 
-    logger.info("MLX Jina reranker ready on http://%s:%s", args.host, args.port)
+    logger.info("MLX reranker ready on http://%s:%s", args.host, args.port)
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")
 
 

@@ -63,6 +63,8 @@ def _stub_mlx_runtime() -> None:
         "mlx_lm",
         "mlx_lm.server",
         "mlx_lm.utils",
+        "mlx_lm.models",
+        "mlx_lm.models.cache",
         "mlx_vlm",
         "mlx_vlm.utils",
         "mlx_vlm.server.cli",
@@ -73,6 +75,14 @@ def _stub_mlx_runtime() -> None:
         "mlx_embeddings.utils",
     ):
         _make_stub_module(package_name, is_package=True)
+
+    # What the ranking server takes from mlx-lm.
+    for module_name, names in {
+        "mlx_lm.utils": ("load_model", "load_tokenizer"),
+        "mlx_lm.models.cache": ("make_prompt_cache", "trim_prompt_cache"),
+    }.items():
+        for name in names:
+            setattr(sys.modules[module_name], name, MagicMock(name=f"{module_name}.{name}"))
 
     mlx_audio_io = MagicMock(name=MLX_AUDIO_IO_MODULE)
     mlx_audio_io.__spec__ = importlib.machinery.ModuleSpec(MLX_AUDIO_IO_MODULE, loader=None)

@@ -16,7 +16,7 @@ import requests
 from orchestrator.audio_models import refusal_before_download
 from orchestrator.huggingface_client import huggingface_get
 from orchestrator.model_registry import get_registry_family, resolve_registry_family
-from orchestrator.model_utils import engines_know, writes_text_only
+from orchestrator.model_utils import engines_know, rerank_engine, writes_text_only
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +32,7 @@ TUNED_FAMILIES = frozenset({
     "gemma4_vlm", "qwen4_vlm", "mistral5_vlm", "flux_lite", "whisper_stt", "parakeet_stt", "kokoro_tts",
 })
 _CHAT_MODES = ("TEXT", "MULTIMODAL")
+CANNOT_RANK = "Nadir cannot rank with this model. Choose a Qwen3-Reranker model that reads text."
 _MOST_KEPT = 5000
 # The architecture of each repository; empty when Hugging Face does not tell.
 _configs: dict[str, dict[str, Any]] = {}
@@ -63,8 +64,7 @@ def _level(name: str, mode: str, config: dict[str, Any]) -> str:
     if refusal_before_download(name, str(config.get("model_type") or "")):
         return NOT_SUPPORTED
     if mode not in _CHAT_MODES:
-        # Its files do not always tell the architecture: Nadir only knows those that it tried.
-        return TUNED if _is_tuned(name, mode) else UNKNOWN
+        return _specialized_level(name, mode, config)
     if not config.get("model_type"):
         return UNKNOWN
     engines = engines_know(config)
@@ -75,9 +75,18 @@ def _level(name: str, mode: str, config: dict[str, Any]) -> str:
     return TUNED if _is_tuned(name, mode) else SAFE
 
 
-def not_supported_reason(name: str, config: dict[str, Any]) -> str:
+def _specialized_level(name: str, mode: str, config: dict[str, Any]) -> str:
+    if mode == "RERANKER" and config.get("architectures"):
+        return SAFE if rerank_engine(name, config) else NOT_SUPPORTED
+    # Its files do not always tell the architecture: Nadir only knows those that it tried.
+    return TUNED if _is_tuned(name, mode) else UNKNOWN
+
+
+def not_supported_reason(name: str, config: dict[str, Any], mode: str = "TEXT") -> str:
     if reason := refusal_before_download(name, str(config.get("model_type") or "")):
         return reason
+    if mode == "RERANKER":
+        return CANNOT_RANK
     return f"No engine of Nadir knows its architecture: {config['model_type']}."
 
 
@@ -117,7 +126,7 @@ def refuse_unknown_architecture(repo_id: str, mode: str) -> None:
     """
     name = repo_id.split("/")[-1]
     # The name is enough for a voice: nothing is asked.
-    is_asked = mode in _CHAT_MODES and not refusal_before_download(name)
+    is_asked = mode in (*_CHAT_MODES, "RERANKER") and not refusal_before_download(name)
     config = hub_config(repo_id) if is_asked else {}
     if hub_support(name, mode, config) == NOT_SUPPORTED:
-        raise ValueError(f"{repo_id} was not downloaded. {not_supported_reason(name, config)}")
+        raise ValueError(f"{repo_id} was not downloaded. {not_supported_reason(name, config, mode)}")

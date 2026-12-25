@@ -15,6 +15,13 @@ _JINA_SYSTEM = (
     "If an instruction is provided, you should follow the instruction when determining the ranking."
 )
 
+_QWEN_START = (
+    "<|im_start|>system\nJudge whether the Document meets the requirements based on the Query and the Instruct provided. "
+    'Note that the answer can only be "yes" or "no".<|im_end|>\n<|im_start|>user\n'
+)
+_QWEN_END = "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+_QWEN_TASK = "Given a web search query, retrieve relevant passages that answer the query"
+
 
 def without_marks(text: str) -> str:
     """A text cannot close its document, nor open another one. Again until nothing is found: a mark can hide another one."""
@@ -37,3 +44,9 @@ def jina_prompt(query: str, documents: list[str]) -> str:
         f"{passages}\n<query>\n{query}{QUERY_MARK}\n</query>"
         "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
     )
+
+
+def qwen_prompt(query: str, document: str) -> tuple[str, str, str]:
+    """One text for each document. Only the second part can be shortened."""
+    asked = f"<Instruct>: {_QWEN_TASK}\n<Query>: {without_marks(query)}\n<Document>: {without_marks(document)}"
+    return _QWEN_START, asked, _QWEN_END
