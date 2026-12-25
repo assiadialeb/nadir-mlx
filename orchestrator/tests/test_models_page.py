@@ -356,3 +356,10 @@ def test_one_kind_or_a_server_that_exists_do_not_change(page) -> None:
 
     assert 'data-start="Only-text" data-mode="TEXT"' in html
     assert 'data-options="Old-VL" data-mode="TEXT"' in html
+
+
+@pytest.mark.ticket("MLX-251")
+@pytest.mark.ac("MLX-251:AC1")
+def test_the_embedding_models_have_their_usual_name() -> None:
+    assert ("EMBEDDING", "Embedding") in model_rows.kind_choices()
+    assert model_rows.model_kind("EMBEDDING")["use"] == "Search in documents"

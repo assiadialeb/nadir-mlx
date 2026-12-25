@@ -33,7 +33,7 @@ from orchestrator.ui_selectors import (
 KINDS: dict[str, tuple[str, str]] = {
     "TEXT": ("Text", "Chat and writing"),
     "MULTIMODAL": ("Vision", "Chat with pictures"),
-    "EMBEDDING": ("Search", "Search in documents"),
+    "EMBEDDING": ("Embedding", "Search in documents"),
     "RERANKER": ("Ranking", "Sort search results"),
     "IMAGE": ("Images", "Create images"),
     "TTS": ("Voice", "Text to speech"),

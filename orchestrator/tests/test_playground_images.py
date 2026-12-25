@@ -55,7 +55,7 @@ def test_image_models_are_in_the_menu_by_kind(page) -> None:
 @pytest.mark.ac("MLX-176:AC8")
 def test_the_page_tells_what_it_cannot_try(page) -> None:
     make_model()
-    assert "Search and Ranking models cannot be tried here yet." in page.get("/playground/").content.decode()
+    assert "Embedding and Ranking models cannot be tried here yet." in page.get("/playground/").content.decode()
 
 
 @pytest.mark.ac("MLX-176:AC2")
