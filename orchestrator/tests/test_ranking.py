@@ -78,10 +78,12 @@ def test_ac1_nadir_knows_the_models_it_can_rank_with(name, config, engine):
 def test_ac1_the_launcher_starts_the_server_of_nadir(tmp_path, monkeypatch):
     started = []
     monkeypatch.setattr(mlx_reranker_launcher, "refuse_model_code", lambda _argv: None)
-    monkeypatch.setattr(mlx_reranker_launcher, "supports_rerank_mode", lambda _path: True)
+    folder = tmp_path / "Qwen3-Reranker-4B-mxfp8"
+    folder.mkdir()
+    (folder / "config.json").write_text(json.dumps(QWEN))
     monkeypatch.setattr(mlx_reranker_launcher, "_run_local_reranker", lambda *_given: None)
     monkeypatch.setattr(mlx_reranker_launcher.os, "execv", lambda _python, args: started.append(args))
-    monkeypatch.setattr("sys.argv", ["launcher", "--model", str(tmp_path), "--port", "1"])
+    monkeypatch.setattr("sys.argv", ["launcher", "--model", str(folder), "--port", "1"])
     mlx_reranker_launcher.main()
     assert started[0][1:3] == ["-m", "orchestrator.reranker_server"]
 
