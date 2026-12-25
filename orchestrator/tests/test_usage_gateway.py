@@ -128,6 +128,26 @@ def test_an_interrupted_answer_is_counted_for_what_was_written(app, engine, usag
     assert 100 < line.tokens_read < 300
 
 
+@pytest.mark.ticket("MLX-238")
+@pytest.mark.ac("MLX-238:AC1")
+@pytest.mark.ac("MLX-238:AC2")
+@pytest.mark.parametrize(("path", "question"), [
+    ("/v1/chat/completions", {"messages": CHAT}),
+    ("/v1/messages", {"messages": CHAT, "max_tokens": 9}),
+    ("/v1/responses", {"input": "Hi"}),
+    ("/api/chat", {"messages": CHAT}),
+])
+@pytest.mark.parametrize("done", [True, False])
+def test_an_answer_that_ends_too_soon_ends_with_an_error(app, engine, usage_lines, path, question, done) -> None:
+    """The connection closes normally: mlx-lm does it when it stops too."""
+    model("qwen")
+    engine(httpx.Response(200, stream=Stream(sse(said("one"), said("two"), done=done))))
+    answer = app.post(path, headers=ALL, json={"model": "qwen", "stream": True, **question})
+    assert ("stopped before its end" in answer.text) is not done
+    [line] = usage_lines
+    assert (line.requests, line.tokens_written > 0) == (1, True)
+
+
 @pytest.mark.ac("MLX-206:AC3")
 def test_an_app_that_leaves_is_counted_once(app, engine, usage_lines) -> None:
     """As Starlette does it: the answer is closed before its end."""

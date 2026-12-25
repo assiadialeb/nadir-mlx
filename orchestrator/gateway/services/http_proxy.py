@@ -164,6 +164,16 @@ def _observe_and_maybe_forward_sse_line(
     return restored
 
 
+async def _until_done(lines: AsyncIterator[bytes]) -> AsyncIterator[bytes]:
+    """mlx-lm closes the connection in the same way when it has finished and when it stops: only [DONE] tells."""
+    last = b""
+    async for line in lines:
+        last = line if line.startswith(b"data:") else last
+        yield line
+    if not last[5:].lstrip().startswith((b"[DONE]", b'{"error"')):
+        raise httpx.ReadError("The engine stopped before the end of its answer.")
+
+
 async def iter_sse_with_restored_model(
     chunks: AsyncIterator[bytes],
     client_model_alias: str,
@@ -538,11 +548,11 @@ async def proxy_sse_post(
         response: httpx.Response = state["response"]
         async with activity_heartbeat(target):
             try:
-                async for chunk in iter_sse_with_restored_model(
+                async for chunk in _until_done(iter_sse_with_restored_model(
                     response.aiter_bytes(),
                     target.alias,
                     meter,
-                ):
+                )):
                     yield chunk
             except (httpx.HTTPError, TimeoutError):
                 if collector is not None:
