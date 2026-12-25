@@ -148,7 +148,7 @@ flowchart TB
     Benchmark --> Instances
 ```
 
-See [Nadir Gateway](docs/usage/nadir-gateway.md) for the control-plane vs data-plane split. Ollama-like wake on demand and idle offload: [instance lifecycle](docs/usage/instance-lifecycle.md). Client recipes (Open WebUI, Continue, Cursor, Claude Code, n8n, LiteLLM): [integration recipes](docs/usage/integration-recipes.md). Overnight chat evals: local OpenAI [`/v1/files` + `/v1/batches`](docs/usage/integration-recipes.md#overnight-bulk-jobs-openai-batch-api) (JSONL on disk, auto worker with `serve`).
+See [Nadir Gateway](docs/usage/nadir-gateway.md) for the control-plane vs data-plane split. Ollama-like wake on demand and idle offload: [instance lifecycle](docs/usage/instance-lifecycle.md). Client recipes (Open WebUI, Continue, Zed, Claude Code, n8n, LiteLLM): [integration recipes](docs/usage/integration-recipes.md). Overnight chat evals: local OpenAI [`/v1/files` + `/v1/batches`](docs/usage/integration-recipes.md#overnight-bulk-jobs-openai-batch-api) (JSONL on disk, auto worker with `serve`).
 
 **Port allocation**
 

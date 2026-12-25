@@ -34,13 +34,14 @@ Nadir only shows the settings. It never writes in the files of your apps.
 
 ## What was tried
 
-Each app of the window answered through Nadir on 24 December 2026, with the settings below and a small model (Qwen3-VL-4B). A larger model does better work in a coding app.
+Each app of the window answered through Nadir on 24 December 2026, unless another date is given, with the settings below and a small model (Qwen3-VL-4B). A larger model does better work in a coding app.
 
 | App | Version | What was tried | From |
 |---|---|---|---|
 | OpenCode | 2.6.7 | Read and create a file | This Mac, and another computer (`http`) |
 | Cline | 4.1.30, in VS Code 1.151.1 | Read and create a file | This Mac |
 | Continue | 2.0.0, in VS Code 1.151.1 | Read a file and propose a change | This Mac |
+| Zed | 1.33.0, on 25 December 2026 | Read, change and create a file | This Mac |
 | Claude Code | 2.1.352 | Read, change and create a file | This Mac, and another computer (`http`) |
 | Open WebUI | 0.14.3, official Docker image | A chat | Docker on this Mac |
 | Other | `curl` | One question to each of the three addresses | This Mac |
@@ -142,6 +143,42 @@ models:
 
 ---
 
+## Zed
+
+Paste this in the file `~/.config/zed/settings.json` of your home folder. If the file already has content, keep it and add only the `language_models` part.
+
+```json
+{
+  "language_models": {
+    "openai_compatible": {
+      "Nadir": {
+        "api_url": "http://127.0.0.1:11380/v1",
+        "available_models": [
+          {
+            "name": "qwen-code",
+            "max_tokens": 262144,
+            "max_output_tokens": 8192,
+            "capabilities": {
+              "tools": true,
+              "images": true,
+              "parallel_tool_calls": false,
+              "prompt_cache_key": false,
+              "max_tokens_parameter": true
+            }
+          }
+        ]
+      }
+    }
+  }
+}
+```
+
+The key is not in this file: in the settings of Zed, open **AI**, **LLM Providers**, **Nadir**, and enter it there (`no-key` if Nadir has none). Zed can also read it in the variable `NADIR_API_KEY`. Then choose the model at the bottom of the agent.
+
+Zed needs `max_tokens`, what the model can read. When the model does not say it, Nadir writes 32,000.
+
+---
+
 ## Claude Code
 
 Paste this in the file `~/.claude/settings.json` of your home folder. Claude Code then uses this model instead of your Claude account. If the file already has content, keep it and add only the `env` part.
@@ -206,24 +243,6 @@ The recipes below were not tried again for this page.
 
 !!! tip "Team LAN: keys, quotas, metrics"
     Nadir keeps a **single** optional gateway API key. For multi-key auth, per-user quotas, usage dashboards, and Prometheus scrapes, put **[LiteLLM](#litellm)** (or another proxy) **in front** of Nadir. Do not expect those features inside the Nadir UI.
-
----
-
-## Cursor
-
-!!! warning "Not tried"
-    Nobody has checked this recipe with Nadir yet. Cursor is not in the **Connect an app** window for this reason.
-
-1. **Cursor Settings** → **Models**
-2. Enable **OpenAI API Key** / override base URL (wording varies by Cursor version)
-3. **Override OpenAI Base URL:** `http://127.0.0.1:11380/v1`
-4. **API Key:** `sk-local` or `NADIR_GATEWAY_API_KEY`
-5. Add a custom model whose id is the **gateway alias**
-
-For Agent / tools flows, use a TEXT alias with tool support configured — see [Chat tools model matrix](chat-tools-model-matrix.md).
-
-!!! note "Cursor + Anthropic-shaped clients"
-    If a Cursor feature expects Anthropic Messages, point it at the gateway host (`http://127.0.0.1:11380`) and use `/v1/messages` (already exposed). Prefer the OpenAI path when available.
 
 ---
 

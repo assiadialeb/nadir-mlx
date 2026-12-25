@@ -131,6 +131,25 @@ def _continue(to: Connection) -> str:
     ])
 
 
+def _zed(to: Connection) -> str:
+    # Zed has no place for the key in this file, and refuses a model without a size.
+    return _json({"language_models": {"openai_compatible": {"Nadir": {
+        "api_url": to.openai,
+        "available_models": [{
+            "name": to.model,
+            "max_tokens": to.context or SHORTEST_CODING_CONTEXT,
+            "max_output_tokens": to.longest_answer,
+            "capabilities": {
+                "tools": to.has_tools,
+                "images": to.sees_images,
+                "parallel_tool_calls": False,
+                "prompt_cache_key": False,
+                "max_tokens_parameter": True,
+            },
+        }],
+    }}}})
+
+
 def _claude_code(to: Connection) -> str:
     # Each size of Claude model leads to this one: small tasks use another size than the conversation.
     sizes = ("OPUS", "SONNET", "HAIKU", "FABLE")
@@ -190,6 +209,13 @@ APPS = (
         "Paste this in the file ~/.continue/config.yaml of your home folder. If the file already lists models, "
         "keep it and add only the part that starts with “- name”, under “models”.",
         _continue, is_for_code=True,
+    ),
+    App(
+        "zed", "Zed",
+        "Paste this in the file ~/.config/zed/settings.json of your home folder. If the file already has content, "
+        "keep it and add only the “language_models” part. Then, in the settings of Zed, open AI, LLM Providers, "
+        f"Nadir, and enter your key ({NO_KEY} if Nadir has none). It is not in the file. Choose the model at the bottom of the agent.",
+        _zed, is_for_code=True,
     ),
     App(
         "claude-code", "Claude Code",

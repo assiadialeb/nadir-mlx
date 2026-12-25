@@ -160,7 +160,7 @@ If you call a route with an alias whose launch mode does not match (e.g. chat on
 | **API Key** | Optional on loopback; required when `NADIR_GATEWAY_API_KEY` is set (`Authorization: Bearer` or `X-API-Key`). Placeholders like `sk-local` work only if no key is configured. To give each person their own key: [People, groups and keys](people-and-keys.md). |
 | **Model** | Gateway alias exactly as shown in the UI or `GET /v1/models` |
 
-Copy-paste setups for OpenCode, Cline, Continue, Claude Code, Open WebUI, n8n, and LiteLLM (team keys / metrics): **[Integration recipes](integration-recipes.md)**.
+Copy-paste setups for OpenCode, Cline, Continue, Zed, Claude Code, Open WebUI, n8n, and LiteLLM (team keys / metrics): **[Integration recipes](integration-recipes.md)**.
 
 Example with the OpenAI Python SDK:
 
