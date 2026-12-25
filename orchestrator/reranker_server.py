@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import argparse
 import glob
-import importlib.util
 import json
 import logging
+import sys
 import time
 import uuid
 from pathlib import Path
@@ -21,6 +21,8 @@ from mlx_lm.utils import load_model, load_tokenizer
 from pydantic import BaseModel
 
 from orchestrator.fastapi_openapi import OPENAPI_INFERENCE_ERRORS
+from orchestrator.model_code import refuse_model_code
+from orchestrator.rerank_prompts import jina_prompt
 from orchestrator.tokenizer_compat import install_auto_fix_mistral_regex
 from safetensors.torch import save_file
 
@@ -28,10 +30,6 @@ logger = logging.getLogger(__name__)
 
 DOC_EMBED_TOKEN_ID = 151670
 QUERY_EMBED_TOKEN_ID = 151671
-SPECIAL_TOKENS = {
-    "query_embed_token": "<|rerank_token|>",
-    "doc_embed_token": "<|embed_token|>",
-}
 
 
 class RerankRequest(BaseModel):
@@ -70,23 +68,6 @@ class TorchProjector(torch.nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return self.linear2(self.activation(self.linear1(x)))
-
-
-def _load_prompt_formatter(model_path: Path):
-    modeling_file = model_path / "modeling.py"
-    if not modeling_file.is_file():
-        raise FileNotFoundError(f"Missing modeling.py in {model_path}")
-
-    spec = importlib.util.spec_from_file_location("jina_ranking_modeling", modeling_file)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"Unable to import {modeling_file}")
-
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    formatter = getattr(module, "format_docs_prompts_func", None)
-    if formatter is None:
-        raise AttributeError("format_docs_prompts_func not found in modeling.py")
-    return formatter
 
 
 def _materialize_projector_safetensors(model_path: Path) -> Path:
@@ -158,19 +139,11 @@ def _extract_document_text(document: str | dict[str, Any]) -> str:
 
 
 def _compute_scores(query: str, documents: list[str]) -> list[float]:
-    formatter = _state["prompt_formatter"]
     model = _state["model"]
     tokenizer = _state["tokenizer"]
     projector = _state["projector"]
 
-    prompt = formatter(
-        query,
-        documents,
-        instruction=None,
-        special_tokens=SPECIAL_TOKENS,
-        no_thinking=True,
-    )
-    token_ids = tokenizer.encode(prompt, add_special_tokens=False)
+    token_ids = tokenizer.encode(jina_prompt(query, documents), add_special_tokens=False)
     tokens = mx.array([token_ids], dtype=mx.int32)
     hidden_states = model.model(tokens)[0]
     mx.eval(hidden_states)
@@ -265,6 +238,7 @@ def main() -> None:
             "Use local-reranker for jinaai/jina-reranker-v3-mlx."
         )
 
+    refuse_model_code(sys.argv)
     install_auto_fix_mistral_regex()
 
     logger.info("Loading JinaForRanking model from %s", model_path)
@@ -272,12 +246,10 @@ def main() -> None:
     tokenizer = load_tokenizer(model_path, eos_token_ids=config.get("eos_token_id"))
     projector_path = _materialize_projector_safetensors(model_path)
     projector = _load_projector(projector_path)
-    prompt_formatter = _load_prompt_formatter(model_path)
 
     _state["model"] = model
     _state["tokenizer"] = tokenizer
     _state["projector"] = projector
-    _state["prompt_formatter"] = prompt_formatter
     _state["model_id"] = args.model_id or model_path.name
     _state["created"] = time.time()
 

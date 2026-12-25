@@ -9,6 +9,8 @@ import os
 import sys
 from pathlib import Path
 
+from orchestrator.model_code import refuse_model_code
+
 
 def _is_jina_for_ranking_model(model_path: Path) -> bool:
     config_path = model_path / "config.json"
@@ -68,6 +70,7 @@ def _run_local_reranker(model_path: Path, host: str, port: int, disable_batching
 
 
 def main() -> None:
+    refuse_model_code(sys.argv)
     parser = argparse.ArgumentParser(description="MLX reranker launcher")
     parser.add_argument("--model", required=True)
     parser.add_argument("--host", default="0.0.0.0")

@@ -6,8 +6,11 @@ import argparse
 import sys
 from pathlib import Path
 
+from orchestrator.model_code import refuse_model_code
+
 
 def main() -> None:
+    refuse_model_code(sys.argv)
     parser = argparse.ArgumentParser(description="MLX TTS launcher")
     parser.add_argument("--model", required=True)
     parser.add_argument("--host", default="0.0.0.0")

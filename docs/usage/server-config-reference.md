@@ -86,7 +86,7 @@ These are **not** part of `advanced`; use the main form.
 |-------|------|-------------|
 | `max_tokens` | int (1–131072) | Longest answer when the client omits `max_tokens`. Empty: chosen for this model and this Mac, see [Who chooses](#who-chooses-the-settings-of-the-answers). |
 | `temp`, `top_p`, `top_k`, `repetition_penalty` | number | **Style of the answers**, when the client does not say. Stored in `advanced`. Empty: the author of the model, then the engine. |
-| `trust_remote_code` | bool | Pass `--trust-remote-code` to mlx-lm / mlx-vlm. **WARNING:** executes Python from the Hugging Face repo (custom tokenizers / architectures). Enable only for models you trust. |
+| `trust_remote_code` | bool | Pass `--trust-remote-code` to mlx-lm / mlx-vlm. **WARNING:** executes Python from the Hugging Face repo (custom tokenizers / architectures). Enable only for models you trust. Without it, no model runs a Python file of its folder, whatever its kind. |
 | `enable_thinking` | bool (checkbox) | Default thinking mode. **MULTIMODAL:** stored as `advanced.enable_thinking`. **TEXT:** stored as `advanced.chat_template_args.enable_thinking`. Default: off. Disable for report-style clients (e.g. Spectra). |
 
 ### Who chooses the settings of the answers

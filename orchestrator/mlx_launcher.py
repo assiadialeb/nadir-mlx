@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from orchestrator import engine_sampling
+from orchestrator.model_code import refuse_model_code
 from orchestrator.tokenizer_compat import install_auto_fix_mistral_regex
 
 
@@ -95,6 +96,7 @@ def _patch_load_model(model_path: Path) -> None:
 
 
 def main() -> None:
+    refuse_model_code(sys.argv)
     install_auto_fix_mistral_regex()
 
     argv = sys.argv[1:]
