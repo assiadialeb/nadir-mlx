@@ -151,6 +151,7 @@ def test_ac4_the_installed_engine_has_what_is_changed():
     ("Qwen3.8-Flash-Next-4bit-mtp", {}, False),
     ("NemoChonk-Nano-95B-A7B-Preview", {"draft_kind": "mtp"}, False),  # Not measured.
 ])
-def test_only_a_measured_family_with_its_accelerator_gets_it(name, advanced, is_there):
+def test_only_a_measured_family_with_its_accelerator_gets_it(settings, name, advanced, is_there):
+    settings.MODELS_DIR = "/tmp"
     command = _build_launch_command(f"/tmp/{name}", 11440, "MULTIMODAL", {"advanced": advanced}, name)
     assert (f"--{engine_mtp.FLAG}" in command) == is_there
