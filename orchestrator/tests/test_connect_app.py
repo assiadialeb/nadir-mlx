@@ -19,7 +19,7 @@ pytestmark = pytest.mark.ticket("MLX-203")
 
 RECIPES = Path(__file__).resolve().parents[2] / "docs/usage/integration-recipes.md"
 KEY = "nadir-the-real-key"
-CODING_APPS = ("opencode", "cline", "continue", "claude-code")
+CODING_APPS = ("opencode", "cline", "continue", "zed", "claude-code")
 APP = {app.key: app for app in APPS}
 
 
@@ -113,7 +113,7 @@ def test_only_what_exists_and_only_for_an_account(page, server, client) -> None:
 @pytest.mark.ac("MLX-203:AC2")
 @pytest.mark.ac("MLX-203:AC9")
 def test_the_apps_of_this_version_come_from_one_list(page, server) -> None:
-    assert [app.name for app in APPS] == ["OpenCode", "Cline", "Continue", "Claude Code", "Open WebUI", "Other"]
+    assert [app.name for app in APPS] == ["OpenCode", "Cline", "Continue", "Zed", "Claude Code", "Open WebUI", "Other"]
     html = page.get("/servers/").content.decode()
     assert all(f'<option value="{app.key}">{app.name}</option>' in html for app in APPS)
 
@@ -323,7 +323,25 @@ def test_the_documentation_gives_the_same_settings(app) -> None:
     assert re.search(rf"^\| {app.name} \| ", recipes, re.MULTILINE)
 
 
-@pytest.mark.ac("MLX-203:AC10")
-def test_cursor_is_marked_as_not_tried() -> None:
-    section = RECIPES.read_text(encoding="utf-8").split("## Cursor\n")[1].split("\n## ")[0]
-    assert "Not tried" in section
+@pytest.mark.ticket("MLX-214")
+@pytest.mark.ac("MLX-214:AC3")
+def test_an_app_that_nobody_tried_has_no_recipe() -> None:
+    recipes = RECIPES.read_text(encoding="utf-8")
+    assert "\n## Cursor\n" not in recipes
+    assert "\n## Cursor / Claude — Nadir MCP" in recipes
+
+
+@pytest.mark.ticket("MLX-214")
+@pytest.mark.ac("MLX-214:AC1")
+def test_zed_gets_what_the_model_can_do() -> None:
+    def model(**values) -> dict:
+        nadir = json.loads(APP["zed"].settings(example(**values)))["language_models"]["openai_compatible"]["Nadir"]
+        assert nadir["api_url"] == "http://127.0.0.1:11380/v1"
+        return nadir["available_models"][0]
+
+    known = model()
+    assert (known["name"], known["max_tokens"], known["max_output_tokens"]) == ("qwen-code", 262_144, 8192)
+    assert known["capabilities"]["tools"] and known["capabilities"]["images"]
+    unknown = model(context=None, has_tools=False, sees_images=False)
+    assert unknown["max_tokens"] == 32_000, "Zed refuses a model without a size"
+    assert not unknown["capabilities"]["tools"] and not unknown["capabilities"]["images"]
