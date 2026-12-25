@@ -39,6 +39,25 @@ A rule of your own has its name, its actions and its switch for each model, apar
 
 The model now reads `Is [CUSTOMER_NUMBER_1] late?`, and your app gets `CUST-1234` back in the answer. The mark comes from the name of the rule, without accents. Two rules cannot give the same mark.
 
+### Start from an example
+
+Under **Your own rules**, **Examples ready to use** has rules that you only have to adapt. **Use…** fills in the form. Change what you want, then choose **Add**: nothing is saved before.
+
+| Example | What it finds | To change |
+|---|---|---|
+| **Customer number** | `CUST-1234` | The start of your numbers |
+| **Invoice or order** | `INV-2026-0042`, `ORD-…`, `FAC-…`, `CMD-…` | The starts that you use |
+| **Project names** | The names that you write | Your names |
+| **Company numbers** | French SIRET and VAT numbers, without spaces | Nothing |
+| **Internal network** | `192.168.1.20`, `10.0.0.5`, `server.local` | Nothing |
+| **Dates** | `14/07/1989`, `1989-07-14` | Nothing |
+| **Confidential document** | Marks such as *internal use only*. The request is refused | Your marks |
+| **Attempt to divert the model** | The best-known sentences, such as *ignore previous instructions*. It is noted in Activity | Nothing |
+
+### Write a format
+
+Copy one of your numbers, and write `#` in place of each digit that changes: `CUST-1234` becomes `CUST-####`. When the length changes too, write `*` in place of the end: `CUST-*`.
+
 | In a format | It finds |
 |---|---|
 | `#` | One digit, from 0 to 9 |
