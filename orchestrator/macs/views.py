@@ -20,6 +20,7 @@ from orchestrator.macs.identity import LinkError
 from orchestrator.macs.load import Load, load_of_this_mac
 from orchestrator.macs.rows import managed_rows
 from orchestrator.models import InferenceInstance, MacLink
+from orchestrator.playground_tools import servers_to_choose
 from orchestrator.reasoning_levels import reasoning_choices
 from orchestrator.server_config_schema import config_for_another_mac
 from orchestrator.server_manager import parse_launch_mode
@@ -146,7 +147,7 @@ def specialized_view(request: HttpRequest, row_id: int) -> JsonResponse:
     if request.method == "GET":
         return JsonResponse({
             "items": row.server_config.get("specialized") or [], "reasoning": reasoning_choices(row), "isElsewhere": True,
-            **skills_to_choose(row),
+            **skills_to_choose(row), "servers": servers_to_choose(row),
         })
     try:
         orders.ask_specialized(row, json.loads(request.body))

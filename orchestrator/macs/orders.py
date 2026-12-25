@@ -30,7 +30,7 @@ from orchestrator.mtp_draft_validation import resolve_draft_model_directory
 from orchestrator.protection import keep_protection
 from orchestrator.server_config_schema import validate_and_normalize_server_config
 from orchestrator.server_manager import LaunchMode, request_instance_stop
-from orchestrator.specialized_models import MOST, checked_specialized
+from orchestrator.specialized_models import MOST, TOOL_FIELDS, checked_specialized, keep_tools, tools_of
 
 logger = logging.getLogger(__name__)
 
@@ -103,7 +103,7 @@ def change(number: int, settings: Settings) -> None:
 
 
 def specialize(number: int, asked: Specialized) -> None:
-    """Same errors as ``obey``. The rules for its own apps and the summaries stay those of this Mac."""
+    """Same errors as ``obey``. The rules and the tools for its own apps, and the summaries, stay those of this Mac."""
     row = _row(number)
     logger.info("The main Mac asks: specialized models %s", row.model_name)
 
@@ -111,7 +111,7 @@ def specialize(number: int, asked: Specialized) -> None:
         summarized = {item["name"].casefold() for item in before if item.get("summarize")}
         return [
             {**item, "summarize": str(item.get("was") or item.get("name") or "").casefold() in summarized}
-            for item in asked.items
+            for item in keep_tools(asked.items, before)
         ]
 
     edit_specialized(row, change)
@@ -203,9 +203,12 @@ def ask_specialized(row: InferenceInstance, items: Any) -> None:
     config = {**config, "specialized": checked}
     validate_instance_gateway_aliases(config, row.model_name)
     # Before the answer: a renamed model is never seen without its rules.
-    row.elsewhere["renamed"] = [{"name": item["name"], "protection": item.get("protection") or []} for item in checked]
+    row.elsewhere["renamed"] = [
+        {"name": item["name"], "protection": item.get("protection") or [], **tools_of(item)} for item in checked
+    ]
     row.save(update_fields=["elsewhere"])
-    sent = [{name: value for name, value in item.items() if name not in ("protection", "summarize")} for item in items]
+    here = {"protection", "summarize", *TOOL_FIELDS}
+    sent = [{name: value for name, value in item.items() if name not in here} for item in items]
     _post_to_model(row, "specialized", {"items": sent})
 
 

@@ -183,6 +183,25 @@ def test_the_skills_of_a_model_of_another_mac_come_from_this_one(managed, boss, 
     assert models_with("short") == ["legal"]
 
 
+@pytest.mark.ticket("MLX-255")
+@pytest.mark.ac("MLX-255:AC1")
+def test_a_mac_never_chooses_the_tools_of_another_one(managed, boss, monkeypatch):
+    """They act with its accounts."""
+    row = announce(managed, specialized=[SPECIAL])
+    sent = says(monkeypatch)
+    item = {**SPECIAL, "name": "law", "was": "legal", "servers": ["notes"], "can_change": True}
+    assert change(boss, row, [item]).json() == {}
+    assert sent[0][2] == {"items": [{**SPECIAL, "name": "law", "was": "legal"}]}
+    # What its Mac announces changes nothing here.
+    row = announce(managed, specialized=[{**SPECIAL, "name": "law", "servers": ["files"]}, {"name": "new", "servers": ["notes"]}])
+    law, new = row.server_config["specialized"]
+    assert (law["servers"], law["can_change"]) == (["notes"], True)
+    assert "servers" not in new
+    assert change(boss, row, [{**SPECIAL, "name": "law"}]).json() == {}
+    row = announce(managed, specialized=[{**SPECIAL, "name": "law"}])
+    assert "servers" not in row.server_config["specialized"][0]
+
+
 @pytest.mark.ac("AC4")
 def test_ac4_a_mistake_or_a_refusal_is_said(managed, boss, client, django_user_model, monkeypatch):
     row = announce(managed)
@@ -201,13 +220,15 @@ def test_ac4_a_mistake_or_a_refusal_is_said(managed, boss, client, django_user_m
 
 @pytest.mark.ac("AC4")
 def test_ac4_the_helper_keeps_its_own_rules_and_summaries(helper):
-    row = model("chat", specialized=[{**SPECIAL, "protection": ["secrets"], "summarize": True}])
+    row = model("chat", specialized=[{**SPECIAL, "protection": ["secrets"], "summarize": True, "servers": ["notes"]}])
     path = f"/models/{row.pk}/specialized"
-    items = [{**SPECIAL, "name": "law", "was": "legal"}, {"name": "new", "system_prompt": "New.", "summarize": True}]
+    items = [{**SPECIAL, "name": "law", "was": "legal"}, {"name": "new", "system_prompt": "New.", "summarize": True, "servers": ["notes"]}]
     assert helper.post(path, json={"items": items}).status_code == 200
     row.refresh_from_db()
     law, new = row.server_config["specialized"]
     assert (law["name"], law["protection"], law["summarize"]) == ("law", ["secrets"], True)
+    assert law["servers"] == ["notes"]
+    assert "servers" not in new
     assert "summarize" not in new
     assert helper.post(path, json={"items": [{"name": "empty"}]}).status_code == 409
     MacLink.objects.update(may_manage=False)

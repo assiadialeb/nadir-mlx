@@ -19,7 +19,7 @@ macOS can ask two questions: to accept incoming connections, and to find devices
 Nothing changes in your apps: same address, same keys. The models of the helpers join those of the main Mac, and the **Macs** page shows the state of each one.
 
 - **A model that only a helper has** is closed to all the groups. Open it for a group in **Settings**, then **People**, like any other. Its protection rules and its price are also chosen on the main Mac.
-- **Its names and its instructions** are kept on the helper, with its settings. So are its specialized models. The text of the [skills](specialized-models.md#add-skills) comes from the main Mac. You can change them from the main Mac, with the permission of the helper.
+- **Its names and its instructions** are kept on the helper, with its settings. So are its specialized models. The text of the [skills](specialized-models.md#add-skills) comes from the main Mac, which also runs their [tools](specialized-models.md#add-tools). You can change them from the main Mac, with the permission of the helper.
 - **A model on several Macs** has one line in the list, and one group of settings: see [One model on several Macs](#one-model-on-several-macs).
 - **The same name for two different models**: the first Mac keeps it. The other model is not used, and the page says what differs. Rename it, or give both the same files and settings.
 

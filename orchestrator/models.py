@@ -383,6 +383,23 @@ class UsageLine(models.Model):
         return f"{self.model} at {self.at:%Y-%m-%d %H:%M}"
 
 
+class ToolAction(models.Model):
+    """An action that Nadir ran for an app. Never what was sent or received (MLX-255)."""
+
+    at = models.DateTimeField()
+    # Numbers, as in ``UsageLine``. Empty: the administrator.
+    person = models.BigIntegerField(null=True)
+    key = models.BigIntegerField(null=True)
+    model = models.CharField(max_length=255)
+    server = models.CharField(max_length=64)
+    tool = models.CharField(max_length=255)
+    milliseconds = models.PositiveBigIntegerField()
+    has_failed = models.BooleanField(default=False)
+
+    def __str__(self) -> str:
+        return f"{self.server} {self.tool} at {self.at:%Y-%m-%d %H:%M}"
+
+
 class ModelPrice(models.Model):
     """The price of a model name, in lower case. It is never changed nor deleted: the last one is used (MLX-207)."""
 

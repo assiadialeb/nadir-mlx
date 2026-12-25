@@ -49,6 +49,7 @@ from .macs import orders, place, rows as macs_rows
 from .macs.identity import LinkError
 from .model_rows import build_rows, download_progress, kind_choices, list_state, memory_summary, model_modes
 from .start_failure import with_advice
+from .tool_actions import last_actions
 from .ui_selectors import (
     apply_installed_models_filters,
     fetch_hf_models,
@@ -351,6 +352,7 @@ def activity_view(request):
         'recent_gateway_timings': timings,
         'prompt_cache_hit_rate_pct': round(hit_rate * 100) if hit_rate is not None else None,
         'instances': InferenceInstance.objects.order_by('model_name', 'port'),
+        'tool_actions': last_actions() if request.user.is_staff else [],
     })
 
 

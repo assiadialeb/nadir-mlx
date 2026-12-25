@@ -28,6 +28,7 @@ from orchestrator.model_utils import instance_reads_images, resolve_model_dir
 from orchestrator.models import GroupModel, InferenceInstance, MacLink
 from orchestrator.playground_tools import uses_tools
 from orchestrator.protection import keep_protection
+from orchestrator.specialized_models import keep_tools
 from orchestrator.reasoning_levels import reasoning_levels
 from orchestrator.server_config_schema import own_fields_for_ui
 from orchestrator.skills import context_tokens
@@ -204,9 +205,11 @@ def _rules_of(row: InferenceInstance) -> dict[str, Any]:
 
 
 def _with_rules(config: dict[str, Any], rules_of: dict[str, Any]) -> dict[str, Any]:
-    """These settings, with the protection rules of others. The summaries need the files of the model: none."""
+    """These settings, with the protection rules and the tools of others. The summaries need the files of the model: none."""
     rules = rules_of.get("protection") or []
-    items = keep_protection(config.get("specialized") or [], rules_of.get("specialized") or [], rules)
+    before = rules_of.get("specialized") or []
+    # The names that this Mac has just changed come first there. For the tools, they are the last word.
+    items = keep_tools(keep_protection(config.get("specialized") or [], before, rules), before[::-1])
     return {
         **config, "protection": rules, "summarize": False,
         "specialized": [{key: value for key, value in item.items() if key != "summarize"} for item in items],

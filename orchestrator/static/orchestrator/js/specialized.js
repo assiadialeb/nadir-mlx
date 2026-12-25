@@ -9,7 +9,7 @@
     let url = '';
     let levels = [];
     let isElsewhere = false;
-    let known = { skills: [], isExact: false, context: null };
+    let known = { skills: [], servers: [], isExact: false, context: null };
 
     function showError(message) {
         byId('specialized-error').textContent = message;
@@ -18,10 +18,10 @@
 
     const showNone = () => { byId('specialized-none').hidden = list.childElementCount > 0; };
 
-    const chosen = (box) => [...box.querySelectorAll('[data-skill-list] input:checked')].map((skill) => skill.value);
+    const chosen = (box, kind) => [...box.querySelectorAll(`[data-${kind}-list] input:checked`)].map((choice) => choice.value);
 
     function showSkills(box) {
-        const names = chosen(box);
+        const names = chosen(box, 'skill');
         const tokens = known.skills.filter(({ name }) => names.includes(name)).reduce((sum, skill) => sum + skill.tokens, 0);
         const size = box.querySelector('[data-skill-size]');
         const limit = known.context ? ` of the ${known.context.toLocaleString()} that this model can read` : '';
@@ -30,20 +30,32 @@
         size.classList.toggle('text-rose-600', Boolean(known.context) && tokens >= known.context);
     }
 
-    function addSkills(box, names = []) {
-        for (const { name, description } of known.skills) {
+    /** The tools of the chosen servers that can change something: nobody approves them during a request. */
+    function showChanges(box) {
+        const names = chosen(box, 'server');
+        const changes = known.servers.filter(({ name }) => names.includes(name))
+            .flatMap(({ name, changes: tools }) => tools.map((tool) => `${tool} (${name})`));
+        box.querySelector('[data-changes]').hidden = !changes.length;
+        const can = box.querySelector('[name=can_change]').checked;
+        box.querySelector('[data-change-list]').textContent = can
+            ? `Any app that uses this name can run them, and nobody approves: ${changes.join(', ')}.`
+            : `Not used for now, because they can change something: ${changes.join(', ')}.`;
+    }
+
+    function addChoices(box, kind, items, names = []) {
+        for (const { name, description } of items) {
             const label = document.createElement('label');
             const choice = Object.assign(document.createElement('input'), { type: 'checkbox', value: name, checked: names.includes(name) });
             label.className = 'flex items-center gap-2';
             label.title = description;
             label.append(choice, name);
-            box.querySelector('[data-skill-list]').append(label);
+            box.querySelector(`[data-${kind}-list]`).append(label);
         }
         // Those that are off stay chosen.
-        box.dataset.others = JSON.stringify(names.filter((name) => !known.skills.some((skill) => skill.name === name)));
-        box.querySelector('[data-skills]').hidden = !known.skills.length;
-        showSkills(box);
+        box.dataset[`${kind}Others`] = JSON.stringify(names.filter((name) => !items.some((item) => item.name === name)));
     }
+
+    const allChosen = (box, kind) => [...chosen(box, kind), ...JSON.parse(box.dataset[`${kind}Others`])];
 
     function add(item = {}) {
         const box = byId('specialized-item').content.cloneNode(true).firstElementChild;
@@ -57,7 +69,14 @@
         box.querySelector('details').open = ['temperature', 'max_tokens', 'reasoning', 'summarize'].some((field) => item[field] != null);
         // The summaries need the files of the model.
         box.querySelector('[data-only-here]').hidden = isElsewhere;
-        addSkills(box, item.skills);
+        addChoices(box, 'skill', known.skills, item.skills);
+        box.querySelector('[data-skills]').hidden = !known.skills.length;
+        showSkills(box);
+        const servers = known.servers.map((server) => ({ ...server, description: `${server.tools} tools allowed` }));
+        addChoices(box, 'server', servers, item.servers);
+        box.querySelector('[data-tools]').hidden = !known.servers.length;
+        box.querySelector('[name=can_change]').checked = item.can_change === true;
+        showChanges(box);
         // A renamed model keeps its protection rules.
         box.dataset.was = item.name ?? '';
         list.append(box);
@@ -68,7 +87,9 @@
     const read = (box) => ({
         ...Object.fromEntries(FIELDS.map((field) => [field, box.querySelector(`[name=${field}]`).value])),
         summarize: box.querySelector('[name=summarize]').checked,
-        skills: [...chosen(box), ...JSON.parse(box.dataset.others)],
+        skills: allChosen(box, 'skill'),
+        servers: allChosen(box, 'server'),
+        can_change: box.querySelector('[name=can_change]').checked,
         was: box.dataset.was,
     });
 
@@ -92,8 +113,8 @@
         save.disabled = true;
         sheet.showModal();
         try {
-            const { items, reasoning, isElsewhere: elsewhere = false, ...skills } = await ask();
-            known = skills;
+            const { items, reasoning, isElsewhere: elsewhere = false, ...choices } = await ask();
+            known = choices;
             levels = reasoning;
             isElsewhere = elsewhere;
             for (const item of items) add(item);
@@ -135,6 +156,7 @@
     });
     list.addEventListener('change', (event) => {
         if (event.target.closest('[data-skill-list]')) showSkills(event.target.closest('fieldset'));
+        if (event.target.closest('[data-tools]')) showChanges(event.target.closest('fieldset'));
     });
     byId('specialized-add').addEventListener('click', () => add().querySelector('[name=name]').focus());
     byId('specialized-form').addEventListener('submit', submit);

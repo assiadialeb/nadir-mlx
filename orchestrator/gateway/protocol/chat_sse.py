@@ -6,7 +6,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
-# What Nadir sends while the answer waits for a summary. The apps ignore a comment.
+# What Nadir sends while the answer waits for a summary or a tool. The apps ignore a comment.
 KEEP_ALIVE = b": the gateway writes a summary\n\n"
 
 

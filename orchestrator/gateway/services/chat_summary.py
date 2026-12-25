@@ -86,12 +86,11 @@ async def _kept_alive(
     """A streamed answer that starts before the summary is written. Its errors come in the stream."""
     chunks: Any = None
     try:
-        while not shortening.done():
-            yield KEEP_ALIVE
-            await asyncio.wait({shortening}, timeout=KEEP_ALIVE_SECONDS)
+        async for sign in signs_of_life(shortening):
+            yield sign
         response = await send(shortening.result())
         if not isinstance(response, StreamingResponse):
-            yield _error_line(response)
+            yield error_line(response)
             return
         chunks = response.body_iterator
         async for chunk in chunks:
@@ -106,7 +105,14 @@ async def _kept_alive(
         reset_request_timing(collector)
 
 
-def _error_line(response: Response) -> bytes:
+async def signs_of_life(task: asyncio.Task[Any]) -> AsyncIterator[bytes]:
+    """What keeps the connection of the app open until the ``task`` ends."""
+    while not task.done():
+        yield KEEP_ALIVE
+        await asyncio.wait({task}, timeout=KEEP_ALIVE_SECONDS)
+
+
+def error_line(response: Response) -> bytes:
     """The error of the engine, in the shape that a stream has for it."""
     error = json.loads(response.body).get("error")
     if not isinstance(error, dict):  # mlx-lm gives a text alone.

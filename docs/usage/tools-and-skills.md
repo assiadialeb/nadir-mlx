@@ -7,7 +7,7 @@
 | **Tools** | Ways to act: read a file, search a site, add an event. They come from MCP servers |
 | **Skills** | Instructions, to do a task your way |
 
-Both serve in the [Playground](playground.md). A skill can also serve for the apps that use the API.
+Both serve in the [Playground](playground.md), and for the apps that use the API with a [specialized model](specialized-models.md).
 
 ## Tools
 
@@ -44,14 +44,17 @@ No tool is allowed at first. Open **Tools** under the server, tick those that a 
 - The page says about how many tokens the allowed tools take in each message: a small model gets lost when there are many.
 - **Check Now** asks the server for its tools again, and says what changed. A new tool is off. A tool that only read, and can now change something, is turned off.
 
-Then choose the server in the options of the [Playground](playground.md#tools).
+Then choose where the server serves:
+
+- **In a conversation**: in the options of the [Playground](playground.md#tools).
+- **For your apps**: in a [specialized model](specialized-models.md#add-tools). Nadir then runs the tools itself, without a question. The page says which names use a server, and warns you before you remove it.
 
 ### Good to know
 
 - **A program runs with your rights.** It can read, change and send your files. Nadir shows the command, and asks if you trust it.
 - A program only runs for the time of an action: it remembers nothing from one action to the next.
 - **The keys are in the Keychain of the Mac.** Nadir never shows them again, never writes them in a log and never gives them to a model.
-- Nadir asks you before each action of an added server, even those that only read: it cannot check what a server says of itself. If you trust a server, turn on **Do not ask for the tools that only read**.
+- In the Playground, Nadir asks you before each action of an added server, even those that only read: it cannot check what a server says of itself. If you trust a server, turn on **Do not ask for the tools that only read**.
 - An address must start with `https`, except on this Mac or your local network.
 - What opens a cloud service is also only in the Keychain. A [backup](backups.md) does not hold it: after an import on another Mac, sign in again.
 

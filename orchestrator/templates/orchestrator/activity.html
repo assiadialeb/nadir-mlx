@@ -63,6 +63,41 @@
         {% endif %}
     </section>
 
+    {% if tool_actions %}
+    <section>
+        <h2 class="group-title">Tools</h2>
+        <div class="card p-4 overflow-x-auto" data-live="tools">
+            <table class="min-w-full text-left text-xs text-slate-700">
+                <thead class="border-b border-slate-200 text-slate-500">
+                    <tr>
+                        <th class="py-2 pr-3 font-semibold">Time</th>
+                        <th class="py-2 pr-3 font-semibold">Who</th>
+                        <th class="py-2 pr-3 font-semibold">Model</th>
+                        <th class="py-2 pr-3 font-semibold">Server</th>
+                        <th class="py-2 pr-3 font-semibold">Tool</th>
+                        <th class="py-2 pr-3 font-semibold">Duration</th>
+                        <th class="py-2 pr-3 font-semibold">Result</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for action, who in tool_actions %}
+                    <tr class="border-b border-slate-100">
+                        <td class="py-2 pr-3 whitespace-nowrap">{{ action.at|date:"M j, H:i:s" }}</td>
+                        <td class="py-2 pr-3">{{ who }}</td>
+                        <td class="py-2 pr-3 font-mono">{{ action.model }}</td>
+                        <td class="py-2 pr-3">{{ action.server }}</td>
+                        <td class="py-2 pr-3 font-mono">{{ action.tool }}</td>
+                        <td class="py-2 pr-3 whitespace-nowrap">{{ action.milliseconds }} ms</td>
+                        <td class="py-2 pr-3">{% if action.has_failed %}<span class="text-amber-700 font-medium">Failed</span>{% else %}Done{% endif %}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            <p class="mt-2 text-xs text-slate-500">What Nadir did for your apps. Nadir does not keep what was sent or received.</p>
+        </div>
+    </section>
+    {% endif %}
+
     <section>
         <h2 class="group-title">Logs</h2>
         <div class="card" data-live="logs">

@@ -7,7 +7,7 @@
 <header class="flex flex-wrap items-center gap-2 px-6 py-3 border-b border-slate-200">
     <div class="flex-1 min-w-[180px]">
         <h1 class="text-lg font-bold">Tools</h1>
-        <p class="text-xs text-slate-500">MCP servers that let a model act. Choose the tools you allow, then turn on the server in the options of the Playground.</p>
+        <p class="text-xs text-slate-500">MCP servers that let a model act. Choose the tools you allow, then turn on the server in the options of the Playground, or in a specialized model for your apps.</p>
     </div>
     {% include 'orchestrator/partials/tools_tabs.html' with tab='tools' %}
     <button type="button" class="btn" data-sheet="program-sheet">Add a Program</button>
@@ -27,12 +27,13 @@
 
     {% if servers %}
     <div class="card">
-        {% for server in servers %}
+        {% for server, models in servers %}
         <div class="setting flex-wrap" id="server-{{ server.name }}">
             <div class="setting-name">
                 <span>{{ server.name }}</span>
                 <span class="setting-help break-words">{{ server.shown }}</span>
                 <span class="setting-help">{% if server.command %}Program of this Mac{% else %}Web address{% endif %} · {% if server.is_signed_out %}<span class="text-amber-700">Signed out: no model can use it</span>{% elif server.usable %}{{ server.usable|length }} of {{ server.tools|length }} tools allowed, about {{ server.tokens }} tokens in each message{% else %}<span class="text-amber-700">No tool allowed: open Tools to choose</span>{% endif %}{% if server.keys %} · key in the Keychain{% elif server.signs_in and not server.is_signed_out %} · signed in{% endif %}</span>
+                {% if models %}<span class="setting-help{% if not server.is_ready %} text-amber-700{% endif %}">Used by {{ models|join:", " }}{% if not server.is_ready %}, that now answer without it{% endif %}</span>{% endif %}
             </div>
             {% if server.is_signed_out %}
             <form method="post" action="{% url 'mcp_server_sign_in' server.name %}" data-wait="Connecting…">
@@ -82,7 +83,7 @@
                             <button type="submit" class="btn">Sign Out</button>
                         </form>
                         {% endif %}
-                        <form method="post" action="{% url 'mcp_server_remove' server.name %}" data-confirm="Nadir forgets this server and its key." data-title="Remove {{ server.name }}?" data-button="Remove">
+                        <form method="post" action="{% url 'mcp_server_remove' server.name %}" data-confirm="{% if models %}Used by {{ models|join:", " }}: your apps will get answers without it. {% endif %}Nadir forgets this server and its key." data-title="Remove {{ server.name }}?" data-button="Remove">
                             {% csrf_token %}
                             <button type="submit" class="btn btn--remove">Remove</button>
                         </form>
