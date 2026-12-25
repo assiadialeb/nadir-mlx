@@ -31,6 +31,7 @@ from orchestrator.gateway.upstream_concurrency import (
 CONTENT_TYPE_JSON = "application/json"
 MSG_UPSTREAM_TIMEOUT = "Upstream request timed out."
 MSG_BAD_GATEWAY = "Could not reach the inference backend."
+MSG_ANSWER_STOPPED = "The answer stopped before its end: the model does not answer any more. Ask again."
 _DEFAULT_ACTIVITY_HEARTBEAT_SECONDS = 15.0
 
 logger = logging.getLogger(__name__)
@@ -384,6 +385,7 @@ async def _proxy_binary_post_impl(
             content={"error": {"message": error_body.decode(), "type": "upstream_error"}},
         )
 
+    meter.answered_by(response)
     # The engine has read the whole text, even if the app leaves before the end of the sound.
     meter.close()
     media_type = response.headers.get("content-type", "application/octet-stream")
@@ -458,6 +460,7 @@ async def _proxy_json_post_impl(
     if response.status_code >= 400:
         return read_upstream_error(response)
 
+    meter.answered_by(response)
     content_type = response.headers.get("content-type", "")
     if CONTENT_TYPE_JSON in content_type:
         payload = normalize_client_chat_payload(response.json(), client_model_alias)
@@ -525,6 +528,7 @@ async def proxy_sse_post(
     if early_error is not None:
         return early_error
     meter = Meter(target, body)
+    meter.answered_by(state["response"])
     if collector is not None:
         collector.mark_upstream_open()
 
@@ -543,7 +547,8 @@ async def proxy_sse_post(
             except (httpx.HTTPError, TimeoutError):
                 if collector is not None:
                     collector.set_error("bad_gateway")
-                yield _encode_sse_error(MSG_BAD_GATEWAY)
+                meter.engine_stopped()
+                yield _encode_sse_error(MSG_ANSWER_STOPPED)
             finally:
                 # First: when the app has left, nothing after an ``await`` is sure to run.
                 meter.close()

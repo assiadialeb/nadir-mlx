@@ -5,25 +5,20 @@ from __future__ import annotations
 import asyncio
 import json
 from collections import Counter
-from types import SimpleNamespace
 
 import httpx
 import pytest
 
 from orchestrator.gateway import upstream_concurrency
 from orchestrator.gateway.gpu_scheduler import PRIORITY_BATCH, PRIORITY_INTERACTIVE, GatewayUpstreamScheduler, Seat
-from orchestrator.gateway.upstream_concurrency import engine_load, requests_in_progress, reset_upstream_coordinator_for_tests
+from orchestrator.gateway.upstream_concurrency import engine_load, requests_in_progress
 from orchestrator.lifecycle_services import ensure_instance_ready
-from orchestrator.macs import engines
 from orchestrator.macs.choice import Asked, Choice, asked_by
-from orchestrator.macs.fleet import Fleet
-from orchestrator.models import InferenceInstance, MacLink
-from orchestrator.tests.company import model
+from orchestrator.models import InferenceInstance
 
 pytestmark = [pytest.mark.ticket("MLX-227"), pytest.mark.django_db(transaction=True)]
 
 STUDIO, LAPTOP = Seat(1, 4), Seat(2, 4, is_here=False)
-FACTS = {"files": "weights", "template": "chat", "places": 1}
 LONG = [{"role": "system", "content": "Be kind. " * 600}, {"role": "user", "content": "Hello"}]
 
 
@@ -62,6 +57,12 @@ def test_ac2_a_slow_mac_receives_less():
 def test_ac2_two_equal_macs_share_the_requests():
     same = {1: 1, 2: 1.3, 4: 1.9}
     assert one_by_one(measured({1: same, 2: same}), 6) == {1: 3, 2: 3}
+
+
+@pytest.mark.ac("AC2")
+def test_ac2_a_mac_never_seen_busy_does_not_receive_everything():
+    shared = one_by_one(measured({1: {1: 1, 2: 1.2, 4: 1.6}, 2: {1: 1}}), 8)
+    assert min(shared.values()) >= 3
 
 
 @pytest.mark.ac("AC2")
@@ -168,32 +169,6 @@ async def test_a_request_that_leaves_gives_its_place_to_the_next(has_its_place):
 
 
 # --- The road ---
-
-
-@pytest.fixture()
-def two_macs(monkeypatch, started):
-    """``chat`` on this Mac and on a helper. ``hold``: the answers wait for it."""
-    monkeypatch.setattr(engines, "_print", lambda _row: ("weights", "chat"))
-    reset_upstream_coordinator_for_tests()
-    monkeypatch.setattr("orchestrator.lifecycle_services.probe_http_health", lambda _row: True)
-    here = model("chat", "TEXT", max_concurrent_upstream=1)
-    mac = MacLink.objects.create(role=MacLink.HELPER, name="Laptop", address="10.0.0.2", port=11382, certificate="x", is_here=True)
-    engines.keep_engines(mac, [engines.Engine(
-        id=7, folder="a", mode="TEXT", status="RUNNING", config={"model_id": "chat", "max_concurrent_upstream": 1}, facts=FACTS,
-    )])
-    engines.compare()
-    macs = SimpleNamespace(here=here, there=InferenceInstance.anywhere.get(mac=mac), sent=[], hold=None, status=200)
-
-    async def answer(request):
-        macs.sent.append(request)
-        if macs.hold:
-            await macs.hold.wait()
-        return httpx.Response(macs.status, json={"choices": []})
-
-    road = httpx.MockTransport(answer)
-    macs.fleet = Fleet(here=road, helpers={"10.0.0.2:11382": SimpleNamespace(road=road)})
-    macs.address = ensure_instance_ready("chat").helper
-    return macs
 
 
 def hosts(macs):

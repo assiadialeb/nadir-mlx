@@ -47,18 +47,13 @@
 
     <section aria-labelledby="helpers-title">
         <h2 class="group-title" id="helpers-title">Macs that help this one</h2>
+        {% if helpers %}<p class="mb-2 text-xs text-slate-500">Their models and their work are in <a href="{% url 'macs' %}" class="underline">Macs</a>.</p>{% endif %}
         <div class="card">
             {% for row in helpers %}
             <div class="setting">
                 <span>{{ row.link.name }}<span class="setting-help">{{ row.link.address }}{% if row.version %} · Nadir {{ row.version }}{% endif %}{% if row.problem %} · <span class="text-rose-600">{{ row.problem }}</span>{% endif %}</span></span>
                 <form method="post" action="{% url 'settings_macs_end' row.link.pk %}">{% csrf_token %}<button type="submit" class="btn btn--danger">End the Link<span class="sr-only"> with {{ row.link.name }}</span></button></form>
             </div>
-            {% for model in row.models %}
-            <div class="setting">
-                <span class="pl-4">{{ model.names }}{% if model.problem %}<span class="setting-help text-rose-600">{{ model.problem }}</span>{% endif %}</span>
-                <span class="text-xs text-slate-500">{% if model.problem %}Not used{% else %}{{ model.state }}{% endif %}</span>
-            </div>
-            {% endfor %}
             {% empty %}
             <p class="px-4 py-3 text-sm text-slate-500">None. Your apps, your users and their keys stay on this Mac: the others only run models for it.</p>
             {% endfor %}

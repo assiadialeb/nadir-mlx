@@ -219,6 +219,7 @@ async def _send_multipart(
         return read_upstream_error(response)
 
     content_type = response.headers.get("content-type", CONTENT_TYPE_JSON)
+    meter.answered_by(response)
     meter.read_answer(response.json() if target.launch_mode == "IMAGE" else None, response.headers)
     meter.close()
     return Response(
@@ -262,6 +263,7 @@ async def _proxy_multipart_stream_request(
     if response.status_code >= 400:
         return await _upstream_stream_error_response(response)
 
+    meter.answered_by(response)
     meter.read_answer(None, response.headers)
     meter.close()
     media_type = response.headers.get("content-type", "text/event-stream")

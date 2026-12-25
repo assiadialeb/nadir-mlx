@@ -136,13 +136,16 @@ def on_macs(target: GatewayTarget, number: int, rows: list[InferenceInstance]) -
     )
 
 
-def engines_of(number: int) -> list[GatewayTarget]:
-    """The engines that can answer now for a model. Without a ready one, a helper that will wake it."""
+def engines_of(number: int, without: int | None = None) -> list[GatewayTarget]:
+    """The engines that can answer now for a model. Without a ready one, a helper that will wake it.
+
+    ``without``: the engine that has just stopped.
+    """
     row = InferenceInstance.answering().filter(pk=number).first()
     if row is None:
         return []
-    target, rows = _gateway_target_from_instance(row), row.engines_of_helpers()
-    here = [target] if not row.mac_id and row.status == "RUNNING" else []
+    target, rows = _gateway_target_from_instance(row), [helper for helper in row.engines_of_helpers() if helper.pk != without]
+    here = [target] if not row.mac_id and row.pk != without and row.status == "RUNNING" else []
     ready = [helper for helper in rows if helper.status == "RUNNING"]
     return here + [_on_helper(target, helper) for helper in ready or (rows[:1] if not here else [])]
 
@@ -241,7 +244,7 @@ def _append_model_entry(
 
 def _ready_on_helpers() -> set[int]:
     """The models that a helper has in memory."""
-    rows = InferenceInstance.anywhere.filter(mac__is_here=True, problem="", status="RUNNING")
+    rows = InferenceInstance.anywhere.filter(mac__is_here=True, mac__is_aside=False, problem="", status="RUNNING")
     return {same_as or pk for pk, same_as in rows.values_list("pk", "same_as")}
 
 

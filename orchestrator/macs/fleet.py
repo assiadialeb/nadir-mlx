@@ -12,10 +12,10 @@ import json
 import logging
 import ssl
 import time
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable
 from contextlib import AsyncExitStack
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, TypeVar
 
 import httpx
 from asgiref.sync import sync_to_async
@@ -28,9 +28,11 @@ from orchestrator.gateway.route_cache import clear_gateway_route_cache
 from orchestrator.gateway.router import GatewayTarget
 from orchestrator.gateway.selectors import engines_of
 from orchestrator.gateway.upstream_concurrency import UpstreamQueueTimeoutError, engine_load, free_seat, seat_of
+from orchestrator.lifecycle_services import engines_instead
 from orchestrator.macs import engines, links
 from orchestrator.macs.choice import Asked, Choice, asked_by
 from orchestrator.macs.identity import LinkError, tls
+from orchestrator.macs.load import tell_requests
 from orchestrator.models import MacLink
 
 logger = logging.getLogger(__name__)
@@ -38,6 +40,11 @@ logger = logging.getLogger(__name__)
 _LOOK_SECONDS = 2.0
 _ANSWER_SECONDS = 3.0
 _MOST_FAILURES = 2
+# The Mac or its network stopped. A Mac that is only slow is not replaced.
+_STOPPED = (httpx.NetworkError, httpx.RemoteProtocolError, httpx.ConnectTimeout)
+# The same, when a helper says it of its engine.
+_ENGINE_STOPPED = (404, 502, 503)
+_Given = TypeVar("_Given")
 
 
 @dataclass
@@ -46,22 +53,155 @@ class _Helper:
     road: httpx.AsyncHTTPTransport
     failures: int = 0
     announced: Any = None
+    _waits: set[asyncio.Timeout] = field(default_factory=set)
+
+    async def unless_it_stops(self, work: Awaitable[_Given]) -> _Given:
+        """
+        Raises:
+            httpx.ReadError: this Mac does not answer any more. Without this, a sleeping Mac would be waited for.
+        """
+        try:
+            async with asyncio.timeout(None) as wait:
+                self._waits.add(wait)
+                try:
+                    return await work
+                finally:
+                    self._waits.discard(wait)
+        except TimeoutError as error:
+            raise httpx.ReadError("This Mac does not answer any more.") from error
+
+    def stop_waiting(self) -> None:
+        while self._waits:
+            self._waits.pop().reschedule(0)
 
 
-class _Answer(httpx.AsyncByteStream):
-    """Keeps the place on the engine until the end, and measures it."""
+class _Call(httpx.AsyncByteStream):
+    """One request, and the engine that answers it. Before the first word, another engine can replace one that stops.
 
-    def __init__(self, stream: Any, held: AsyncExitStack, measure: Callable[[int], None]) -> None:
-        self._stream, self._held, self._measure, self._size = stream, held, measure, 0
+    It keeps its place on the engine until the end of the answer, and measures it.
+    """
+
+    def __init__(self, fleet: Fleet, request: httpx.Request) -> None:
+        self._fleet, self._request = fleet, request
+        _, number, path = request.url.path.split("/", 2)
+        self._number, self._path = int(number), f"/{path}"
+        self._is_json = request.headers.get("content-type", "").startswith("application/json")
+        self._engine = 0
+        self._is_second = False
+        self._held = AsyncExitStack()
+        # ``mac``: the helper that answers, for the usage.
+        self.extensions: dict[str, Any] = {}
+
+    async def open(self) -> httpx.Response:
+        """
+        Raises:
+            httpx.TransportError: no Mac can answer.
+        """
+        targets = await _in_thread(engines_of, self._number)
+        if not targets:
+            raise httpx.ConnectError("No Mac has this model now.")
+        try:
+            answer = await self._ask(targets)
+        except _STOPPED:
+            if other := await self._ask_another():
+                return other
+            raise
+        other = await self._ask_another() if answer.status_code in _ENGINE_STOPPED else None
+        return other or answer
+
+    async def _ask_another(self) -> httpx.Response | None:
+        """Once only: a request that stops an engine must not stop them all."""
+        if self._is_second:
+            return None
+        self._is_second = True
+        targets = await _in_thread(engines_instead, self._number, self._engine)
+        if not targets:
+            return None
+        await self.aclose()
+        try:
+            return await self._ask(targets)
+        except UpstreamQueueTimeoutError as error:
+            raise httpx.ReadError("The other Macs are busy.") from error
+
+    async def _ask(self, targets: list[GatewayTarget]) -> httpx.Response:
+        found = {target.instance_id: target for target in targets}
+        can_choose = self._is_json and len(found) > 1
+        asked = asked_by(self._request.content, current_caller().person_id) if can_choose else Asked()
+        choice = self._fleet.choice
+        seat = await self._held.enter_async_context(free_seat(
+            [seat_of(target) for target in targets], lambda free, busy: choice.best(free, busy, asked),
+        ))
+        self._engine = seat.instance_id
+        choice.remember(asked, seat.instance_id)
+        since, at_once = time.monotonic(), engine_load(seat.instance_id)
+        answer = await self._send(found[seat.instance_id])
+
+        def measure(size: int) -> None:
+            if answer.status_code == 200:
+                choice.measure(asked, seat.instance_id, time.monotonic() - since, size, at_once)
+
+        self._measure = measure
+        self.extensions.update(answer.extensions)
+        return answer
+
+    async def _send(self, target: GatewayTarget) -> httpx.Response:
+        from orchestrator.gateway.services.http_proxy import activity_heartbeat, touch_target_last_used_at
+
+        self._held.push_async_callback(touch_target_last_used_at, target)
+        await self._held.enter_async_context(activity_heartbeat(target))
+        url = httpx.URL(f"{target.base_url}{self._path}")
+        headers, extensions = self._request.headers.copy(), self._request.extensions
+        headers["host"] = _place(url)
+        road, self._helper = self._fleet.here, None
+        if target.helper:
+            self._helper = helper = self._fleet.helpers.get(_place(url))
+            if helper is None or not helper.link.is_here:
+                raise httpx.ConnectError("This Mac is not there.")
+            road, extensions = helper.road, {**extensions, "timeout": {**extensions.get("timeout", {}), "connect": _ANSWER_SECONDS}}
+            headers[PRIORITY_HEADER] = current_request_priority()
+            # The key of the engines of this Mac stays on this Mac.
+            headers.pop("authorization", None)
+        self.extensions["mac"] = self._helper and self._helper.link.pk
+        request = httpx.Request(self._request.method, url, headers=headers, stream=self._request.stream, extensions=extensions)
+        try:
+            answer = await self._unless_it_stops(road.handle_async_request(request))
+        except (httpx.ConnectError, httpx.ConnectTimeout):
+            if self._helper and await _in_thread(_say_here, self._helper.link, False):
+                await _in_thread(clear_gateway_route_cache)
+            raise
+        self._held.push_async_callback(answer.aclose)
+        self._pieces = aiter(answer.stream)
+        return answer
+
+    async def _unless_it_stops(self, work: Awaitable[_Given]) -> _Given:
+        return await (self._helper.unless_it_stops(work) if self._helper else work)
 
     async def __aiter__(self) -> AsyncIterator[bytes]:
-        async for piece in self._stream:
-            self._size += len(piece)
+        has_started, size = False, 0
+        while True:
+            try:
+                piece = await self._unless_it_stops(anext(self._pieces, None))
+            except _STOPPED:
+                other = None if has_started else await self._ask_another()
+                if other is None or other.status_code != 200:
+                    raise
+                size = 0
+                continue
+            if piece is None:
+                self._measure(size)
+                return
+            has_started = has_started or not _is_comment(piece)
+            size += len(piece)
             yield piece
-        self._measure(self._size)
 
     async def aclose(self) -> None:
         await self._held.aclose()
+
+
+def _is_comment(piece: bytes) -> bool:
+    """Whole lines that only say that the engine works."""
+    *lines, rest = piece.split(b"\n")
+    return not rest and all(not line or line.startswith(b":") for line in lines)
 
 
 @dataclass
@@ -71,58 +211,20 @@ class Fleet(httpx.AsyncBaseTransport):
     helpers: dict[str, _Helper] = field(default_factory=dict)
     choice: Choice = field(default_factory=Choice)
     here: httpx.AsyncBaseTransport = field(default_factory=lambda: httpx.AsyncHTTPTransport(trust_env=False))
+    _told: int | None = None
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
-        _, number, path = request.url.path.split("/", 2)
-        found = {target.instance_id: target for target in await _in_thread(engines_of, int(number))}
-        if not found:
-            raise httpx.ConnectError("No Mac has this model now.", request=request)
-        is_json = request.headers.get("content-type", "").startswith("application/json")
-        asked = asked_by(request.content, current_caller().person_id) if is_json and len(found) > 1 else Asked()
-        held = AsyncExitStack()
+        call = _Call(self, request)
         try:
-            seat = await held.enter_async_context(free_seat(
-                [seat_of(target) for target in found.values()], lambda free, busy: self.choice.best(free, busy, asked),
-            ))
-            self.choice.remember(asked, seat.instance_id)
-            return await self._send(request, found[seat.instance_id], f"/{path}", asked, held)
+            answer = await call.open()
         except UpstreamQueueTimeoutError as error:
             return httpx.Response(503, json=openai_error_envelope(error.message, "upstream_queue_timeout"))
         except BaseException:
-            await held.aclose()
+            await call.aclose()
             raise
-
-    async def _send(
-        self, request: httpx.Request, target: GatewayTarget, path: str, asked: Asked, held: AsyncExitStack,
-    ) -> httpx.Response:
-        from orchestrator.gateway.services.http_proxy import activity_heartbeat, touch_target_last_used_at
-
-        held.push_async_callback(touch_target_last_used_at, target)
-        await held.enter_async_context(activity_heartbeat(target))
-        url = httpx.URL(f"{target.base_url}{path}")
-        road, headers, times = self.here, request.headers.copy(), request.extensions.get("timeout", {})
-        headers["host"] = _place(url)
-        if target.helper:
-            helper = self.helpers.get(_place(url))
-            if helper is None:
-                raise httpx.ConnectError("This Mac is no longer linked.", request=request)
-            road, times = helper.road, {**times, "connect": _ANSWER_SECONDS}
-            headers[PRIORITY_HEADER] = current_request_priority()
-            # The key of the engines of this Mac stays on this Mac.
-            headers.pop("authorization", None)
-        since, at_once = time.monotonic(), engine_load(target.instance_id)
-        answer = await road.handle_async_request(httpx.Request(
-            request.method, url, headers=headers, stream=request.stream, extensions={**request.extensions, "timeout": times},
-        ))
-        held.push_async_callback(answer.aclose)
-
-        def measure(size: int) -> None:
-            if answer.status_code == 200:
-                self.choice.measure(asked, target.instance_id, time.monotonic() - since, size, at_once)
-
-        return httpx.Response(
-            answer.status_code, headers=answer.headers, stream=_Answer(answer.stream, held, measure), extensions=answer.extensions,
-        )
+        shown = httpx.Response(answer.status_code, headers=answer.headers, stream=call)
+        shown.extensions = call.extensions  # Not a copy: the engine can still change.
+        return shown
 
     async def aclose(self) -> None:
         for helper in self.helpers.values():
@@ -133,19 +235,24 @@ class Fleet(httpx.AsyncBaseTransport):
     async def follow(self) -> None:
         """Works with the gateway."""
         while True:
+            since = time.monotonic()
             try:
                 await self.look()
             except DatabaseError:
                 pass  # Busy for a moment.
             except Exception:
                 logger.exception("The helpers could not be followed")
-            await asyncio.sleep(_LOOK_SECONDS)
+            await asyncio.sleep(max(0.0, _LOOK_SECONDS - (time.monotonic() - since)))
 
     async def look(self) -> None:
         """Read the state of every helper, once."""
         found = {_place(httpx.URL(links.base_url(link.address, link.port))): link for link in await _in_thread(_helpers)}
         for place in [place for place, helper in self.helpers.items() if found.get(place) != helper.link]:
-            await self.helpers.pop(place).road.aclose()
+            helper = self.helpers.pop(place)
+            helper.stop_waiting()
+            await helper.road.aclose()
+        for place, helper in self.helpers.items():
+            helper.link = found[place]
         for place in found.keys() - self.helpers.keys():
             try:
                 trust = await _in_thread(_trust, found[place])
@@ -155,6 +262,7 @@ class Fleet(httpx.AsyncBaseTransport):
             self.helpers[place] = _Helper(found[place], httpx.AsyncHTTPTransport(verify=trust, trust_env=False))
         if not found:
             return
+        self._told = await _in_thread(tell_requests, self._told)
         changes = await asyncio.gather(*map(_look_at, list(self.helpers.values())))
         if await _in_thread(engines.compare) or any(changes):
             await _in_thread(clear_gateway_route_cache)
@@ -182,18 +290,19 @@ async def _look_at(helper: _Helper) -> bool:
         state = await _ask(helper)
         links.check_version(state)
         read = engines.Engines.model_validate(state).engines
-    except (httpx.HTTPError, LinkError, ValueError) as error:
+    except (httpx.HTTPError, TimeoutError, LinkError, ValueError) as error:
         helper.failures += 1
-        if helper.failures < _MOST_FAILURES and helper.link.is_here:
+        if helper.failures < _MOST_FAILURES:
             return False
+        helper.stop_waiting()
         if helper.link.is_here:
             logger.warning("%s does not answer: %s", helper.link.name, type(error).__name__)
         return await _in_thread(_say_here, helper.link, False)
     helper.failures = 0
     changed = False
-    if state != helper.announced:
+    if state["engines"] != helper.announced:
         changed = await _in_thread(engines.keep_engines, helper.link, read)
-        helper.announced = state
+        helper.announced = state["engines"]
     return await _in_thread(_say_here, helper.link, True) or changed
 
 

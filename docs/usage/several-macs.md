@@ -16,7 +16,7 @@ macOS can ask two questions: to accept incoming connections, and to find devices
 
 ## Use the models of a helper
 
-Nothing changes in your apps: same address, same keys. The models of the helpers join those of the main Mac, and **Other Macs** shows the state of each one.
+Nothing changes in your apps: same address, same keys. The models of the helpers join those of the main Mac, and the **Macs** page shows the state of each one.
 
 - **A model that only a helper has** is closed to all the groups. Open it for a group in **Settings**, then **People**, like any other. Its protection rules and its price are also chosen on the main Mac.
 - **Its names and its instructions** are written on the helper, with its settings. So are its specialized models.
@@ -36,6 +36,32 @@ A model that sleeps on a helper wakes with the first question. The helper keeps 
 The usage is counted once, on the main Mac. The helper writes nothing about these questions, and the created images are kept on the main Mac. Your apps never see which Mac answers.
 
 A long conversation is not summarized when only a helper has the model.
+
+## See what each Mac does
+
+When a Mac is linked, **Macs** is in the sidebar. For each Mac, it shows the requests in progress, the memory that its models need, its version of Nadir, and its models.
+
+In **Usage**, choose a Mac in the menus to see what it did. A Mac that was unlinked is with the **Removed Macs**.
+
+## When a Mac stops
+
+The main Mac asks each helper how it is every two seconds.
+
+- **A helper refuses the connection**: the next requests go to the other Macs at once.
+- **A helper says nothing** (asleep, or no network): it is left after two questions without an answer, in less than ten seconds.
+- **A request without a first word** goes to another Mac that has the model, once. It is counted once. If no other Mac is ready, the main Mac wakes its own model, when it can.
+- **An answer that has started** ends with an error. Your app can ask again.
+- **The helper comes back**: it receives requests again, without any action.
+
+Keep the helpers awake: in **System Settings**, prevent the automatic sleep. If the main Mac stops, everything stops.
+
+## Update a Mac
+
+1. In **Macs**, choose **Put Aside** for the helper. It finishes its requests, and receives no new one.
+2. When the page says that you can, update Nadir there.
+3. Choose **Use Again**.
+
+A model that only this helper has is not available in the meantime.
 
 ## End a link
 

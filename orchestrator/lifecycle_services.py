@@ -15,7 +15,7 @@ from orchestrator.env_utils import env_str
 from orchestrator.gateway.caller import unknown_model
 from orchestrator.gateway.router import GatewayRouteError, GatewayTarget
 from orchestrator.gateway.route_cache import clear_gateway_route_cache
-from orchestrator.gateway_aliases import find_instance_by_gateway_alias, normalize_gateway_alias
+from orchestrator.gateway_aliases import find_instance_by_gateway_alias, instance_gateway_alias, normalize_gateway_alias
 from orchestrator.instance_health import probe_http_health
 from orchestrator.instance_locks import instance_slot_lock, is_slot_lock_held_elsewhere
 from orchestrator.lifecycle_selectors import (
@@ -238,6 +238,10 @@ def make_ready(instance: InferenceInstance, alias: str) -> GatewayTarget:
         return _gateway_target_from_instance(instance)
     if instance.mac_id:
         raise _route_error_unavailable(alias)  # Its Mac does not answer.
+    return _wake_here(instance, alias)
+
+
+def _wake_here(instance: InferenceInstance, alias: str) -> GatewayTarget:
     with _wake_lock_for_alias(alias):
         return _ensure_under_wake_lock(instance, alias)
 
@@ -248,6 +252,20 @@ def _helpers_for(instance: InferenceInstance, *, is_ready: bool) -> list[Inferen
     ready = [row for row in rows if row.status == "RUNNING"]
     can_wake = not instance.mac_id and is_on_demand_lifecycle(instance.server_config)
     return ready or ([] if is_ready or can_wake else rows)
+
+
+def engines_instead(number: int, stopped: int) -> list[GatewayTarget]:
+    """The engines for a request whose engine stopped. This Mac wakes its model when no other has it."""
+    from orchestrator.gateway.selectors import engines_of
+    from orchestrator.models import InferenceInstance
+
+    if found := engines_of(number, without=stopped):
+        return found
+    row = InferenceInstance.objects.filter(pk=number).exclude(pk=stopped).first()
+    try:
+        return [_wake_here(row, instance_gateway_alias(row))] if row else []
+    except GatewayRouteError:
+        return []
 
 
 def ensure_instance_ready(alias: str) -> GatewayTarget:

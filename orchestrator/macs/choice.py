@@ -19,6 +19,8 @@ _MOST_TALKS = 4096
 # Below this size, reading the beginning again costs less than waiting.
 _LONG_TALK = 4000
 _NEWEST = 0.2
+# An engine that was never seen so busy: how much longer an answer takes when the requests double.
+_SLOWER = 1.3
 
 
 @dataclass(frozen=True)
@@ -52,12 +54,13 @@ class Choice:
         return min(free, key=wait)
 
     def _time(self, seat: Seat, busy: Mapping[int, int], asked: Asked) -> float | None:
-        """Measured with as many requests, or with the closest load below."""
+        """Measured with as many requests, or guessed from the closest load."""
         measured = self._times.get((seat.instance_id, asked.is_streamed))
         if not measured:
             return None
         load = _load(busy.get(seat.instance_id, 0) + 1)
-        return measured[max((known for known in measured if known <= load), default=min(measured))]
+        closest = max((known for known in measured if known <= load), default=min(measured))
+        return measured[closest] * _SLOWER ** max(0, load - closest)
 
     def remember(self, asked: Asked, engine: int) -> None:
         if not asked.talk:

@@ -27,13 +27,19 @@
         <a href="{% url 'protection' %}" class="app-link" title="Protection"{% if page|slice:':10' == 'protection' %} aria-current="page"{% endif %}>
             {% include 'orchestrator/partials/icon.html' with name='protection' %}<span class="app-label">Protection</span>
         </a>
-        {% people_exist as has_people %}
+        {% if page != 'usage' %}{% people_exist as has_people %}{% endif %}
         {% if has_people or page == 'people' or page == 'usage' or page == 'prices' %}
         <a href="{% url 'people' %}" class="app-link" title="People"{% if page == 'people' or page == 'person_key_add' %} aria-current="page"{% endif %}>
             {% include 'orchestrator/partials/icon.html' with name='people' %}<span class="app-label">People</span>
         </a>
         <a href="{% url 'usage' %}" class="app-link" title="Usage"{% if page == 'usage' or page == 'prices' %} aria-current="page"{% endif %}>
             {% include 'orchestrator/partials/icon.html' with name='usage' %}<span class="app-label">Usage</span>
+        </a>
+        {% endif %}
+        {% helpers_exist as has_helpers %}
+        {% if has_helpers %}
+        <a href="{% url 'macs' %}" class="app-link" title="Macs"{% if page == 'macs' %} aria-current="page"{% endif %}>
+            {% include 'orchestrator/partials/icon.html' with name='macs' %}<span class="app-label">Macs</span>
         </a>
         {% endif %}
         <a href="{% url 'settings' %}" class="app-link" title="Settings"{% if page|slice:':8' == 'settings' %} aria-current="page"{% endif %}>

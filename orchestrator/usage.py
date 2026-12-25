@@ -31,7 +31,7 @@ _TIDY_EVERY = timedelta(days=1)
 
 # What a line counts. The totals add them up.
 AMOUNTS = ("requests", "tokens_read", "tokens_cached", "tokens_written", "images", "characters", "milliseconds")
-_KEPT_IN_TOTALS = ("person", "key", "group", "model", "is_estimate", "price")
+_KEPT_IN_TOTALS = ("person", "key", "group", "mac", "model", "is_estimate", "price")
 
 
 @dataclass

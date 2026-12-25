@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -12,8 +13,12 @@ from fastapi.testclient import TestClient
 from orchestrator import people
 from orchestrator.gateway.app import create_app
 from orchestrator.gateway.route_cache import clear_gateway_route_cache
+from orchestrator.gateway.upstream_concurrency import reset_upstream_coordinator_for_tests
 from orchestrator.gateway_telemetry_services import flush_gateway_timing_writes
-from orchestrator.models import InferenceInstance
+from orchestrator.lifecycle_services import ensure_instance_ready
+from orchestrator.macs import engines
+from orchestrator.macs.fleet import Fleet, _Helper
+from orchestrator.models import InferenceInstance, MacLink
 
 ADMIN = "only-the-administrator"
 CHAT = [{"role": "user", "content": "Hi"}]
@@ -84,3 +89,35 @@ def person(name: str, *models: str) -> dict[str, str]:
 
 
 ALL = {"Authorization": f"Bearer {ADMIN}"}
+
+
+@pytest.fixture()
+def two_macs(monkeypatch, started) -> SimpleNamespace:
+    """``chat`` on this Mac and on a helper. ``hold``: the answers wait for it. ``instead``: what a host does, by host."""
+    monkeypatch.setattr(engines, "_print", lambda _row: ("weights", "chat"))
+    reset_upstream_coordinator_for_tests()
+    monkeypatch.setattr("orchestrator.lifecycle_services.probe_http_health", lambda _row: True)
+    here = model("chat", "TEXT", max_concurrent_upstream=1)
+    mac = MacLink.objects.create(role=MacLink.HELPER, name="Laptop", address="10.0.0.2", port=11382, certificate="x", is_here=True)
+    engines.keep_engines(mac, [engines.Engine(
+        id=7, folder="a", mode="TEXT", status="RUNNING", config={"model_id": "chat", "max_concurrent_upstream": 1},
+        facts={"files": "weights", "template": "chat", "places": 1},
+    )])
+    engines.compare()
+    macs = SimpleNamespace(
+        here=here, there=InferenceInstance.anywhere.get(mac=mac), mac=mac, sent=[], hold=None, status=200, instead={},
+    )
+
+    async def answer(request: httpx.Request) -> httpx.Response:
+        macs.sent.append(request)
+        if macs.hold:
+            await macs.hold.wait()
+        if instead := macs.instead.get(request.url.host):
+            return await instead(request)
+        return httpx.Response(macs.status, json={"choices": []})
+
+    road = httpx.MockTransport(answer)
+    macs.helper = _Helper(mac, road)
+    macs.fleet = Fleet(here=road, helpers={"10.0.0.2:11382": macs.helper})
+    macs.address = ensure_instance_ready("chat").helper
+    return macs
