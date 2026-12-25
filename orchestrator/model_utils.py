@@ -2,6 +2,7 @@ import json
 import os
 import re
 import shutil
+from contextlib import suppress
 from functools import lru_cache
 from importlib.util import find_spec
 from pathlib import Path
@@ -364,6 +365,17 @@ def instance_reads_images(instance: Any) -> bool:
     if instance.mac_id:
         return bool(instance.facts["reads_images"])
     return instance.launch_mode == "MULTIMODAL" and model_reads_images(instance.model_name)
+
+
+def is_ocr_model(instance: Any) -> bool:
+    """Return True for a model made to read the text of a page. Its name says it, or its architecture."""
+    if not instance_reads_images(instance):
+        return False
+    names = instance.model_name
+    if not instance.mac_id:
+        with suppress(ValueError):
+            names += str(get_model_type(resolve_model_dir(instance.model_name)))
+    return "ocr" in names.lower()
 
 
 def _is_multimodal_model(path: Path, config: dict[str, Any]) -> bool:
