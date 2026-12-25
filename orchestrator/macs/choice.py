@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
 from collections import OrderedDict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -21,6 +22,8 @@ _LONG_TALK = 4000
 _NEWEST = 0.2
 # An engine that was never seen so busy: how much longer an answer takes when the requests double.
 _SLOWER = 1.3
+# A Mac that was slow is not chosen, so nothing would correct its measure: it counts for half after this time (MLX-241).
+_HALF_SECONDS = 120.0
 
 
 @dataclass(frozen=True)
@@ -37,6 +40,9 @@ class Choice:
     # Seconds for one byte of answer, by engine and by load: an engine can do several requests almost as fast as one.
     # A streamed answer has more bytes for the same words, so it is measured apart.
     _times: dict[tuple[int, bool], dict[int, float]] = field(default_factory=dict)
+    _measured_at: dict[int, float] = field(default_factory=dict)
+    # The engines that have answered once: the answers that began before are slow, and not measured.
+    warm: set[int] = field(default_factory=set)
 
     def best(self, free: Sequence[Seat], busy: Mapping[int, int], asked: Asked) -> Seat:
         known = self._talks.get(asked.talk)
@@ -60,7 +66,8 @@ class Choice:
             return None
         load = _load(busy.get(seat.instance_id, 0) + 1)
         closest = max((known for known in measured if known <= load), default=min(measured))
-        return measured[closest] * _SLOWER ** max(0, load - closest)
+        age = time.monotonic() - self._measured_at[seat.instance_id]
+        return measured[closest] * _SLOWER ** max(0, load - closest) * 0.5 ** (age / _HALF_SECONDS)
 
     def remember(self, asked: Asked, engine: int) -> None:
         if not asked.talk:
@@ -71,6 +78,7 @@ class Choice:
             self._talks.popitem(last=False)
 
     def measure(self, asked: Asked, engine: int, seconds: float, size: int, at_once: int) -> None:
+        self._measured_at[engine] = time.monotonic()
         times, load, new = self._times.setdefault((engine, asked.is_streamed), {}), _load(at_once), seconds / max(1, size)
         times[load] = new + (1 - _NEWEST) * (times.get(load, new) - new)
 

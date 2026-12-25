@@ -77,6 +77,20 @@ def test_ac2_a_new_mac_is_tried_soon_and_streams_are_measured_apart():
     assert choice.best([STUDIO, LAPTOP], {}, Asked(is_streamed=True)) == STUDIO
 
 
+@pytest.mark.ticket("MLX-241")
+@pytest.mark.ac("MLX-241:AC4")
+def test_a_mac_that_was_slow_is_tried_again_later(monkeypatch):
+    now = 1000.0
+    monkeypatch.setattr("orchestrator.macs.choice.time.monotonic", lambda: now)
+    choice = measured({1: {1: 1}, 2: {1: 5}})
+    assert choice.best([STUDIO, LAPTOP], {}, Asked()) == STUDIO
+    now += 300
+    choice.measure(Asked(), 1, 1, 1000, 1)
+    assert choice.best([STUDIO, LAPTOP], {}, Asked()) == LAPTOP
+    choice.measure(Asked(), 2, 5, 1000, 1)  # Still slow.
+    assert choice.best([STUDIO, LAPTOP], {}, Asked()) == STUDIO
+
+
 @pytest.mark.ac("AC3")
 def test_ac3_a_conversation_goes_back_to_its_mac_while_it_has_a_place():
     choice, talk = measured({1: {1: 1}, 2: {1: 2}}), Asked(b"talk")
@@ -216,11 +230,32 @@ async def test_ac2_only_good_answers_are_measured(two_macs):
         await client.post(f"{two_macs.address}/v1/chat/completions", json={})
         assert not two_macs.fleet.choice._times
         two_macs.status = 200
+        two_macs.fleet.choice.warm.update((two_macs.here.pk, two_macs.there.pk))
         for _ in range(2):
             await client.post(f"{two_macs.address}/v1/chat/completions", json={})
     assert set(two_macs.fleet.choice._times) == {(two_macs.here.pk, False), (two_macs.there.pk, False)}
     await asyncio.to_thread(two_macs.here.refresh_from_db)
     assert two_macs.here.last_used_at
+
+
+@pytest.mark.anyio
+@pytest.mark.ticket("MLX-241")
+@pytest.mark.ac("MLX-241:AC3")
+async def test_the_answers_that_began_before_the_first_end_are_not_measured(two_macs):
+    choice, two_macs.hold = two_macs.fleet.choice, asyncio.Event()
+    await asyncio.to_thread(two_macs.here.delete)
+    async with httpx.AsyncClient(transport=two_macs.fleet) as client:
+
+        async def ask():
+            await client.post(f"https://macs/{two_macs.there.pk}/v1/chat/completions", json={})
+
+        cold = asyncio.create_task(ask())
+        await asyncio.sleep(0.05)
+        two_macs.hold.set()
+        await cold
+        assert (choice.warm, choice._times) == ({two_macs.there.pk}, {})
+        await ask()
+        assert set(choice._times) == {(two_macs.there.pk, False)}
 
 
 @pytest.mark.anyio
