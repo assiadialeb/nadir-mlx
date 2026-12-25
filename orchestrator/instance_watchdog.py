@@ -8,8 +8,10 @@ import time
 from datetime import timedelta, timezone as dt_timezone
 from typing import Any
 
+import psutil
 from django.conf import settings
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
 from orchestrator.instance_health import refresh_all_instance_health, should_skip_watchdog
 from orchestrator.instance_locks import InstanceSlotBusy
@@ -23,6 +25,10 @@ logger = logging.getLogger(__name__)
 
 _watchdog = OncePerProcess()
 _models_were_unavailable = threading.Event()
+# Between two full checks, how often to look only at the processes of the engines (MLX-258).
+_LOOK_SECONDS = 2
+# A model that worked this long gets all its tries again.
+_WORKED_WELL = timedelta(hours=1)
 
 
 def _ops_config(instance: InferenceInstance) -> dict[str, Any]:
@@ -64,6 +70,14 @@ def _is_restart_frozen(instance: InferenceInstance) -> bool:
         return False
 
 
+def _restart_attempts(instance: InferenceInstance) -> int:
+    ops = _ops_config(instance)
+    last = parse_datetime(str(ops.get("last_restart_at") or ""))
+    if last and instance.stopped_at and instance.stopped_at - last >= _WORKED_WELL:
+        return 0
+    return int(ops.get("restart_attempts") or 0)
+
+
 def _persist_restart_ops(
     instance: InferenceInstance,
     updates: dict[str, Any],
@@ -97,7 +111,7 @@ def _attempt_auto_restart(instance: InferenceInstance) -> None:
     if not _is_auto_restart_candidate(instance):
         return
 
-    attempts = int(_ops_config(instance).get("restart_attempts") or 0)
+    attempts = _restart_attempts(instance)
     if attempts >= _max_restart_retries(instance):
         logger.warning(
             "Auto-restart frozen for instance %s on port %s after %s attempts",
@@ -125,6 +139,7 @@ def _attempt_auto_restart(instance: InferenceInstance) -> None:
             instance,
             {
                 "restart_attempts": attempts + 1,
+                "last_restart_at": timezone.now().isoformat(),
                 "last_restart_error": str(exc),
                 "restart_frozen_until": (timezone.now() + backoff).isoformat(),
             },
@@ -218,6 +233,25 @@ def run_watchdog_cycle() -> None:
     _fail_orphaned_benchmarks()
 
 
+def _has_ended(pid: int) -> bool:
+    try:
+        return psutil.Process(pid).status() == psutil.STATUS_ZOMBIE
+    except psutil.NoSuchProcess:
+        return True
+    except psutil.Error:
+        return False
+
+
+def _wait_for_next_cycle(seconds: float) -> None:
+    """Wait, but not when an engine ended: its model must come back soon."""
+    end = time.monotonic() + seconds
+    while (left := end - time.monotonic()) > 0:
+        time.sleep(min(left, _LOOK_SECONDS))
+        running = InferenceInstance.objects.filter(status="RUNNING", pid__isnull=False)
+        if any(_has_ended(pid) for pid in running.values_list("pid", flat=True)):
+            return
+
+
 def _watchdog_loop() -> None:
     from orchestrator.background_startup import wait_until_apps_ready
 
@@ -228,7 +262,11 @@ def _watchdog_loop() -> None:
             run_watchdog_cycle()
         except Exception:
             logger.exception("Instance watchdog cycle failed")
-        time.sleep(interval)
+        try:
+            _wait_for_next_cycle(interval)
+        except Exception:
+            logger.exception("The engines could not be watched")
+            time.sleep(interval)
 
 
 def start_watchdog_if_needed() -> None:

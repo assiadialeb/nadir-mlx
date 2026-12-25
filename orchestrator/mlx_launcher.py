@@ -5,11 +5,16 @@ from __future__ import annotations
 import json
 import os
 import sys
+import time
 from pathlib import Path
+from typing import Any
 
 from orchestrator import engine_sampling
 from orchestrator.model_code import refuse_model_code
 from orchestrator.tokenizer_compat import install_auto_fix_mistral_regex
+
+# The requests that wait look every second whether the thread still lives, then answer with an error.
+_SECONDS_TO_SAY_IT = 2
 
 
 def _parse_cli_arg(argv: list[str], flag: str) -> str | None:
@@ -95,6 +100,19 @@ def _patch_load_model(model_path: Path) -> None:
     mlx_utils.load_model = patched_load_model
 
 
+def _end_with_its_worker(server: Any) -> None:
+    """End the engine when the thread that writes the answers died: mlx-lm stays open and refuses every request."""
+    work = server.ResponseGenerator._run_generate
+
+    def _run_generate(self: Any) -> None:
+        work(self)
+        if self._generation_failed:
+            time.sleep(_SECONDS_TO_SAY_IT)
+            os._exit(1)
+
+    server.ResponseGenerator._run_generate = _run_generate
+
+
 def main() -> None:
     refuse_model_code(sys.argv)
     install_auto_fix_mistral_regex()
@@ -125,6 +143,7 @@ def main() -> None:
     from orchestrator.json_format import install_in_mlx_lm
 
     install_in_mlx_lm(server)
+    _end_with_its_worker(server)
     engine_sampling.install_in_mlx_lm(server, chosen.get("repetition-penalty"))
     server.main()
 

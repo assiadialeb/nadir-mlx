@@ -87,8 +87,8 @@ Keep the database on a local disk: the WAL journal does not work on a network sh
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `MLX_DEFAULT_SERVER_HOST` | `127.0.0.1` | Bind address for MLX backends |
-| `MLX_HEALTH_INTERVAL_SECONDS` | `30` | Background health poll interval |
-| `MLX_RESTART_BACKOFF_SECONDS` | `30` | Delay before watchdog restart |
+| `MLX_HEALTH_INTERVAL_SECONDS` | `30` | Time between two full checks of the models. An engine that ended is seen in about 2 seconds |
+| `MLX_RESTART_BACKOFF_SECONDS` | `30` | Wait after a restart that failed. It doubles each time, up to 10 minutes |
 | `MLX_INSTANCE_WATCHDOG_ENABLED` | `true` | Auto-restart crashed instances |
 | `MLX_INSTANCE_STARTUP_RECONCILE_ENABLED` | `true` | Restore `always_on` instances after process/host restart |
 | `MLX_STOP_PORT_RELEASE_TIMEOUT_SECONDS` | `12` | Max wait for port release after stop |
