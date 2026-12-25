@@ -593,7 +593,8 @@ def is_embedding_focused_model(model_path: os.PathLike[str] | str) -> bool:
     model_type = config.get("model_type", "").replace("-", "_")
     if EMBEDDING_NAME_PATTERN.search(path.name):
         return True
-    if model_type in EMBEDDING_MODEL_TYPES:
+    # A chat model and a search model can have the same type: Qwen3-VL. Only the name tells them apart (MLX-236).
+    if model_type in EMBEDDING_MODEL_TYPES - VLM_MODEL_TYPES:
         return True
     return "embedding" in " ".join(config.get("architectures", [])).lower()
 
@@ -618,6 +619,7 @@ def get_model_capabilities(folder_name: str) -> dict[str, bool]:
         and not stt_focused
         and supports_text_mode(model_path),
         "supports_multimodal": supports_multimodal_mode(model_path)
+        and not embedding_focused
         and not image_focused
         and not tts_focused
         and not stt_focused,
