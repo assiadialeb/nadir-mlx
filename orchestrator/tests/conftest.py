@@ -104,13 +104,19 @@ def _stub_mlx_runtime() -> None:
 _stub_mlx_runtime()
 
 
+@pytest.fixture(scope="session")
+def _static_folder(tmp_path_factory) -> Path:
+    """Nadir makes it when it starts. Without it, each page warns (MLX-265)."""
+    return tmp_path_factory.mktemp("staticfiles")
+
+
 @pytest.fixture(autouse=True)
-def _isolate_runtime_dirs(tmp_path):
+def _isolate_runtime_dirs(tmp_path, _static_folder):
     """Keep test logs, lock files and route generation out of the repo checkout."""
     from django.conf import settings
     from django.test import override_settings
 
-    overrides = {"NADIR_RUNTIME_STATE_DIR": tmp_path / "runtime"}
+    overrides = {"NADIR_RUNTIME_STATE_DIR": tmp_path / "runtime", "STATIC_ROOT": _static_folder}
     if Path(settings.NADIR_HOME) == Path(settings.BASE_DIR):
         overrides["NADIR_HOME"] = tmp_path / "nadir-home"
     # Respect class-level LOGS_DIR overrides; only redirect the default repo path.
