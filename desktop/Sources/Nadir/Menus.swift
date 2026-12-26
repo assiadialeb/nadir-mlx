@@ -31,7 +31,7 @@ enum MainMenu {
         add(to: main, "Nadir-MLX", [
             NSMenuItem(
                 title: "About Nadir-MLX",
-                action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
+                action: #selector(AppDelegate.openAbout),
                 keyEquivalent: ""
             ),
         ] + (offersUpdates ? updates : []) + [

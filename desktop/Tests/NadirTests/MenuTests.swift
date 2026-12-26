@@ -46,6 +46,22 @@ struct MenuTests {
         #expect(entry.keyEquivalentModifierMask == [.control, .command])
     }
 
+    /// MLX-264
+    @Test func aboutNamesTheAuthorAndTheLicense() {
+        #expect(shortcuts()["About Nadir-MLX"] == #selector(AppDelegate.openAbout))
+        let credits = AboutPanel.credits
+        var links: [String: String] = [:]
+        credits.enumerateAttribute(.link, in: NSRange(location: 0, length: credits.length)) { link, range, _ in
+            links[(credits.string as NSString).substring(with: range)] = link as? String
+        }
+        #expect(credits.string.contains("Aïssa Bélaïd"))
+        #expect(links == [
+            "LinkedIn": "https://www.linkedin.com/in/aissabelaid/",
+            "GitHub": "https://github.com/assiadialeb",
+            "License AGPL-3.0": "https://github.com/assiadialeb/nadir-mlx/blob/main/LICENSE",
+        ])
+    }
+
     @Test func copyFromAWebPageDoesNotCrash() throws {
         let copy = try #require(shortcuts()["Copy"])
         #expect(NSApplication.shared.sendAction(copy, to: WKWebView(), from: nil))
