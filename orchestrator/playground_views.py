@@ -17,6 +17,7 @@ from .model_rows import model_kind
 from .pdf_pages import pages_of
 from .playground import MAX_TOKENS_LIMIT, MOST_IMAGES, chat_request, chosen_model, playground_models, stream_answer
 from .playground_images import QUALITIES, SIZES, image_request, make_image
+from .playground_pages import page_requests, read_pages
 from .playground_summary import needs_summary, summarize
 from .playground_tools import MOST_CALLS, run_call
 from .playground_voice import DESCRIPTIONS, LANGUAGES, MOST_SOUND_BYTES, VOICES, sound_request, speak, speech_request, transcribe
@@ -70,6 +71,8 @@ def _answer(data: Any, *, is_staff: bool) -> Iterator[dict[str, Any]]:
         raise ValueError(_TOOLS_REFUSED)
     if data.get("summarize") is True:
         return summarize(data, instance)
+    if pages := page_requests(data, instance):
+        return read_pages(pages)
     question = chat_request(data, instance)
     if data.get("can_summarize") is True and needs_summary(data, instance, question):
         # The page makes the summary, then asks again.

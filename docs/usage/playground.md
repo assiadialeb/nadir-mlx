@@ -8,6 +8,7 @@ The menu lists the Text, Vision, Images, Voice and Transcription models that are
 
 - **Add Picture or PDF**, or paste one, with a Vision model. A conversation can hold 30 pictures. They are made smaller before they are sent.
 - Each page of a PDF becomes a picture, so a model reads at most 30 pages. It takes about one second for each page on a recent Mac, longer on an older one. It also uses memory: with Qwen3-VL-4B, 15 scanned pages needed 12 GB in all, and 30 pages 20 GB. On a Mac with little memory, give fewer pages. Click a page to remove it. For a longer file, make a PDF with the pages you need. Your own apps must send pictures: the API does not read PDF files.
+- An OCR model, such as GLM-OCR, is made to read one page. The Playground asks for each page alone, then shows the answers under **Page 1**, **Page 2**. The model does not see the other pages, nor the messages before: for a question about the whole document, choose another Vision model. A page that fails is named, and the next ones are still read. You can send the pages without a word: Nadir then asks "Free OCR.", the instruction for plain text. Nadir knows an OCR model by "OCR" in its name or its architecture.
 - **Stop** an answer. What is already written stays in the conversation.
 - **New Conversation** starts from nothing.
 - Change the model during a conversation: the new one reads what was said before. A Text model does not see the pictures.
