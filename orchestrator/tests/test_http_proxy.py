@@ -236,6 +236,7 @@ class HttpProxyBinaryPostTests(IsolatedAsyncioTestCase):
             yield b"chunk"
 
         mock_response = AsyncMock()
+        mock_response.extensions = {}
         mock_response.status_code = 200
         mock_response.headers = httpx.Headers({"content-type": "audio/wav"})
         mock_response.aiter_bytes = MagicMock(return_value=_byte_stream())
@@ -264,6 +265,7 @@ class HttpProxyBinaryPostTests(IsolatedAsyncioTestCase):
             yield b'data: {"model":"default_model"}\n\n'
 
         mock_response = AsyncMock()
+        mock_response.extensions = {}
         mock_response.status_code = 200
         mock_response.aiter_bytes = MagicMock(return_value=_byte_stream())
         mock_response.aclose = AsyncMock()
@@ -293,6 +295,7 @@ class HttpProxyBinaryPostTests(IsolatedAsyncioTestCase):
 
     async def test_proxy_sse_post_propagates_upstream_http_error(self) -> None:
         mock_response = AsyncMock()
+        mock_response.extensions = {}
         mock_response.status_code = 400
         mock_response.headers = httpx.Headers({"content-type": "application/json"})
         mock_response.aread = AsyncMock(
@@ -334,6 +337,7 @@ class HttpProxyBinaryPostTests(IsolatedAsyncioTestCase):
             touch_times.append(asyncio.get_running_loop().time())
 
         mock_response = AsyncMock()
+        mock_response.extensions = {}
         mock_response.status_code = 200
         mock_response.aiter_bytes = MagicMock(return_value=delayed_stream())
         mock_response.aclose = AsyncMock()
@@ -370,6 +374,7 @@ class HttpProxyBinaryPostTests(IsolatedAsyncioTestCase):
             yield b'data: {"model":"default_model","choices":[{"delta":{"content":"ok"}}]}\n\n'
 
         mock_response = AsyncMock()
+        mock_response.extensions = {}
         mock_response.status_code = 200
         mock_response.aiter_bytes = MagicMock(return_value=chunk_stream())
         mock_response.aclose = AsyncMock()
@@ -446,6 +451,7 @@ class HttpProxyBinaryPostTests(IsolatedAsyncioTestCase):
             activity["last_used_at"] = timezone.now()
 
         mock_response = AsyncMock()
+        mock_response.extensions = {}
         mock_response.status_code = 200
         mock_response.aiter_bytes = MagicMock(return_value=slow_stream())
         mock_response.aclose = AsyncMock()
