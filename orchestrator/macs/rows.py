@@ -15,6 +15,7 @@ from orchestrator.model_rows import STATES, model_kind
 from orchestrator.models import InferenceInstance, MacLink
 from orchestrator.playground import can_try
 from orchestrator.server_config_schema import ALL_FIELD_SPECS, OPS_FIELDS
+from orchestrator.ui_selectors import has_words
 
 Row = dict[str, Any]
 
@@ -25,7 +26,7 @@ def add_macs(lists: dict[str, list[Row]], to_install_on: list[MacLink], *, query
     rows = [{**row, "places": [_here(row), *_copies(row, others)]} for row in [*lists["available"], *lists["off"]]]
     for model in leaders:
         row = _row(model)
-        if capability not in ("", row["icon"]) or query.lower() not in _searched(row):
+        if capability not in ("", row["icon"]) or not has_words(_searched(row), query):
             continue
         here = []
         files = next((mine for mine in rows if not mine["instance"] and has_same_files(mine["name"], model)), None)
@@ -55,7 +56,7 @@ def _models_of_helpers() -> tuple[list[InferenceInstance], dict[int, list[Infere
 
 
 def _searched(row: Row) -> str:
-    return " ".join([row["name"], *row["names"], row["mac"].name]).lower()
+    return " ".join([row["name"], *row["names"], row["mac"].name])
 
 
 def managed_rows(leader: InferenceInstance) -> list[InferenceInstance]:

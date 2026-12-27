@@ -8,6 +8,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Any, Iterable
 
+from orchestrator.gateway_aliases import instance_gateway_aliases
 from orchestrator.gpu_memory import gpu_limit_bytes, running_bytes, start_warning
 from orchestrator.instance_locks import is_slot_lock_held_elsewhere
 from orchestrator.lifecycle_selectors import enrich_instance_lifecycle_ui
@@ -219,11 +220,14 @@ def build_rows(
         for name, servers in by_model.items()
         if name not in known
     ]
+    # The search also finds a model by its names in the apps, specialized ones included (MLX-267).
+    searched = [
+        {**model, "names": [name for server in by_model.get(model["name"], []) for name in instance_gateway_aliases(server)]}
+        for model in [*models, *orphans]
+    ]
     checks = read_checks()
     lists: dict[str, list[dict[str, Any]]] = {"available": [], "off": [], "unsupported": []}
-    for model in apply_installed_models_filters(
-        [*models, *orphans], query=query, capability=capability, sort=sort
-    ):
+    for model in apply_installed_models_filters(searched, query=query, capability=capability, sort=sort):
         servers = by_model.get(model["name"], [])
         if not servers:
             lists["off" if model["has_launch_mode"] else "unsupported"].append(_model_row(model))

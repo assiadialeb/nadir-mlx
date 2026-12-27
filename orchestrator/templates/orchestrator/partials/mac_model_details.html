@@ -10,7 +10,8 @@
     <section>
         <h3 class="group-title">Use in your apps</h3>
         <div class="card mb-2">
-            {% for name in row.names %}<div class="setting"><span>{% if forloop.first %}Name{% endif %}</span><code class="text-xs break-all text-right">{{ name }}</code></div>{% endfor %}
+            <div class="setting"><span>Name</span><code class="text-xs break-all text-right">{{ row.alias }}</code></div>
+            {% if row.check and not server.problem %}{% include 'orchestrator/partials/other_names.html' with can_connect=True %}{% else %}{% include 'orchestrator/partials/other_names.html' %}{% endif %}
             <div class="setting"><span>Used for</span><span class="text-slate-500 text-right">{{ row.use }}</span></div>
             <div class="setting"><span>API</span><code class="text-xs text-slate-500 text-right">{{ row.api_path }}</code></div>
         </div>
