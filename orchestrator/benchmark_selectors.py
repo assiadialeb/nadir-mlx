@@ -31,6 +31,15 @@ def keeps_reasoning(run: BenchmarkRun) -> bool:
     return specialized_of(run).get("reasoning", "") not in ("", "off")
 
 
+# What a test before MLX-268 measured wrongly: it stopped at the first words of the reasoning.
+_TIMES = ("ttft_p50_ms", "latency_p50_ms", "latency_p95_ms", "latency_p99_ms")
+
+
+def ignored_reasoning(run: BenchmarkRun, summary: dict[str, Any]) -> bool:
+    """Whether this older result took the start of the reasoning for the answer."""
+    return keeps_reasoning(run) and "error" not in summary and "reasoning_tokens_median" not in summary
+
+
 def tested_name(run: BenchmarkRun) -> str:
     """The specialized model, the model, or the name asked to another program."""
     return specialized_of(run).get("name") or (run.instance.model_name if run.instance else run.model_id) or ""
@@ -593,15 +602,13 @@ def resolve_perf_summaries(
     run: BenchmarkRun,
     perf_child: BenchmarkRun | None = None,
 ) -> list[dict[str, Any]]:
-    """Return scenario summaries for the detail page (child perf run for COMPLETE)."""
+    """Return scenario summaries for the detail page (child perf run for COMPLETE), without the wrong times."""
+    summaries = run.summaries
     if run.benchmark_kind == "COMPLETE":
-        if perf_child is not None and perf_child.summaries:
-            return perf_child.summaries
-        embedded = (run.results or {}).get("perf_summaries") or []
-        if embedded:
-            return embedded
-        return []
-    return run.summaries
+        summaries = (perf_child.summaries if perf_child else []) or (run.results or {}).get("perf_summaries") or []
+    return [
+        summary | dict.fromkeys(_TIMES) if ignored_reasoning(run, summary) else summary for summary in summaries
+    ]
 
 
 def resolve_quality_metrics(

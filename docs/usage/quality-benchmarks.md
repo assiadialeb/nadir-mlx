@@ -46,6 +46,15 @@ The menu of the models also has the [specialized models](specialized-models.md),
 | **Quality** | That of the specialized model. When it reasons, each answer has up to 4,096 tokens |
 | **Conversation** | That of the specialized model |
 
+A speed test of a model that reasons waits for the end of its reasoning (up to 4,096 tokens). Then the answer stops at the same length as for the other models: 20, 100 or 400 tokens.
+
+- **Answer starts** is the first word of the answer, not of the reasoning. The page also gives the length of the reasoning.
+- **Typical time** is the reasoning and the answer: what you wait for. In **Compare**, it is the **whole answer**.
+- **Tokens/s** count the reasoning: it is the speed of the engine, not the wait.
+- The test takes longer: **Full** can need more than twice the time.
+
+Version 0.8.5 took the start of the reasoning for the answer. For these results, the page shows no time, and asks to run the test again.
+
 The temperature stays at 0 in every test, whatever the specialized model says: two results can then be compared.
 
 The results have the name of the specialized model, in **History** and in **Compare**. To know what its settings change, test the model itself too, then compare the two.

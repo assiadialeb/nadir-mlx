@@ -120,9 +120,9 @@ def test_ac2_only_a_name_that_reasons_keeps_its_reasoning(server, tmp_path, name
 def test_ac2_the_request_of_the_speed_test(monkeypatch, keep) -> None:
     sent = []
 
-    async def answer(_client, _url, payload, _started):
+    async def answer(_client, _url, payload, _started, _limit):
         sent.append(payload)
-        return 10, 20, 5.0
+        return 10, 20, 5.0, 0
 
     monkeypatch.setattr(llmbench, "_stream_chat_completion", answer)
     asyncio.run(llmbench.run_concurrent("http://127.0.0.1:1", "m", ["Hi"], 20, 1, 1, 0.0, True, keep))

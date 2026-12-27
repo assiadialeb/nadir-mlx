@@ -131,6 +131,7 @@ def compare_context(params: Mapping[str, Any]) -> dict[str, Any]:
     if all(chosen):
         context |= {
             "speed_rows": _speed_rows(*chosen),
+            "speed_warning": results.speed_warning(*chosen),
             "quality_rows": _quality_rows(*chosen),
             "quality_warning": _quality_warning(*chosen),
             "message_rows": compared_messages(*(run.results for run in chosen)),

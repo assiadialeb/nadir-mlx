@@ -7,6 +7,7 @@ from typing import Any
 
 from orchestrator.benchmark_selectors import (
     benchmark_run_list_row,
+    ignored_reasoning,
     keeps_reasoning,
     quality_metric_label,
     resolve_perf_summaries,
@@ -91,6 +92,11 @@ def rate(value: object) -> str:
     return "—" if number is None else f"{number:.1f}"
 
 
+def _tokens(value: object) -> str:
+    number = _number(value)
+    return "—" if number is None else f"{number:,.0f} tokens"
+
+
 def _success(summary: dict[str, Any]) -> str:
     done, _, asked = str(summary.get("success_rate") or "").partition("/")
     if not (done.isdigit() and asked.isdigit() and int(asked)):
@@ -117,6 +123,7 @@ def speed_rows(summaries: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
             "slowest": duration(summary.get("latency_p95_ms")),
             "speed": rate(summary.get("tps_per_req_median")),
             "total": rate(summary.get("aggregate_tps")),
+            "reasoning": _tokens(summary.get("reasoning_tokens_median")),
             "starts_value": _number(summary.get("ttft_p50_ms")),
             "total_value": _number(summary.get("aggregate_tps")),
         }
@@ -125,6 +132,42 @@ def speed_rows(summaries: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     with_widths(rows, "starts_value", "starts_width")
     with_widths(rows, "total_value", "total_width")
     return rows
+
+
+def speed_note(run: BenchmarkRun, summaries: list[dict[str, Any]]) -> str:
+    """What to know about the figures of a model that reasons; empty for the others."""
+    if not summaries or not keeps_reasoning(run):
+        return ""
+    if any(ignored_reasoning(run, summary) for summary in summaries):
+        return (
+            "This older test did not wait for the end of the reasoning: when the answer starts is not known. "
+            "Run it again to see it. The tokens/s are right."
+        )
+    return (
+        "This model reasons before it answers. The times include the reasoning, then an answer as long as that of "
+        "the other models. The tokens/s count the reasoning."
+    )
+
+
+def speed_warning(run_a: BenchmarkRun, run_b: BenchmarkRun) -> str:
+    """Why the speeds of two tests differ when a model reasons. Empty when both are measured in the same way."""
+    runs = {"A": run_a, "B": run_b}
+    older = [
+        side for side, run in runs.items()
+        if any(ignored_reasoning(run, summary) for summary in resolve_perf_summaries(run))
+    ]
+    if older:
+        return (
+            f"{' and '.join(older)}: this older test did not wait for the end of the reasoning. "
+            "Run it again to compare the times. The tokens/s are right."
+        )
+    reasoning = [side for side, run in runs.items() if keeps_reasoning(run)]
+    if len(reasoning) != 1:
+        return ""
+    return (
+        f"Only {reasoning[0]} reasons before it answers. Its times include the reasoning, then an answer of the "
+        "same length. Its tokens/s count the reasoning."
+    )
 
 
 def speed_tiles(rows: list[dict[str, Any]]) -> list[dict[str, str]]:
@@ -244,6 +287,7 @@ def result_page(payload: dict[str, Any], run: BenchmarkRun, children: list[Bench
         "is_finished": run.status in ("COMPLETED", "FAILED"),
         "failure": reason,
         "speed_rows": rows,
+        "speed_note": speed_note(run, payload["perf_summaries"]),
         "tiles": speed_tiles(rows),
         "quality_rows": quality_rows(payload["quality_metrics"]),
         "quality_cases": [

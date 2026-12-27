@@ -71,6 +71,7 @@
 
     <section aria-labelledby="speed-title">
         <h2 id="speed-title" class="group-title">Speed</h2>
+        {% if result.speed_note %}<p class="text-xs text-amber-700 mb-2">{{ result.speed_note }}</p>{% endif %}
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
             <div class="card p-4 space-y-3">
                 <h3 class="text-sm font-semibold">Total speed <span class="font-normal text-slate-500">tokens/s, higher is better</span></h3>
@@ -88,7 +89,7 @@
         <div class="card overflow-x-auto mt-3">
             <table class="data-table">
                 <thead>
-                    <tr><th>Test</th><th>At once</th><th>Answered</th><th>Answer starts</th><th>Typical time</th><th>Slowest 5%</th><th>Tokens/s, each</th><th>Tokens/s, total</th></tr>
+                    <tr><th>Test</th><th>At once</th><th>Answered</th>{% if result.speed_note %}<th>Reasoning</th>{% endif %}<th>Answer starts</th><th>Typical time</th><th>Slowest 5%</th><th>Tokens/s, each</th><th>Tokens/s, total</th></tr>
                 </thead>
                 <tbody>
                     {% for row in result.speed_rows %}
@@ -96,6 +97,7 @@
                         <td class="whitespace-nowrap font-medium">{{ row.label }}</td>
                         <td>{{ row.concurrency|default:"—" }}</td>
                         <td class="whitespace-nowrap{% if row.failed %} text-rose-600{% endif %}">{{ row.success }}</td>
+                        {% if result.speed_note %}<td class="whitespace-nowrap">{{ row.reasoning }}</td>{% endif %}
                         <td>{{ row.starts }}</td>
                         <td>{{ row.typical }}</td>
                         <td>{{ row.slowest }}</td>
@@ -174,7 +176,7 @@
         <div class="setting"><span>Already read<span class="setting-help">The part the model kept in memory from the messages before. A dash: the server does not say it, and the result comes from the waiting time.</span></span></div>
         {% endif %}
         {% if result.tiles %}
-        <div class="setting"><span>Answer starts<span class="setting-help">Time before the first word appears. Half of the requests were faster.</span></span></div>
+        <div class="setting"><span>Answer starts<span class="setting-help">Time before the first word of the answer, after the reasoning if there is one. Half of the requests were faster.</span></span></div>
         <div class="setting"><span>Typical time and slowest 5%<span class="setting-help">Time to receive the whole answer: the middle value, and the one only 5% of the requests exceed.</span></span></div>
         <div class="setting"><span>Tokens/s, each and total<span class="setting-help">The speed seen by one request, and by all of them together. The total is the best one to compare programs.</span></span></div>
         {% endif %}

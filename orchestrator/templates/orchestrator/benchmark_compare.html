@@ -39,6 +39,7 @@
     {% if speed_rows %}
     <section aria-labelledby="speed-title">
         <h2 id="speed-title" class="group-title">Speed</h2>
+        {% if speed_warning %}<p class="text-xs text-amber-700 mb-2">{{ speed_warning }}</p>{% endif %}
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
             <div class="card p-4 space-y-4">
                 <h3 class="text-sm font-semibold">Total speed <span class="font-normal text-slate-500">tokens/s, higher is better</span></h3>
@@ -52,13 +53,14 @@
         <div class="card overflow-x-auto mt-3">
             <table class="data-table">
                 <thead>
-                    <tr><th>Test</th><th>A starts</th><th>B starts</th><th>A tokens/s</th><th>B tokens/s</th><th>A slowest 5%</th><th>B slowest 5%</th></tr>
+                    <tr><th>Test</th><th>A starts</th><th>B starts</th><th>A whole answer</th><th>B whole answer</th><th>A tokens/s</th><th>B tokens/s</th><th>A slowest 5%</th><th>B slowest 5%</th></tr>
                 </thead>
                 <tbody>
                     {% for row in speed_rows %}
                     <tr>
                         <td class="whitespace-nowrap font-medium">{{ row.label }}</td>
                         <td>{{ row.a.starts|default:"—" }}</td><td>{{ row.b.starts|default:"—" }}</td>
+                        <td>{{ row.a.typical|default:"—" }}</td><td>{{ row.b.typical|default:"—" }}</td>
                         <td>{{ row.a.total|default:"—" }}</td><td>{{ row.b.total|default:"—" }}</td>
                         <td>{{ row.a.slowest|default:"—" }}</td><td>{{ row.b.slowest|default:"—" }}</td>
                     </tr>
