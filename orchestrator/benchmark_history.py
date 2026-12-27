@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -14,7 +14,7 @@ from django.utils.formats import date_format
 
 from orchestrator import benchmark_results as results
 from orchestrator import benchmark_selectors as selectors
-from orchestrator.conversation_results import compared_messages
+from orchestrator.conversation_results import compared_messages, messages_by_name
 from orchestrator.model_rows import kind_choices
 from orchestrator.models import BenchmarkRun, InferenceInstance
 from orchestrator.quality_settings import comparison_warning
@@ -118,7 +118,7 @@ def _trends(filters: dict[str, Any]) -> dict[str, Any]:
 
 
 def compare_context(params: Mapping[str, Any]) -> dict[str, Any]:
-    completed = _top_runs().filter(status="COMPLETED").order_by("-completed_at")
+    completed = _top_runs().filter(status="COMPLETED").prefetch_related("child_runs").order_by("-completed_at")
     chosen = [_chosen(params.get(key)) for key in ("run_a", "run_b")]
     offered = {run.pk: run for run in [*chosen, *completed[:_MAX_CHOICES]] if run and not results.failure_reason(run)}
     newest_first = sorted(offered.values(), key=_moment, reverse=True)
@@ -126,17 +126,61 @@ def compare_context(params: Mapping[str, Any]) -> dict[str, Any]:
         "run_a": chosen[0],
         "run_b": chosen[1],
         "options": [(run.pk, _run_label(run)) for run in newest_first],
+        "options_b": [(run.pk, _run_label(run)) for run in newest_first],
         "pairs": _suggested_pairs(completed.exclude(benchmark_kind="QUALITY"), params),
     }
-    if all(chosen):
+    run_a, run_b = chosen
+    if run_a:
+        similar = [run for run in newest_first if run != run_a and _shares_a_test(run_a, run)]
+        context["similar"] = similar[0].pk if similar else None
+        if run_b and run_b not in similar:  # An older link: the menu still says what is shown.
+            similar.append(run_b)
+        same_kind_first = sorted(similar, key=lambda run: results.kind_label(run) != results.kind_label(run_a))
+        context["options_b"] = [(run.pk, _run_label(run)) for run in same_kind_first]
+    if run_a and run_b:
+        speed_rows = _speed_rows(run_a, run_b)
         context |= {
-            "speed_rows": _speed_rows(*chosen),
+            "only": _only_in_one(run_a, run_b),
+            "speed_rows": speed_rows,
+            "starts_rows": [row for row in speed_rows if row["a"]["starts_value"] and row["b"]["starts_value"]],
             "speed_warning": results.speed_warning(*chosen),
             "quality_rows": _quality_rows(*chosen),
             "quality_warning": _quality_warning(*chosen),
             "message_rows": compared_messages(*(run.results for run in chosen)),
         }
     return context
+
+
+def _tests(run: BenchmarkRun) -> dict[str, list[str]]:
+    """The tests that have a figure in this result, by part of the page."""
+    return {
+        "speed": [
+            results.scenario_label(row.get("scenario")) for row in selectors.resolve_perf_summaries(run) if "error" not in row
+        ],
+        "quality": [row["label"] for row in results.quality_rows(_quality_metrics(run))],
+        "conversation": list(messages_by_name(run.results)),
+    }
+
+
+def _shares_a_test(run_a: BenchmarkRun, run_b: BenchmarkRun) -> bool:
+    ours, theirs = _tests(run_a), _tests(run_b)
+    return any(set(ours[part]) & set(theirs[part]) for part in ours)
+
+
+def _only_in_one(run_a: BenchmarkRun, run_b: BenchmarkRun) -> list[str]:
+    """What the page leaves out: ``Only in A: conversation.``"""
+    tests = {"A": _tests(run_a), "B": _tests(run_b)}
+    found = []
+    for side, other in (("A", "B"), ("B", "A")):
+        parts = []
+        for part, names in tests[side].items():
+            alone = [name for name in names if name not in tests[other][part]]
+            if alone:
+                # A whole part has a name. Else, each test is named.
+                parts.append(part if len(alone) == len(names) else f"{part} ({'; '.join(alone)})")
+        if parts:
+            found.append(f"Only in {side}: {', '.join(parts)}.")
+    return found
 
 
 def _chosen(raw: object) -> BenchmarkRun | None:
@@ -181,6 +225,9 @@ def _suggested_pairs(completed: QuerySet[BenchmarkRun], params: Mapping[str, Any
     for run_a, run_b in selectors.find_draft_ab_pairs(completed, preset_key=preset):
         drafts = f"{_draft(run_a)} and {_draft(run_b)}"
         pairs.setdefault(f"{results.model_name(run_a)}: {drafts}", {"a": run_a.pk, "b": run_b.pk})
+    for model, special in selectors.find_specialized_pairs(completed, preset_key=preset):
+        label = f"{results.model_name(model)} and {results.model_name(special)}: {results.kind_label(model).lower()}"
+        pairs.setdefault(label, {"a": model.pk, "b": special.pk})
     return [{"label": label, **pair} for label, pair in pairs.items()]
 
 
@@ -190,14 +237,17 @@ def _draft(run: BenchmarkRun) -> str:
 
 
 def _side_by_side(left: list[dict[str, Any]], right: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """One line for each label found on either side, in the order of the tests."""
-    by_label = [{row["label"]: row for row in side} for side in (left, right)]
-    labels = dict.fromkeys(row["label"] for row in [*left, *right])
-    return [{"label": label, "a": by_label[0].get(label), "b": by_label[1].get(label)} for label in labels]
+    """One line for each label found on both sides, in the order of the tests."""
+    others = {row["label"]: row for row in right}
+    return [{"label": row["label"], "a": row, "b": others[row["label"]]} for row in left if row["label"] in others]
 
 
 def _speed_rows(run_a: BenchmarkRun, run_b: BenchmarkRun) -> list[dict[str, Any]]:
-    left, right = (selectors.resolve_perf_summaries(run) for run in (run_a, run_b))
+    left, right = (
+        [row for row in selectors.resolve_perf_summaries(run) if "error" not in row] for run in (run_a, run_b)
+    )
+    shared = {row.get("scenario") for row in left} & {row.get("scenario") for row in right}
+    left, right = ([row for row in side if row.get("scenario") in shared] for side in (left, right))
     # Built together: the bars of both sides have the same scale.
     rows = results.speed_rows([*left, *right])
     return _side_by_side(rows[:len(left)], rows[len(left):])
@@ -208,8 +258,7 @@ def _quality_rows(*runs: BenchmarkRun) -> list[dict[str, Any]]:
 
 
 def _quality_half(run: BenchmarkRun) -> BenchmarkRun | None:
-    halves: Iterable[BenchmarkRun] = run.child_runs.filter(benchmark_kind="QUALITY")
-    return next(iter(halves), None)
+    return next((half for half in run.child_runs.all() if half.benchmark_kind == "QUALITY"), None)
 
 
 def _quality_metrics(run: BenchmarkRun) -> dict[str, Any]:

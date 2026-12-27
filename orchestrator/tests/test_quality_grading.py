@@ -75,7 +75,6 @@ def test_a_result_saved_before_still_opens_and_compares(client) -> None:
     pages = [client.get(reverse("benchmark_detail", args=[run.pk])).content.decode() for run in (before, after)]
     assert ["71%" in html for html in pages] == [True, True]
     assert ["GSM8K, result only" in html for html in pages] == [False, True]
-    rows = compare_context({"run_a": before.pk, "run_b": after.pk})["quality_rows"]
-    assert [(row["label"], row["a"] and row["a"]["value"], row["b"]["value"]) for row in rows] == [
-        ("GSM8K", "71%", "71%"), ("GSM8K, result only", None, "85%"),
-    ]
+    context = compare_context({"run_a": before.pk, "run_b": after.pk})
+    assert [(row["label"], row["a"]["value"], row["b"]["value"]) for row in context["quality_rows"]] == [("GSM8K", "71%", "71%")]
+    assert context["only"] == ["Only in B: quality (GSM8K, result only)."]

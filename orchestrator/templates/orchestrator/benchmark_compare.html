@@ -20,7 +20,7 @@
         <label class="flex items-center gap-3 text-sm font-semibold"><span class="side-mark">A</span>
             {% include 'orchestrator/partials/filter_select.html' with name='run_a' label='Result A' all='Choose a result' options=options chosen=run_a.pk %}</label>
         <label class="flex items-center gap-3 text-sm font-semibold"><span class="side-mark side-mark--b">B</span>
-            {% include 'orchestrator/partials/filter_select.html' with name='run_b' label='Result B' all='Choose a result' options=options chosen=run_b.pk %}</label>
+            {% include 'orchestrator/partials/filter_select.html' with name='run_b' label='Result B' all='Choose a result' options=options_b chosen=run_b.pk %}</label>
         <noscript><button type="submit" class="btn">Compare</button></noscript>
     </form>
     {% endif %}
@@ -36,6 +36,10 @@
     </section>
     {% endif %}
 
+    {% if only and speed_rows or only and quality_rows or only and message_rows %}
+    <p class="text-xs text-slate-500">This page shows the tests that both results have.{% for line in only %} {{ line }}{% endfor %}</p>
+    {% endif %}
+
     {% if speed_rows %}
     <section aria-labelledby="speed-title">
         <h2 id="speed-title" class="group-title">Speed</h2>
@@ -45,10 +49,12 @@
                 <h3 class="text-sm font-semibold">Total speed <span class="font-normal text-slate-500">tokens/s, higher is better</span></h3>
                 {% for row in speed_rows %}{% include 'orchestrator/partials/compare_bars.html' with a_width=row.a.total_width a_value=row.a.total b_width=row.b.total_width b_value=row.b.total %}{% endfor %}
             </div>
+            {% if starts_rows %}
             <div class="card p-4 space-y-4">
                 <h3 class="text-sm font-semibold">Answer starts after <span class="font-normal text-slate-500">lower is better</span></h3>
-                {% for row in speed_rows %}{% include 'orchestrator/partials/compare_bars.html' with a_width=row.a.starts_width a_value=row.a.starts b_width=row.b.starts_width b_value=row.b.starts %}{% endfor %}
+                {% for row in starts_rows %}{% include 'orchestrator/partials/compare_bars.html' with a_width=row.a.starts_width a_value=row.a.starts b_width=row.b.starts_width b_value=row.b.starts %}{% endfor %}
             </div>
+            {% endif %}
         </div>
         <div class="card overflow-x-auto mt-3">
             <table class="data-table">
@@ -93,11 +99,18 @@
     {% endif %}
 
     {% if run_a and run_b %}
-    {% if not speed_rows and not quality_rows and not message_rows %}<p class="card px-4 py-8 text-center text-sm text-slate-500">These results have no figures to compare.</p>{% endif %}
+    {% if not speed_rows and not quality_rows and not message_rows %}
+    <div class="card px-4 py-8 text-center text-sm text-slate-500 space-y-3">
+        <p>These two results have no test in common.{% for line in only %} {{ line }}{% endfor %}</p>
+        {% if similar %}<p><a href="?run_a={{ run_a.pk }}&amp;run_b={{ similar }}" class="btn">Compare A with the most recent similar result</a></p>{% endif %}
+    </div>
+    {% endif %}
     <div class="card">
         <div class="setting"><span>A ran on</span><span class="text-right break-all text-slate-500">{{ run_a.endpoint_url }}</span></div>
         <div class="setting"><span>B ran on</span><span class="text-right break-all text-slate-500">{{ run_b.endpoint_url }}</span></div>
     </div>
+    {% elif run_a and not options_b %}
+    <p class="card px-4 py-8 text-center text-sm text-slate-500">No other result has a test in common with this one. <a href="{% url 'benchmark' %}" class="text-indigo-600 hover:underline">Run a test</a></p>
     {% elif options|length > 1 %}
     <p class="py-8 text-center text-sm text-slate-500">Choose two results{% if pairs %}, or one of the suggested pairs{% endif %}.</p>
     {% else %}

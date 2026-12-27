@@ -570,6 +570,25 @@ def find_draft_ab_pairs(
     return _collect_draft_ab_pairs(buckets, max_pairs=max_pairs)
 
 
+def find_specialized_pairs(
+    queryset: QuerySet[BenchmarkRun],
+    *,
+    preset_key: str | None = None,
+    max_pairs: int = 12,
+) -> list[tuple[BenchmarkRun, BenchmarkRun]]:
+    """The newest result of a model with that of each of its specialized models: same server, same test (MLX-269)."""
+    newest: dict[tuple[int, str, str], dict[str, BenchmarkRun]] = {}
+    for run in queryset.filter(status="COMPLETED", instance__isnull=False).order_by("-completed_at"):
+        preset = benchmark_preset_key(run.params)
+        if preset_key and preset != preset_key:
+            continue
+        names = newest.setdefault((run.instance_id, run.benchmark_kind, preset), {})
+        names.setdefault(specialized_of(run).get("name", ""), run)
+    return [
+        (names[""], run) for names in newest.values() if "" in names for name, run in names.items() if name
+    ][:max_pairs]
+
+
 def runs_for_chart_filters(filters: dict[str, Any], *, limit: int = 50) -> list[BenchmarkRun]:
     """Return recent completed runs for charting."""
     queryset = filter_benchmark_runs(filters).filter(status="COMPLETED")[:limit]

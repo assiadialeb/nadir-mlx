@@ -57,7 +57,11 @@ Version 0.8.5 took the start of the reasoning for the answer. For these results,
 
 The temperature stays at 0 in every test, whatever the specialized model says: two results can then be compared.
 
-The results have the name of the specialized model, in **History** and in **Compare**. To know what its settings change, test the model itself too, then compare the two.
+The results have the name of the specialized model, in **History** and in **Compare**. To know what its settings change, test the model itself too, then compare the two: **Compare** suggests this pair.
+
+## Compare two results
+
+Choose a result for **A**. The menu of **B** then only has the results that share at least one test with it, those of the same kind first. The page shows the shared tests, and says in one sentence what only one of the two results has.
 
 ## Long conversation
 
