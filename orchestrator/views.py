@@ -178,8 +178,9 @@ def models_view(request):
         if mac:
             place.tell_downloads(found, mac)
         check_disk(found, mac.place.get('free_disk') if mac else free_bytes())
+        # Hugging Face already applied the text: a second filter would hide what it found.
         shown = mlx_models_first(apply_installed_models_filters(
-            found, query=query, capability=capability, sort=sort, fits_mac=fits_mac,
+            found, capability=capability, sort=sort, fits_mac=fits_mac,
         ))
     except Exception as exc:
         messages.error(request, f"Unable to reach the Hugging Face API: {exc}")

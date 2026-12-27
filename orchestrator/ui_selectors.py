@@ -378,9 +378,15 @@ def _model_size_bytes(model: dict[str, Any]) -> int:
     return int(model.get("disk_size_bytes") or model.get("estimated_size_bytes") or 0)
 
 
+def has_words(text: str, query: str) -> bool:
+    """Whether the text has every word of the search, in any order: "qwen flash" finds Qwen3.8-Flash (MLX-267)."""
+    text = text.lower()
+    return all(word in text for word in re.split(r"[\s_-]+", query.lower()))
+
+
 def _model_search_text(model: dict[str, Any]) -> str:
-    parts = [model.get("name", ""), model.get("repo_id", "")]
-    return " ".join(str(part) for part in parts if part).lower()
+    parts = [model.get("name", ""), model.get("repo_id", ""), *model.get("names", ())]
+    return " ".join(str(part) for part in parts if part)
 
 
 def list_installed_models() -> list[dict[str, Any]]:
@@ -473,12 +479,7 @@ def filter_installed_models(
     """Filter models by folder/repo name and capability."""
     filtered = models
     if query:
-        needle = query.lower()
-        filtered = [
-            model
-            for model in filtered
-            if needle in _model_search_text(model)
-        ]
+        filtered = [model for model in filtered if has_words(_model_search_text(model), query)]
 
     if capability:
         filtered = [model for model in filtered if _is_of_kind(model, capability)]

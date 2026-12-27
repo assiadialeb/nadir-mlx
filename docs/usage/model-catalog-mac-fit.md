@@ -4,7 +4,7 @@ The **Discover** page compares each checkpoint against your local Mac profile (u
 
 ## Search scope
 
-- **Search text** covers all publishers and formats on Hugging Face. MLX repos come first; the others are marked *Not made for MLX* and may not run in Nadir.
+- **Search text** covers all publishers and formats on Hugging Face. MLX repos come first; the others are marked *Not made for MLX* and may not run in Nadir. The words can be in any order: `qwen flash` finds *Qwen3.8-Flash*.
 - **No search text** lists the most downloaded MLX repos, from all publishers.
 - **mlx-community only** limits both to the `mlx-community` publisher.
 
