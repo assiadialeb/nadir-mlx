@@ -31,6 +31,15 @@ def keeps_reasoning(run: BenchmarkRun) -> bool:
     return specialized_of(run).get("reasoning", "") not in ("", "off")
 
 
+# What a test before MLX-268 measured wrongly: it stopped at the first words of the reasoning.
+_TIMES = ("ttft_p50_ms", "latency_p50_ms", "latency_p95_ms", "latency_p99_ms")
+
+
+def ignored_reasoning(run: BenchmarkRun, summary: dict[str, Any]) -> bool:
+    """Whether this older result took the start of the reasoning for the answer."""
+    return keeps_reasoning(run) and "error" not in summary and "reasoning_tokens_median" not in summary
+
+
 def tested_name(run: BenchmarkRun) -> str:
     """The specialized model, the model, or the name asked to another program."""
     return specialized_of(run).get("name") or (run.instance.model_name if run.instance else run.model_id) or ""
@@ -561,6 +570,25 @@ def find_draft_ab_pairs(
     return _collect_draft_ab_pairs(buckets, max_pairs=max_pairs)
 
 
+def find_specialized_pairs(
+    queryset: QuerySet[BenchmarkRun],
+    *,
+    preset_key: str | None = None,
+    max_pairs: int = 12,
+) -> list[tuple[BenchmarkRun, BenchmarkRun]]:
+    """The newest result of a model with that of each of its specialized models: same server, same test (MLX-269)."""
+    newest: dict[tuple[int, str, str], dict[str, BenchmarkRun]] = {}
+    for run in queryset.filter(status="COMPLETED", instance__isnull=False).order_by("-completed_at"):
+        preset = benchmark_preset_key(run.params)
+        if preset_key and preset != preset_key:
+            continue
+        names = newest.setdefault((run.instance_id, run.benchmark_kind, preset), {})
+        names.setdefault(specialized_of(run).get("name", ""), run)
+    return [
+        (names[""], run) for names in newest.values() if "" in names for name, run in names.items() if name
+    ][:max_pairs]
+
+
 def runs_for_chart_filters(filters: dict[str, Any], *, limit: int = 50) -> list[BenchmarkRun]:
     """Return recent completed runs for charting."""
     queryset = filter_benchmark_runs(filters).filter(status="COMPLETED")[:limit]
@@ -593,15 +621,13 @@ def resolve_perf_summaries(
     run: BenchmarkRun,
     perf_child: BenchmarkRun | None = None,
 ) -> list[dict[str, Any]]:
-    """Return scenario summaries for the detail page (child perf run for COMPLETE)."""
+    """Return scenario summaries for the detail page (child perf run for COMPLETE), without the wrong times."""
+    summaries = run.summaries
     if run.benchmark_kind == "COMPLETE":
-        if perf_child is not None and perf_child.summaries:
-            return perf_child.summaries
-        embedded = (run.results or {}).get("perf_summaries") or []
-        if embedded:
-            return embedded
-        return []
-    return run.summaries
+        summaries = (perf_child.summaries if perf_child else []) or (run.results or {}).get("perf_summaries") or []
+    return [
+        summary | dict.fromkeys(_TIMES) if ignored_reasoning(run, summary) else summary for summary in summaries
+    ]
 
 
 def resolve_quality_metrics(

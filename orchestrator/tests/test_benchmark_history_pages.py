@@ -129,20 +129,23 @@ def test_the_charts_do_not_mix_tests_or_programs(make) -> None:
 
 def test_two_results_have_the_same_scale(make, page) -> None:
     run_a = make("Chat-4B", _speed(100, 50), _speed(150, 100, "medium_conc4"))
-    run_b = make("Other", _speed(200, 25))
-    rows = compare_context({"run_a": run_a.pk, "run_b": run_b.pk})["speed_rows"]
-    assert [row["label"] for row in rows] == ["Medium, one at a time", "Medium, four at once"]
-    assert (rows[0]["a"]["total_width"], rows[0]["b"]["total_width"]) == (50, 25)
-    assert rows[1]["b"] is None
-    assert "—" in page("benchmark_compare", run_a=run_a.pk, run_b=run_b.pk)
+    run_b = make("Other", _speed(200, 25), _speed(300, 40, "long_conc1"))
+    context = compare_context({"run_a": run_a.pk, "run_b": run_b.pk})
+    rows = context["speed_rows"]
+    # The scale is that of the shared test: the longest bar would be the one of a line that is not shown.
+    assert [row["label"] for row in rows] == ["Medium, one at a time"]
+    assert (rows[0]["a"]["total_width"], rows[0]["b"]["total_width"]) == (100, 50)
+    assert context["only"] == ["Only in A: speed (Medium, four at once).", "Only in B: speed (Long, one at a time)."]
+    assert "Only in A: speed (Medium, four at once)." in page("benchmark_compare", run_a=run_a.pk, run_b=run_b.pk)
 
 
 def test_quality_is_compared_too(both, make) -> None:
     run_a, run_b = both(), both("Other", ifeval_strict_acc=60)
     context = compare_context({"run_a": run_a.pk, "run_b": run_b.pk})
-    assert [(row["label"], row["a"]["value"], row["b"] and row["b"]["value"]) for row in context["quality_rows"]] == [
-        ("IFEval", "82.5%", "60%"), ("GSM8K", "71%", None),
+    assert [(row["label"], row["a"]["value"], row["b"]["value"]) for row in context["quality_rows"]] == [
+        ("IFEval", "82.5%", "60%"),
     ]
+    assert context["only"] == ["Only in A: quality (GSM8K)."]
     assert context["speed_rows"][0]["a"]["total"] == "50.0"
 
 

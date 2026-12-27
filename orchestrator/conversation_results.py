@@ -76,11 +76,12 @@ def conversation_page(results: dict[str, Any] | None) -> dict[str, Any] | None:
 
 
 def compared_messages(*sides: dict[str, Any] | None) -> list[dict[str, Any]]:
-    """The same messages of two results, one next to the other."""
-    left, right = (message_rows(results) for results in sides)
-    with_widths([*left, *right], "starts_value", "starts_width")
-    by_name = [{f"{row['part']}: {row['label'].lower()}": row for row in side} for side in (left, right)]
-    return [
-        {"label": name, "a": by_name[0].get(name), "b": by_name[1].get(name)}
-        for name in dict.fromkeys([*by_name[0], *by_name[1]])
-    ]
+    """The messages that two results share, one next to the other."""
+    left, right = (messages_by_name(results) for results in sides)
+    shared = [name for name in left if name in right]
+    with_widths([side[name] for side in (left, right) for name in shared], "starts_value", "starts_width")
+    return [{"label": name, "a": left[name], "b": right[name]} for name in shared]
+
+
+def messages_by_name(results: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
+    return {f"{row['part']}: {row['label'].lower()}": row for row in message_rows(results)}

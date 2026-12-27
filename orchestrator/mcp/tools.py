@@ -162,6 +162,7 @@ async def nadir_benchmark_start(
 
     ``kind``: PERF (speed), QUALITY (30 minutes or more), COMPLETE (both) or CONVERSATION
     (does the model read a long conversation again at each message?).
+    The times of a specialized model that reasons include its reasoning; ``ttft_p50_ms`` is the start of the answer.
     ``preset``, for the speed: quick (1 minute), standard (5 minutes) or full (over 20 minutes).
     For a conversation: quick (8,000 tokens, 1 minute) or full (32,000 tokens, 5 minutes or more).
     ``specialized``: the name of one of its specialized models, to test it with its instructions and its reasoning.

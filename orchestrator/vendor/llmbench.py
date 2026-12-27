@@ -92,6 +92,9 @@ MAX_TOKENS = {
     "medium": 100,  # 中提示詞：最多 100 tokens
     "long": 400,    # 長提示詞：最多 400 tokens
 }
+# Nadir: a model that reasons needs room before its answer. The lengths above then only limit the answer.
+REASONING_ROOM = 4096
+_REASONING_KEYS = ("reasoning", "reasoning_content")
 
 
 # ---------------------------------------------------------------------------
@@ -101,10 +104,11 @@ MAX_TOKENS = {
 class RequestResult:
     prompt_tokens: int       # 輸入提示詞的 token 數
     completion_tokens: int   # 模型生成的 token 數
-    ttft_ms: float           # 首個 token 時間，毫秒（串流模式才有）
+    ttft_ms: float           # Nadir: before the first word of the answer, after the reasoning. 0: no answer seen
     total_ms: float          # 完整請求總耗時，毫秒
     success: bool            # 請求是否成功
     error: Optional[str] = None  # 失敗時的錯誤訊息
+    reasoning_tokens: Optional[int] = None  # Nadir: only when the test keeps the reasoning
 
     @property
     def tokens_per_sec(self) -> float:
@@ -149,6 +153,7 @@ class BenchmarkResult:
         tps_list = [r.tokens_per_sec for r in ok if r.tokens_per_sec > 0]
         ttft_list = [r.ttft_ms for r in ok if r.ttft_ms > 0]
         total_tokens = sum(r.completion_tokens for r in ok)
+        reasoned = [r.reasoning_tokens for r in ok if r.reasoning_tokens is not None]
 
         if wall_sec and wall_sec > 0:
             elapsed_wall = wall_sec
@@ -173,18 +178,19 @@ class BenchmarkResult:
             "tps_per_req_median": round(statistics.median(tps_list), 1) if tps_list else 0.0,
             "total_tokens_out": total_tokens,
             "aggregate_tps": round(total_tokens / elapsed_wall, 1) if elapsed_wall > 0 else 0,
+            **({"reasoning_tokens_median": round(statistics.median(reasoned))} if reasoned else {}),
         }
 
 
 # ---------------------------------------------------------------------------
 # 核心基準測試邏輯
 # ---------------------------------------------------------------------------
-def _delta_text(delta: object) -> str:
-    """Collect visible streamed text (content + reasoning fields)."""
+def _delta_text(delta: object, keys: tuple[str, ...] = ("content", *_REASONING_KEYS)) -> str:
+    """Collect the streamed text of these fields."""
     if not isinstance(delta, dict):
         return ""
     parts: list[str] = []
-    for key in ("content", "reasoning", "reasoning_content"):
+    for key in keys:
         piece = delta.get(key)
         if isinstance(piece, str) and piece:
             parts.append(piece)
@@ -196,11 +202,16 @@ async def _stream_chat_completion(
     base_url: str,
     payload: dict[str, object],
     t0: float,
-) -> tuple[int, int, float]:
+    answer_limit: int | None = None,
+) -> tuple[int, int, float, int]:
+    """Tokens read and written, time before the answer, tokens of reasoning.
+
+    ``answer_limit``: stop once the answer has this length. The server then gives no count: one piece is one token.
+    """
     prompt_tokens = 0
     completion_tokens = 0
     ttft_ms = 0.0
-    saw_output = False
+    reasoning = answer = 0
     async with client.stream(
         "POST", f"{base_url}/v1/chat/completions?uncounted",
         json=payload, timeout=120,
@@ -212,15 +223,19 @@ async def _stream_chat_completion(
             chunk = json.loads(line[6:])
             if chunk.get("choices"):
                 delta = chunk["choices"][0].get("delta") or {}
-                text = _delta_text(delta)
-                if text and not saw_output:
-                    ttft_ms = (time.perf_counter() - t0) * 1000
-                    saw_output = True
+                if _delta_text(delta, ("content",)):
+                    answer += 1
+                    ttft_ms = ttft_ms or (time.perf_counter() - t0) * 1000
+                elif _delta_text(delta, _REASONING_KEYS):
+                    reasoning += 1
             usage = chunk.get("usage") or {}
             if usage.get("completion_tokens") is not None:
                 prompt_tokens = int(usage.get("prompt_tokens", prompt_tokens) or 0)
                 completion_tokens = int(usage["completion_tokens"])
-    return prompt_tokens, completion_tokens, ttft_ms
+            if answer_limit and answer >= answer_limit:
+                completion_tokens = completion_tokens or reasoning + answer
+                break
+    return prompt_tokens, completion_tokens, ttft_ms, reasoning
 
 
 async def _blocking_chat_completion(
@@ -255,7 +270,7 @@ async def single_request(
     payload = {
         "model": model,
         "messages": [{"role": "user", "content": prompt}],
-        "max_tokens": max_tokens,
+        "max_tokens": REASONING_ROOM + max_tokens if keep_reasoning else max_tokens,
         "temperature": temperature,
         "stream": stream,
         # include_usage=True：要求伺服器在串流結束時回傳 token 計數
@@ -268,12 +283,14 @@ async def single_request(
 
     t0 = time.perf_counter()
     ttft_ms = 0.0
+    reasoning_tokens = None
 
     try:
         if stream:
-            prompt_tokens, completion_tokens, ttft_ms = await _stream_chat_completion(
-                client, base_url, payload, t0,
+            prompt_tokens, completion_tokens, ttft_ms, reasoned = await _stream_chat_completion(
+                client, base_url, payload, t0, max_tokens if keep_reasoning else None,
             )
+            reasoning_tokens = reasoned if keep_reasoning else None
         else:
             prompt_tokens, completion_tokens = await _blocking_chat_completion(
                 client, base_url, payload,
@@ -289,12 +306,19 @@ async def single_request(
                 success=False,
                 error="No completion tokens reported by the server.",
             )
+        if reasoning_tokens is not None and not ttft_ms:
+            return RequestResult(
+                prompt_tokens=prompt_tokens, completion_tokens=completion_tokens,
+                ttft_ms=0, total_ms=total_ms, success=False, reasoning_tokens=reasoning_tokens,
+                error=f"The model gave no answer after {reasoning_tokens} tokens of reasoning.",
+            )
         return RequestResult(
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
             ttft_ms=ttft_ms,
             total_ms=total_ms,
             success=True,
+            reasoning_tokens=reasoning_tokens,
         )
 
     except Exception as e:
