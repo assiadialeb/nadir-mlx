@@ -5,11 +5,17 @@ from __future__ import annotations
 from typing import Any
 
 from orchestrator.answer_defaults import CHAT_MODES, values_in_use
+from orchestrator.benchmark_selectors import specialized_of
 from orchestrator.models import BenchmarkRun
 from orchestrator.reasoning_levels import thinks
 
 # Sent with each question. Then the model always takes the most likely word: top_p and top_k change nothing.
 TEST_TEMPERATURE = 0
+
+
+def run_thinks(run: BenchmarkRun) -> bool:
+    """Whether the tested name reasons: a specialized model has its own choice (MLX-266)."""
+    return run.instance is not None and thinks(run.instance, specialized_of(run).get("reasoning", ""))
 
 
 def settings_of_test(run: BenchmarkRun) -> dict[str, Any]:
@@ -19,7 +25,7 @@ def settings_of_test(run: BenchmarkRun) -> dict[str, Any]:
     if server and server.launch_mode in CHAT_MODES:
         used = values_in_use(server.model_name, server.server_config)
         settings["repetition_penalty"] = float(used["repetition_penalty"]["value"])
-        settings["thinks"] = thinks(server)
+        settings["thinks"] = run_thinks(run)
     return settings
 
 

@@ -245,6 +245,7 @@ async def single_request(
     max_tokens: int,
     temperature: float,
     stream: bool,
+    keep_reasoning: bool = False,
 ) -> RequestResult:
     """
     發送單一請求並量測效能指標。
@@ -257,11 +258,13 @@ async def single_request(
         "max_tokens": max_tokens,
         "temperature": temperature,
         "stream": stream,
-        # Disable thinking for reproducible throughput on mlx_vlm / Qwen templates.
-        "chat_template_kwargs": {"enable_thinking": False},
         # include_usage=True：要求伺服器在串流結束時回傳 token 計數
         "stream_options": {"include_usage": True} if stream else None,
     }
+
+    if not keep_reasoning:
+        # Disable thinking for reproducible throughput on mlx_vlm / Qwen templates.
+        payload["chat_template_kwargs"] = {"enable_thinking": False}
 
     t0 = time.perf_counter()
     ttft_ms = 0.0
@@ -313,6 +316,7 @@ async def run_concurrent(
     num_requests: int,
     temperature: float,
     stream: bool,
+    keep_reasoning: bool = False,
 ) -> list[RequestResult]:
     """
     使用 Semaphore 控制並發數，同時發送 num_requests 個請求。
@@ -323,7 +327,7 @@ async def run_concurrent(
         async def bounded(prompt):
             async with semaphore:
                 return await single_request(
-                    client, base_url, model, prompt, max_tokens, temperature, stream
+                    client, base_url, model, prompt, max_tokens, temperature, stream, keep_reasoning
                 )
 
         tasks = [
@@ -429,6 +433,10 @@ def parse_args():
     parser.add_argument("--no-stream",    dest="stream", action="store_false",
                         help="停用串流，改用非串流模式（較慢，無 TTFT 量測）")
 
+    # Nadir: a specialized model that reasons is measured with its reasoning.
+    parser.add_argument("--keep-reasoning", action="store_true",
+                        help="Do not ask the model to answer without reasoning")
+
     # 輸出設定
     parser.add_argument("--output",       default=None,
                         help="將完整結果儲存為 JSON 檔案，例如 --output results.json")
@@ -473,7 +481,7 @@ async def main():
             t_wall = time.perf_counter()
             results = await run_concurrent(
                 base_url, model, prompts, max_toks,
-                conc, args.num_requests, args.temperature, args.stream,
+                conc, args.num_requests, args.temperature, args.stream, args.keep_reasoning,
             )
             wall_sec = time.perf_counter() - t_wall
 
@@ -516,6 +524,7 @@ async def main():
                 "num_requests": args.num_requests,
                 "temperature":  args.temperature,
                 "stream":       args.stream,
+                "keep_reasoning": args.keep_reasoning,
             },
             "results": all_raw,
         }

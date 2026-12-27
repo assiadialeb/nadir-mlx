@@ -21,6 +21,21 @@ VALID_LAUNCH_MODES = frozenset(
 )
 
 
+def specialized_of(run: BenchmarkRun) -> dict[str, str]:
+    """Name and reasoning of the tested specialized model, as they were at the launch; empty for the model itself."""
+    return (run.params or {}).get("specialized") or {}
+
+
+def keeps_reasoning(run: BenchmarkRun) -> bool:
+    """A speed test turns the reasoning off, except for a specialized model that asks for it (MLX-266)."""
+    return specialized_of(run).get("reasoning", "") not in ("", "off")
+
+
+def tested_name(run: BenchmarkRun) -> str:
+    """The specialized model, the model, or the name asked to another program."""
+    return specialized_of(run).get("name") or (run.instance.model_name if run.instance else run.model_id) or ""
+
+
 def draft_profile_from_server_config(server_config: dict[str, Any] | None) -> dict[str, Any]:
     """Capture draft/MTP settings at benchmark launch time (MLX-84)."""
     advanced = (server_config or {}).get("advanced") or {}
@@ -193,7 +208,7 @@ def benchmark_run_list_row(run: BenchmarkRun, scenario: str = "medium_conc4") ->
         "benchmark_kind": run.benchmark_kind,
         "target_type": run.target_type,
         "endpoint_url": run.endpoint_url,
-        "model_name": run.instance.model_name if run.instance_id else run.model_id,
+        "model_name": tested_name(run),
         "launch_mode": run.instance.launch_mode if run.instance_id else "",
         "preset_key": benchmark_preset_key(run.params),
         "preset_label": format_preset_label(run.params, run.benchmark_kind),
@@ -367,7 +382,7 @@ def _run_snapshot(run: BenchmarkRun) -> dict[str, Any]:
         "id": run.id,
         "target_type": run.target_type,
         "endpoint_url": run.endpoint_url,
-        "model_name": run.instance.model_name if run.instance_id else run.model_id,
+        "model_name": tested_name(run),
         "launch_mode": run.instance.launch_mode if run.instance_id else "",
         "status": run.status,
         "params": run.params,
@@ -379,10 +394,8 @@ def _run_snapshot(run: BenchmarkRun) -> dict[str, Any]:
 
 
 def benchmark_run_model_key(run: BenchmarkRun) -> str:
-    """Normalized model identity for grouping runs (instance folder or API model id)."""
-    if run.instance_id and run.instance:
-        return run.instance.model_name.strip().lower()
-    return (run.model_id or "").strip().lower()
+    """Normalized model identity for grouping runs (specialized model, instance folder or API model id)."""
+    return tested_name(run).strip().lower()
 
 
 def benchmark_endpoint_kind(run: BenchmarkRun, gateway_port: int) -> str:
@@ -397,7 +410,7 @@ def benchmark_endpoint_kind(run: BenchmarkRun, gateway_port: int) -> str:
 
 def benchmark_run_label(run: BenchmarkRun, gateway_port: int = 11380) -> str:
     """Human-readable label for compare dropdowns."""
-    model = run.instance.model_name if run.instance_id else (run.model_id or "—")
+    model = tested_name(run) or "—"
     kind = benchmark_endpoint_kind(run, gateway_port)
     stamp = run.completed_at or run.created_at
     time_str = stamp.strftime("%d/%m %H:%M") if stamp else ""
@@ -417,9 +430,7 @@ def comparison_pair_label(
 
 def benchmark_history_model_query(run: BenchmarkRun) -> str:
     """Model filter value for history charts linking from a run detail page."""
-    if run.instance_id and run.instance:
-        return run.instance.model_name
-    return run.model_id or ""
+    return tested_name(run)
 
 
 def _group_runs_for_comparison(
@@ -484,8 +495,8 @@ def find_comparison_candidates(
 def _draft_ab_buckets(
     completed: list[BenchmarkRun],
     preset_key: str | None,
-) -> dict[tuple[str, int], dict[str, BenchmarkRun]]:
-    buckets: dict[tuple[str, int], dict[str, BenchmarkRun]] = {}
+) -> dict[tuple[str, int, str], dict[str, BenchmarkRun]]:
+    buckets: dict[tuple[str, int, str], dict[str, BenchmarkRun]] = {}
     for run in completed:
         if not run.instance_id:
             continue
@@ -493,7 +504,7 @@ def _draft_ab_buckets(
         if preset_key and preset != preset_key:
             continue
         draft_key = draft_profile_key(run.params)
-        group_key = (preset, run.instance_id)
+        group_key = (preset, run.instance_id, benchmark_run_model_key(run))
         group = buckets.setdefault(group_key, {})
         if group.get(draft_key) is None:
             group[draft_key] = run
@@ -513,7 +524,7 @@ def _draft_ab_candidate_pairs(
 
 
 def _collect_draft_ab_pairs(
-    buckets: dict[tuple[str, int], dict[str, BenchmarkRun]],
+    buckets: dict[tuple[str, int, str], dict[str, BenchmarkRun]],
     *,
     max_pairs: int,
 ) -> list[tuple[BenchmarkRun, BenchmarkRun]]:

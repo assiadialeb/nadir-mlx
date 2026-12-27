@@ -36,6 +36,20 @@ The test sends the gateway API key by itself, and never gives it to another prog
 
 **Complete** creates a parent run plus two child runs (perf → quality). The parent page shows the results of both.
 
+## Test a specialized model
+
+The menu of the models also has the [specialized models](specialized-models.md), under the model that they use. The test sends their name, so their instructions and their reasoning apply:
+
+| Test | Reasoning |
+|------|-----------|
+| **Speed** | Kept when the specialized model asks for it. Off for all the others, and for the model itself |
+| **Quality** | That of the specialized model. When it reasons, each answer has up to 4,096 tokens |
+| **Conversation** | That of the specialized model |
+
+The temperature stays at 0 in every test, whatever the specialized model says: two results can then be compared.
+
+The results have the name of the specialized model, in **History** and in **Compare**. To know what its settings change, test the model itself too, then compare the two.
+
 ## Long conversation
 
 An app sends the whole conversation again with each message. A server that keeps in memory what it has already read (prompt cache) reads only the new message. Another one reads everything again, and the wait grows with the conversation. With an assistant or an agent, this matters more than the writing speed.
@@ -61,7 +75,7 @@ When the limit of the server is shorter (**Memory for the conversation** in its 
 The page starts with the answer: the model **reuses** the conversation, **reads everything again**, or reuses only **a part**. Then it shows, for each message, the tokens sent, the part already read, the time before the first word, and the writing speed.
 
 - The part already read comes from the server (`cached_tokens`). When another program does not give it, the table shows a dash, and the answer comes from the waiting time. It is then less certain, and a small model can read too fast to tell: use **Full**.
-- The model keeps its own settings, reasoning included. The speed test turns the reasoning off, so do not compare their figures.
+- The model keeps its own settings, reasoning included. The speed test turns the reasoning off for most models, so do not compare their figures.
 - The text of each test is new: what an older test left in memory does not help.
 - Another request to the same model during the test can change the result.
 

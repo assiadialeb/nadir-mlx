@@ -155,16 +155,19 @@ async def nadir_specialized_remove(instance_id: int, name: str) -> str:
     return await _answer(_with_instance(specialized.remove_specialized), instance_id, name)
 
 
-async def nadir_benchmark_start(instance_id: int, kind: str = "PERF", preset: str = "quick") -> str:
+async def nadir_benchmark_start(
+    instance_id: int, kind: str = "PERF", preset: str = "quick", specialized: str = "",
+) -> str:
     """Start a benchmark of a running Text or Multimodal model, and return at once.
 
     ``kind``: PERF (speed), QUALITY (30 minutes or more), COMPLETE (both) or CONVERSATION
     (does the model read a long conversation again at each message?).
     ``preset``, for the speed: quick (1 minute), standard (5 minutes) or full (over 20 minutes).
     For a conversation: quick (8,000 tokens, 1 minute) or full (32,000 tokens, 5 minutes or more).
+    ``specialized``: the name of one of its specialized models, to test it with its instructions and its reasoning.
     Follow it with nadir_benchmark_get. Other requests to the model change the result.
     """
-    return await _answer(measures.start_run, instance_id, kind, preset)
+    return await _answer(measures.start_run, instance_id, kind, preset, specialized)
 
 
 async def nadir_benchmark_get(run_id: int) -> str:

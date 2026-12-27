@@ -7,7 +7,7 @@ from typing import Any
 from orchestrator.benchmark_results import PRESETS, preset_name
 from orchestrator.conversation_benchmark import PRESETS as CONVERSATION_PRESETS
 from orchestrator.conversation_benchmark import part_verdicts
-from orchestrator.benchmark_selectors import build_benchmark_status_payload, comparison_rows
+from orchestrator.benchmark_selectors import build_benchmark_status_payload, comparison_rows, specialized_of
 from orchestrator.benchmark_service import CONVERSATION_KIND, VALID_BENCHMARK_KINDS, conversation_params, start_benchmark
 from orchestrator.mcp.options import option_values
 from orchestrator.gpu_memory import gpu_limit_bytes
@@ -23,11 +23,11 @@ _IN_PROGRESS = ("PENDING", "RUNNING")
 _MOST_RUNS = 50
 
 
-def start_run(instance_id: int, kind: str, preset: str) -> dict[str, Any]:
+def start_run(instance_id: int, kind: str, preset: str, specialized: str = "") -> dict[str, Any]:
     """Start a benchmark in the background.
 
     Raises:
-        ValueError: unknown choice, model not running, or another benchmark in progress.
+        ValueError: unknown choice or name, model not running, or another benchmark in progress.
     """
     is_conversation = kind == CONVERSATION_KIND
     presets: dict[str, Any] = {item["id"]: item for item in (CONVERSATION_PRESETS if is_conversation else PRESETS)}
@@ -55,6 +55,7 @@ def start_run(instance_id: int, kind: str, preset: str) -> dict[str, Any]:
         # The options, to know later what was measured.
         params={**asked, "options": option_values(instance)},
         benchmark_kind="PERF" if is_conversation else kind,
+        specialized=specialized,
     )
     return {**_run_row(run), "expected_duration": chosen["help"]}
 
@@ -67,6 +68,7 @@ def _run_row(run: BenchmarkRun) -> dict[str, Any]:
         "preset": preset_name(run.params),
         "instance_id": run.instance_id,
         "model_name": run.instance.model_name if run.instance else run.model_id,
+        "specialized_model": specialized_of(run).get("name"),
         "created_at": run.created_at.isoformat(),
         "completed_at": run.completed_at.isoformat() if run.completed_at else None,
     }

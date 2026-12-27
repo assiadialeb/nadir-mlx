@@ -71,10 +71,13 @@
             <div data-for="instance">
                 <select name="instance_id" class="field" aria-label="Model to test" data-live="servers">
                     <option value="">{% if running_instances %}Choose a model{% else %}No running model{% endif %}</option>
-                    {% for instance in running_instances %}
+                    {% for instance, names in running_instances %}
                     <option value="{{ instance.id }}" {% if selected_instance_id == instance.id|stringformat:"s" or running_instances|length == 1 %}selected{% endif %}>
                         {{ instance.model_name }} (port {{ instance.port }})
                     </option>
+                    {% for special in names %}
+                    <option value="{{ instance.id }}:{{ special.name }}">{{ special.name }}, specialized from {{ instance.model_name }}</option>
+                    {% endfor %}
                     {% endfor %}
                 </select>
             </div>
