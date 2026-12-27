@@ -5,7 +5,14 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
-from orchestrator.benchmark_selectors import benchmark_run_list_row, quality_metric_label, resolve_perf_summaries
+from orchestrator.benchmark_selectors import (
+    benchmark_run_list_row,
+    keeps_reasoning,
+    quality_metric_label,
+    resolve_perf_summaries,
+    specialized_of,
+    tested_name,
+)
 from orchestrator.conversation_benchmark import GROWING, part_verdicts
 from orchestrator.conversation_benchmark import PRESETS as CONVERSATION_PRESETS
 from orchestrator.models import BenchmarkRun
@@ -43,8 +50,8 @@ def no_answer_reason(results: dict[str, Any] | None) -> str:
 
 
 def model_name(run: BenchmarkRun) -> str:
-    """The tested model, or the name asked to another program."""
-    return run.instance.model_name if run.instance else (run.model_id or "Another program")
+    """The tested name, or that of its model, or the name asked to another program."""
+    return tested_name(run) or "Another program"
 
 
 def kind_label(run: BenchmarkRun) -> str:
@@ -214,7 +221,8 @@ def settings_text(run: BenchmarkRun) -> str:
         return f"{preset_name(params)}; the model keeps its own settings, reasoning included"
     levels = ", ".join(str(level) for level in params.get("concurrency") or [])
     lengths = ", ".join(str(category) for category in params.get("categories") or [])
-    return f"{lengths}; {levels} at the same time; {params.get('num_requests', '?')} requests for each test"
+    reasoning = "; with reasoning" if keeps_reasoning(run) else ""
+    return f"{lengths}; {levels} at the same time; {params.get('num_requests', '?')} requests for each test{reasoning}"
 
 
 def result_page(payload: dict[str, Any], run: BenchmarkRun, children: list[BenchmarkRun]) -> dict[str, Any]:
@@ -229,6 +237,7 @@ def result_page(payload: dict[str, Any], run: BenchmarkRun, children: list[Bench
         steps = [_step(1, "speed", by_kind.get("PERF")), _step(2, "quality", by_kind.get("QUALITY"))]
     return {
         "name": model_name(run),
+        "specialized_from": run.instance.model_name if run.instance and specialized_of(run) else "",
         "kind": kind_label(run),
         "status_label": STATUS_LABELS[status],
         "status_dot": STATUS_DOTS[status],

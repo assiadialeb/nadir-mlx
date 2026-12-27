@@ -58,7 +58,7 @@ claude mcp add --scope user --transport http nadir http://127.0.0.1:11381/mcp --
 | `nadir_specialized_list` | [Specialized models](nadir-gateway.md#4-specialized-models) of a server: names, settings, and whether each has instructions | |
 | `nadir_specialized_set` | Create a specialized model, or change it | Yes, without a restart |
 | `nadir_specialized_remove` | Remove one | Yes, without a restart |
-| `nadir_benchmark_start` | Start a benchmark (speed, quality, or long conversation), without waiting for the end | Yes, uses the model |
+| `nadir_benchmark_start` | Start a benchmark (speed, quality, or long conversation) of a model or of one of its specialized models, without waiting for the end | Yes, uses the model |
 | `nadir_benchmark_get` | Progress and results of a benchmark | |
 | `nadir_benchmarks_list` | Most recent benchmarks | |
 | `nadir_benchmarks_compare` | Two results side by side, with the options that differ | |

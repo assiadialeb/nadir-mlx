@@ -36,6 +36,7 @@ from .model_registry import (
 from .native_mtp import needs_model_code
 from .reasoning_levels import reasoning_levels
 from .perf_profiles import mtp_assistant_suggestions_for_ui_json, perf_profiles_for_ui_json
+from .specialized_models import specialized_models
 from .server_config_schema import (
     advanced_keys_for_ui_json,
     config_fields_for_ui_json,
@@ -600,11 +601,12 @@ def benchmark_view(request):
         status="RUNNING",
         launch_mode__in=["TEXT", "MULTIMODAL"],
     ).order_by("-created_at")
+    servers = [(instance, specialized_models(instance.server_config)) for instance in instances]
     runs = list(BenchmarkRun.objects.filter(parent_run__isnull=True).select_related("instance")[:50])
     selected_instance_id = request.GET.get("instance_id", "")
 
     return render(request, "orchestrator/benchmark.html", {
-        "running_instances": instances,
+        "running_instances": servers,
         "rows": [run_row(run) for run in runs[:20]],
         "speeds": speed_by_model(run for run in runs if run.status == "COMPLETED"),
         "presets": PRESETS,
@@ -632,6 +634,7 @@ def start_benchmark_view(request):
             model_id=form_data["model_id"],
             params=form_data["params"],
             benchmark_kind=form_data["benchmark_kind"],
+            specialized=form_data["specialized"],
         )
         messages.success(
             request,

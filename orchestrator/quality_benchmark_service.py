@@ -10,8 +10,7 @@ from typing import Any
 from django.utils import timezone
 
 from orchestrator.models import BenchmarkRun
-from orchestrator.quality_settings import settings_of_test
-from orchestrator.reasoning_levels import thinks
+from orchestrator.quality_settings import run_thinks, settings_of_test
 from orchestrator.security_utils import (
     public_error_message,
     validated_benchmark_artifact_path,
@@ -193,7 +192,7 @@ def execute_quality_benchmark(run: BenchmarkRun) -> None:
         run.save(update_fields=["status"])
 
         output_dir = _quality_output_dir(run.id)
-        max_tokens = THINKING_MAX_TOKENS if run.instance and thinks(run.instance) else None
+        max_tokens = THINKING_MAX_TOKENS if run_thinks(run) else None
         # Read before the tests: the options may change while they run.
         answer_settings = settings_of_test(run)
         industry = _run_industry_phase(

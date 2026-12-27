@@ -37,10 +37,15 @@ def reasoning_choices(instance: InferenceInstance) -> tuple[str, ...]:
     return levels or ("off", "on")
 
 
-def thinks(instance: InferenceInstance) -> bool:
-    """Whether the answers of this server start with a reasoning."""
+def thinks(instance: InferenceInstance, chosen: str = "") -> bool:
+    """Whether the answers of this server start with a reasoning.
+
+    ``chosen``: the reasoning of a specialized model; empty when it leaves the choice to the server.
+    """
     if instance.launch_mode == "MULTIMODAL" and reasoning_levels(instance.model_name):
         return True
+    if chosen:
+        return chosen != "off"
     return read_enable_thinking_from_server_config(instance.launch_mode, instance.server_config)
 
 

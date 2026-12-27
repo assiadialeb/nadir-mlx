@@ -16,7 +16,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from .benchmark_results import no_answer_reason
-from .benchmark_selectors import draft_profile_from_server_config
+from .benchmark_selectors import draft_profile_from_server_config, keeps_reasoning
 from .conversation_benchmark import LENGTHS, ask_server, measure_conversation
 from .gateway_aliases import instance_gateway_alias
 from .gateway_client_auth import UNCOUNTED, gateway_api_key, gateway_auth_headers
@@ -35,6 +35,7 @@ from .security_utils import (
     validate_outbound_http_host,
 )
 from .skills import context_tokens
+from .specialized_models import SpecializedModel, find_specialized
 
 LLMBENCH_SCRIPT = Path(__file__).resolve().parent / "vendor" / "llmbench.py"
 BENCHMARK_TIMEOUT_SECONDS = 3600
@@ -123,6 +124,9 @@ def _build_command(run: BenchmarkRun, output_path: Path) -> list[str]:
     # One option with every value: when repeated, only the last one counts.
     cmd.extend(["--concurrency", *(str(level) for level in params.get("concurrency", [1, 4]))])
     cmd.extend(["--categories", *params.get("categories", ["medium"])])
+
+    if keeps_reasoning(run):
+        cmd.append("--keep-reasoning")
 
     if run.model_id:
         cmd.extend(["--model", validated_subprocess_model_reference(run.model_id)])
@@ -408,6 +412,26 @@ def resolve_benchmark_model_id(
     )
 
 
+def _specialized_to_test(
+    instance: InferenceInstance | None, model_id: str, chosen: str,
+) -> SpecializedModel | None:
+    """The specialized model that the test asks for, written or chosen.
+
+    Raises:
+        ValueError: the chosen one does not exist.
+    """
+    if instance is None:
+        return None
+    if model_id.strip():
+        return find_specialized(instance.server_config, model_id)
+    if not chosen.strip():
+        return None
+    special = find_specialized(instance.server_config, chosen)
+    if special is None:
+        raise ValueError(f"{instance.model_name} has no specialized model named '{chosen.strip()}'.")
+    return special
+
+
 def _start_benchmark_thread(run: BenchmarkRun) -> None:
     if run.benchmark_kind == "QUALITY":
         target = _quality_thread
@@ -429,7 +453,9 @@ def start_benchmark(
     params: dict[str, Any],
     *,
     benchmark_kind: str = "PERF",
+    specialized: str = "",
 ) -> BenchmarkRun:
+    """``specialized``: test this other name of the instance. A written ``model_id`` wins."""
     if benchmark_kind not in VALID_BENCHMARK_KINDS:
         raise ValueError("Invalid benchmark kind.")
 
@@ -451,11 +477,15 @@ def start_benchmark(
             instance.server_config or {},
         )
     endpoint_url = f"http://{resolved_host}:{resolved_port}"
+    special = _specialized_to_test(instance, model_id, specialized)
+    if special is not None:
+        # Kept with the run: the name can change or disappear later.
+        full_params["specialized"] = {"name": special.name, "reasoning": special.reasoning}
     resolved_model_id = resolve_benchmark_model_id(
         resolved_host,
         resolved_port,
         instance,
-        model_id,
+        special.name if special else model_id,
     )
 
     run = BenchmarkRun.objects.create(
@@ -506,7 +536,8 @@ def parse_benchmark_form(data: dict[str, str]) -> dict[str, Any]:
     endpoint_host = data.get("endpoint_host", "localhost").strip()
     _validate_endpoint_target(target_type, endpoint_host)
 
-    instance_id_raw = data.get("instance_id", "").strip()
+    # "12" is a model, "12:support" one of its specialized models.
+    instance_id_raw, _, specialized = data.get("instance_id", "").strip().partition(":")
     instance_id = int(instance_id_raw) if instance_id_raw else None
 
     port_raw = data.get("endpoint_port", "").strip()
@@ -530,6 +561,7 @@ def parse_benchmark_form(data: dict[str, str]) -> dict[str, Any]:
         "target_type": target_type,
         "benchmark_kind": "PERF" if is_conversation else benchmark_kind,
         "instance_id": instance_id,
+        "specialized": specialized,
         "host": endpoint_host,
         "port": port,
         "model_id": data.get("model_id", "").strip(),
