@@ -66,7 +66,8 @@
         }
         for (const field of FIELDS) box.querySelector(`[name=${field}]`).value = item[field] ?? '';
         box.querySelector('[name=summarize]').checked = item.summarize === true;
-        box.querySelector('details').open = ['temperature', 'max_tokens', 'reasoning', 'summarize'].some((field) => item[field] != null);
+        box.querySelector('[name=knows_date]').checked = item.knows_date === true;
+        box.querySelector('details').open = ['temperature', 'max_tokens', 'reasoning', 'summarize', 'knows_date'].some((field) => item[field] != null);
         // The summaries need the files of the model.
         box.querySelector('[data-only-here]').hidden = isElsewhere;
         addChoices(box, 'skill', known.skills, item.skills);
@@ -87,6 +88,7 @@
     const read = (box) => ({
         ...Object.fromEntries(FIELDS.map((field) => [field, box.querySelector(`[name=${field}]`).value])),
         summarize: box.querySelector('[name=summarize]').checked,
+        knows_date: box.querySelector('[name=knows_date]').checked,
         skills: allChosen(box, 'skill'),
         servers: allChosen(box, 'server'),
         can_change: box.querySelector('[name=can_change]').checked,

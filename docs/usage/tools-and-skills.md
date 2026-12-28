@@ -4,10 +4,29 @@
 
 | | What it gives to a model |
 | --- | --- |
-| **Tools** | Ways to act: read a file, search a site, add an event. They come from MCP servers |
+| **Tools** | Ways to act: read a file, search a site, add an event. They come from Nadir itself, or from MCP servers |
 | **Skills** | Instructions, to do a task your way |
 
 Both serve in the [Playground](playground.md), and for the apps that use the API with a [specialized model](specialized-models.md).
+
+## Basic tools
+
+A model guesses badly at some simple things: which day it is, a date in 30 working days, an exact calculation, the number of words of a text. Nadir has five small tools for that. They run on the Mac, without the internet, and change nothing. There is nothing to install.
+
+| Tool | What it gives |
+| --- | --- |
+| `now` | The date, the day, the time and the week, here or in another time zone |
+| `date_add` | The date some days, weeks, months, years or working days after or before another one |
+| `date_between` | The time between two dates, with the working days |
+| `calculate` | An exact result: `0.1 + 0.2` is `0.3`. It says when a result is rounded |
+| `count_text` | The words, characters, lines and paragraphs of a text, and how many times a word or a letter is there |
+
+Tick **basic-tools** in the options of the [Playground](playground.md#tools), or in a [specialized model](specialized-models.md#add-tools) for your apps. No model has them at first.
+
+- They take about 450 to 700 tokens in each message, depending on the model.
+- The model decides when to use them: a small one can forget, and guess. If it does, write in its instructions: "Use your tools for any calculation or date."
+- Working days are Monday to Friday. The public holidays are not removed.
+- To give only the date, without a tool, use [Give it the date](specialized-models.md#give-the-date).
 
 ## Tools
 

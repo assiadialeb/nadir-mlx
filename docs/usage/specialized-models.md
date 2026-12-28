@@ -24,7 +24,7 @@ With a specialized model, you write the instructions once, in Nadir. An app only
 1. Open **Models** and select a chat model (Text or Vision).
 2. Click **Specialized models…**, then **Add a Specialized Model**.
 3. Give a name without spaces. It is what your apps send as the model name, so it must not be used by another model.
-4. Write the instructions. Under **Settings**, you can also choose the temperature, the longest answer, the reasoning, and whether Nadir [summarizes long conversations](nadir-gateway.md#long-conversations).
+4. Write the instructions. Under **Settings**, you can also choose the temperature, the longest answer, the reasoning, whether Nadir [summarizes long conversations](nadir-gateway.md#long-conversations), and whether it [gives the date](#give-the-date).
 5. **Save**. The next request uses it: the model does not restart.
 
 A name needs instructions, a skill, a server of tools or at least one setting. A model can have 20 specialized models.
@@ -41,13 +41,21 @@ Under the instructions, tick the [skills](tools-and-skills.md#skills) that this 
 
 The original name of the model has no skill. To give some to all your apps, create a specialized model and use its name.
 
+## Give the date
+
+A model does not know which day it is. Under **Settings**, turn on **Give it the date**: Nadir adds a line to the instructions of each request, such as "Today is Monday 28 December 2026 (Europe/Paris)."
+
+- It works with every model that chats, even one that cannot use tools.
+- The date and the time zone are those of the Mac that receives the request.
+- The line does not hold the hour: it changes once a day, so the model does not have to read a long conversation again. For the hour, tick the [basic tools](tools-and-skills.md#basic-tools).
+
 ## Add tools
 
-A name can also act: read your notes, search a site, add an event. Under **Tools**, tick the [MCP servers](tools-and-skills.md#tools) that it can use. This part shows when the model can use tools and a server is ready. Only an administrator can change it.
+A name can also act: read your notes, search a site, add an event. Under **Tools**, tick the [basic tools](tools-and-skills.md#basic-tools) and the [MCP servers](tools-and-skills.md#tools) that it can use. This part shows when the model can use tools. Only an administrator can change it.
 
 The app has nothing to do: it asks a question, Nadir runs the tools that the model chooses, and the app gets the answer.
 
-- **Only the tools allowed on the Tools page** can serve. Those of Nadir itself never do.
+- **Only the tools allowed on the Tools page** can serve, with the basic tools. Those that manage Nadir never do.
 - **Those that can change something are off.** Nobody can approve an action during a request. To accept them for this name, turn on **Let it change things without asking**: the window gives the list.
 - **For one question**: 10 actions and about 5 minutes at most, and 20,000 characters of each result. The model then answers with what it has.
 - **An app that has its own tools** keeps them. When it uses the same name for a tool, its own is used. When it chooses a tool itself, or none, those of Nadir do not serve.
@@ -59,7 +67,7 @@ The app has nothing to do: it asks a question, Nadir runs the tools that the mod
 **Activity** shows each action to the administrators: who asked, which tool, how long and whether it worked. It keeps the last 1,000, never what was sent or received.
 
 !!! warning "Everybody who uses this name acts with your accounts"
-    A server only knows Nadir, not the person who asks. All those who can use this name can read what its tools read. A text that a tool gives can also try to command the model. Prefer tools that only read, and accounts with few rights.
+    The basic tools use no account. An added server only knows Nadir, not the person who asks. All those who can use this name can read what its tools read. A text that a tool gives can also try to command the model. Prefer tools that only read, and accounts with few rights.
 
 ## Three examples
 

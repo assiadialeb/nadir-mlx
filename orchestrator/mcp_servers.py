@@ -30,6 +30,8 @@ from orchestrator import mcp_link, mcp_sign_in, secret_store
 from orchestrator.mcp_sign_in import Access
 
 LONGEST_NAME = 24
+# The small tools of Nadir itself: see ``basic_tools`` (MLX-273).
+BASIC_TOOLS = "basic-tools"
 _LONGEST_FIELD = 2000
 # What the Keychain takes in one line.
 _LONGEST_KEYS = 1500
@@ -142,7 +144,7 @@ def program_server(name: str, command: str) -> Server:
 def _checked_name(name: str) -> str:
     if len(name) > LONGEST_NAME or not _NAME.fullmatch(name):
         raise ServerError(f"Choose a name of up to {LONGEST_NAME} letters, digits and hyphens.")
-    if name == "nadir":
+    if name in ("nadir", BASIC_TOOLS):
         raise ServerError("This name is that of the tools of Nadir. Choose another one.")
     return name
 

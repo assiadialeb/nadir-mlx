@@ -14,6 +14,7 @@ from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_POST
 
 from . import mcp_sign_in
+from .basic_tools import BASIC
 from .mcp_servers import (
     LONGEST_NAME,
     AsksToSignIn,
@@ -45,6 +46,8 @@ def _page(request: HttpRequest, form: dict[str, Any], *, status: int = 200) -> H
             messages.success(request, f"{name} is connected. Choose the tools that a model can use.")
     return render(request, "orchestrator/mcp_servers.html", {
         "servers": [(server, models_with(server.name, "servers")) for server in all_servers()],
+        "basic": BASIC,
+        "basic_used_by": models_with(BASIC.name, "servers"),
         "sign_ins": mcp_sign_in.waiting(),
         "return_address": _return_address(request),
         "shown": request.GET.get("show", ""),

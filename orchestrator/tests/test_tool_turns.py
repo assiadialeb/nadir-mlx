@@ -139,7 +139,9 @@ def test_the_administrator_chooses_the_servers(boss, server, tools, monkeypatch)
     path = f"/models/{server.pk}/specialized/"
     assert boss.get(path).json()["servers"] == []  # This model was not taught to use tools.
     monkeypatch.setattr(playground_tools, "uses_tools", lambda _instance: True)
-    assert boss.get(path).json()["servers"] == [{"name": "notes", "tools": 2, "changes": ["write"]}]
+    assert boss.get(path).json()["servers"] == [
+        {"name": "basic-tools", "tools": 5, "changes": []}, {"name": "notes", "tools": 2, "changes": ["write"]},
+    ]
     assert save(boss, server, [{"name": "a", "servers": ["notes"], "can_change": True}, {"name": "b", "servers": ["notes"]}]).json() == {}
     server.refresh_from_db()
     assert server.server_config["specialized"] == [

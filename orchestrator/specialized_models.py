@@ -10,6 +10,8 @@ import re
 from dataclasses import asdict, dataclass, fields
 from typing import Any
 
+from django.utils import timezone
+
 from orchestrator.gateway_aliases import normalize_gateway_alias, validate_gateway_alias_format
 from orchestrator.protection import checked_names
 from orchestrator.skills import text_of_skills_on
@@ -44,13 +46,25 @@ class SpecializedModel:
     servers: tuple[str, ...] = ()
     # The administrator accepts that their tools change something without a question.
     can_change: bool = False
+    # The instructions say which day it is (MLX-273).
+    knows_date: bool = False
 
     @property
     def instructions(self) -> str:
-        """What this name adds to each request. The skills are read now: a change of a skill needs no restart."""
+        """What this name adds to each request. The skills are read now: a change of a skill needs no restart.
+
+        The date comes last: when it changes, the model only reads again what follows.
+        """
         return "\n\n".join(filter(None, [
             self.system_prompt, text_of_skills_on(self.skills), _ABOUT_TOOLS if self.servers else "",
+            _today() if self.knows_date else "",
         ]))
+
+
+def _today() -> str:
+    """Without the hour: a model that reads its instructions again answers later."""
+    now = timezone.localtime()
+    return f"Today is {now:%A} {now.day} {now:%B %Y} ({timezone.get_default_timezone_name()})."
 
 
 # A Mac with a newer version of Nadir can say more.
@@ -117,6 +131,7 @@ def _checked(item: dict[str, Any]) -> SpecializedModel:
         skills=_names(item.get("skills") or [], f"{name}: the skills"),
         servers=servers,
         can_change=bool(servers) and item.get("can_change") is True,
+        knows_date=item.get("knows_date") is True,
     )
     if model == SpecializedModel(name=name):
         raise ValueError(f"{name}: write its instructions, choose a skill, or choose a setting.")
