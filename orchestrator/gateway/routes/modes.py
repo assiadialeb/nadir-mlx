@@ -5,8 +5,8 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
+from orchestrator.gateway.answer_cost import with_cost
 from orchestrator.gateway.auth import identify_caller
-
 from orchestrator.gateway.router import GatewayRouteError
 from orchestrator.gateway.routes.common import parse_json_body, route_error_response
 from orchestrator.gateway.services.mode_proxy import (
@@ -36,7 +36,7 @@ async def _handle_json_route(request: Request, handler):
 
 @router.post("/v1/embeddings")
 async def embeddings(request: Request):
-    return await _handle_json_route(request, proxy_embeddings)
+    return await _handle_json_route(request, lambda body, headers: with_cost(proxy_embeddings(body, headers)))
 
 
 @router.post("/v1/rerank")

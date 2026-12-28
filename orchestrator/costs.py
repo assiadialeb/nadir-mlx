@@ -6,7 +6,7 @@ added up as whole numbers for each price, then multiplied: nothing is rounded be
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -14,7 +14,7 @@ from typing import Any
 from django.db import transaction
 
 from orchestrator.gateway_aliases import instance_gateway_aliases
-from orchestrator.models import Currency, InferenceInstance, ModelPrice
+from orchestrator.models import Currency, InferenceInstance, ModelPrice, UsageLine
 from orchestrator.people import note
 
 CURRENCIES = {
@@ -61,6 +61,37 @@ def cost_of(price: ModelPrice | None, amounts: Mapping[str, int]) -> Decimal:
         (tokens + amounts["characters"] * (price.characters or FREE)) / _MILLION
         + amounts["images"] * (price.image or FREE) + amounts["milliseconds"] * (price.hour or FREE) / _HOUR
     )
+
+
+def cost_of_lines(lines: Sequence[UsageLine]) -> Decimal | None:
+    """What a request cost, with all its lines. None without a price: zero would say that it is free."""
+    prices = ModelPrice.objects.in_bulk([line.price for line in lines if line.price is not None])
+    if not prices:
+        return None
+    return sum((cost_of(prices.get(line.price), vars(line)) for line in lines), FREE)
+
+
+def prices_for_apps() -> dict[str, dict[str, str]]:
+    """The price of one token for each name that has a price, in lower case, in the format of OpenRouter (MLX-272).
+
+    That format has no currency: here it is given. An empty price is free, as in the costs.
+    """
+    numbers = prices_in_use()
+    if not numbers:
+        return {}
+    prices, code = ModelPrice.objects.in_bulk(set(numbers.values())), currency()
+    return {
+        name: {
+            "currency": code, "prompt": _for_one(prices[number].read), "completion": _for_one(prices[number].written),
+            "input_cache_read": _for_one(prices[number].cached),
+        }
+        for name, number in numbers.items()
+    }
+
+
+def _for_one(price: Decimal | None) -> str:
+    # In full, never as 3E-7. A text keeps every decimal.
+    return f"{((price or FREE) / _MILLION).normalize():f}"
 
 
 def currency() -> str:

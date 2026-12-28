@@ -41,6 +41,12 @@ def follow_usage() -> list[UsageLine]:
     return lines
 
 
+def lines_of_the_request() -> list[UsageLine]:
+    """The list that the monitoring tools follow, or a new one when no tool does."""
+    lines = _followed.get()
+    return follow_usage() if lines is None else lines
+
+
 class Meter:
     """One request to an engine. ``close`` gives its line to the register."""
 

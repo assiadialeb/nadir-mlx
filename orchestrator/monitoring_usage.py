@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 
 from orchestrator import costs
-from orchestrator.models import ModelPrice, UsageLine
+from orchestrator.models import UsageLine
 from orchestrator.monitoring import NAMES
 from orchestrator.otlp import Value
 from orchestrator.usage import AMOUNTS
@@ -43,13 +43,8 @@ def usage_attributes(lines: Sequence[UsageLine]) -> dict[str, Value]:
 
 def _cost(lines: Sequence[UsageLine]) -> dict[str, Value]:
     """Nothing without a price: zero would say that it is free."""
-    prices = ModelPrice.objects.in_bulk([line.price for line in lines if line.price is not None])
-    if not prices:
-        return {}
-    total = sum(
-        (costs.cost_of(prices.get(line.price), {name: getattr(line, name) for name in AMOUNTS}) for line in lines), costs.FREE,
-    )
-    return {COST: float(total), CURRENCY: costs.currency()}
+    total = costs.cost_of_lines(lines)
+    return {} if total is None else {COST: float(total), CURRENCY: costs.currency()}
 
 
 def allowed(usage: Mapping[str, Value], who: str) -> Mapping[str, Value]:
