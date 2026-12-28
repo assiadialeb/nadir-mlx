@@ -42,7 +42,7 @@
                 <fieldset class="flex flex-wrap gap-x-4 gap-y-2 w-full" id="chat-tools">
                     <legend class="sr-only">Tools</legend>
                     <label class="flex items-center gap-2"><input type="checkbox" value="nadir">Nadir</label>
-                    {% for server in servers %}<label class="flex items-center gap-2" title="{{ server.shown|default:'The date, a calculator and a text counter' }}"><input type="checkbox" value="{{ server.name }}">{{ server.name }}</label>
+                    {% for server in servers %}<label class="flex items-center gap-2" title="{{ server.shown|default:'The date, a calculator, a text counter, and what the model used and cost' }}"><input type="checkbox" value="{{ server.name }}">{{ server.name }}</label>
                     {% endfor %}</fieldset>
             </div>
             {% endif %}

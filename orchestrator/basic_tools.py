@@ -1,4 +1,4 @@
-"""Small tools that Nadir has itself: the date, a calculator, a text counter (MLX-273).
+"""Small tools that Nadir has itself: the date, a calculator, a text counter (MLX-273), the cost (MLX-274).
 
 They are chosen as an MCP server is, under the name ``basic-tools``. They run in Nadir, without the
 network, and only read. A model reads their descriptions with each message: keep them few and short.
@@ -11,7 +11,7 @@ import re
 import unicodedata
 from calendar import monthrange
 from collections.abc import Callable
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
@@ -21,12 +21,14 @@ from pydantic import ValidationError, validate_call
 
 from orchestrator.exact_math import calculate as exact_result
 from orchestrator.mcp_servers import BASIC_TOOLS, Server
+from orchestrator.own_usage import Asker, usage_since
 
 _WORKING_DAYS = "Working days are Monday to Friday. Public holidays are not removed."
 _LARGEST_AMOUNT = 1_000_000
 _WORD = re.compile(r"\w+(?:['’-]\w+)*")
 _BLANK_LINES = re.compile(r"\n\s*\n")
 _NOT_A_DATE = "Write a date as 2026-12-31, or today."
+_NOT_A_MOMENT = "Write the moment as 2026-12-31T14:30, as 14:30 for today, or today."
 _OUT_OF_CALENDAR = "This date is out of the calendar: years go from 1 to 9999."
 
 
@@ -141,6 +143,39 @@ def _count_text(text: str, find: str | None = None) -> dict[str, Any]:
     return counted
 
 
+# --- What the asker used ---
+
+
+def _usage(asker: Asker, /, since: str = "today") -> dict[str, Any]:
+    start = _moment(since)
+    if start > timezone.now():
+        raise _CannotDo("This moment is in the future. Give the time when the work started.")
+    told = usage_since(asker, start)
+    notes = ["These numbers are complete: answer with them. Nadir has no separate cost for each answer, do not look for it."]
+    if "since_this_question" in told:
+        notes.append("since_this_question is not in the totals, and grows until the end of your answer.")
+    if "without_a_price" in told:
+        notes.append("Some models have no price in Nadir: their cost is not known, it is not zero.")
+    return {"note": " ".join(notes), "since": timezone.localtime(start).isoformat(timespec="minutes"), **told}
+
+
+def _moment(text: str) -> datetime:
+    """In the time zone of the Mac, unless the text has its own."""
+    text = text.strip()
+    today = timezone.localdate()
+    try:
+        if text.lower() == "today":
+            moment = datetime.combine(today, time())
+        elif len(text) <= len("23:59:59") and ":" in text:
+            moment = datetime.combine(today, time.fromisoformat(text))
+        else:
+            moment = datetime.fromisoformat(text)
+        # The register is in UTC: near the year 1, a moment can have none.
+        return (moment if moment.tzinfo else timezone.make_aware(moment)).astimezone(UTC)
+    except (ValueError, OverflowError):
+        raise _CannotDo(_NOT_A_MOMENT) from None
+
+
 # --- What a model sees ---
 
 
@@ -157,7 +192,13 @@ _TEXT = {"type": "string"}
 _DATE = {"type": "string", "description": "YYYY-MM-DD, or today"}
 _RUN: dict[str, Callable[..., dict[str, Any]]] = {
     "now": _now, "date_add": _date_add, "date_between": _date_between, "calculate": _calculate, "count_text": _count_text,
+    "usage": _usage,
 }
+# Asked more often without another action, a model goes round in circles: it looks for a detail that is not there.
+MOST_USAGE_IN_A_ROW = 3
+ENOUGH_USAGE = "You already have the numbers of usage, and they are right. Answer the user now, with the first ones you received."
+# They receive the asker from Nadir, never from the model.
+_ABOUT_THE_ASKER = frozenset({"usage"})
 BASIC = Server(
     BASIC_TOOLS,
     trusts_reads=True,
@@ -182,17 +223,23 @@ BASIC = Server(
         _tool("count_text", "Counts the words, characters, lines and paragraphs of a text, and how many times it holds a word or a letter.", {
             "text": _TEXT, "find": {"type": "string", "description": "What to count in the text"},
         }, optional=("find",)),
+        _tool("usage", "What you really used and cost since a moment: requests, tokens, money. Never guess them.", {
+            "since": {
+                "type": "string",
+                "description": "YYYY-MM-DDTHH:MM, HH:MM or today (default). For a conversation: the time of its first message",
+            },
+        }, optional=("since",)),
     ),
 )
 _CHECKED = {name: validate_call(function) for name, function in _RUN.items()}
 
 
-def run_basic_tool(name: str, values: dict[str, Any]) -> tuple[str, bool]:
+def run_basic_tool(name: str, values: dict[str, Any], asker: Asker) -> tuple[str, bool]:
     """What a tool gave, and whether it failed. The reason is for the model, that can try again."""
     # Many models write null for what they leave out.
     values = {key: value for key, value in values.items() if value is not None}
     try:
-        result = _CHECKED[name](**values)
+        result = _CHECKED[name](*([asker] if name in _ABOUT_THE_ASKER else []), **values)
     except ValidationError as error:
         # Without the values: a text can be long.
         reasons = [f"{'.'.join(map(str, problem['loc']))}: {problem['msg']}" for problem in error.errors(include_url=False)]

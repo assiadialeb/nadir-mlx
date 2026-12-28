@@ -342,6 +342,8 @@ class _Measure:
         tokens = usage.get("completion_tokens")
         cached = (usage.get("prompt_tokens_details") or {}).get("cached_tokens")
         summary = {"tokens": tokens, "prompt_tokens": usage.get("prompt_tokens"), "reused_tokens": cached}
+        # Only there when the model has a price.
+        summary |= {"cost": usage.get("cost"), "currency": usage.get("currency")}
         if self.first_at is not None and self.last_at is not None:
             summary["first_token_ms"] = round((self.first_at - self.asked_at) * 1000)
             writing = self.last_at - self.first_at
