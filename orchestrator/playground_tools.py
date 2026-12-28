@@ -159,33 +159,42 @@ def described(tools: dict[str, Usable]) -> list[dict[str, Any]]:
     ]
 
 
+class _ToolsToStop:
+    """What the model did since the last message of the user."""
+
+    def __init__(self) -> None:
+        self._failures: dict[str, int] = {}
+        self._usage_in_a_row = 0
+
+    def note(self, result: dict[str, Any]) -> str:
+        """Takes one result into account. Gives what the model must be told with it, often nothing."""
+        name = str(result.get("name"))
+        self._failures[name] = self._failures.get(name, 0) + 1 if result.get("failed") is True else 0
+        self._usage_in_a_row = self._usage_in_a_row + 1 if name == USAGE else 0
+        if self._failures[name] == MOST_FAILURES:
+            return _GIVE_UP
+        return f"\n\nNadir: {ENOUGH_USAGE}" if self._usage_in_a_row == MOST_USAGE_IN_A_ROW else ""
+
+    def off(self) -> set[str]:
+        failing = {name for name, count in self._failures.items() if count >= MOST_FAILURES}
+        return failing | ({USAGE} if self._usage_in_a_row >= MOST_USAGE_IN_A_ROW else set())
+
+
 def after_failures(items: list[Any]) -> tuple[list[Any], set[str]]:
     """The conversation, where the model is told to give up a tool that keeps failing, and the tools that are off now.
 
     ``usage`` is off too when it is asked again and again (MLX-274).
-
     The words stay in the later requests: the model does not have to read the conversation again.
     """
     told: list[Any] = []
-    failures: dict[str, int] = {}
-    usage_in_a_row = 0
+    tools = _ToolsToStop()
     for item in items:
         role = item.get("role") if isinstance(item, dict) else None
         if role == "user" and not item.get("goes_on"):
-            failures, usage_in_a_row = {}, 0
-        elif role == "tool":
-            name = str(item.get("name"))
-            failures[name] = failures.get(name, 0) + 1 if item.get("failed") is True else 0
-            if failures[name] == MOST_FAILURES:
-                told.append({**item, "text": f"{item.get('text') or ''}{_GIVE_UP}"})
-                continue
-            usage_in_a_row = usage_in_a_row + 1 if name == USAGE else 0
-            if usage_in_a_row == MOST_USAGE_IN_A_ROW:
-                told.append({**item, "text": f"{item.get('text') or ''}\n\nNadir: {ENOUGH_USAGE}"})
-                continue
-        told.append(item)
-    off = {name for name, count in failures.items() if count >= MOST_FAILURES}
-    return told, off | ({USAGE} if usage_in_a_row >= MOST_USAGE_IN_A_ROW else set())
+            tools = _ToolsToStop()
+        words = tools.note(item) if role == "tool" else ""
+        told.append({**item, "text": f"{item.get('text') or ''}{words}"} if words else item)
+    return told, tools.off()
 
 
 def tools_notice(instance: InferenceInstance, servers: list[str]) -> str:
