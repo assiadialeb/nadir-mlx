@@ -6,6 +6,7 @@ import time
 from dataclasses import replace
 from typing import Any
 
+from orchestrator import costs
 from orchestrator.answer_defaults import CHAT_MODES
 from orchestrator.gateway.caller import check_may_use, current_caller, unknown_model
 from orchestrator.gateway.identity import Identity, identity_of
@@ -224,7 +225,9 @@ def _append_model_entry(
     created_at: int,
     checks: dict[str, dict[str, Any]],
     status: str,
+    prices: dict[str, dict[str, str]],
 ) -> None:
+    has_tokens = instance.launch_mode in CHAT_MODES
     metadata = _nadir_model_metadata(instance, checks, status)
     for alias in instance_gateway_aliases(instance):
         alias_key = alias.casefold()
@@ -238,6 +241,7 @@ def _append_model_entry(
                 "created": created_at,
                 "owned_by": "nadir",
                 "metadata": metadata,
+                **({"pricing": prices[alias_key]} if has_tokens and alias_key in prices else {}),
             }
         )
 
@@ -261,10 +265,10 @@ def build_route_snapshot_from_db() -> RouteCacheSnapshot:
         _record_alias_status(alias_status, instance)
         _register_running_aliases(running_targets, instance)
 
-    checks, on_helpers = read_checks(), _ready_on_helpers()
+    checks, on_helpers, prices = read_checks(), _ready_on_helpers(), costs.prices_for_apps()
     for instance in sorted(instances, key=lambda row: row.model_name):
         status = "RUNNING" if instance.pk in on_helpers else "STOPPED" if instance.mac_id else instance.status
-        _append_model_entry(model_entries, seen_model_aliases, instance, created_at, checks, status)
+        _append_model_entry(model_entries, seen_model_aliases, instance, created_at, checks, status, prices)
 
     return RouteCacheSnapshot(
         built_at=time.monotonic(),

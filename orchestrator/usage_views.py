@@ -14,6 +14,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
 from . import budgets, costs, people, usage, usage_chart, usage_report
+from .gateway.route_cache import clear_gateway_route_cache
 from .models import PeopleGroup, Person
 from .settings_views import staff_only
 from .usage_periods import PERIODS, Period, read_period, steps_of
@@ -162,6 +163,7 @@ def save_prices_view(request: HttpRequest) -> HttpResponse:
     except ValueError as error:
         messages.error(request, f"Nothing was changed. {error}")
     else:
+        clear_gateway_route_cache()  # The list of the models gives their prices.
         messages.success(request, "Saved. The next requests use these prices." if changed else "No price changed.")
     return redirect("prices")
 
@@ -174,5 +176,6 @@ def choose_currency_view(request: HttpRequest) -> HttpResponse:
     except ValueError as error:
         messages.error(request, f"Nothing was changed. {error}")
     else:
+        clear_gateway_route_cache()
         messages.success(request, "Currency saved. No amount was converted.")
     return redirect("prices")

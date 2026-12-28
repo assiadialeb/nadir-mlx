@@ -14,6 +14,7 @@ Last updated: December 2026 — no part of an Anthropic or Responses request is 
 | Alias → RUNNING instance routing | ✅ |
 | Aggregated `GET /v1/models` | ✅ |
 | `GET /v1/models/{id}` | ✅ |
+| Price of the models and cost of each answer | ✅ `pricing` in `/v1/models`, `usage.cost` on the OpenAI APIs: [Prices and budgets](prices-and-budgets.md) |
 | In-memory alias cache (avoid DB on every hit) | ✅ (`NADIR_GATEWAY_ROUTE_CACHE_TTL_SECONDS`, default 20s) |
 | Wake / idle stop for instances | ✅ [runbook](instance-lifecycle.md) |
 | Activity heartbeat + LRU eviction grace | ✅ mid-request `last_used_at` (~15s); grace ≥ `2 ×` heartbeat |
