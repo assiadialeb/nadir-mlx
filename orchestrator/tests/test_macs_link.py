@@ -10,8 +10,10 @@ import secrets
 import socket
 import ssl
 import stat
+import sys
 import threading
 import time
+import traceback
 from types import SimpleNamespace
 
 import httpx
@@ -227,8 +229,9 @@ def door(on, settings, monkeypatch):
     door.seen = MacLink(role=MacLink.HELPER, name="Laptop", address="127.0.0.1", port=door.port, certificate=laptop)
     yield door
     loop.call_soon_threadsafe(task.cancel)
-    thread.join(5)
-    assert not thread.is_alive()
+    # It takes less than a second. The CI can stop for much longer: 5 seconds were not enough.
+    thread.join(30)
+    assert not thread.is_alive(), "".join(traceback.format_stack(sys._current_frames()[thread.ident]))
     assert not is_open(door.port)
     loop.close()
 
