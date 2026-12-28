@@ -12,11 +12,9 @@ spectra:
   ci_gate_name: "Spectra — Quality Gate"
   base_branch: main
 
-reportportal:
-  project: nadir-mlx
-  # Fixed launch name per CI event (MLX-135, orchestrator/rp_marks.py).
-  # Find the launch for a commit by its `commit` attribute, not by name.
-  launch_names: [pull request, merge, commit, tag, release, manual]
+qa:
+  # The CI sends the tests of each pull request to Spectra (MLX-271); read them by commit.
+  test_suites: [full]
 
 ci:
   base_branch: main
@@ -36,7 +34,8 @@ local_gate:
 thresholds:
   new_findings_max_severity: MEDIUM
   new_secrets: 0
-  reportportal_max_failed: 0
+  qa_max_failed: 0
+  qa_max_to_investigate: 0
 
 risk_paths:
   high:

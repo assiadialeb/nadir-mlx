@@ -1,58 +1,62 @@
-# .vela/loop.yaml — per-repo configuration for the vela-vibe-loop skill.
-# Copy to <repo>/.vela/loop.yaml. Ids must be verified, never guessed.
-# Never store tokens, passwords, or API keys in this file.
+# .vela/loop.yaml — per-repository configuration of the vela-vibe-loop skill.
+# Copy to <repo>/.vela/loop.yaml and replace every placeholder.
+# Ids must be verified with the Gravity and Spectra list tools, never guessed.
+# Never store tokens, passwords or API keys in this file.
 
 gravity:
-  project_code: SPCTR        # GP | GRVT | MLX | SPCTR | VLSK
-  project_id: 2
+  project_code: ABC          # ticket keys look like ABC-123
+  project_id: 0              # gravity_projects_list
   states: { start: in-progress, handoff: test }   # agents never set "done"
 
 spectra:
-  project_id: 2              # manual-audit project (MCP) — never guess by name
-  ci_gate_name: "Spectra — Quality Gate"   # PR comment/check of the CI module
+  project_id: 0              # spectra_list_projects — several projects can share a name
+  ci_repository_id: 0        # spectra_list_project_ci_repositories: the scans of each push / pull request
+  ci_gate_name: "Spectra — Quality Gate"           # check / comment posted on the pull request
   base_branch: main
 
-sonar:
-  project_key: spectra
-  pr_analysis: true          # query PR gates with pullRequest=<n>
-
-reportportal:
-  project: spectra
-  launch_name: spectra-ci
+qa:
+  # Where the end-to-end journeys of the product live (AC that need a journey).
+  repository: ""             # e.g. my-org/my-app-qa: the QA repository Spectra generated; empty = none
+  e2e_dir: ""                # used when there is no QA repository, e.g. tests/e2e
+  # Suites whose results the CI sends to Spectra for each pull request: full, e2e. Empty = none: the CI's own report is
+  # the evidence. Check first that Spectra has runs: spectra_list_qa_test_runs(project_id).
+  test_suites: []            # e.g. [full]
+  # The marker of a criterion in the tests, e.g. @pytest.mark.ac("ABC-123:AC2") or marks('ABC-123', 'AC2').
 
 ci:
   base_branch: main
   poll_timeout_minutes: 30
 
 local_gate:
-  command: scripts/local_gate.sh      # path relative to the repo root
+  command: .cursor/skills/vela-vibe-loop/scripts/local_gate.sh   # or the repository's own gate
   test_command: "pytest -q --junitxml=.vela/junit.xml"
-  lint_command: "ruff check . && radon cc -n C -s app"   # complexity <= 15
-  opengrep_config: ".opengrep"        # local rules dir; avoid network registries
+  lint_command: ""           # empty = lint and complexity from the spectra-lint image (Docker)
 
-thresholds:                 # may be tightened, never loosened by an agent
+thresholds:                  # may be tightened, never loosened by an agent
   new_findings_max_severity: MEDIUM   # any new HIGH/CRITICAL blocks
   new_secrets: 0
-  sonar_gate: OK
-  sonar_new_coverage_min: 80
-  reportportal_max_failed: 0
+  qa_max_failed: 0
+  qa_max_to_investigate: 0
 
 risk_paths:
-  high:
-    - "app/auth/**"
-    - "app/crypto.py"
-    - "app/tenant.py"
-    - "app/sso.py"
-    - "app/licensing.py"
-    - "app/cloud/**"
-    - "infra/**"
-    - "infrastructure/**"
+  high:                      # adapt to the product: what needs a second human reviewer
+    - "**/auth/**"
     - "**/migrations/**"
     - "**/*.tf"
+    - "infra/**"
+
+# Optional extra gates — remove the sections you don't use.
+# ReportPortal: only for a team that still reads its results there; `qa.test_suites` replaces it.
+# reportportal:
+#   project: my-app
+#   launch_name: my-app-ci   # find the launch of a commit by its `commit` attribute
+# sonar:
+#   project_key: my_app
+#   pr_analysis: true        # read the pull request gate (pullRequest=<n>), never the branch's
 
 custom_gates: []
-# - name: example-nonreg
-#   command: "pytest tests/test_example.py -q"
-#   applies_to: ["app/example/**"]
+# - name: nonreg
+#   command: "pytest tests/nonreg -q"
+#   applies_to: ["src/billing/**"]
 
 max_iterations: 5

@@ -41,6 +41,15 @@ def attributes_from_item_marks(item: Any) -> list[tuple[str, str]]:
     return pairs
 
 
+def junit_properties(item: Any) -> list[tuple[str, str]]:
+    """What the JUnit report says of a pytest item (SPCTR-733): its marks, and the key ReportPortal gives it
+    (``tests/test_a.py:TestB.test_c``; a parametrized test keeps its pytest id, ReportPortal writes the values)."""
+    place, bracket, parameters = item.nodeid.partition("[")
+    path, _, test = place.partition("::")
+    return [*attributes_from_item_marks(item),
+            ("test_case_id", f"{path}:{test.replace('::', '.')}{bracket}{parameters}")]
+
+
 def build_ci_launch_attributes(
     *,
     event_name: str,
