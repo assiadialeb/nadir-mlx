@@ -100,6 +100,15 @@ def write_waiting_lines() -> None:
         _tell_the_administrator(0)
 
 
+def write_now() -> None:
+    """Before reading the register: its lines are up to date. A process without a line leaves the others alone."""
+    # The thread may be writing some at this moment.
+    with _register.writing:
+        has_some = bool(_register.waiting)
+    if has_some:
+        write_waiting_lines()
+
+
 def _next_lines() -> list[UsageLine]:
     with _register.lock:
         return [_register.waiting.popleft() for _ in range(min(_LINES_AT_ONCE, len(_register.waiting)))]

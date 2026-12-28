@@ -11,7 +11,7 @@ Both serve in the [Playground](playground.md), and for the apps that use the API
 
 ## Basic tools
 
-A model guesses badly at some simple things: which day it is, a date in 30 working days, an exact calculation, the number of words of a text. Nadir has five small tools for that. They run on the Mac, without the internet, and change nothing. There is nothing to install.
+A model guesses badly at some simple things: which day it is, a date in 30 working days, an exact calculation, the number of words of a text, its own cost. Nadir has six small tools for that. They run on the Mac, without the internet, and change nothing. There is nothing to install.
 
 | Tool | What it gives |
 | --- | --- |
@@ -20,13 +20,23 @@ A model guesses badly at some simple things: which day it is, a date in 30 worki
 | `date_between` | The time between two dates, with the working days |
 | `calculate` | An exact result: `0.1 + 0.2` is `0.3`. It says when a result is rounded |
 | `count_text` | The words, characters, lines and paragraphs of a text, and how many times a word or a letter is there |
+| `usage` | The requests, the tokens and the cost since a moment, for the API key that asks |
 
 Tick **basic-tools** in the options of the [Playground](playground.md#tools), or in a [specialized model](specialized-models.md#add-tools) for your apps. No model has them at first.
 
-- They take about 450 to 700 tokens in each message, depending on the model.
+- They take about 550 to 800 tokens in each message, depending on the model.
 - The model decides when to use them: a small one can forget, and guess. If it does, write in its instructions: "Use your tools for any calculation or date."
 - Working days are Monday to Friday. The public holidays are not removed.
 - To give only the date, without a tool, use [Give it the date](specialized-models.md#give-the-date).
+
+### What a model used and cost
+
+With `usage`, a model can answer "How much did these answers cost?", or an agent can write its cost in a ticket when its work is done. For example, in its instructions: "When you start, ask for the time with `now`. When you finish, ask for `usage` since that time, and write the tokens and the cost in the ticket."
+
+- **It counts the API key that asks**, and no other one. Two agents that share a key at the same time are counted together: [give a key to each agent](people-and-keys.md). In the Playground, it is what the administrator used, with the apps that have the key of the gateway.
+- **Who can ask the model can ask for this number.** Do not tick basic-tools for a name that serves the public, if the usage of its key is not public.
+- **What the question in progress uses is given apart**, under `since_this_question`: it still grows. There is no count for each conversation, nor for each answer: the model gives the time of the first message.
+- A model needs a [price](prices-and-budgets.md). Without one, the tool gives the tokens, and says that the cost is not known.
 
 ## Tools
 

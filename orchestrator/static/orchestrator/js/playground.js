@@ -455,6 +455,8 @@
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': page.querySelector('[name=csrfmiddlewaretoken]').value },
             body: JSON.stringify({
                 ...asked(turn.model), servers: turn.servers, name: call.name, arguments: call.arguments, agreed: call.asks,
+                // What the model used for this question is told apart from the rest.
+                asked_seconds_ago: (performance.now() - turn.askedAt) / 1000,
             }),
             signal,
         });
@@ -539,6 +541,7 @@
         const control = new AbortController();
         turn.model = model.value;
         turn.servers = servers();
+        turn.askedAt = performance.now();
         turn.name = model.selectedOptions[0]?.dataset.name ?? 'No model';
         turn.canSummarize = byId('chat-auto-summary').checked && !gaveUp;
         stopping = control;

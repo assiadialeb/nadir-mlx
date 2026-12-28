@@ -117,6 +117,7 @@ Only an administrator can use the tools, and only with a model that was taught t
 - **First token**: the wait before the first word, reasoning included.
 - **Tokens/s**: how fast the model writes. Not shown for an answer of a few words.
 - **Reused**: the part of the conversation that the model did not have to read again. Shown when the model reports it.
+- **Cost**: when the model has a [price](prices-and-budgets.md).
 
 ## Privacy
 

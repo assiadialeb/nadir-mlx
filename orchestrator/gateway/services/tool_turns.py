@@ -13,9 +13,11 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Any
 
 from asgiref.sync import sync_to_async
+from django.utils import timezone
 from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.responses import Response
 
+from orchestrator.basic_tools import ENOUGH_USAGE, MOST_USAGE_IN_A_ROW
 from orchestrator.gateway.caller import current_caller
 from orchestrator.gateway.protocol.chat_sse import ChatSseEvent, ToolCallAccumulator, parse_chat_sse_line
 from orchestrator.gateway.request_timing import get_active_collector, reset_request_timing
@@ -24,9 +26,11 @@ from orchestrator.gateway.services.chat_stop import first_choice, sse_data, sse_
 from orchestrator.gateway.services.chat_summary import error_line, signs_of_life
 from orchestrator.mcp_servers import only_reads
 from orchestrator.models import InferenceInstance
+from orchestrator.own_usage import Asker
 from orchestrator.playground_tools import (
     MOST_CALLS,
     NADIR,
+    USAGE,
     Usable,
     described,
     run_on_server,
@@ -96,6 +100,9 @@ class _Turns:
         self._model, self._asked, self._tools, self._ask = model, chat, tools, ask
         self._of_the_app = _names(chat.get("tools"))
         self._caller = current_caller()
+        # Before the first turn: its line belongs to this question.
+        self._asker = Asker(self._caller, timezone.now())
+        self._usage_in_a_row = 0
         self._actions, self._end = 0, time.monotonic() + MOST_SECONDS
         self.usage: dict[str, Any] = {}
         self._chunks: Any = None
@@ -135,9 +142,12 @@ class _Turns:
             return json.dumps({"error": f"There is no tool named {name[:80]}."}, ensure_ascii=False)
         if self._is_over:
             return json.dumps({"error": "Not done: too many actions for one question."})
+        self._usage_in_a_row = self._usage_in_a_row + 1 if name == USAGE else 0
+        if self._usage_in_a_row > MOST_USAGE_IN_A_ROW:
+            return json.dumps({"error": ENOUGH_USAGE})
         self._actions += 1
         started = time.monotonic()
-        result = run_on_server(usable, arguments)
+        result = run_on_server(usable, arguments, self._asker)
         note_action(self._caller, self._model, usable, time.monotonic() - started, has_failed="error" in result)
         return result["text"]
 

@@ -13,7 +13,9 @@ import pytest
 
 from orchestrator import basic_tools, mcp_servers, playground_tools, specialized_models
 from orchestrator.basic_tools import BASIC, run_basic_tool
+from orchestrator.gateway.caller import ADMINISTRATOR
 from orchestrator.models import ToolAction
+from orchestrator.own_usage import Asker
 from orchestrator.specialized_models import SpecializedModel, checked_specialized
 from orchestrator.tests.test_playground_tools import RUN, folder, free_memory, talker
 from orchestrator.tests.test_playground_tools import page as chief
@@ -41,13 +43,13 @@ def clock(monkeypatch, settings):
 
 
 def gives(name: str, **values: object) -> dict:
-    text, has_failed = run_basic_tool(name, values)
+    text, has_failed = run_basic_tool(name, values, Asker(ADMINISTRATOR))
     assert not has_failed, text
     return json.loads(text)
 
 
 def refuses(name: str, **values: object) -> str:
-    text, has_failed = run_basic_tool(name, values)
+    text, has_failed = run_basic_tool(name, values, Asker(ADMINISTRATOR))
     assert has_failed, text
     return text
 
@@ -233,11 +235,15 @@ def test_the_count_of_a_text() -> None:
 @pytest.mark.ac("MLX-273:AC9")
 def test_the_descriptions_say_what_the_tools_take() -> None:
     assert [tool.name for tool in BASIC.usable] == list(basic_tools._RUN)
-    assert BASIC.tokens < 500  # A model reads them with each message.
+    assert BASIC.tokens < 600  # A model reads them with each message.
     for tool in BASIC.tools:
         assert mcp_servers.only_reads(tool)
         assert not playground_tools.Usable(tool, BASIC).asks
-        parameters = inspect.signature(basic_tools._RUN[tool.name]).parameters
+        parameters = {
+            # What only Nadir gives, such as who asks, is not for the model.
+            name: one for name, one in inspect.signature(basic_tools._RUN[tool.name]).parameters.items()
+            if one.kind is not one.POSITIONAL_ONLY
+        }
         assert list(tool.inputSchema["properties"]) == list(parameters)
         assert tool.inputSchema["required"] == [name for name, one in parameters.items() if one.default is one.empty]
 
@@ -249,7 +255,7 @@ def test_the_descriptions_say_what_the_tools_take() -> None:
 def test_a_specialized_model_chooses_them_without_an_added_server(boss, server, monkeypatch, settings, tmp_path) -> None:
     settings.NADIR_HOME = tmp_path
     monkeypatch.setattr(playground_tools, "uses_tools", lambda _instance: True)
-    assert boss.get(f"/models/{server.pk}/specialized/").json()["servers"] == [{"name": "basic-tools", "tools": 5, "changes": []}]
+    assert boss.get(f"/models/{server.pk}/specialized/").json()["servers"] == [{"name": "basic-tools", "tools": 6, "changes": []}]
     assert "Used by" not in boss.get("/tools/").content.decode()
     assert save(boss, server, [{"name": "a", "servers": ["basic-tools"]}]).json() == {}
     server.refresh_from_db()

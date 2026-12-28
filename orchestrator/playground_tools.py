@@ -9,15 +9,18 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from functools import lru_cache
 from typing import Any
 
 from asgiref.sync import async_to_sync
+from django.utils import timezone
 from mcp.server.fastmcp.exceptions import ToolError
 from mcp.types import TextContent, Tool
 from pydantic import TypeAdapter, ValidationError
 
-from orchestrator.basic_tools import BASIC, run_basic_tool
+from orchestrator.basic_tools import BASIC, ENOUGH_USAGE, MOST_USAGE_IN_A_ROW, run_basic_tool
+from orchestrator.gateway.caller import ADMINISTRATOR
 from orchestrator.mcp.options import can_change_options
 from orchestrator.mcp.server import mcp
 from orchestrator.mcp_servers import Server, ServerError, all_servers, only_reads, run_tool
@@ -25,8 +28,10 @@ from orchestrator.gpu_memory import gpu_room_bytes
 from orchestrator.memory_pressure import estimate_instance_footprint_bytes, host_available_bytes
 from orchestrator.model_utils import chat_template as _chat_template, resolve_model_dir
 from orchestrator.models import InferenceInstance
+from orchestrator.own_usage import Asker
 
 NADIR = "nadir"
+USAGE = f"{BASIC.name}__usage"
 # For one message of the user: a model could go round in circles.
 MOST_CALLS = 10
 # In a row, by the same tool: some models ask the same thing again and again.
@@ -36,6 +41,7 @@ _GIVE_UP = (
     "Answer now with what you know, or say what you cannot do."
 )
 _LONGEST_RESULT = 20_000
+_LONGEST_QUESTION_SECONDS = 7 * 24 * 3600
 _NUMBER = TypeAdapter(int)
 _UNREADABLE = "The model gave values that cannot be read."
 _UNEXPECTED = "The page sent an unexpected message. Reload it."
@@ -153,25 +159,42 @@ def described(tools: dict[str, Usable]) -> list[dict[str, Any]]:
     ]
 
 
+class _ToolsToStop:
+    """What the model did since the last message of the user."""
+
+    def __init__(self) -> None:
+        self._failures: dict[str, int] = {}
+        self._usage_in_a_row = 0
+
+    def note(self, result: dict[str, Any]) -> str:
+        """Takes one result into account. Gives what the model must be told with it, often nothing."""
+        name = str(result.get("name"))
+        self._failures[name] = self._failures.get(name, 0) + 1 if result.get("failed") is True else 0
+        self._usage_in_a_row = self._usage_in_a_row + 1 if name == USAGE else 0
+        if self._failures[name] == MOST_FAILURES:
+            return _GIVE_UP
+        return f"\n\nNadir: {ENOUGH_USAGE}" if self._usage_in_a_row == MOST_USAGE_IN_A_ROW else ""
+
+    def off(self) -> set[str]:
+        failing = {name for name, count in self._failures.items() if count >= MOST_FAILURES}
+        return failing | ({USAGE} if self._usage_in_a_row >= MOST_USAGE_IN_A_ROW else set())
+
+
 def after_failures(items: list[Any]) -> tuple[list[Any], set[str]]:
     """The conversation, where the model is told to give up a tool that keeps failing, and the tools that are off now.
 
+    ``usage`` is off too when it is asked again and again (MLX-274).
     The words stay in the later requests: the model does not have to read the conversation again.
     """
     told: list[Any] = []
-    failures: dict[str, int] = {}
+    tools = _ToolsToStop()
     for item in items:
         role = item.get("role") if isinstance(item, dict) else None
         if role == "user" and not item.get("goes_on"):
-            failures = {}
-        elif role == "tool":
-            name = str(item.get("name"))
-            failures[name] = failures.get(name, 0) + 1 if item.get("failed") is True else 0
-            if failures[name] == MOST_FAILURES:
-                told.append({**item, "text": f"{item.get('text') or ''}{_GIVE_UP}"})
-                continue
-        told.append(item)
-    return told, {name for name, count in failures.items() if count >= MOST_FAILURES}
+            tools = _ToolsToStop()
+        words = tools.note(item) if role == "tool" else ""
+        told.append({**item, "text": f"{item.get('text') or ''}{words}"} if words else item)
+    return told, tools.off()
 
 
 def tools_notice(instance: InferenceInstance, servers: list[str]) -> str:
@@ -259,7 +282,8 @@ def run_call(data: dict[str, Any], instance: InferenceInstance) -> dict[str, Any
     if found.asks and data.get("agreed") is not True:
         raise ValueError("This action needs your agreement.")
     if found.server:
-        return run_on_server(found, arguments)
+        # The Playground asks the gateway as the administrator.
+        return run_on_server(found, arguments, Asker(ADMINISTRATOR, _asked_at(data.get("asked_seconds_ago"))))
     values = values_of(arguments)
     if values is None:
         return _failure(_UNREADABLE)
@@ -274,14 +298,21 @@ def run_call(data: dict[str, Any], instance: InferenceInstance) -> dict[str, Any
     return _result(content)
 
 
-def run_on_server(usable: Usable, arguments: str) -> dict[str, Any]:
+def _asked_at(seconds_ago: Any) -> datetime | None:
+    """When the user wrote the message. A duration: the clock of the browser can be wrong."""
+    if type(seconds_ago) not in (int, float) or not 0 <= seconds_ago <= _LONGEST_QUESTION_SECONDS:
+        return None
+    return timezone.now() - timedelta(seconds=seconds_ago)
+
+
+def run_on_server(usable: Usable, arguments: str, asker: Asker) -> dict[str, Any]:
     """Run a tool of a server, or a basic one. The ``text`` is for the model, and there is an ``error`` when it failed."""
     values = values_of(arguments)
     if values is None:
         return _failure(_UNREADABLE)
     try:
         if usable.server is BASIC:
-            text, has_failed = run_basic_tool(usable.tool.name, values)
+            text, has_failed = run_basic_tool(usable.tool.name, values, asker)
         else:
             text, has_failed = run_tool(usable.server, usable.tool.name, values)
     except ServerError as error:
