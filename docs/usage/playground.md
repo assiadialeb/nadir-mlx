@@ -12,7 +12,7 @@ The menu lists the Text, Vision, Images, Voice and Transcription models that are
 - **Stop** an answer. What is already written stays in the conversation.
 - **New Conversation** starts from nothing.
 - Change the model during a conversation: the new one reads what was said before. A Text model does not see the pictures.
-- Ask for the date or the time: Nadir adds them to each message you send, in your time zone. The page does not show it. Your own apps must give them to the model themselves.
+- Ask for the date or the time: Nadir adds them to each message you send, in your time zone. The page does not show it. For your own apps, a [specialized model](specialized-models.md#give-the-date) can give the date.
 - **Enter** sends the message, **Shift + Enter** starts a new line.
 
 ## Create images
@@ -98,7 +98,7 @@ An administrator adds and changes them in **Tools and Skills**, in the sidebar.
 
 ## Tools
 
-In **Options**, choose what a model can use to act: **Nadir**, or the [MCP servers](tools-and-skills.md#tools) that you added in **Tools and Skills**. A server is there once it has an allowed tool. Nothing is chosen at first. Your choice is kept for the next conversations, and a line above your message says which tools are in use.
+In **Options**, choose what a model can use to act: **Nadir**, the [basic tools](tools-and-skills.md#basic-tools), or the [MCP servers](tools-and-skills.md#tools) that you added in **Tools and Skills**. An added server is there once it has an allowed tool. Nothing is chosen at first. Your choice is kept for the next conversations, and a line above your message says which tools are in use.
 
 With **Nadir**, a model can look at your models and manage them. For example: "Which models are running?" or "Stop the image model and start Whisper". These are the [tools of the MCP server](mcp.md#tools): you do not need to turn it on.
 

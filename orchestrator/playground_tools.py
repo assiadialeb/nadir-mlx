@@ -17,6 +17,7 @@ from mcp.server.fastmcp.exceptions import ToolError
 from mcp.types import TextContent, Tool
 from pydantic import TypeAdapter, ValidationError
 
+from orchestrator.basic_tools import BASIC, run_basic_tool
 from orchestrator.mcp.options import can_change_options
 from orchestrator.mcp.server import mcp
 from orchestrator.mcp_servers import Server, ServerError, all_servers, only_reads, run_tool
@@ -83,8 +84,15 @@ class Usable:
         return not only_reads(self.tool) or (self.server is not None and not self.server.trusts_reads)
 
 
+def ready_servers() -> list[Server]:
+    """The basic tools of Nadir, then the added servers that can serve. One added before with the same name keeps it."""
+    servers = all_servers()
+    basic = [] if any(server.name == BASIC.name for server in servers) else [BASIC]
+    return basic + [server for server in servers if server.is_ready]
+
+
 def servers_to_choose(instance: InferenceInstance) -> list[dict[str, Any]]:
-    """The added servers for the window of the specialized models, with the tools that can change something."""
+    """The servers for the window of the specialized models, with the tools that can change something."""
     if not uses_tools(instance):
         return []
     return [
@@ -92,7 +100,7 @@ def servers_to_choose(instance: InferenceInstance) -> list[dict[str, Any]]:
             "name": server.name, "tools": len(server.usable),
             "changes": [tool.name for tool in server.usable if not only_reads(tool)],
         }
-        for server in all_servers() if server.is_ready
+        for server in ready_servers()
     ]
 
 
@@ -104,8 +112,8 @@ def usable_tools(servers: list[str]) -> dict[str, Usable]:
             name: Usable(tool) for name, tool in _tools().items()
             if can_change_options() or name not in _NEEDS_PERMISSION
         }
-    for server in all_servers():
-        if server.name not in servers or not server.is_ready:
+    for server in ready_servers():
+        if server.name not in servers:
             continue
         for tool in server.usable:
             # Models only take some characters. The first one keeps the name.
@@ -123,7 +131,7 @@ def chosen_servers(data: dict[str, Any], instance: InferenceInstance) -> list[st
     servers = data.get("servers") or []
     if not isinstance(servers, list) or not all(isinstance(server, str) for server in servers):
         raise ValueError(_UNEXPECTED)
-    missing = set(servers) - {NADIR} - {server.name for server in all_servers() if server.is_ready}
+    missing = set(servers) - {NADIR} - {server.name for server in ready_servers()}
     if missing:
         raise ValueError(f"The MCP server {min(missing)[:40]} is off, has no allowed tool, or is no longer there. Reload the page.")
     if servers and not uses_tools(instance):
@@ -267,12 +275,15 @@ def run_call(data: dict[str, Any], instance: InferenceInstance) -> dict[str, Any
 
 
 def run_on_server(usable: Usable, arguments: str) -> dict[str, Any]:
-    """Run a tool of an added server. The ``text`` is for the model, and there is an ``error`` when it failed."""
+    """Run a tool of a server, or a basic one. The ``text`` is for the model, and there is an ``error`` when it failed."""
     values = values_of(arguments)
     if values is None:
         return _failure(_UNREADABLE)
     try:
-        text, has_failed = run_tool(usable.server, usable.tool.name, values)
+        if usable.server is BASIC:
+            text, has_failed = run_basic_tool(usable.tool.name, values)
+        else:
+            text, has_failed = run_tool(usable.server, usable.tool.name, values)
     except ServerError as error:
         return _failure(str(error))
     text = _shorter(text)
