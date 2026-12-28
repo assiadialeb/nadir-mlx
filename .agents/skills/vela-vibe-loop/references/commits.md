@@ -13,19 +13,20 @@ chore). Vague subjects become `other` and may trigger the small-model fallback.
 - **Types:** `feat`, `fix`, `docs`, `refactor`, `test`, `style`, `chore` (also
   `perf`, `build`, `ci`, `revert` for tooling)
 - **Subject:** English, specific, at least **8 characters** after `:`
-- **Ticket:** put the Gravity key in scope or `Refs: SPCTR-123` in the body
+- **Ticket:** put the Gravity key in scope or `Refs: ABC-123` in the body
 
 Examples:
 
 ```
-feat(qa): add release verdict strip (SPCTR-202)
-fix(dev-health): correct period query on tab links
-docs: document commit-type backfill CLI
+feat(export): add CSV export of invoices (ABC-202)
+fix(auth): keep the session after a password change (ABC-215)
+docs: document the backup restore procedure
 ```
 
 ## Optional `commit-msg` hook
 
-From the repository root (Spectra ships the hook under `.cursor/skills/`):
+From the repository root, when the repository vendors this skill under
+`.cursor/skills/` (or `.agents/skills/`):
 
 ```bash
 chmod +x .cursor/skills/vela-vibe-loop/githooks/commit-msg

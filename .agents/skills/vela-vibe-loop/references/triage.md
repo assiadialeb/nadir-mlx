@@ -7,13 +7,13 @@ For every failing item, decide one of three outcomes and record it:
 - **NEEDS HUMAN** — the right answer is a suppression, a threshold change, a
   rotation, a product decision or a design trade-off. Propose it; don't do it.
 - **NOT OURS** — pre-existing, proven by the baseline (same fingerprint /
-  same Sonar issue before the change). List it as a follow-up; don't fix it in
+  same issue before the change). List it as a follow-up; don't fix it in
   this PR unless it is ≥ HIGH in a touched file and the fix is small.
 
-Order: secrets → failing tests → new CRITICAL/HIGH security → Sonar security
-rating → reliability → coverage → MEDIUM/LOW → style.
+Order: secrets → failing tests → new CRITICAL/HIGH security → reliability →
+missing criterion or edge-case tests → coverage → MEDIUM/LOW → style.
 
-## Secrets (gitleaks, Spectra `type=secret`, Sonar S2068/S6418)
+## Secrets (gitleaks, Spectra `secrets` findings)
 1. Is it a real credential? Fake values in test fixtures that exist to test a
    scanner (`fixtures/**/vuln_*`) are intentional: NEEDS HUMAN (propose a
    `.gitleaksignore` fingerprint entry with justification).
@@ -26,11 +26,14 @@ rating → reliability → coverage → MEDIUM/LOW → style.
    models, so a key there is exposed.
 
 ## Failing tests
-- Read the failure; reproduce locally with the narrowest command.
+- Read the failure (with `qa.test_suites`, the trace is in Spectra:
+  `spectra_list_qa_test_run_failures`); reproduce locally with the narrowest
+  command.
 - Your change broke it → fix the code, not the test, unless the test asserts
   behaviour the ticket deliberately changes (then update it and say which AC
   justifies it).
 - Fails on base too → NOT OURS; confirm by running it on the base commit.
+  Spectra's `on_main` is a hint, not the proof.
 - Flaky (passes on rerun without changes) → note it; don't hide it.
 
 ## Dependency vulnerabilities (trivy / Spectra SCA)
@@ -42,27 +45,34 @@ rating → reliability → coverage → MEDIUM/LOW → style.
 - A new dependency you added that carries a known HIGH/CRITICAL → pick another
   version or library.
 
-## SAST (opengrep / Spectra sast / Sonar vulnerabilities)
+## SAST (opengrep / Spectra `sast` findings)
 - Fix the pattern (parameterised queries, list-arg subprocess, escaping,
   safe deserialisation). Don't rename variables to dodge a rule.
 - Believed false positive → NEEDS HUMAN with the reasoning and the exact
   suppression comment you propose.
 
-## IaC / cloud (trivy misconfig, Spectra `type=cloud`, AWS-xxxx rules)
+## IaC / cloud / images (trivy misconfig, Spectra `cloud` and `image` findings)
 - Infra is high-risk: fix only if the ticket is about this infra; otherwise
   list it. Never relax an IAM/MFA/encryption control to pass.
 
-## Sonar quality gate
-- `new_software_quality_security_rating` / `reliability_rating` > 1: list
-  new issues on new code for the branch, fix each.
-- `new_coverage` below threshold: add meaningful tests for added lines
+## Quality conditions (Spectra `quality` findings, extra analysers)
+- New reliability or security issues on new code: fix each.
+- Coverage below threshold: add meaningful tests for the added lines
   (asserting behaviour, not just executing code). Don't add coverage
   exclusions.
-- `new_duplicated_lines_density`: extract the shared code.
+- Duplication: extract the shared code.
+- Accessibility rules in templates: fix them properly (real interactive
+  elements, required ARIA attributes, labels).
+
+## Criteria not really proven
+- A criterion whose only test is at a lower level than chosen at intake
+  (a template test for a journey), or whose edge cases were neither tested
+  nor ruled out: add the missing test, or say in the handoff why not.
 
 ## Complexity / lint
-- Function over the complexity limit (repo rules: ≤ 15): split by
-  responsibility; keep behaviour identical; tests must still pass.
+- Function over the complexity limit of the repository (≤ 15 unless its rules
+  say otherwise): split by responsibility; keep behaviour identical; tests
+  must still pass.
 
 ## When nothing converges
 If the same items stay red after two iterations, stop. In the handoff explain

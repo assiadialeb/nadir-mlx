@@ -11,22 +11,26 @@ check every line by clicking or re-running something.
 **Risk:** low | medium | high (<why>)   **Iterations:** <n>/<max>
 
 ### Acceptance criteria
-| AC | Statement (testable form) | Evidence |
-|----|---------------------------|----------|
-| AC1 | … | `tests/test_x.py::test_ac1_…` passed (RP launch <id> / local junit) |
-| AC2 | … | … |
+| AC | Statement (testable form) | Level | Edge cases | Evidence |
+|----|---------------------------|-------|------------|----------|
+| AC1 | … | unit | empty input, max size; timezone ruled out (UTC only) | `tests/test_x.py::test_ac1_…` passed (CI run <link> / local junit) |
+| AC2 | … | e2e journey | role without the right | `qa-repo` PR <link>, `checkout.spec.ts › pays by card` passed (Spectra release <id>) |
 
 ### Gates for <full SHA>
 | Gate | Result | Source |
 |------|--------|--------|
 | Tests / CI | ✅ 214 passed, 0 failed | CI run <link> |
-| Secrets (gitleaks) | ✅ 0 new | local gate / Spectra scan <id> |
-| Dependencies (trivy) | ✅ 0 new ≥ HIGH | … |
-| SAST (opengrep) | ✅ 0 new ≥ HIGH | … |
-| SonarQube gate | ✅ OK / ⚠️ verified locally / ❌ not evaluable before merge | … |
-| ReportPortal | ✅ 0 failed, 0 to investigate | launch <id> |
-| Custom gates | ✅ navitia-nonreg: 0 unexplained diffs | … |
-| Conventional Commits (dev health) | ✅ all branch subjects | local gate `commits` check / `validate_commit_msg.sh` |
+| Spectra CI gate | ✅ passed, 0 failed condition | Spectra CI scan <id> |
+| Lint and complexity (spectra-lint) | ✅ quality conditions met | local gate `lint` check (image version) |
+| Secrets (spectra-lint) | ✅ 0 new | local gate / Spectra CI scan <id> |
+| Dependencies (spectra-lint SCA) | ✅ 0 new ≥ HIGH | … |
+| SAST (spectra-lint) | ✅ 0 new ≥ HIGH | … |
+| Tests in Spectra | ✅ full: 214 passed, 0 failed / ⚠️ not evaluable (no run received): CI test report / N/A (`qa.test_suites` empty) | Spectra test run <url> |
+| Spectra QA | ✅ 0 failed, 0 to investigate / ⚠️ no release yet: CI test report | release <id> |
+| Fresh-eyes review | ✅ 2 findings fixed, 1 set aside (reason) / N/A (low risk) | … |
+| Extra gates | ✅ nonreg: 0 unexplained diffs / ⚠️ verified locally / ❌ not evaluable | … |
+| Conventional Commits | ✅ all branch subjects | local gate `commits` check / `validate_commit_msg.sh` |
+| Checked in the running product | ✅ <what, how> / N/A (no user-facing change) | … |
 
 ### Needs a human
 - <suppression / rotation / threshold / decision, with the exact proposal>

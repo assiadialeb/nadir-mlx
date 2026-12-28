@@ -565,17 +565,23 @@ def test_a_refusal_after_the_start_is_said_in_the_stream(slow, monkeypatch) -> N
 
 @pytest.mark.ac("MLX-213:AC7")
 def test_the_summary_stops_when_the_app_leaves(slow) -> None:
+    slow.seconds = 10
+
     async def leave() -> None:
         async def send(_chat: dict[str, Any]) -> None:
             raise AssertionError("nobody waits for it")
 
         response = await chat_summary.ask_with_summary(ON, {**as_chat(talk()), "stream": True}, send)
-        assert (await anext(response.body_iterator)).startswith(b":")
+        async with asyncio.timeout(10):
+            async for sign in response.body_iterator:
+                assert sign.startswith(b":")
+                if slow.questions:  # On a busy machine, the engine is asked later.
+                    break
         await response.body_iterator.aclose()
         await asyncio.sleep(0.02)
+        assert slow.left  # Here: the end of the loop would stop everything by itself.
 
     asyncio.run(leave())
-    assert slow.left
 
 
 # AC8: the rules, the log and the disk

@@ -118,6 +118,9 @@ jobs:
           pytest -m contract orchestrator/tests/contracts -q
 
       - name: Run unit tests with coverage
+        # About 10 minutes. A stuck test no longer holds the job for hours, and
+        # pytest.ini makes it say where it is.
+        timeout-minutes: 20
         env:
           RP_LAUNCH: ${{ steps.rp_launch.outputs.name }}
           RP_LAUNCH_ATTRIBUTES: ${{ steps.rp_launch.outputs.attributes }}
@@ -129,13 +132,31 @@ jobs:
           export NADIR_CI_STUB_MLX=1
           if [ -n "$RP_API_KEY" ] && [ -n "$RP_ENDPOINT" ]; then
             pytest orchestrator/tests -n 12 --cov=. \
-              --cov-report=xml:coverage.xml --reportportal
+              --cov-report=xml:coverage.xml --reportportal \
+              --junitxml="$RUNNER_TEMP/unit.xml"
           else
             echo "ReportPortal URL or API key is unset;" \
               "test results stay on the runner."
             pytest orchestrator/tests -n 12 --cov=. \
-              --cov-report=xml:coverage.xml
+              --cov-report=xml:coverage.xml \
+              --junitxml="$RUNNER_TEMP/unit.xml"
           fi
+
+      # MLX-271: the same results in Spectra, whatever the result of the tests. A
+      # refused or impossible upload is a warning, never a failed job. Same name
+      # and address as the ReportPortal launch: Spectra counts one run.
+      - name: Send the test results to Spectra
+        if: always() && job.status != 'cancelled'
+        continue-on-error: true
+        env:
+          SPECTRA_URL: ${{ vars.SPECTRA_URL }}
+          SPECTRA_API_KEY: ${{ secrets.SPECTRA_CI_KEY }}
+          RESULTS_NAME: ${{ steps.rp_launch.outputs.name }}
+          RESULTS_ATTRIBUTES: ${{ steps.rp_launch.outputs.attributes }}
+          RESULTS_RUN_URL: "${{ github.server_url }}/${{ github.repository }}\
+            /actions/runs/${{ github.run_id }}"
+          RESULTS_RUN_NUMBER: ${{ github.run_number }}
+        run: python3 scripts/ci/send_test_results.py "$RUNNER_TEMP/unit.xml"
 
       - name: Verify coverage report for Spectra
         run: |
