@@ -118,6 +118,9 @@ jobs:
           pytest -m contract orchestrator/tests/contracts -q
 
       - name: Run unit tests with coverage
+        # About 10 minutes. A stuck test no longer holds the job for hours, and
+        # pytest.ini makes it say where it is.
+        timeout-minutes: 20
         env:
           RP_LAUNCH: ${{ steps.rp_launch.outputs.name }}
           RP_LAUNCH_ATTRIBUTES: ${{ steps.rp_launch.outputs.attributes }}

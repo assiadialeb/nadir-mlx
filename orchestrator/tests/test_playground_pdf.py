@@ -83,7 +83,7 @@ def test_ac3_a_damaged_file(page, content):
 
 @on_a_mac
 @pytest.mark.ac("AC4")
-@pytest.mark.parametrize("content", [pdf((30, 40), (40, 30)), b"not a PDF"])
+@pytest.mark.parametrize("content", [pdf((30, 40), (40, 30)), b"not a PDF"], ids=["PDF", "not a PDF"])
 def test_ac4_the_other_process_gives_what_it_reads(content):
     read = pdf_pages._read(content, 1)
     try:
