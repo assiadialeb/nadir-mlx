@@ -73,15 +73,21 @@ def flags(model_name: str, advanced: dict[str, Any]) -> dict[str, int | None]:
     return {FLAG: _RESTS_FROM.get(resolve_registry_family(model_name) or "") if is_fast else None}
 
 
-def install_in_mlx_vlm(rests_from: int) -> None:
+def batch_of_mlx_vlm() -> Any | None:
+    """The class that runs fast generation, or None when this mlx-vlm works in another way."""
     try:
         batch = importlib.import_module("mlx_vlm.speculative.mtp").MTPBatch
-        step = batch.step
-        if list(inspect.signature(step).parameters) != _STEP:
-            raise AttributeError("step")
+        return batch if list(inspect.signature(batch.step).parameters) == _STEP else None
     except (ImportError, AttributeError):
+        return None
+
+
+def install_in_mlx_vlm(rests_from: int) -> None:
+    batch = batch_of_mlx_vlm()
+    if batch is None:
         logger.warning("Fast generation (MTP) stays on when many requests run together: this mlx-vlm works in another way.")
         return
+    step = batch.step
 
     def _step(self: Any, *given: Any, **options: Any) -> Any:
         is_crowded = len(self.rows) >= rests_from

@@ -25,7 +25,10 @@ def _draft(module="mtp_base"):
 
 
 class Batch:
-    """``MTPBatch``: each guess is accepted with the same chance, and a step takes 24 ms plus some for each guess."""
+    """``MTPBatch``: each guess is accepted with the same chance, and costs some time.
+
+    As with the real one, the first two steps with another size are slower.
+    """
 
     clock = 0.0
 
@@ -37,7 +40,8 @@ class Batch:
 
     def step(self, budgets, positions, thinking_budget_criteria=None):
         size = min(self.block_size, min(budgets) + 1)
-        Batch.clock += 0.022 + self.guess * size
+        is_new = self.sizes[-2:] != [size, size]
+        Batch.clock += (0.022 + self.guess * size) * (1.4 if is_new else 1)
         self.sizes.append(size)
         kept = 0
         while kept < size - 1 and self.luck.random() < self.chance:
@@ -96,8 +100,13 @@ def test_ac1_each_family_that_repeats_its_layer_has_it(installed, module):
 
 
 @pytest.mark.ac("AC1")
-def test_ac1_many_requests_share_one_size(installed):
-    assert _usual(_sizes(installed(0.97, requests=4))) >= 7
+def test_ac1_several_requests_keep_the_choice_of_mlx_vlm(installed):
+    batch = installed(0.97, requests=2)
+    assert set(_sizes(batch, 40)) == {4}
+
+    batch.rows.pop()
+
+    assert _usual(_sizes(batch)) >= 7
 
 
 def test_what_a_step_takes_is_kept_for_the_next_answer(installed):
@@ -137,8 +146,8 @@ def test_the_end_of_an_answer_teaches_nothing(installed):
 
 def test_a_step_that_fails_leaves_the_batch_as_it_was(installed):
     batch = installed(0.9)
-    with pytest.raises(ValueError):
-        batch.step([], [])
+    with pytest.raises(TypeError):
+        batch.step(None, [])
 
     assert (batch.block_size, batch.configured_block_size, batch.requested_block_size) == (4, 2, None)
 
@@ -162,5 +171,5 @@ def test_ac5_the_installed_engine_has_what_is_changed():
     mtp = pytest.importorskip("mlx_vlm.speculative.mtp")
     source = inspect.getsource(mtp.MTPBatch)
 
-    assert list(inspect.signature(mtp.MTPBatch.step).parameters) == engine_guesses._STEP
+    assert list(inspect.signature(mtp.MTPBatch.step).parameters) == engine_mtp._STEP
     assert all(name in source for name in ("self.block_size", "self.configured_block_size", "self.requested_block_size"))

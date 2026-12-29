@@ -58,7 +58,7 @@ The accelerator is inside the original version, and the model is its own `draft_
 
 Fast generation helps one request at a time, and slows a model down when many arrive together: from 2 for Mistral 5, from 8 for Qwen4. With Qwen4, the accelerator rests by itself while 8 requests or more run together: you can keep it on.
 
-The number of tokens guessed in advance follows the text: more for code, which is easy to guess, fewer for a story. It works for the models whose accelerator guesses one token after the other, such as Qwen, GLM and DeepSeek. If you set `draft_block_size`, your number stays: the Mistral 5 profile sets it to 2.
+For a request that runs alone, the number of tokens guessed in advance follows the text: more for code, which is easy to guess, fewer for a story. It works for the models whose accelerator guesses one token after the other, such as Qwen, GLM and DeepSeek. If you set `draft_block_size`, your number stays: the Mistral 5 profile sets it to 2.
 
 For the other cases, Nadir looks at the real use of each server over the last 7 days. When the setting does not fit this use, the details of the model in **Models** say so, with one button:
 

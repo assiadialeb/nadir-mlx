@@ -3,52 +3,59 @@
 mlx-vlm keeps the same number for a whole answer. But code is easier to guess than a story, and a guess
 costs more on some models than on others. Here the number follows both, for each family whose accelerator
 guesses one token after the other. The answer does not change: the model still checks each token.
+
+Only for a request that runs alone. With several, a guess costs more and helps less: the small blocks that
+mlx-vlm then takes were measured faster.
 """
 
 from __future__ import annotations
 
-import importlib
-import inspect
 import logging
 import time
 from collections import deque
 from statistics import median
 from typing import Any
 
+from orchestrator import engine_mtp
+
 logger = logging.getLogger(__name__)
 
 # The accelerators that can guess any number of tokens: they repeat the same layer. The others stop at their own depth.
 _REPEAT = frozenset({"mtp_base", "qwen3_5_mtp", "glm_moe_dsa_mtp", "glm5_next_mtp", "ernie5_5_mtp"})
-_STEP = ["self", "budgets", "positions", "thinking_budget_criteria"]
 # A block is the last sure token, then the guesses.
 _SMALLEST, _LARGEST = 2, 8
-# The weight of the last step in what is known of the text.
-_LAST = 0.1
-_FIRST_CHANCE = 0.7
-# After a long prompt, the first steps are slower than the others.
+# The weight of the last step in what is known of the text: more at the start of an answer, when little is known.
+_LAST = 0.05
+_LITTLE = 5
+# Neutral at the start of an answer: it neither grows nor shrinks the usual block.
+_FIRST_CHANCE = 0.6
+# A place that was never reached is a little worse than the one before it.
+_FURTHER = 0.9
+# The first steps with a new size, or after a long prompt, are slower than the next ones: their time says nothing.
 _WARM_UP = 2
 # Another size must promise this much more, or the choice moves at each step for nothing.
-_WORTH_IT = 1.03
-_LOOK_AROUND = 24
+_WORTH_IT = 1.06
+# After so many steps, try a neighbour for a few: what is known of it may be old, or only supposed.
+_LOOK_AROUND = 64
+_TRY = 4
+# Not for a neighbour that is clearly slower.
+_CLOSE = 0.98
 # Before two sizes are measured: what one more guess adds to a step.
-_COST_OF_A_GUESS = 0.08
+_COST_OF_A_GUESS = 0.05
 
 
 class Costs:
-    """How long a step takes, for each number of requests and each size. Kept from one answer to the next."""
+    """How long a step takes for each size. Kept from one answer to the next."""
 
     def __init__(self) -> None:
-        self._times: dict[tuple[int, int], deque[float]] = {}
+        self._times: dict[int, deque[float]] = {}
 
-    def add(self, rows: int, size: int, seconds: float) -> None:
-        self._times.setdefault((rows, size), deque(maxlen=7)).append(seconds)
+    def add(self, size: int, seconds: float) -> None:
+        self._times.setdefault(size, deque(maxlen=7)).append(seconds)
 
-    def is_known(self, rows: int, size: int) -> bool:
-        return (rows, size) in self._times
-
-    def of(self, rows: int, size: int) -> float:
+    def of(self, size: int) -> float:
         """The usual time, or what the nearest size lets expect."""
-        known = {length: median(times) for (count, length), times in self._times.items() if count == rows}
+        known = {length: median(times) for length, times in self._times.items()}
         if not known:
             return 1 + _COST_OF_A_GUESS * size
         if size in known:
@@ -62,63 +69,67 @@ class Costs:
 
 
 class Guesses:
-    """The size of the next block of one group of requests."""
+    """The size of the next block of a request."""
 
     def __init__(self, size: int, costs: Costs) -> None:
         self.size, self._usual, self._costs = size, size, costs
         # The chance that the guess at this place is accepted, when the ones before it are.
         self._chances: list[float] = []
-        self._steps = 0
+        self._steps = self._same = self._tries = 0
+        self._last = 0
 
-    def learn(self, rows: int, size: int, kept: float, seconds: float) -> None:
-        """`kept`: how many guesses were accepted, on average for each request."""
+    def learn(self, size: int, kept: int, seconds: float) -> None:
+        """`kept`: how many guesses were accepted."""
         self._steps += 1
-        for place in range(size - 1):
-            if kept <= place - 1:
-                break
-            self._chances[place:place + 1] = [self._chance(place) * (1 - _LAST) + min(max(kept - place, 0.0), 1.0) * _LAST]
-        if self._steps > _WARM_UP:
-            self._costs.add(rows, size, seconds)
-        self._choose(rows)
+        self._same = self._same + 1 if self._last == size else 1
+        self._last = size
+        # The first refused guess counts; the ones after it were not checked.
+        weight = max(_LAST, 1 / (_LITTLE + self._steps))
+        for place in range(min(kept + 1, size - 1)):
+            self._chances[place:place + 1] = [self._chance(place) * (1 - weight) + (place < kept) * weight]
+        if self._same > _WARM_UP:
+            self._costs.add(size, seconds)
+        self._choose()
 
     def _chance(self, place: int) -> float:
-        """A place that was never reached is as good as the last one that was."""
-        if not self._chances:
-            return _FIRST_CHANCE
-        return self._chances[min(place, len(self._chances) - 1)]
+        reached = len(self._chances)
+        if place < reached:
+            return self._chances[place]
+        return self._chances[-1] * _FURTHER ** (place - reached + 1) if reached else _FIRST_CHANCE
 
-    def _speed(self, rows: int, size: int) -> float:
+    def _speed(self, size: int) -> float:
         tokens = reached = 1.0
         for place in range(size - 1):
             reached *= self._chance(place)
             tokens += reached
-        return tokens / self._costs.of(rows, size)
+        return tokens / self._costs.of(size)
 
-    def _choose(self, rows: int) -> None:
-        near = [size for size in (self._usual - 1, self._usual + 1) if _SMALLEST <= size <= _LARGEST]
-        best = max(near, key=lambda size: self._speed(rows, size))
-        if self._speed(rows, best) > self._speed(rows, self._usual) * _WORTH_IT:
+    def _choose(self) -> None:
+        if self._tries:
+            self._tries -= 1
+            if self._tries:
+                return
+        best = max(range(_SMALLEST, _LARGEST + 1), key=self._speed)
+        if self._speed(best) > self._speed(self._usual) * _WORTH_IT:
             self._usual = best
         self.size = self._usual
-        if self._steps % _LOOK_AROUND == 0:
-            # Try a neighbour for one step: what is known of it may be old, or only supposed.
-            unknown = [size for size in near if not self._costs.is_known(rows, size)]
-            self.size = unknown[0] if unknown else near[self._steps // _LOOK_AROUND % len(near)]
+        if self._same >= _LOOK_AROUND:
+            near = max((size for size in (self._usual - 1, self._usual + 1) if _SMALLEST <= size <= _LARGEST), key=self._speed)
+            if self._speed(near) > self._speed(self._usual) * _CLOSE:
+                self.size, self._tries = near, _TRY
 
 
 def install_in_mlx_vlm() -> None:
-    try:
-        batch = importlib.import_module("mlx_vlm.speculative.mtp").MTPBatch
-        step = batch.step
-        if list(inspect.signature(step).parameters) != _STEP:
-            raise AttributeError("step")
-    except (ImportError, AttributeError):
+    batch = engine_mtp.batch_of_mlx_vlm()
+    if batch is None:
         logger.warning("Fast generation (MTP) guesses the same number of tokens for each text: this mlx-vlm works in another way.")
         return
+    step = batch.step
     costs: dict[type, Costs] = {}
 
     def _step(self: Any, budgets: Any, positions: Any, thinking_budget_criteria: Any = None) -> Any:
-        if self.requested_block_size is not None or self.block_size < _SMALLEST or not _can_repeat(self.draft):
+        is_asked = self.requested_block_size is not None
+        if is_asked or len(self.rows) != 1 or self.block_size < _SMALLEST or not _can_repeat(self.draft):
             return step(self, budgets, positions, thinking_budget_criteria)
         guesses = getattr(self, "guesses", None)
         if guesses is None:
@@ -132,9 +143,8 @@ def install_in_mlx_vlm() -> None:
         finally:
             self.block_size, self.configured_block_size, self.requested_block_size = before
         # Near the end of an answer the block is cut: it says nothing of this size.
-        if min(budgets) >= size:
-            kept = sum(len(tokens) for tokens in answers) / len(answers) - 1
-            guesses.learn(len(answers), size, kept, time.perf_counter() - start)
+        if budgets[0] >= size:
+            guesses.learn(size, len(answers[0]) - 1, time.perf_counter() - start)
         return answers
 
     batch.step = _step
