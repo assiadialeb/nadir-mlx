@@ -126,7 +126,7 @@ Nothing is written inside the app: replacing it with a newer one keeps everythin
 | Log of the app | `~/Library/Logs/Nadir` |
 | Cache of Python, made again when missing | `~/Library/Caches/Nadir` |
 
-The data of an existing Nadir folder is not imported. To use that folder as it is, choose it with `Choose Nadir-MLX Folder…`; `Use Built-in Nadir-MLX` goes back.
+The data of an existing Nadir folder is not imported. To run the Nadir of a folder instead, for developers, build the app around it: see [Build](#build).
 
 Some audio formats (AAC, for example) need `ffmpeg`, which is not included: `brew install ffmpeg`. Test, documentation and benchmark packages are not included either.
 
@@ -145,8 +145,6 @@ The app holds two versions of MLX. On macOS 26 and later it uses the one that kn
 | Settings… (⌘,) | Opens the settings page. Also in the menu of the window |
 | Open at Login | Off by default. Becomes "Allow Opening at Login…" when macOS needs your permission, and opens System Settings. Also in the menu of the window |
 | Show Logs | Opens the log of the app |
-| Choose Nadir-MLX Folder… | Uses the Nadir of another folder, for developers |
-| Use Built-in Nadir-MLX | Only when another folder is used |
 | Check for Updates… | Standalone app only. Becomes "Update to …" when a new version waits |
 | Quit Nadir-MLX (⌘Q) | Stops everything |
 

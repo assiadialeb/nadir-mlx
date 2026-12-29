@@ -23,7 +23,6 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private let login: NSMenuItem
     private let start: NSMenuItem
     private let icon: NSImage?
-    private let builtIn: NSMenuItem
     private let updates: NSMenuItem
     private let modelsEnd = NSMenuItem.separator()
     /// Made once and hidden when not used: macOS misplaces the entries added to an open menu.
@@ -42,7 +41,6 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         settings = entry("Settings…", #selector(AppDelegate.openSettings), key: ",")
         login = entry("Open at Login", #selector(AppDelegate.toggleOpenAtLogin))
         start = entry("Start Nadir-MLX", #selector(AppDelegate.startNadir))
-        builtIn = entry("Use Built-in Nadir-MLX", #selector(AppDelegate.useBuiltIn))
         updates = entry("Check for Updates…", #selector(AppDelegate.checkForUpdates))
         updates.isHidden = true
         icon = Bundle.main.image(forResource: "MenuIcon")
@@ -67,9 +65,6 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             login,
             entry("Show Logs", #selector(AppDelegate.showLogs)),
             .separator(),
-            entry("Choose Nadir-MLX Folder…", #selector(AppDelegate.chooseFolder)),
-            builtIn,
-            .separator(),
             updates,
             NSMenuItem(title: "Quit Nadir-MLX", action: #selector(NSApplication.terminate), keyEquivalent: "q"),
         ]
@@ -77,17 +72,16 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         update(nil)
     }
 
-    func update(_ state: NadirStack.State?, offersBuiltIn: Bool = false) {
+    func update(_ state: NadirStack.State?) {
         self.state = state
-        let title = state?.title ?? "No Nadir-MLX folder chosen"
-        builtIn.isHidden = !offersBuiltIn
+        let title = state?.title ?? "Nadir-MLX was not found"
         item.button?.toolTip = "Nadir-MLX: \(title)"
         item.button?.setAccessibilityLabel("Nadir-MLX: \(title)")
         item.button?.image = state.isFailed
             ? NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil) : icon
         item.button?.appearsDisabled = state != .running && !state.isFailed
         settings.isEnabled = state == .running
-        start.isHidden = !(state?.canStart ?? true)
+        start.isHidden = !(state?.canStart ?? false)
         status.show(title: title, detail: nil, dot: state.dotColor)
         if state != .running { show(nil) }
     }

@@ -125,7 +125,7 @@ final class DashboardWindow: NSWindowController, NSWindowDelegate {
         NSApp.setActivationPolicy(.accessory)
     }
 
-    func update(_ state: NadirStack.State?, dashboard: URL?) {
+    func update(_ state: NadirStack.State?, dashboard: URL?, problem: String?) {
         if dashboard != self.dashboard {
             self.dashboard = dashboard
             isLoaded = false
@@ -142,13 +142,12 @@ final class DashboardWindow: NSWindowController, NSWindowDelegate {
         nextPage = nil
         let isBusy = state == .starting || state == .stopping
         if isBusy { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
-        start.isHidden = isBusy
-        start.title = state == nil ? "Choose Nadir-MLX Folder…" : "Start Nadir-MLX"
+        start.isHidden = isBusy || state == nil
         if case .failed(let reason) = state {
             message.stringValue = reason
             logs.isHidden = false
         } else {
-            message.stringValue = state?.title ?? "Choose the Nadir-MLX folder to begin."
+            message.stringValue = state?.title ?? problem ?? ""
             logs.isHidden = true
         }
     }
