@@ -92,7 +92,7 @@ struct StatusMenuTests {
         status.show(try content(2))
         #expect(titles(status) == [
             "Ready for your apps", "Model 0", "Model 1", "Open Nadir-MLX", "Copy Address for Apps", "Settings…",
-            "Open at Login", "Show Logs", "Choose Nadir-MLX Folder…", "Quit Nadir-MLX",
+            "Open at Login", "Show Logs", "Quit Nadir-MLX",
         ])
         let header = try #require(status.menu.items[0].view as? MenuRow)
         #expect(header.detail.stringValue == "67 GB of 256 GB used by models")
@@ -102,13 +102,22 @@ struct StatusMenuTests {
         let status = StatusMenu(target: target)
         status.update(.running)
         status.show(try content(2))
-        status.update(.stopped, offersBuiltIn: true)
+        status.update(.stopped)
         #expect(titles(status) == [
             "Nadir-MLX is stopped", "Start Nadir-MLX", "Open Nadir-MLX", "Copy Address for Apps", "Settings…",
-            "Open at Login", "Show Logs", "Choose Nadir-MLX Folder…", "Use Built-in Nadir-MLX", "Quit Nadir-MLX",
+            "Open at Login", "Show Logs", "Quit Nadir-MLX",
         ])
         let disabled = status.menu.items.filter { !$0.isEnabled && !$0.isSeparatorItem }.map(\.title)
         #expect(disabled == ["Copy Address for Apps", "Settings…"])
+    }
+
+    @Test func withoutNadirThereIsNothingToStart() {
+        let status = StatusMenu(target: target)
+        status.update(nil)
+        #expect(titles(status) == [
+            "Nadir-MLX was not found", "Open Nadir-MLX", "Copy Address for Apps", "Settings…",
+            "Open at Login", "Show Logs", "Quit Nadir-MLX",
+        ])
     }
 
     @Test func aLongListEndsWithALinkToTheWindow() throws {

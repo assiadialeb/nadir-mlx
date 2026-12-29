@@ -54,7 +54,7 @@ if [ "$standalone" = yes ]; then
   (cd "$checkout" && git ls-files -z -- manage.py LICENSE mlx_orchestrator orchestrator ':!orchestrator/tests' ':!orchestrator/tests.py' |
     xargs -0 tar -cf - --) | tar -xf - -C "$resources/nadir"
 else
-  # The checkout that built the app is the folder it uses until another one is chosen.
+  # The checkout that built the app is the folder it uses.
   plutil -insert NadirDefaultFolder -string "$checkout" "$app/Contents/Info.plist"
 fi
 

@@ -4,9 +4,9 @@ import ServiceManagement
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private static let folderKey = "nadirFolder"
-
     private var stack: NadirStack?
+    /// Why there is no Nadir to run.
+    private var problem: String?
     private var statusMenu: StatusMenu?
     private var window: DashboardWindow?
     private var updater: AppUpdater?
@@ -31,8 +31,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window = DashboardWindow(target: self)
         window?.currentDashboard = { [weak self] in self?.stack?.dashboard }
         window?.signInLink = { [weak self] in await self?.stack?.signInLink() }
-        // At login, only the icon: no window and no question.
-        loadStack(askIfMissing: !isLogin)
+        loadStack()
+        // At login, only the icon: no window.
         if !isLogin { openDashboard(nil) }
     }
 
@@ -54,24 +54,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
-    // MARK: Nadir folder
+    // MARK: Nadir to run
 
-    /// The Nadir inside the app, unless the app was built around a checkout.
-    private let builtIn = Bundle.main.resourceURL.flatMap { NadirFolder(resources: $0) }
-
-    private var savedFolder: URL? {
-        let path = UserDefaults.standard.string(forKey: Self.folderKey)
-            ?? Bundle.main.object(forInfoDictionaryKey: "NadirDefaultFolder") as? String
-        return path.map { URL(fileURLWithPath: $0) }
+    /// The Nadir inside the app, or the checkout the app was built around.
+    private func findNadir() throws -> NadirFolder? {
+        if let builtIn = Bundle.main.resourceURL.flatMap({ NadirFolder(resources: $0) }) { return builtIn }
+        let checkout = Bundle.main.object(forInfoDictionaryKey: "NadirDefaultFolder") as? String
+        return try checkout.map { try NadirFolder(URL(fileURLWithPath: $0)) }
     }
 
-    private func loadStack(askIfMissing: Bool) {
-        if let savedFolder, let folder = try? NadirFolder(savedFolder) {
-            use(folder)
-        } else if let builtIn {
-            use(builtIn)
-        } else if askIfMissing {
-            chooseFolder(nil)
+    private func loadStack() {
+        do {
+            if let folder = try findNadir() {
+                use(folder)
+            } else {
+                problem = "Nadir-MLX is missing from this app. Install the app again."
+            }
+        } catch {
+            problem = error.localizedDescription
         }
         refresh()
     }
@@ -83,50 +83,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { await stack.start() }
     }
 
-    @objc func chooseFolder(_ sender: Any?) {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.message = "Choose the Nadir-MLX folder, the one that contains manage.py."
-        panel.prompt = "Use This Folder"
-        panel.directoryURL = savedFolder
-        NSApp.activate(ignoringOtherApps: true)
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            let folder = try NadirFolder(url)
-            guard folder != stack?.folder else { return }
-            UserDefaults.standard.set(url.path, forKey: Self.folderKey)
-            switchTo(folder)
-        } catch {
-            show("This folder cannot be used", error.localizedDescription)
-        }
-    }
-
-    @objc func useBuiltIn(_ sender: Any?) {
-        guard let builtIn, builtIn != stack?.folder else { return }
-        UserDefaults.standard.removeObject(forKey: Self.folderKey)
-        switchTo(builtIn)
-    }
-
-    private func switchTo(_ folder: NadirFolder) {
-        guard let stack else { return use(folder) }
-        Task {
-            do {
-                try await stack.stop()
-                use(folder)
-                refresh()
-            } catch {
-                show("The current Nadir-MLX could not be stopped", error.localizedDescription)
-            }
-        }
-    }
-
     // MARK: Actions
 
     private func refresh() {
-        let canGoBack = builtIn != nil && stack?.folder != builtIn
-        statusMenu?.update(stack?.state, offersBuiltIn: canGoBack)
-        window?.update(stack?.state, dashboard: stack?.dashboard)
+        statusMenu?.update(stack?.state)
+        window?.update(stack?.state, dashboard: stack?.dashboard, problem: problem)
     }
 
     @objc func openDashboard(_ sender: Any?) {
@@ -197,8 +158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func startNadir(_ sender: Any?) {
-        guard let stack else { return chooseFolder(sender) }
-        Task { await stack.start() }
+        Task { await stack?.start() }
     }
 
     @objc func showLogs(_ sender: Any?) {
