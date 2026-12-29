@@ -227,7 +227,7 @@ Allowed keys: `adapter_path`, `draft_model`, `draft_kind`, `draft_block_size`, `
 | `adapter_path` | `--adapter-path` | string | Adapter weights for the VLM. |
 | `draft_model` | `--draft-model` | string | Speculative drafter (e.g. DFlash, Gemma assistant). |
 | `draft_kind` | `--draft-kind` | `dflash` \| `eagle3` \| `mtp` | Drafter family; auto-detected if omitted. |
-| `draft_block_size` | `--draft-block-size` | int | Override drafter block size. |
+| `draft_block_size` | `--draft-block-size` | int | Set the number of tokens of a block (the guesses, plus one). Without it, fast generation (MTP) chooses it from the text. |
 | `kv_bits` | `--kv-bits` | number | KV cache quantization bit width (e.g. `3.5` for TurboQuant). |
 | `kv_quant_scheme` | `--kv-quant-scheme` | `uniform` \| `turboquant` | KV quantization backend. |
 | `kv_group_size` | `--kv-group-size` | int | Group size for uniform KV quant. |
