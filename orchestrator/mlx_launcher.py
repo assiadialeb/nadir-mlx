@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from orchestrator import engine_sampling
+from orchestrator.engine_priority import answer_before_background_work
 from orchestrator.model_code import refuse_model_code
 from orchestrator.tokenizer_compat import install_auto_fix_mistral_regex
 
@@ -115,6 +116,7 @@ def _end_with_its_worker(server: Any) -> None:
 
 def main() -> None:
     refuse_model_code(sys.argv)
+    answer_before_background_work()
     install_auto_fix_mistral_regex()
 
     argv = sys.argv[1:]
