@@ -656,6 +656,16 @@ label > .field {
 .dot--asleep { background: #4d9dff; }
 .dot--failed { background: #ff453a; }
 
+/* The part of each Mac in a shared model. */
+.part-1 { background: #0062c4; }
+.part-2 { background: #7a5af0; }
+.part-3 { background: #0f8f86; }
+.part-4 { background: #c26a00; }
+.part-5 { background: #c43d82; }
+.part-6 { background: #3f8f3a; }
+.part-7 { background: #64748b; }
+.part-8 { background: #b3403a; }
+
 .tile {
     display: flex;
     flex: none;

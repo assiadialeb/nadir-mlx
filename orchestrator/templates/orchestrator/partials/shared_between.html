@@ -1,0 +1,8 @@
+<section>
+    <h3 class="group-title">Shared between {{ row.pieces|length }} Macs</h3>
+    <div class="card">
+        <div class="p-3">{% include 'orchestrator/partials/parts_bar.html' with pieces=row.pieces %}</div>
+        {% for piece in row.pieces %}{% include 'orchestrator/partials/part_of_mac.html' %}{% endfor %}
+        {% if user.is_staff %}<button type="button" class="details-link" data-share="share-{{ row.key }}">Stop sharing…{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</button>{% endif %}
+    </div>
+</section>

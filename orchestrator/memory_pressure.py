@@ -21,7 +21,7 @@ from orchestrator.model_utils import get_model_folder_size_bytes, get_model_path
 logger = logging.getLogger(__name__)
 
 # Weights on disk underestimate resident MLX footprint; apply a conservative factor.
-_DISK_TO_RUNTIME_FACTOR = 1.15
+DISK_TO_RUNTIME_FACTOR = 1.15
 _DEFAULT_FOOTPRINT_BYTES = 2 * 1024**3
 _DEFAULT_PLANNING_CONTEXT_TOKENS = 8192
 _DEFAULT_PROMPT_PREFIX_TOKENS = 4096
@@ -134,7 +134,8 @@ def planning_parallel_sequences_cap() -> int:
 def part_here(instance: Any) -> float:
     """How much of a model this Mac runs: other Macs run the rest of a shared one (MLX-294)."""
     layers = instance.shared.get("parts")
-    return layers[0] / sum(layers) if layers else 1
+    # ``part``: what Nadir counted when it chose the parts (MLX-295).
+    return instance.shared.get("part") or layers[0] / sum(layers) if layers else 1
 
 
 def estimate_instance_footprint_bytes(
@@ -338,7 +339,7 @@ def _estimate_weights_bytes(model_name: str) -> int:
         disk = 0
     if disk <= 0:
         return _DEFAULT_FOOTPRINT_BYTES
-    return max(_DEFAULT_FOOTPRINT_BYTES, int(disk * _DISK_TO_RUNTIME_FACTOR))
+    return max(_DEFAULT_FOOTPRINT_BYTES, int(disk * DISK_TO_RUNTIME_FACTOR))
 
 
 def _resolve_context_tokens(

@@ -7,7 +7,7 @@ import re
 import socket
 import subprocess
 from functools import lru_cache
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 import psutil
@@ -22,6 +22,10 @@ PROTOCOL = 1
 _LONGEST_NAME = 60
 _SECONDS = 3.0
 _MOST_ADDRESSES = 16
+# Megabits in one second: less than this slows a model that several Macs share.
+_FAST = 1000
+_WIFI = re.compile(r"Hardware Port: Wi-Fi\nDevice: (\w+)")
+Slow = Literal["Wi-Fi", "USB 2 cable", "100 Mb/s Ethernet"]
 _LOCAL_NAME = re.compile(r"[A-Za-z0-9-]{1,63}\.local")
 
 
@@ -51,6 +55,41 @@ def _local_name() -> str:
     except (OSError, subprocess.SubprocessError):
         return ""
     return f"{said.stdout.strip()}.local"
+
+
+def my_slow_addresses() -> dict[str, Slow]:
+    """Those of the networks that are too slow for a model that several Macs share."""
+    speeds, found = psutil.net_if_stats(), {}
+    for card, addresses in psutil.net_if_addrs().items():
+        speed = speeds[card].speed if card in speeds else 0
+        for address in (address.address for address in addresses if address.family == socket.AF_INET):
+            if card == _wifi_card():
+                found[address] = "Wi-Fi"
+            elif 0 < speed < _FAST:  # 0: macOS does not tell, for Thunderbolt too.
+                # Two Macs with a cable only give themselves an address.
+                found[address] = "USB 2 cable" if ipaddress.IPv4Address(address).is_link_local else "100 Mb/s Ethernet"
+    return found
+
+
+@lru_cache(maxsize=1)
+def _wifi_card() -> str:
+    try:
+        said = subprocess.run(
+            ["/usr/sbin/networksetup", "-listallhardwareports"], capture_output=True, text=True, timeout=5, check=True).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return found[1] if (found := _WIFI.search(said)) else ""
+
+
+def slow_link(link: MacLink) -> str:
+    """Why the road to this Mac is slow, on one side or the other. Nothing is sent to know it."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as road:
+            road.connect((link.address, link.port))
+            here, there = road.getsockname()[0], road.getpeername()[0]
+    except OSError:
+        return ""
+    return my_slow_addresses().get(here) or link.place.get("slow", {}).get(there, "")
 
 
 def clean_addresses(given: object) -> list[str]:

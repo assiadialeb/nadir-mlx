@@ -8,13 +8,13 @@
                 <span class="flex-1 min-w-0"><span class="block font-semibold break-all">{{ place.name }}</span>
                     <span class="flex items-center gap-1.5 text-slate-500"><span class="dot {{ place.dot_class }}"></span>{{ place.state }}</span></span>
                 {% if not place.mac and place.instance %}
-                <form method="POST" action="{% url 'restart_instance' place.instance.pk %}"{% if place.memory_warning %} data-memory="{{ place.memory_warning }}" data-memory-name="{{ place.model }}"{% endif %}>
+                <form method="POST" action="{% url 'restart_instance' place.instance.pk %}"{% if row.offer.state == 'share' %} data-share="share-{{ row.key }}"{% endif %}{% if place.memory_warning %} data-memory="{{ place.memory_warning }}" data-memory-name="{{ place.model }}"{% endif %}>
                     {% csrf_token %}
                     <button type="submit" class="switch" role="switch" aria-checked="{{ place.is_enabled|yesno:'true,false' }}" aria-label="Run {{ place.model }} on this Mac"
                         {% if place.is_enabled %}data-stop="{% if place.dot == 'asleep' %}{% url 'lifecycle' place.instance.pk %}{% else %}{% url 'stop_instance' place.instance.pk %}{% endif %}" data-name="{{ place.model }} on this Mac" data-when="{{ place.when }}"{% endif %}></button>
                 </form>
                 {% elif place.settings %}
-                <form method="POST" action="{% url 'start_instance' %}"{% if place.memory_warning %} data-memory="{{ place.memory_warning }}" data-memory-name="{{ place.model }}"{% endif %}>
+                <form method="POST" action="{% url 'start_instance' %}"{% if row.offer.state == 'share' %} data-share="share-{{ row.key }}"{% endif %}{% if place.memory_warning %} data-memory="{{ place.memory_warning }}" data-memory-name="{{ place.model }}"{% endif %}>
                     {% csrf_token %}
                     <input type="hidden" name="model_name" value="{{ place.model }}">
                     <input type="hidden" name="launch_mode" value="{{ place.mode }}">

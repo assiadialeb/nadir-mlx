@@ -47,6 +47,8 @@ from .gateway_telemetry_services import list_recent_gateway_timings, prompt_cach
 from .lifecycle_selectors import LIFECYCLE_UI_CHOICES
 from .discover_page import DEFAULT_SORT, discover_context
 from .macs import orders, place, rows as macs_rows
+from .macs.links import main_link
+from .macs.offer import add_offers
 from .macs.identity import LinkError
 from .model_rows import build_rows, download_progress, kind_choices, list_state, memory_summary, model_modes
 from .start_failure import with_advice
@@ -292,13 +294,17 @@ def _render_models_page(request):
     sort = 'name_asc' if sort == 'mac_recommended' else sort
     rows = build_rows(models, instances, query=query, capability=capability, sort=sort)
     macs_rows.add_macs(rows, place.macs_to_install_on(request.user), query=query, capability=capability)
-    elsewhere = macs_rows.page_data([*rows['available'], *rows['off']])
+    held = macs_rows.take_held(rows, main_link())
+    shown = [*rows['available'], *rows['off'], *held]
+    add_offers(shown, request.user)
+    elsewhere = macs_rows.page_data(shown)
     is_empty = not models and not instances and not InferenceInstance.anywhere.exists()
     return render(request, 'orchestrator/servers.html', {
         **rows,
         'list_state': state,
-        'rows': [*rows['available'], *rows['off']],
-        'has_rows': any(rows.values()),
+        'rows': shown,
+        'held': held,
+        'has_rows': bool(shown or rows['unsupported']),
         'is_empty': is_empty,
         'first_choices': first_choices() if is_empty else [],
         'running_count': sum(instance.status == 'RUNNING' for instance in instances),

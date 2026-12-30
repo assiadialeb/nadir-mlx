@@ -1,0 +1,7 @@
+<div class="flex items-center gap-2.5 p-3 text-xs{% if piece.state or not forloop.first %} border-t border-slate-200{% endif %}">
+    <span class="dot {{ piece.color_class }}"></span>
+    <span class="flex-1 min-w-0"><span class="block font-semibold break-all">{{ piece.name }}</span>
+        {% if piece.state %}<span class="flex items-center gap-1.5 text-slate-500"><span class="dot {{ piece.dot_class }}"></span>{{ piece.state }}</span>
+        {% else %}<span class="text-slate-500">{{ piece.room_gb }} GB free for it</span>{% endif %}</span>
+    <span class="text-right whitespace-nowrap"><span class="block font-semibold">{{ piece.gb }} GB</span><span class="text-slate-500">{{ piece.layers }} layer{{ piece.layers|pluralize }}</span></span>
+</div>

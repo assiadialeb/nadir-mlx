@@ -75,6 +75,22 @@ Select the model to see **Where it runs**:
 
 If somebody changes the options on the helper itself, the main Mac does not replace them. The model is not used there, and the page says what differs. Choose **Use the Same Settings** to give it those of the model again. The page also says when a Mac refuses the settings, or does not let the main Mac manage its models: in this last case, change them on its own page.
 
+## One model shared between several Macs
+
+A model that is too large for the main Mac alone can run on several Macs together: each one keeps some of its layers. Sharing makes the model run. It does not make it faster.
+
+1. Install the model on the main Mac and on the helpers. For now, each Mac needs all the files.
+2. On the main Mac, select the model in **Models**. If the Macs are enough together, the page says so. Choose **Share Between Macs…**, or turn on the model.
+3. The window shows the part that Nadir gives to each Mac, and says when the link between them is slow. Choose **Share and Start**.
+
+Your apps then use it like the other models, with the same address, key and name. A shared model reads text only. The page of the model shows what each Mac does, and **Stop sharing…** makes it again what it was.
+
+- If the page says that the Macs can run it when their other models are off, turn those off first.
+- Nadir cannot share every kind of model. It can for DeepSeek, GLM-4, the large Qwen3 and Qwen3.5 to 3.8, Mistral 4, MiniMax M3 and Muse Spark. It cannot yet for Qwen4, Gemma 4 and gpt-oss.
+- If a helper stops, the answers in progress end with an error, and the model waits for this Mac. It then starts again by itself, unless **When not in use** is **Manual**.
+- All the Macs need the same version of Nadir, and each helper must let the main Mac manage its models.
+- A Thunderbolt cable is the best link. Wi-Fi, a USB 2 cable or a slow Ethernet network make the answers slower.
+
 ## See what each Mac does
 
 When a Mac is linked, **Macs** is in the sidebar. For each Mac, it shows the requests in progress, the memory that its models need, its version of Nadir, and its models.

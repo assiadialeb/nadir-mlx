@@ -1,0 +1,30 @@
+<dialog class="sheet sheet--small" id="share-{{ row.key }}" aria-labelledby="share-title-{{ row.key }}">
+    <form method="POST" action="{% url 'macs_share' %}">
+        {% csrf_token %}
+        <input type="hidden" name="instance" value="{{ here.instance.pk|default:'' }}">
+        <input type="hidden" name="model" value="{{ here.model }}">
+        <input type="hidden" name="mode" value="{{ here.mode }}">
+        <input type="hidden" name="settings" value="{{ here.settings }}">
+        <input type="hidden" name="layers" value="{{ offer.layers|join:',' }}">
+        <input type="hidden" name="macs" value="{{ offer.macs|join:',' }}">
+        <div class="space-y-4">
+        <h2 id="share-title-{{ row.key }}" class="text-base font-bold break-all">Share {{ row.name }} between {{ offer.pieces|length }} Macs?</h2>
+        <p class="text-sm text-slate-600">Nadir gives each Mac the part that it can hold. The model runs, but not faster than on one Mac.</p>
+        {% include 'orchestrator/partials/parts_bar.html' with pieces=offer.pieces %}
+        <div class="card">{% for piece in offer.pieces %}{% include 'orchestrator/partials/part_of_mac.html' %}{% endfor %}</div>
+        {% if offer.slow %}
+        <div class="card flex gap-2.5 p-3 text-xs" role="note">
+            <span class="text-amber-700">{% include 'orchestrator/partials/icon.html' with name='warning' size=16 %}</span>
+            <span><strong class="text-amber-700">Slow link: {{ offer.slow }}.</strong> The answers will be slower. A Thunderbolt cable between the Macs is better.</span>
+        </div>
+        {% else %}
+        <p class="flex items-center gap-2 text-xs text-slate-600"><span class="dot dot--ready"></span>Linked by a fast cable.</p>
+        {% endif %}
+        <p class="text-xs text-slate-500">Your apps use it like the other models, with the same address, key and name.{% if offer.loses_images %} Shared, it reads text only, not pictures.{% endif %} {% if offer.comes_back %}If one of the Macs is off, the model waits for it.{% else %}If one of the Macs stops, the model stops: “When not in use” is Manual.{% endif %}</p>
+        <div class="flex justify-end gap-2">
+            <button type="button" class="btn" data-close>Cancel</button>
+            <button type="submit" class="btn btn--main">Share and Start</button>
+        </div>
+        </div>
+    </form>
+</dialog>

@@ -6,6 +6,12 @@
         <p class="flex items-center gap-1.5 text-xs text-slate-500"><span class="dot {{ row.line.dot_class }}"></span>{{ row.line.state }}</p>
     </div>
 
+    {% if row.has_lost_a_mac %}
+    <div class="card p-3 text-xs" role="status"><strong>One of its Macs is no longer linked.</strong> Stop sharing this model, then share it again.</div>
+    {% elif row.waits_for %}
+    <div class="card p-3 text-xs" role="status"><strong>{{ row.waits_for }} does not answer.</strong> The model starts again by itself when this Mac is back.</div>
+    {% endif %}
+    {% include 'orchestrator/partials/share_offer.html' %}
     {% if row.dot == 'failed' %}
     <div class="card p-3 space-y-2 text-xs" role="alert">
         <p><strong>This model could not start, or it stopped by itself.</strong>{% if not row.failure.line %} Its log tells why.{% endif %}</p>
@@ -26,7 +32,7 @@
     {% if server.exposed_beyond_loopback %}
     <div class="card p-3 text-xs" role="note"><strong class="text-amber-700">LAN-exposed · no key.</strong> Every device of the network can use this model. To change it: Options, Port and network.</div>
     {% endif %}
-    {% if server and row.dot != 'stopped' %}
+    {% if server and row.dot != 'stopped' and not row.waits_for %}
     <form method="POST" action="{% url 'restart_instance' server.pk %}"{% if row.memory_warning %} data-memory="{{ row.memory_warning }}" data-memory-name="{{ row.name }}"{% endif %}>{% csrf_token %}<button type="submit" class="btn w-full">{% if row.is_on %}Restart{% elif row.dot == 'asleep' %}Wake Up{% else %}Try Again{% endif %}{% if row.places|length > 1 %} on This Mac{% endif %}</button></form>
     {% endif %}
 
@@ -58,7 +64,7 @@
         {% endif %}
     </section>
 
-    {% include 'orchestrator/partials/where_it_runs.html' %}
+    {% if row.pieces %}{% include 'orchestrator/partials/shared_between.html' %}{% else %}{% include 'orchestrator/partials/where_it_runs.html' %}{% endif %}
 
     {% if server %}
     {% url 'lifecycle' server.pk as lifecycle_url %}

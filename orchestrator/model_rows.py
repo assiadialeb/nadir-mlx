@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from orchestrator.gateway_aliases import instance_gateway_aliases
-from orchestrator.gpu_memory import gpu_limit_bytes, running_bytes, start_warning
+from orchestrator.gpu_memory import gpu_limit_bytes, held_for_others, running_bytes, start_warning
 from orchestrator.instance_locks import is_slot_lock_held_elsewhere
 from orchestrator.lifecycle_selectors import enrich_instance_lifecycle_ui
 from orchestrator.mac_model_fit import load_mac_hardware_profile
@@ -17,7 +17,7 @@ from orchestrator.memory_pressure import host_available_bytes, part_here
 from orchestrator.model_check import check_summary, checks_stamp, read_checks
 from orchestrator.model_support import LABELS as SUPPORT_LABELS
 from orchestrator.model_utils import resolve_log_file_path
-from orchestrator.models import InferenceInstance, ModelDownload
+from orchestrator.models import InferenceInstance, MacLink, ModelDownload
 from orchestrator.mtp_advice import advice_for
 from orchestrator.playground import can_try
 from orchestrator.server_types import SERVER_TYPES
@@ -153,9 +153,9 @@ def list_state() -> str:
     from orchestrator.macs.place import downloads_elsewhere  # It needs this file.
 
     servers = [
-        (pk, status, is_slot_lock_held_elsewhere(port), config)
-        for pk, status, port, config in InferenceInstance.objects.order_by("pk").values_list(
-            "pk", "status", "port", "server_config"
+        (pk, status, is_slot_lock_held_elsewhere(port), config, shared)
+        for pk, status, port, config, shared in InferenceInstance.objects.order_by("pk").values_list(
+            "pk", "status", "port", "server_config", "shared"
         )
     ]
     elsewhere = list(InferenceInstance.anywhere.filter(mac__isnull=False).order_by("pk").values_list(
@@ -167,7 +167,8 @@ def list_state() -> str:
         *ModelDownload.objects.filter(status="DOWNLOADING").order_by("pk").values_list("pk", flat=True),
         *(download["key"] for download in downloads_elsewhere()),
     ]
-    return hashlib.sha256(json.dumps([servers, elsewhere, downloads, checks_stamp()], sort_keys=True).encode()).hexdigest()[:16]
+    return hashlib.sha256(json.dumps(
+        [servers, elsewhere, downloads, checks_stamp(), held_for_others()], sort_keys=True).encode()).hexdigest()[:16]
 
 
 def download_progress() -> dict[str, dict[str, str]]:
@@ -256,15 +257,23 @@ def memory_summary(models: list[dict[str, Any]], instances: Iterable[InferenceIn
     reads_images = {model["name"]: _reads_images(model) for model in models}
     total = load_mac_hardware_profile().total_ram_bytes
     available = host_available_bytes()
-    parts = [
-        {
-            "name": instance.model_name,
-            "tile_class": model_kind(instance.launch_mode, reads_images=reads_images[instance.model_name])["tile_class"],
-            "gb": round(sizes[instance.model_name] / _GB, 1),
-            "percent": round(100 * sizes[instance.model_name] / total, 1) if total else 0,
-        }
+    held = [
+        (
+            f"{instance.model_name}, part of this Mac" if instance.shared else instance.model_name,
+            model_kind(instance.launch_mode, reads_images=reads_images[instance.model_name])["tile_class"],
+            sizes[instance.model_name] * part_here(instance),
+        )
         for instance in instances
         if instance.status == "RUNNING" and sizes.get(instance.model_name)
+    ]
+    main = MacLink.objects.filter(role=MacLink.MAIN).first()
+    held += [
+        (f"Part of {part['model']}, for {main.name if main else 'another Mac'}", "tile--multimodal", part["size"])
+        for part in held_for_others()
+    ]
+    parts = [
+        {"name": name, "tile_class": tile, "gb": round(size / _GB, 1), "percent": round(100 * size / total, 1) if total else 0}
+        for name, tile, size in held
     ]
     return {
         "parts": sorted(parts, key=lambda part: part["gb"], reverse=True),
