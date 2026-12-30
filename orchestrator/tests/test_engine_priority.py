@@ -79,6 +79,7 @@ def test_ac2_the_chat_servers_ask_for_it_before_they_load(name, monkeypatch):
     def ask():
         raise Asked
 
+    monkeypatch.setattr(launcher, "refuse_model_code", lambda _argv: None)
     monkeypatch.setattr(launcher, "answer_before_background_work", ask)
     monkeypatch.setattr(sys, "argv", [name, "--model", "/nowhere"])
 
