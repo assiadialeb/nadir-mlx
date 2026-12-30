@@ -38,6 +38,9 @@ class Family(NamedTuple):
     activation: str = "activated"  # The function of ``vendor/gpu_programs/experts.py``.
 
 
+_USUAL = Family()
+
+
 class _Layout(NamedTuple):
     dtype: mx.Dtype
     hidden: int
@@ -55,7 +58,7 @@ class _Layout(NamedTuple):
     ready: dict[Any, Any]  # For each number of tokens, how to launch the programs.
 
 
-def fused(block: nn.Module, x: mx.array, family: Family = Family(), linear: Any = None) -> Any:
+def fused(block: nn.Module, x: mx.array, family: Family = _USUAL, linear: Any = None) -> Any:
     """The answer of the block, or None when the engine must compute it. ``linear`` computes a layer in its own way."""
     if _state["broken"] or block.training or getattr(block, "sharding_group", None) is not None:
         return None

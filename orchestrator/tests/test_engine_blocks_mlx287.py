@@ -8,7 +8,8 @@ import types
 
 import pytest
 
-from orchestrator import engine_fused, fused_expert_blocks, fused_qwen4_layers, word_groups
+from orchestrator import engine_fused, fused_connections, fused_expert_blocks, fused_qwen4_layers, word_groups
+from orchestrator.tests import numpy_engine as plain
 
 pytestmark = pytest.mark.ticket("MLX-287")
 needs_gpu = pytest.mark.skipif(
@@ -104,6 +105,159 @@ def test_ac5_another_engine_is_left_as_it_is(engine, caplog):
 
     assert [dict(vars(one)) for one in (engine.block, engine.words, engine.invariant)] == before
     assert caplog.text.count("ordinary speed") == 4
+
+
+# How the programs are chosen and launched, without a GPU.
+
+
+def _plain_block(shared=True, scores=plain.Linear, **changes):
+    experts = plain.Layer({
+        "gate_proj": plain.QuantizedLinear(256, 128, 16), "up_proj": plain.QuantizedLinear(256, 128, 16),
+        "down_proj": plain.QuantizedLinear(128, 256, 16),
+    })
+    block = {"gate": scores(256, 16), "switch_mlp": experts, "top_k": 3, "norm_topk_prob": True}
+    if shared:
+        block["shared_expert"] = plain.Layer({
+            "gate_proj": plain.QuantizedLinear(256, 128), "up_proj": plain.QuantizedLinear(256, 128),
+            "down_proj": plain.QuantizedLinear(128, 256),
+        })
+        block["shared_expert_gate"] = plain.QuantizedLinear(256, 1, scales=plain.np.zeros((1, 8), dtype=plain.np.float16))
+    return plain.Layer(block | changes)
+
+
+@pytest.fixture
+def without_gpu(monkeypatch):
+    def layout(experts):
+        """What ``fused_experts`` reads from the weights: its own tests are in mlx283."""
+        first, last = experts.gate_proj, experts.down_proj
+        return types.SimpleNamespace(
+            dtype=first.scales.dtype, hidden=256, inner=128, most_experts=48, activation=None,
+            gate_and_up_weights=("w", "s", "b") * 2, down_weights=(last.weight, last.scales, last.biases),
+        )
+
+    monkeypatch.setattr(fused_expert_blocks.fused_experts, "layout_of", layout)
+    return plain.install(monkeypatch, fused_expert_blocks, word_groups, fused_qwen4_layers)
+
+
+def _numbers(*shape):
+    return plain.np.zeros(shape, dtype=plain.np.float16)
+
+
+@pytest.mark.parametrize("shared", [True, False])
+@pytest.mark.parametrize("scores, programs", [(plain.Linear, 3), (plain.QuantizedLinear, 2)])
+def test_ac1_a_block_takes_three_programs_at_most(without_gpu, shared, scores, programs):
+    block, x = _plain_block(shared, scores), _numbers(1, 2, 256)
+
+    for _ in range(2):
+        without_gpu.launched.clear()
+        assert fused_expert_blocks.fused(block, x).shape == x.shape
+        assert len(without_gpu.launched) == programs
+
+
+def test_ac1_the_scores_can_be_computed_in_the_way_of_the_engine(without_gpu):
+    asked = []
+
+    def linear(layer, x):
+        asked.append(layer)
+        return layer(x)
+
+    block = _plain_block(scores=plain.QuantizedLinear)
+    assert fused_expert_blocks.fused(block, _numbers(1, 1, 256), linear=linear) is not None
+    assert asked == [block.gate]
+
+
+@pytest.mark.parametrize("changes", [
+    {"training": True}, {"sharding_group": "two Macs"}, {"expert_bias": "bias"}, {"top_k": 17},
+    {"shared_expert_gate": plain.Linear(256, 1)},
+])
+def test_ac5_another_block_is_left_to_the_engine(without_gpu, changes):
+    block = _plain_block(**changes)
+    block.training = changes.get("training", False)
+
+    assert fused_expert_blocks.fused(block, _numbers(1, 1, 256)) is None and without_gpu.launched == []
+
+
+def test_ac5_other_numbers_or_too_many_are_left_to_the_engine(without_gpu):
+    block = _plain_block()
+
+    for x in (_numbers(1, 9, 256), _numbers(1, 1, 256).astype("float32"), _numbers(1, 1, 128)):
+        assert fused_expert_blocks.fused(block, x) is None
+
+
+def test_ac5_a_refused_block_is_said_once(without_gpu, caplog):
+    without_gpu.refuses = True
+
+    with caplog.at_level(logging.WARNING):
+        assert [fused_expert_blocks.fused(_plain_block(), _numbers(1, 1, 256)) for _ in range(2)] == [None, None]
+    assert caplog.text.count("ordinary speed") == 1
+
+
+@pytest.mark.parametrize("connected", [True, False])
+def test_ac3_the_answer_of_a_block_waits_for_the_next_connection(without_gpu, monkeypatch, connected):
+    steps = []
+
+    def connection(name, streams, *waiting):
+        steps.append((name, *waiting))
+        return ("mixed", streams, "share") if connected else None
+
+    class Forward:
+        def __getattr__(self, name):
+            def step(*given):
+                steps.append(name)
+                return ("mixed", given[1], "share") if name == "_hyper_connection" else given[1] if name == "_inject" else 0
+            return step
+
+    def layer(**parts):
+        return plain.Layer({"attn_hyper_connection": "before", "mlp_hyper_connection": "after", "mlp": "experts"} | parts)
+
+    monkeypatch.setattr(fused_connections, "fused", connection)
+    linear, usual = layer(is_linear=True, linear_attn="linear"), layer(is_linear=False, self_attn="usual", ple="words")
+    model = types.SimpleNamespace(
+        embed_tokens=lambda words: _numbers(*words.shape, 8), args=types.SimpleNamespace(hc_count=4), layers=[linear, usual],
+        fa_idx=1, ssm_idx=0,
+    )
+    language = types.SimpleNamespace(_create_qwen3_5_attention_mask=lambda *_: None, _create_qwen3_5_ssm_mask=lambda *_: None)
+
+    streams = fused_qwen4_layers.model(Forward(), language, model, _numbers(1, 1), None, None, None)
+
+    assert streams.shape == (1, 1, 32)
+    assert [step for step in steps if step[0] == "after"] == [("after", 0, "share")] * 2
+    # Two additions of their own, before the word groups and at the end: the others are in the programs.
+    assert steps.count("_inject") == (2 if connected else 4)
+    assert fused_qwen4_layers.model(Forward(), language, model, _numbers(1, 17), None, None, None) is None
+
+
+def _plain_words(parts=9):
+    table = types.SimpleNamespace(
+        shards=[plain.QuantizedEmbedding(64, 10) for _ in range(parts)], shard_offsets=[10 * n for n in range(parts + 1)], dims=64,
+    )
+    return types.SimpleNamespace(
+        ngram_embedding=table, context_len=2, eos_token_id=7, ngram_heads=8, heads_per_ngram=4, layer_multipliers="multipliers",
+        ngram_heads_vocab_sizes="sizes", ngram_heads_offsets="starts",
+    )
+
+
+def test_ac4_a_large_table_is_read_in_several_programs(without_gpu):
+    kept = {}
+
+    class Cache(dict):
+        def update_window(self, index, history, width):
+            kept[index] = history.shape, width
+
+    assert word_groups.fused(_plain_words(), _numbers(1, 3), Cache({3: None})).shape == (1, 3, 8 * 64)
+    assert without_gpu.launched == ["nadir_word_groups", "nadir_word_lines_8", "nadir_word_lines_1"]
+    assert kept == {3: ((1, 5), 2)}
+    assert word_groups.fused(_plain_words(), _numbers(1, 1), None) is not None
+
+
+def test_ac5_a_long_text_and_another_table_are_left_to_the_engine(without_gpu):
+    words = _plain_words()
+
+    assert word_groups.fused(words, _numbers(1, 17), None) is None
+    words.ngram_embedding.shards[1] = plain.Linear(64, 10)
+    assert word_groups.fused(words, _numbers(1, 1), None) is None
+    words.ngram_embedding = types.SimpleNamespace()
+    assert word_groups.fused(words, _numbers(1, 1), None) is None
 
 
 # The numbers, on the GPU of a Mac.
