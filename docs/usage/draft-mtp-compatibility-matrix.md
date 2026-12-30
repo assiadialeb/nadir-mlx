@@ -48,6 +48,10 @@ The accelerator is inside the versions whose name ends with `-mtp`. There is not
 
 **In the app:** the profile **Fast generation (MTP)** appears only for the versions that include it. See the [Qwen4 runbook](gateway-runbooks/qwen4.md).
 
+## Other models that include their accelerator
+
+Some Qwen3.5 to Qwen3.8 and Gemma 4 models also include it, often with a name that ends with `-mtp`. The model is its own `draft_model`, and the profile **Fast generation (MTP)** appears in **Options…**. The other Gemma 4 models use an accelerator in another folder, as above.
+
 ## Mistral 5 (NemoChonk)
 
 The accelerator is inside the original version, and the model is its own `draft_model`. A conversion does not include it: Nadir refuses it as a `draft_model`.

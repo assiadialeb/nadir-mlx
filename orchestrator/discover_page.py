@@ -7,6 +7,7 @@ from typing import Any
 from orchestrator.mac_model_fit import MacHardwareProfile, hub_mac_profile_summary
 from orchestrator.model_rows import kind_choices, model_kind, model_modes
 from orchestrator.model_support import LABELS, NOT_SUPPORTED, not_supported_reason
+from orchestrator.oq_format import oq_level
 from orchestrator.ui_selectors import SORT_OPTIONS_HUB, format_disk_size, main_mode
 
 DEFAULT_SORT = "mac_recommended"
@@ -68,7 +69,7 @@ def _facts(model: dict[str, Any], size_label: str, where: str) -> list[tuple[str
         ("Can be used as", ", ".join(dict.fromkeys(kinds))),
         ("Good for", model["use_case"] if model.get("supports_text") else ""),
         ("Parameters", model["param_size"]),
-        ("Compression", f"{model['quant_bits']}-bit" if model["quant_bits"] < 16 else "None"),
+        ("Compression", oq_level(model["name"]) or f"{model['quant_bits']}-bit" if model["quant_bits"] < 16 else "None"),
         ("Several experts (MoE)", "Yes" if model["is_moe"] else "No"),
         ("Downloads", f"{model['downloads']:,}"),
         ("Likes", f"{model['likes']:,}"),

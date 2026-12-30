@@ -144,7 +144,7 @@ def extract_active_param_size_b(name: str, total_param_size_b: float | None) -> 
 def estimate_catalog_text_footprint_bytes(
     *,
     param_size_b: float | None,
-    bits: int,
+    bits: float,
 ) -> int:
     """Weights + planned KV + prompt cache (MLX-127 defaults, generic shape).
 
@@ -227,7 +227,7 @@ def classify_mac_fit(
 def interactive_recommendation_score(
     *,
     name: str,
-    bits: int,
+    bits: float,
     assessment: MacFitAssessment,
     profile: MacHardwareProfile,
     supports_text: bool,
@@ -271,7 +271,7 @@ def enrich_hf_model_mac_fit(
     profile = profile or load_mac_hardware_profile()
     name = str(model.get("name") or "")
     param_size_b = model.get("param_size_b")
-    bits = int(model.get("quant_bits") or 16)
+    bits = float(model.get("quant_bits") or 16)
     total_b = float(param_size_b) if param_size_b is not None else None
     footprint = estimate_catalog_text_footprint_bytes(
         param_size_b=total_b,

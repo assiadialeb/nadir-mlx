@@ -35,6 +35,19 @@ Nadir has two engines for chat: mlx-lm, and mlx-vlm for the models that read ima
 
 Such a model is shown as **Text**. It does not read images: a request with an image gets an error that says it, on the four chat APIs. In `/v1/models`, its `launch_mode` is `MULTIMODAL`, the name of the engine, and `metadata.nadir.reads_images` is `false`.
 
+### oQ models
+
+Some names end with `oQ4`, `oQ3.5e` or `oQ6e-mtp`. These models are compressed layer by layer: the layers that matter most keep more bits. The number is the average.
+
+| In the name | What it is | In Nadir |
+|-------------|------------|----------|
+| `oQ4` | A number of bits for each layer | Yes |
+| `oQ4e` | The same, rounded with more care | Yes |
+| `oQ4h` | Files that only the app that made them can read | **No**: Nadir says it before the download, and refuses to start it |
+| `…-mtp` | The model includes its accelerator | Yes: choose the profile **Fast generation (MTP)** in **Options…** |
+
+Nadir shows the level (`oQ4e`) in Discover and in Models, and uses the average number of bits to tell whether the model fits this Mac.
+
 ## Footprint estimate (MLX-127)
 
 Catalog badges use the same **planned TEXT footprint** as LRU eviction planning:

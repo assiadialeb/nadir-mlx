@@ -1,4 +1,4 @@
-"""The accelerator (MTP) inside some Qwen4 and Mistral 5 models, and the code that some Qwen4 need."""
+"""The accelerator (MTP) inside some Qwen, Mistral 5 and Gemma 4 models, and the code that some Qwen4 need."""
 
 from __future__ import annotations
 
@@ -11,7 +11,10 @@ from orchestrator.model_utils import get_model_type, is_mistral5_model, resolve_
 
 _QWEN4_TYPES = frozenset({"qwen4_exp", "qwen4_exp_text", "qwen4_moe", "qwen4_moe_text"})
 _QWEN4_PREFIXES = ("mtp.", "model.mtp.", "language_model.mtp.")
+_QWEN3_5_TYPES = frozenset({"qwen3_5", "qwen3_5_text", "qwen3_5_moe", "qwen3_5_moe_text"})
 _MISTRAL5_PREFIXES = ("mtp_",)
+_GEMMA4_TYPES = frozenset({"gemma4", "gemma4_unified"})
+INNER_PREFIX = "language_model.mtp."
 _INDEXES = ("model.safetensors.index.json", "consolidated.safetensors.index.json")
 _CHAT_TEMPLATES = ("chat_template.jinja", "chat_template.json")
 
@@ -47,8 +50,26 @@ def is_qwen4(folder: Path) -> bool:
     return get_model_type(folder) in _QWEN4_TYPES
 
 
+def model_type_of(folder: Path) -> str:
+    return get_model_type(folder) or ""
+
+
+def has_gemma4_drafter(folder: Path) -> bool:
+    """Most Gemma 4 models have their accelerator in another folder. Some carry it, with its settings (MLX-277)."""
+    if model_type_of(folder) not in _GEMMA4_TYPES:
+        return False
+    text = _read_json(folder / "config.json").get("text_config")
+    return isinstance(text, dict) and "mtp_assistant_config" in text and _has_weights(folder, (INNER_PREFIX,))
+
+
+def has_inner_drafter(folder: Path) -> bool:
+    """True when the accelerator lies where mlx-vlm does not look for it."""
+    is_known = model_type_of(folder) in _QWEN3_5_TYPES and _has_weights(folder, (INNER_PREFIX,))
+    return is_known or has_gemma4_drafter(folder)
+
+
 def _mtp_prefixes(folder: Path) -> tuple[str, ...]:
-    if is_qwen4(folder):
+    if is_qwen4(folder) or model_type_of(folder) in _QWEN3_5_TYPES:
         return _QWEN4_PREFIXES
     return _MISTRAL5_PREFIXES if is_mistral5_model(folder) else ()
 
@@ -56,11 +77,11 @@ def _mtp_prefixes(folder: Path) -> tuple[str, ...]:
 def includes_mtp(folder: Path) -> bool:
     """True when a model can speed itself up: it is then its own draft model."""
     prefixes = _mtp_prefixes(folder)
-    return bool(prefixes) and _has_weights(folder, prefixes)
+    return bool(prefixes) and _has_weights(folder, prefixes) or has_gemma4_drafter(folder)
 
 
 def lacks_mtp(folder: Path) -> bool:
-    """True for a Qwen4 or Mistral 5 model without its accelerator: it cannot be a draft model."""
+    """True for a Qwen or Mistral 5 model without its accelerator: it cannot be a draft model."""
     return bool(_mtp_prefixes(folder)) and not includes_mtp(folder)
 
 

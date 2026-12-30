@@ -17,6 +17,7 @@ from orchestrator.audio_models import refusal_before_download
 from orchestrator.huggingface_client import huggingface_get
 from orchestrator.model_registry import get_registry_family, resolve_registry_family
 from orchestrator.model_utils import engines_know, rerank_engine, writes_text_only
+from orchestrator.oq_format import oqh_refusal
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +54,11 @@ def installed_support(name: str, mode: str, *, can_run: bool) -> str:
 # --- Before a download ---
 
 
+def _refusal(name: str, config: dict[str, Any]) -> str:
+    """What the name is enough to refuse, and what a word of the configuration refuses."""
+    return refusal_before_download(name, str(config.get("model_type") or "")) or oqh_refusal(name, config)
+
+
 def hub_support(name: str, mode: str, config: dict[str, Any], *, is_mlx: bool = True) -> str:
     """The level of a model of Hugging Face, from its name and its architecture."""
     level = _level(name, mode, config)
@@ -61,7 +67,7 @@ def hub_support(name: str, mode: str, config: dict[str, Any], *, is_mlx: bool = 
 
 
 def _level(name: str, mode: str, config: dict[str, Any]) -> str:
-    if refusal_before_download(name, str(config.get("model_type") or "")):
+    if _refusal(name, config):
         return NOT_SUPPORTED
     if mode not in _CHAT_MODES:
         return _specialized_level(name, mode, config)
@@ -83,7 +89,7 @@ def _specialized_level(name: str, mode: str, config: dict[str, Any]) -> str:
 
 
 def not_supported_reason(name: str, config: dict[str, Any], mode: str = "TEXT") -> str:
-    if reason := refusal_before_download(name, str(config.get("model_type") or "")):
+    if reason := _refusal(name, config):
         return reason
     if mode == "RERANKER":
         return CANNOT_RANK
@@ -94,7 +100,7 @@ def _short(payload: dict[str, Any]) -> dict[str, Any]:
     config = payload.get("config")
     if not isinstance(config, dict):
         return {}
-    return {key: config[key] for key in ("model_type", "architectures") if config.get(key)}
+    return {key: config[key] for key in ("model_type", "architectures", "omlx_oqh") if config.get(key)}
 
 
 def remember_configs(payloads: Iterable[dict[str, Any]]) -> None:
@@ -125,8 +131,8 @@ def refuse_unknown_architecture(repo_id: str, mode: str) -> None:
         ValueError: no engine can run this model.
     """
     name = repo_id.split("/")[-1]
-    # The name is enough for a voice: nothing is asked.
-    is_asked = mode in (*_CHAT_MODES, "RERANKER") and not refusal_before_download(name)
+    # The name is enough for a voice, or for oQh: nothing is asked.
+    is_asked = mode in (*_CHAT_MODES, "RERANKER") and not _refusal(name, {})
     config = hub_config(repo_id) if is_asked else {}
     if hub_support(name, mode, config) == NOT_SUPPORTED:
         raise ValueError(f"{repo_id} was not downloaded. {not_supported_reason(name, config, mode)}")

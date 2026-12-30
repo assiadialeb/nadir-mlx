@@ -9,7 +9,7 @@ from urllib.parse import urlencode
 
 from django.db.models import Count
 
-from orchestrator.audio_models import refusal as audio_refusal
+from orchestrator.audio_models import read_config, refusal as audio_refusal
 from orchestrator.model_registry import (
     get_registry_family,
     load_model_registry,
@@ -26,6 +26,7 @@ from orchestrator.model_utils import (
     supports_rerank_mode,
 )
 from orchestrator.models import InferenceInstance, ModelDownload
+from orchestrator.oq_format import oq_bits, oq_level, oqh_refusal
 from orchestrator.registry_builder import infer_family_id
 from orchestrator.huggingface_client import huggingface_get
 from orchestrator.model_support import CANNOT_RANK, hub_config, hub_support, installed_support, remember_configs
@@ -210,7 +211,10 @@ def _param_size_from_hf_payload(model_data: dict[str, Any], name: str) -> float 
     return _extract_param_size(name)
 
 
-def _extract_quantization_bits(name: str) -> int:
+def _extract_quantization_bits(name: str) -> float:
+    if bits := oq_bits(name):
+        return bits
+
     quant_match = re.search(r"(\d+)bit", name)
     if quant_match:
         return int(quant_match.group(1))
@@ -234,14 +238,14 @@ def _detect_use_case(name: str, tags: list[str] | None) -> str:
     return "Chat / Instruct" if is_chat else "Text Generation"
 
 
-def _estimate_ram_gb(param_size: float | None, bits: int) -> str:
+def _estimate_ram_gb(param_size: float | None, bits: float) -> str:
     if param_size is None:
         return "Unknown"
     ram_est = param_size * (bits / 8.0) * 1.2
     return f"{ram_est:.1f} GB"
 
 
-def _estimate_model_size_bytes(param_size: float | None, bits: int) -> int:
+def _estimate_model_size_bytes(param_size: float | None, bits: float) -> int:
     if param_size is None:
         return 0
     return int(param_size * 1_000_000_000 * (bits / 8.0))
@@ -278,7 +282,7 @@ def parse_hf_model_from_api(
         "is_mlx": _is_mlx_repo(repo_id, tags, str(model_data.get("library_name") or "")),
         "param_size": _format_param_size_label(param_size),
         "param_size_b": param_size,
-        "bits": f"{bits}bit",
+        "bits": oq_level(name) or f"{bits}bit",
         "quant_bits": bits,
         "use_case": _detect_use_case(name, tags),
         "ram_est": _estimate_ram_gb(param_size, bits),
@@ -406,6 +410,7 @@ def list_installed_models() -> list[dict[str, Any]]:
         refusal = audio_refusal(get_model_path(model_name)) if is_audio else ""
         if capabilities["supports_rerank"] and not supports_rerank_mode(get_model_path(model_name)):
             refusal = CANNOT_RANK
+        refusal = oqh_refusal(model_name, read_config(get_model_path(model_name))) or refusal
         can_run = any(capabilities.values()) and not refusal
         models.append(
             {
@@ -413,6 +418,7 @@ def list_installed_models() -> list[dict[str, Any]]:
                 "instance_count": instance_counts.get(model_name, 0),
                 "disk_size_bytes": disk_size_bytes,
                 "disk_size_label": format_disk_size(disk_size_bytes),
+                "oq_level": oq_level(model_name),
                 **capabilities,
                 "has_launch_mode": can_run,
                 "refusal": refusal,
