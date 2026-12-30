@@ -10,5 +10,6 @@
         {% endfor %}
     </div>
     {% if memory.missing %}<p class="text-xs text-slate-500 mt-2" role="status">It runs in Economy now: {{ memory.missing }} of memory was missing when it started.</p>{% endif %}
+    {% if memory.experts %}<p class="text-xs text-slate-500 mt-2" role="status">{{ memory.experts }} of it is read from the disk when a word needs it. To make it faster, turn off other models, then restart it.</p>{% endif %}
     {% if row.is_on %}<p class="text-xs text-slate-500 mt-2">A change restarts the model.</p>{% endif %}
 </form>

@@ -128,7 +128,7 @@ def _fuse_checked_experts(invariant: Any, fused: Any) -> None:
         raise AttributeError(ordinary.__qualname__)
 
     def _switch_glu(self: Any, switch_mlp: Any, x: Any, indices: Any) -> Any:
-        done = fused(switch_mlp, x, indices)
+        done = None if hasattr(switch_mlp, "kept") else fused(switch_mlp, x, indices)  # ``kept``: some are on the disk (MLX-299).
         return ordinary(self, switch_mlp, x, indices) if done is None else done
 
     invariant._switch_glu = _switch_glu

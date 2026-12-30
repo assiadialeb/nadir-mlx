@@ -62,6 +62,8 @@ def fused(block: nn.Module, x: mx.array, family: Family = _USUAL, linear: Any = 
     """The answer of the block, or None when the engine must compute it. ``linear`` computes a layer in its own way."""
     if _state["broken"] or block.training or getattr(block, "sharding_group", None) is not None:
         return None
+    if family.experts not in block:  # A part of them is on the disk (MLX-299).
+        return None
     tokens = x.size // x.shape[-1]
     if not 1 <= tokens <= fused_experts.MOST_TOKENS:
         return fused_long_texts.experts(block, x, family) if linear is None else None

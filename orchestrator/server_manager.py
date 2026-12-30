@@ -18,6 +18,7 @@ from django.utils import timezone
 from mlx_orchestrator.paths import python_executable
 from orchestrator.gateway.route_cache import clear_gateway_route_cache
 from orchestrator.disk_tables import ENV as TABLES_ON_DISK_ENV
+from orchestrator.disk_tables import EXPERTS_ENV as EXPERTS_ON_DISK_ENV
 from orchestrator.lifecycle_selectors import is_on_demand_lifecycle
 from orchestrator.model_check import ask_after_start
 from orchestrator.protection import keep_names
@@ -977,8 +978,17 @@ def _spawn_instance_process(
     return process
 
 
+def _without_fast_generation(server_config: dict[str, Any]) -> dict[str, Any]:
+    """Its guesses ask more experts: slower when they are on the disk (ADR 012)."""
+    advanced = {key: value for key, value in (server_config.get("advanced") or {}).items() if not key.startswith("draft_")}
+    return {**server_config, "advanced": advanced}
+
+
 def _spawn_alone(instance: InferenceInstance, plan: InstanceLaunchPlan, log_file: Any) -> subprocess.Popen:
     server_config = dict(instance.server_config or {})
+    experts_on_disk = instance.economy.get("experts", 0)
+    if experts_on_disk:
+        server_config = _without_fast_generation(server_config)
     cmd = _build_launch_command(
         plan.model_path,
         plan.port,
@@ -988,6 +998,7 @@ def _spawn_alone(instance: InferenceInstance, plan: InstanceLaunchPlan, log_file
     )
     env = _get_launch_env(plan.launch_mode, server_config, model_name=plan.requested_model_name)
     env[TABLES_ON_DISK_ENV] = "1" if instance.economy else "0"
+    env[EXPERTS_ON_DISK_ENV] = str(experts_on_disk)
     return subprocess.Popen(cmd, stdout=log_file, stderr=subprocess.STDOUT, start_new_session=True, env=env)
 
 

@@ -52,6 +52,7 @@ STATES = {
     "failed": ("Did not start", "failed"),
 }
 _GB = 1024**3
+_LARGE = 0.5  # A model that takes more than this part of the memory may not fit next to another one.
 
 
 def kind_choices() -> list[tuple[str, str]]:
@@ -100,23 +101,30 @@ def _failure(instance: InferenceInstance) -> Failure | None:
 
 
 def _memory(instance: InferenceInstance) -> dict[str, Any] | None:
-    """The choice between speed and memory, for a model whose large tables can stay on the disk."""
-    if not model_tables(instance.model_name, instance.launch_mode).can_move:
-        return None
+    """The choice between speed and memory, for a model that can leave something on the disk."""
+    tables = model_tables(instance.model_name, instance.launch_mode)
     full, small = (
-        _gigabytes(estimate_instance_footprint_bytes(
-            instance.model_name, with_memory_choice(instance.server_config, choice), launch_mode=instance.launch_mode))
+        estimate_instance_footprint_bytes(
+            instance.model_name, with_memory_choice(instance.server_config, choice), launch_mode=instance.launch_mode)
         for choice in (PERFORMANCE, ECONOMY)
     )
-    missing = instance.economy.get("missing") if instance.status in ("RUNNING", "LOADING") else 0
+    is_large = full > (gpu_limit_bytes() or 0) * _LARGE
+    chosen = memory_choice(instance.server_config)
+    if not (tables.can_move or tables.experts and (is_large or chosen != AUTOMATIC)):
+        return None
+    economy = instance.economy if instance.status in ("RUNNING", "LOADING") else {}
+    left = "Its largest tables stay on the disk: the same answers, more slowly." if tables.can_move else ""
+    if tables.experts:
+        left += " What still does not fit is read from the disk too: several times slower."
     return {
-        "chosen": memory_choice(instance.server_config),
+        "chosen": chosen,
         "choices": (
             (AUTOMATIC, "Automatic", "Performance when there is room at the start. If not, Economy."),
-            (PERFORMANCE, "Performance", f"Needs about {full}. Everything is in memory: the fastest."),
-            (ECONOMY, "Economy", f"Needs about {small}. Its largest tables stay on the disk: the same answers, more slowly."),
+            (PERFORMANCE, "Performance", f"Needs about {_gigabytes(full)}. Everything is in memory: the fastest."),
+            (ECONOMY, "Economy", f"Needs {'at least' if tables.experts else 'about'} {_gigabytes(small)}. {left.strip()}"),
         ),
-        "missing": f"{missing / _GB:.1f} GB" if missing else "",
+        "missing": f"{economy['missing'] / _GB:.1f} GB" if economy.get("missing") else "",
+        "experts": _gigabytes(economy["experts"]) if economy.get("experts") else "",
     }
 
 
@@ -271,11 +279,26 @@ def _add_memory_warnings(rows: list[dict[str, Any]], instances: list[InferenceIn
     limit = gpu_limit_bytes()
     if limit is None:
         return
-    used = running_bytes(instances)
+    used, free = running_bytes(instances), host_available_bytes() or limit
     for row in rows:
         if row["model"] and not row["is_on"]:
             config, part = (row["instance"].server_config, part_here(row["instance"])) if row["instance"] else (None, 1)
-            row["memory_warning"] = start_warning(row["name"], config, row["mode"], limit=limit, used=used, part=part)
+            row["memory_warning"] = start_warning(row["name"], config, row["mode"], limit=limit, used=used, part=part) or (
+                "" if part < 1 else _slower_start(row["name"], config, row["mode"], free=min(free, limit - used)))
+
+
+def _slower_start(name: str, config: dict[str, Any] | None, mode: str, *, free: int) -> str:
+    """Before the start of a model that must read a part of its experts from the disk (MLX-299)."""
+    tables = model_tables(name, mode)
+    if not tables.experts or memory_choice(config) == PERFORMANCE:
+        return ""
+    full = estimate_instance_footprint_bytes(name, with_memory_choice(config, PERFORMANCE), launch_mode=mode)
+    if full - tables.can_move <= free:
+        return ""
+    return (
+        f"It needs about {_gigabytes(full - tables.can_move)}, and {_gigabytes(free)} is free now. "
+        "It can start, but a part of it will be read from the disk for each word: it will write several times more slowly."
+    )
 
 
 def memory_summary(models: list[dict[str, Any]], instances: Iterable[InferenceInstance]) -> dict[str, Any]:

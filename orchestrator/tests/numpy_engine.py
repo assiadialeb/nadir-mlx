@@ -94,6 +94,9 @@ class Mlx:
     def clear_cache(self) -> None:
         """numpy keeps nothing aside."""
 
+    def set_cache_limit(self, _size: int) -> None:
+        """numpy keeps nothing aside."""
+
     def eval(self, *_arrays: Any) -> None:
         """Nothing waits here."""
 

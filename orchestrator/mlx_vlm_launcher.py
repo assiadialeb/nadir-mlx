@@ -17,6 +17,7 @@ from orchestrator import (
     engine_prompts,
     engine_sampling,
     engine_talks,
+    experts_on_disk,
     tables_on_disk,
 )
 from orchestrator.model_utils import get_model_type, requires_relaxed_weight_loading
@@ -191,6 +192,7 @@ def main() -> None:
     engine_fused.install_in_mlx_vlm(get_model_type(model_path))
     engine_guesses.install_in_mlx_vlm()
     tables_on_disk.install_in_mlx_vlm()
+    experts_on_disk.install_in_mlx_vlm(model_path)
     engine_sampling.install_in_mlx_vlm(importlib.import_module("mlx_vlm.server.request_normalization"), chosen)
 
     from mlx_vlm.server.cli import main as server_main
