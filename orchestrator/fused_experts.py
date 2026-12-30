@@ -3,11 +3,15 @@
 A model with experts sends each token to a few of them. For these, mlx-lm and mlx-vlm launch one program for
 each of the three sets of weights ("gate", "up", "down") and one for the activation. Most families share this
 block: what is here serves them all.
+
+The usual activation (SwiGLU) is inside the first program. A family with another one computes it itself, between
+the two programs: that is one more, and any formula fits (MLX-286).
 """
 
 from __future__ import annotations
 
 import logging
+import math
 import sys
 from functools import lru_cache
 from typing import Any, NamedTuple
@@ -22,6 +26,11 @@ logger = logging.getLogger(__name__)
 
 # Above, the ordinary computation sorts the tokens by expert and wins.
 MOST_TOKENS = 8
+# How many numbers one set of weights of an expert may have (measured on M5 Ultra, MLX-286). In larger experts the
+# computation itself takes the time, and the engine is as fast or faster.
+MOST_NUMBERS = 5_000_000
+# With constants the engine launches three programs more: larger experts still win, for a few of them at once.
+_MOST_LARGE_EXPERTS = 16
 # How many results each half of a threadgroup computes, set by measuring on M5.
 _GATE_ROWS, _DOWN_ROWS = 2, 4
 _NOTES = "_nadir_experts"
@@ -37,6 +46,8 @@ class _Layout(NamedTuple):
     inner: int
     gate_and_up: Any
     gate_and_up_weights: tuple[mx.array, ...]
+    activation: Any  # None when it is inside the program.
+    most_experts: float  # For all the tokens together.
     down: Any
     down_weights: tuple[mx.array, ...]
 
@@ -47,10 +58,12 @@ def fused(block: nn.Module, x: mx.array, indices: mx.array) -> Any:
     if _state["broken"] or block.training or indices.shape[:-1] != x.shape[:-1] or not 1 <= tokens <= MOST_TOKENS:
         return None
     layout = _layout_of(block)
-    if layout is None or (x.dtype, x.shape[-1]) != (layout.dtype, layout.hidden):
+    if layout is None or (x.dtype, x.shape[-1]) != (layout.dtype, layout.hidden) or indices.size > layout.most_experts:
         return None
     try:
         y = _run(layout, x.reshape(tokens, layout.hidden), indices)
+        if y is None:
+            return None
         proof = (layout.dtype, layout.hidden, layout.inner, layout.gate_and_up, layout.down)
         if proof not in _proven:
             mx.eval(y)  # The first use compiles the programs: what Metal refuses must show here.
@@ -75,10 +88,14 @@ def _layout_of(block: nn.Module) -> _Layout | None:
 def _read_layout(block: nn.Module, gate: Any, up: Any, down: Any) -> _Layout | None:
     # mlx-lm and mlx-vlm each have their own classes, with the same names. A class derived from them may differ.
     library = sys.modules[type(block).__module__]
-    linear, activation = getattr(library, "QuantizedSwitchLinear", None), getattr(library, "SwiGLU", None)
-    if not mx.metal.is_available() or type(block.get("activation")) is not activation:
+    linear, usual = getattr(library, "QuantizedSwitchLinear", None), getattr(library, "SwiGLU", None)
+    activation = getattr(block, "activation", None)
+    if not mx.metal.is_available() or not callable(activation):
         return None
     if not all(type(layer) is linear for layer in (gate, up, down)):
+        return None
+    constants = "bias" in gate
+    if ("bias" in up, "bias" in down) != (constants, constants):
         return None
     dtype, inner, hidden = down.scales.dtype, gate.output_dims, down.output_dims
     if not all(_is_supported(layer, dtype) for layer in (gate, up, down)):
@@ -87,17 +104,23 @@ def _read_layout(block: nn.Module, gate: Any, up: Any, down: Any) -> _Layout | N
         return None
     if gate.input_dims != hidden or down.input_dims != inner:
         return None
+    is_large = hidden * inner > MOST_NUMBERS
+    if is_large and not constants:
+        return None
+    is_usual = type(activation) is usual
+    first = "gate_and_up" if is_usual else "gate_then_up"
     return _Layout(
         dtype, hidden, inner,
-        _program("gate_and_up", gate.bits, gate.group_size, hidden % _block(gate.bits) == 0), (*_first(gate), *_first(up)),
-        _program("down", down.bits, down.group_size, inner % _block(down.bits) == 0), _first(down),
+        _program(first, gate.bits, gate.group_size, hidden % _block(gate.bits) == 0, constants), (*_first(gate), *_first(up)),
+        None if is_usual else activation, _MOST_LARGE_EXPERTS if is_large else math.inf,
+        _program("down", down.bits, down.group_size, inner % _block(down.bits) == 0, constants), _first(down),
     )
 
 
 def _is_supported(layer: Any, dtype: mx.Dtype) -> bool:
     return (
         layer.mode == "affine" and layer.bits in (3, 4, 5, 6, 8) and layer.group_size in (32, 64, 128)
-        and "bias" not in layer and "global_scale" not in layer
+        and "global_scale" not in layer and ("bias" not in layer or layer.bias.dtype == dtype)
         and dtype in (mx.bfloat16, mx.float16) and layer.scales.dtype == dtype and layer.biases.dtype == dtype
         and layer.output_dims % 8 == 0
     )
@@ -114,7 +137,8 @@ def _first(layer: nn.Module) -> tuple[mx.array, ...]:
     The programs find the other experts from there. mlx counts the size of what a program receives, and
     interrupts the GPU after some 50 MB: with all the experts, that is after each program.
     """
-    return tuple(_first_of(array) for array in (layer.weight, layer.scales, layer.biases))
+    constants = (layer.bias,) if "bias" in layer else ()
+    return tuple(_first_of(array) for array in (layer.weight, layer.scales, layer.biases, *constants))
 
 
 def _first_of(array: mx.array) -> mx.array:
@@ -129,26 +153,43 @@ def _address(view: memoryview) -> int:
 
 
 @lru_cache(maxsize=None)
-def _program(name: str, bits: int, group: int, fast: bool) -> Any:
+def _program(name: str, bits: int, group: int, fast: bool, constants: bool) -> Any:
     header = metal.HEADER.replace("__BITS__", str(bits)).replace("__GS__", str(group)).replace("__FAST__", str(int(fast)))
-    takes, source = {
-        "gate_and_up": (["x", "experts", "gate_w", "gate_s", "gate_b", "up_w", "up_s", "up_b"], metal.GATE_AND_UP),
-        "down": (["x", "experts", "w", "s", "b"], metal.DOWN),
+    parts, gives, source = {
+        "gate_and_up": (("gate_", "up_"), ["y"], metal.GATE_AND_UP),
+        "gate_then_up": (("gate_", "up_"), ["gate", "up"], metal.GATE_THEN_UP),
+        "down": (("down_",), ["y"], metal.DOWN),
     }[name]
+    takes = ["x", "experts", *(part + kind for part in parts for kind in ("wsbc" if constants else "wsb"))]
     return mx.fast.metal_kernel(
-        name=f"nadir_{name}_{bits}_{group}_{int(fast)}", input_names=takes, output_names=["y"], source=source, header=header,
+        name=f"nadir_{name}_{bits}_{group}_{int(fast)}" + "_c" * constants, input_names=takes, output_names=gives,
+        source=metal.with_constants(source, constants), header=header,
     )
 
 
-def _run(layout: _Layout, x: mx.array, indices: mx.array) -> mx.array:
+def _activated(layout: _Layout, gate: mx.array, up: mx.array, indices: mx.array) -> Any:
+    """The formula of the family, on what the engine would give it. None when the second program cannot take it."""
+    shape = (*indices.shape, 1, layout.inner)
+    y = layout.activation(up.reshape(*shape), gate.reshape(*shape))
+    return y if y.dtype == layout.dtype and y.size == gate.size else None
+
+
+def _run(layout: _Layout, x: mx.array, indices: mx.array) -> Any:
     experts = indices.reshape(-1).astype(mx.uint32)
     routes = experts.size
-    y = layout.gate_and_up(
+    outputs = 1 if layout.activation is None else 2
+    values = layout.gate_and_up(
         inputs=[x, experts, *layout.gate_and_up_weights],
-        template=[("T", layout.dtype), ("K", layout.hidden), ("NI", layout.inner), ("ROUTES", indices.shape[-1]), ("RPS", _GATE_ROWS)],
+        template=[
+            ("T", layout.dtype), ("K", layout.hidden), ("NI", layout.inner), ("ROUTES", indices.shape[-1]),
+            ("RPS", _GATE_ROWS),
+        ],
         grid=(32, routes * layout.inner // _GATE_ROWS, 1), threadgroup=(32, 2, 1),
-        output_shapes=[(routes, layout.inner)], output_dtypes=[layout.dtype],
-    )[0]
+        output_shapes=[(routes, layout.inner)] * outputs, output_dtypes=[layout.dtype] * outputs,
+    )
+    y = values[0] if layout.activation is None else _activated(layout, *values, indices)
+    if y is None:
+        return None
     return layout.down(
         inputs=[y, experts, *layout.down_weights],
         template=[("T", layout.dtype), ("K", layout.inner), ("N", layout.hidden), ("RPS", _DOWN_ROWS)],

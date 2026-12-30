@@ -314,7 +314,7 @@ inline T activated(T gate, T up) {
 """
 
 # One threadgroup for ROWS results of one expert, for one token.
-GATE_AND_UP = r"""
+_GATE_AND_UP = r"""
     constexpr int ROWS = 2 * RPS;
     const int blocks = NI / ROWS;
     const int place = int(threadgroup_position_in_grid.y);
@@ -328,10 +328,16 @@ GATE_AND_UP = r"""
         x + (route / ROUTES) * K, thread_index_in_simdgroup, result);
     if (thread_index_in_simdgroup == 0) {
       for (int i = 0; i < RPS; i++) {
-        y[size_t(route) * NI + row + i] = activated<T>(static_cast<T>(result[i]), static_cast<T>(result[i + RPS]));
+        const size_t to = size_t(route) * NI + row + i;
+        const T gate_value = static_cast<T>(result[i])__PLUS_GATE__;
+        const T up_value = static_cast<T>(result[i + RPS])__PLUS_UP__;
+        __WRITE__
       }
     }
 """
+GATE_AND_UP = _GATE_AND_UP.replace("__WRITE__", "y[to] = activated<T>(gate_value, up_value);")
+# For the families with another activation than SwiGLU: the model computes it itself, from these two.
+GATE_THEN_UP = _GATE_AND_UP.replace("__WRITE__", "gate[to] = gate_value; up[to] = up_value;")
 
 DOWN = r"""
     constexpr int ROWS = 2 * RPS;
@@ -342,12 +348,19 @@ DOWN = r"""
     const size_t start = size_t(experts[route]) * N + row;
     float result[RPS];
     qmv_rows<T, K, RPS, 0>(
-        (const device uint8_t*)w, s, b, start,
-        (const device uint8_t*)w, s, b, start,
+        (const device uint8_t*)down_w, down_s, down_b, start,
+        (const device uint8_t*)down_w, down_s, down_b, start,
         x + size_t(route) * K, thread_index_in_simdgroup, result);
     if (thread_index_in_simdgroup == 0) {
       for (int i = 0; i < RPS; i++) {
-        y[size_t(route) * N + row + i] = static_cast<T>(result[i]);
+        y[size_t(route) * N + row + i] = static_cast<T>(result[i])__PLUS_DOWN__;
       }
     }
 """
+
+
+def with_constants(source: str, are_there: bool) -> str:
+    """Some families (gpt-oss) add a constant to each result of an expert."""
+    for name in ("gate", "up", "down"):
+        source = source.replace(f"__PLUS_{name.upper()}__", f" + {name}_c[start + i]" if are_there else "")
+    return source
