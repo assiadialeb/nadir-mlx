@@ -137,11 +137,13 @@ class QuantizedSwitchLinear(dict):
 
 
 class SwiGLU:
-    pass
+    def __call__(self, up, gate):
+        raise AssertionError("it is inside the program")
 
 
 class SwitchGLU(dict):
     training = False
+    activation = property(lambda self: self["activation"])
 
     def __init__(self, **changes):
         super().__init__({
@@ -174,7 +176,7 @@ def gpu(monkeypatch):
                 raise RuntimeError("Metal")
             assert all(whole % part == 0 for whole, part in zip(grid, threadgroup, strict=True))
             fake.launched.append(name)
-            return [_Numbers(*output_shapes[0])]
+            return [_Numbers(*shape) for shape in output_shapes]
         return launch
 
     def check(*_arrays):
@@ -257,6 +259,56 @@ def test_ac3_a_program_that_fails_is_not_tried_again(gpu, caplog):
     assert "ordinary speed" in caplog.text and _ask(SwitchGLU(), 1, 1, 512) is None and not gpu.launched
 
 
+def _limited(up, gate):
+    return _Numbers(*up.shape)
+
+
+@pytest.mark.ticket("MLX-286")
+def test_mlx286_ac1_a_family_computes_its_own_activation_between_the_programs(gpu):
+    given = []
+    block = SwitchGLU(activation=lambda up, gate: given.append((up.shape, gate.shape)) or _limited(up, gate))
+
+    assert _ask(block, 2, 3, 512).shape == (2, 3, 4, 512)
+    assert gpu.launched == ["nadir_gate_then_up_4_64_1", "nadir_down_4_64_0"]
+    assert given == [((2, 3, 4, 1, 128), (2, 3, 4, 1, 128))]
+
+
+@pytest.mark.ticket("MLX-286")
+@pytest.mark.parametrize("answer", [_Numbers(1, 1, 4, 1, 128, dtype="f32"), _Numbers(1, 1, 4, 1, 64)])
+def test_mlx286_ac4_an_activation_that_does_not_fit_is_left_to_the_engine(gpu, answer):
+    assert _ask(SwitchGLU(activation=lambda _up, _gate: answer), 1, 1, 512) is None
+    assert gpu.launched == ["nadir_gate_then_up_4_64_1"] and not fused_experts._state["broken"]
+
+
+@pytest.mark.ticket("MLX-286")
+@pytest.mark.parametrize("kind, fits", [("bf16", True), ("f32", False)])
+def test_mlx286_ac1_ac4_the_constants_of_gpt_oss(gpu, kind, fits):
+    constants = types.SimpleNamespace(dtype=kind)
+    sizes = {"gate_proj": (512, 128), "up_proj": (512, 128), "down_proj": (128, 512)}
+    block = SwitchGLU(**{name: QuantizedSwitchLinear(*size, bias=constants) for name, size in sizes.items()})
+
+    assert (_ask(block, 1, 1, 512) is not None) is fits
+    assert gpu.launched == (["nadir_gate_and_up_4_64_1_c", "nadir_down_4_64_0_c"] if fits else [])
+
+
+def _wide(**changes):
+    sizes = {"gate_proj": (4096, 2048), "up_proj": (4096, 2048), "down_proj": (2048, 4096)}
+    return SwitchGLU(**{name: QuantizedSwitchLinear(*size, **changes) for name, size in sizes.items()})
+
+
+@pytest.mark.ticket("MLX-286")
+def test_mlx286_ac5_large_experts_are_left_to_the_engine_that_is_as_fast(gpu):
+    assert _ask(_wide(), 1, 1, 4096) is None and not gpu.launched
+
+
+@pytest.mark.ticket("MLX-286")
+def test_mlx286_ac5_large_experts_with_constants_win_for_a_few_at_once(gpu):
+    block = _wide(bias=types.SimpleNamespace(dtype="bf16"))
+
+    assert _ask(block, 4, 1, 4096) is not None
+    assert _ask(block, 5, 1, 4096) is None
+
+
 class _Array(bytearray):
     """Weights whose first expert is a view, or a copy."""
 
@@ -268,9 +320,11 @@ class _Array(bytearray):
 
 def test_ac1_the_programs_receive_the_first_expert_only(monkeypatch):
     monkeypatch.setattr(fused_experts.mx, "eval", lambda *_arrays: None, raising=False)
-    layer = types.SimpleNamespace(weight=_Array(8), scales=_Array(8), biases=_Array(8))
+    layer = QuantizedSwitchLinear(512, 128, weight=_Array(8), scales=_Array(8), biases=_Array(8))
 
     assert [len(array) for array in fused_experts._first(layer)] == [1, 1, 1]
+    layer["bias"] = _Array(8)
+    assert [len(array) for array in fused_experts._first(layer)] == [1, 1, 1, 1]
 
 
 def test_ac3_a_first_expert_that_is_a_copy_is_not_used(monkeypatch):
@@ -317,6 +371,23 @@ def test_ac2_the_numbers_are_those_of_the_engine(real, bits, inner, tokens):
     expected = real.mx.concatenate([block(x[:, i:i + 1], indices[:, i:i + 1]) for i in range(tokens)], axis=1)
 
     assert real.mx.array_equal(fused_experts.fused(block, x, indices), expected).item()
+
+
+@pytest.mark.ticket("MLX-286")
+@pytest.mark.parametrize("usual", [True, False])
+@pytest.mark.parametrize("bits", [4, 8])
+@pytest.mark.parametrize("inner", [128, 512])
+def test_mlx286_ac2_ac3_constants_and_another_activation_give_the_numbers_of_the_engine(real, usual, bits, inner):
+    mx, block = real.mx, _block(real, inner=inner, bits=bits)
+    for layer in (block.gate_proj, block.up_proj, block.down_proj):
+        layer.bias = mx.random.normal((12, layer.output_dims)).astype(mx.bfloat16)
+    if not usual:
+        block.activation = lambda up, gate: mx.clip(up, -1, 1) * mx.tanh(gate)
+    x, indices = _tokens(real, 3)
+
+    expected = mx.concatenate([block(x[:, i:i + 1], indices[:, i:i + 1]) for i in range(3)], axis=1)
+
+    assert mx.array_equal(fused_experts.fused(block, x, indices), expected).item()
 
 
 def test_ac2_other_16_bit_numbers_differ_by_their_rounding_only(real):

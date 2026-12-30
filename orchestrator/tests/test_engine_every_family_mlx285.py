@@ -1,6 +1,7 @@
 """MLX-285: which families of models get the faster GPU programs, seen on tiny models.
 
 A family that borrows the block of another one (Kimi K2.5 from DeepSeek V3...) gets what the other gets.
+The tiny models say that a family fits. A real model with large experts is still left to its engine: MOST_NUMBERS.
 """
 
 import json
@@ -20,21 +21,11 @@ pytestmark = [
     ),
 ]
 
-_LIMITED = "the values of its experts are limited before they are multiplied"
-_OTHER_CURVE = "its experts use another activation than SwiGLU"
-_OWN_BLOCK = "its experts are in a block of its own"
 # The families that answer at their ordinary speed. Take a line out when its family gets the programs.
+_OWN_BLOCK = "its experts are in a block of its own"
 ORDINARY = {
-    "mlx_lm": {
-        "deepseek_v41": _LIMITED, "gemma4_text": _OTHER_CURVE, "gpt_oss": _LIMITED, "kimi_k3": _OTHER_CURVE,
-        "minimax_m3_vl": _LIMITED, "muse_spark": "it multiplies in 32 bits",
-    },
-    "mlx_vlm": {
-        "bailing_hybrid": _LIMITED, "deepseek_v4": _LIMITED, "deepseek_v41": _OWN_BLOCK, "ernie5_5_moe": _OTHER_CURVE,
-        "gemma4": _OTHER_CURVE, "gemma4_text": _OTHER_CURVE, "glm5_next": _LIMITED, "gpt_oss": _LIMITED, "hy_v4": _OWN_BLOCK,
-        "inkling": _OWN_BLOCK, "inkling2": _LIMITED, "kimi_k3": _OTHER_CURVE, "kimi_vl": _LIMITED, "laguna": _OWN_BLOCK,
-        "minimax_m3_vl": _LIMITED, "muse_spark": "it multiplies in 32 bits", "raon1_mini": _OTHER_CURVE,
-    },
+    "mlx_lm": {},
+    "mlx_vlm": {"deepseek_v41": _OWN_BLOCK, "hy_v4": _OWN_BLOCK, "inkling": _OWN_BLOCK, "laguna": _OWN_BLOCK},
 }
 # Their experts are not in the shared block at all, so nothing speeds them up.
 OTHER_BLOCKS = {
@@ -84,6 +75,15 @@ def test_ac1_ac2_ac3_every_family_uses_the_programs_or_is_in_the_list(reports, l
 @pytest.mark.parametrize("library", ["mlx_lm", "mlx_vlm"])
 def test_ac2_ac3_the_families_with_a_block_of_their_own_are_known(library):
     assert tiny_models.other_families(library) == OTHER_BLOCKS[library]
+
+
+@pytest.mark.ticket("MLX-286")
+@pytest.mark.parametrize("library", ["mlx_lm", "mlx_vlm"])
+def test_mlx286_ac2_each_family_gets_the_numbers_of_its_engine(reports, library):
+    compared = {family: seen["same"] for family, seen in reports[library].items() if "same" in seen}
+
+    assert {"gpt_oss", "gemma4_text", "kimi_k3", "minimax_m3_vl", "qwen3_moe"} <= set(compared)
+    assert [family for family, same in compared.items() if not same] == []
 
 
 def test_ac4_every_model_type_of_qwen4_has_its_connections(reports):

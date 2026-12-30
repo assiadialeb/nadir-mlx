@@ -250,13 +250,14 @@ def look(library: str, also: list[str]) -> dict[str, dict[str, Any]]:
     from orchestrator import engine_fused, fused_connections, fused_experts
 
     seen: dict[str, Any] = {}
+    shared, program = importlib.import_module(f"{library}.models.switch_layers").SwitchGLU, fused_experts.fused
+    ordinary = shared.__call__
     for part, module in (("experts", fused_experts), ("connections", fused_connections)):
         module.fused = _noted(module.fused, part, seen)
     if library == "mlx_lm":
         engine_fused.install_in_mlx_lm()
     else:
         engine_fused.install_in_mlx_vlm("qwen4_moe")  # Not qwen4_exp: this one was forgotten once (MLX-284).
-    shared = importlib.import_module(f"{library}.models.switch_layers").SwitchGLU
     report = {}
     for family in dict.fromkeys([*families(library), *also]):
         try:
@@ -265,9 +266,21 @@ def look(library: str, also: list[str]) -> dict[str, dict[str, Any]]:
         except Exception as error:  # The report says it, and the other families are still looked at.
             report[family] = {"error": f"{type(error).__name__}: {error}"}
             continue
-        blocks = [type(one.get("activation")).__name__ for _, one in model.named_modules() if isinstance(one, shared)]
-        report[family] = {"blocks": len(blocks), "activation": blocks[0] if blocks else None, **seen}
+        blocks = [one for _, one in model.named_modules() if isinstance(one, shared)]
+        report[family] = {"blocks": len(blocks), **seen}
+        if all(seen.get("experts", [False])):
+            report[family]["same"] = _is_same(program, ordinary, blocks[0])
     return report
+
+
+def _is_same(program: Any, ordinary: Any, block: Any) -> bool:
+    """The numbers of the programs are those of the engine, to the last bit."""
+    import mlx.core as mx
+
+    mx.random.seed(286)
+    x = (mx.random.normal((1, 1, block.gate_proj.input_dims)) * 30).astype(mx.bfloat16)
+    chosen = mx.array([[[1, 0, 3]]])
+    return mx.array_equal(program(block, x, chosen), ordinary(block, x, chosen)).item()
 
 
 def _noted(program: Any, part: str, seen: dict[str, Any]) -> Any:
