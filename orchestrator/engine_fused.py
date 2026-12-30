@@ -299,8 +299,12 @@ def _fuse_reading_layers() -> None:
     ) -> Any:
         sink, layers = options.get("hidden_sink"), options.get("capture_layer_ids")
         is_usual = (sink is None or layers == []) and (mask is None or getattr(mask, "ndim", 0) == 2)
-        done = read(self, qwen4, inputs, inputs_embeds, mask, cache, position_ids, sink) if is_usual else None
-        return ordinary(self, inputs, inputs_embeds, mask, cache, position_ids, **options) if done is None else done
+        streams = read(self, qwen4, inputs, inputs_embeds, mask, cache, position_ids) if is_usual else None
+        if streams is None:
+            return ordinary(self, inputs, inputs_embeds, mask, cache, position_ids, **options)
+        if sink is not None:  # Fast generation (MTP) wants the streams.
+            sink.append(streams)
+        return self.hyper_connection_mixer(streams)
 
     model.__call__ = _call
 

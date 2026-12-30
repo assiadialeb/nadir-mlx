@@ -6,6 +6,7 @@ import asyncio
 import json
 import os
 import signal
+import socket
 import struct
 import subprocess
 import sys
@@ -282,16 +283,22 @@ def macs(settings, tmp_path, monkeypatch):
             be(rank)
             port = asyncio.get_running_loop().create_future()
             programs.append(asyncio.create_task(part.run(job(rank, main=certificates[0]), inputs[rank], port.set_result)))
-            helpers.append(part.Helper(host="127.0.0.1", port=await port, certificate=certificates[rank]))
+            helpers.append(part.Helper(host="127.0.0.1", port=await asyncio.wait_for(port, 20), certificate=certificates[rank]))
         be(0)
         programs.append(asyncio.create_task(part.run(job(0, helpers=helpers), inputs[0], lambda _port: None)))
         logs = [tmp_path / f"{rank}.log" for rank in range(3)]
-        while not all(log.exists() and "received" in log.read_text() for log in logs):
+
+        def is_ring():
+            return all(log.exists() and "received" in log.read_text() for log in logs)
+
+        while not is_ring() and not any(program.done() for program in programs):  # One that fails never makes the ring.
             await asyncio.sleep(0.02)
+        was_ring = is_ring()
         act(inputs)
         await asyncio.wait_for(asyncio.gather(*programs), 20)
         for given in inputs:
             given.closed.set()
+        assert was_ring, [log.read_text() for log in logs]
         return [log.read_text().split() for log in logs]
 
     return lambda act: asyncio.run(_run(act))
@@ -310,6 +317,18 @@ def test_the_engines_form_a_ring_and_end_together(macs, tmp_path, stopped):
 def test_when_nadir_stops_on_one_mac_every_engine_stops(macs, stop):
     """The main Mac stops its part like its other models. A helper closes the input of its own."""
     macs(stop)
+
+
+@pytest.mark.ac("MLX-293:AC4")
+def test_a_port_that_another_program_uses_is_not_chosen(monkeypatch):
+    with socket.create_server(("127.0.0.1", 0)) as door:
+        used, free = door.getsockname()[1], part._free_port()
+        assert free in part._PORTS
+        monkeypatch.setattr(part.random, "sample", lambda _ports, _count: [used, free])
+        assert part._free_port() == free
+        monkeypatch.setattr(part.random, "sample", lambda _ports, _count: [used])
+        with pytest.raises(RuntimeError, match="No free port"):
+            part._free_port()
 
 
 def test_an_engine_that_does_not_stop_is_killed(monkeypatch):

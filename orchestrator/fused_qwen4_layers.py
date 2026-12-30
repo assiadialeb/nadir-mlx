@@ -52,8 +52,8 @@ def _connected(self: Any, connection: Any, streams: Any, waiting: tuple[Any, ...
     return self._hyper_connection(connection, _added(self, streams, waiting)) if done is None else done
 
 
-def read(self: Any, language: Any, inputs: Any, inputs_embeds: Any, mask: Any, cache: Any, position_ids: Any, sink: Any) -> Any:
-    """What ``Qwen4ExpModel`` answers for a long text, or None (MLX-302). ``sink`` receives the streams for fast generation (MTP)."""
+def read(self: Any, language: Any, inputs: Any, inputs_embeds: Any, mask: Any, cache: Any, position_ids: Any) -> Any:
+    """The four streams of ``Qwen4ExpModel`` for a long text, before its last mix, or None (MLX-302)."""
     hidden = self.embed_tokens(inputs) if inputs_embeds is None else inputs_embeds
     if hidden.shape[0] > 1 or hidden.shape[1] < fused_long_texts.FEWEST_TOKENS or cache is None:
         return None  # mlx-vlm reads several requests one by one: each of them comes back here.
@@ -74,10 +74,7 @@ def read(self: Any, language: Any, inputs: Any, inputs_embeds: Any, mask: Any, c
             answer = layer.self_attn(mixed, mask=layer_mask, cache=own, position_ids=position_ids)
         mixed, streams, share = _read_connection(language, activate, layer.mlp_hyper_connection, streams, (answer, share))
         waiting = layer.mlp(mixed), share
-    streams = _put(language, streams, waiting)
-    if sink is not None:
-        sink.append(streams)
-    return self.hyper_connection_mixer(streams)
+    return _put(language, streams, waiting)
 
 
 def _put(language: Any, streams: Any, waiting: tuple[Any, ...]) -> Any:

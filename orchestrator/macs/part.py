@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import random
 import signal
 import socket
 import sys
@@ -26,6 +27,8 @@ from orchestrator.macs.identity import tls
 from orchestrator.start_failure import note_in_log
 
 _SECONDS_TO_STOP = 3
+# Below the ports that macOS and Linux give to any program that connects: no one takes it before the engine opens it.
+_PORTS = range(20000, 32000)
 
 
 class Helper(BaseModel):
@@ -94,8 +97,13 @@ def _addresses(job: Job, engine_port: int, exit_port: int) -> list[list[str]]:
 
 
 def _free_port() -> int:
-    with socket.create_server(("127.0.0.1", 0)) as door:
-        return door.getsockname()[1]
+    for port in random.sample(_PORTS, 100):
+        try:
+            with socket.create_server(("127.0.0.1", port)):
+                return port
+        except OSError:
+            continue
+    raise RuntimeError("No free port for the engine")
 
 
 def _wait_for_the_end(orders: IO[str], loop: asyncio.AbstractEventLoop, end: Callable[[], None]) -> None:
