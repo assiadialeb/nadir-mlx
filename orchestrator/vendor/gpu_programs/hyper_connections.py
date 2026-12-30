@@ -2,7 +2,7 @@
 #
 # Origin and authors: NOTICE, in this folder. Changed for Nadir-MLX: only the Metal programs for a few
 # tokens, without the variant that also writes the previous layer. The Python around them is Nadir's.
-"""Metal programs for the hyper-connections of Qwen3.8.
+"""Metal programs for the hyper-connections of Qwen4 and Qwen3.8.
 
 The arithmetic follows ``mlx/backend/metal/kernels/quantized.h``.
 MLX is Copyright © 2023 Apple Inc. and licensed under the MIT License:
@@ -160,7 +160,7 @@ NORM_AND_DOWN = r"""
     T n_mine = T(0.0f);
     const size_t base = (size_t)row * K + (size_t)s * H;
     // The norm weights do not depend on the sum of squares: load them with x.
-    const device T* wp = w + (size_t)s * H;
+    const auto wp = w + (size_t)s * H;  // 16 or 32 bits
     float wv[PER];
     for (int i = 0; i < PER; ++i) {
         const int k = t + i * 256;

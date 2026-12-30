@@ -44,7 +44,9 @@ def engines(monkeypatch):
         LM: types.SimpleNamespace(SwitchGLU=Plain), VLM: types.SimpleNamespace(SwitchGLU=Rich),
         engine_fused._VERIFIER: types.SimpleNamespace(Qwen3_5BatchInvariantForward=Invariant),
         engine_fused._EXPERTS: types.SimpleNamespace(fused=lambda _block, _x, _indices: "fused" if fake.answers else None),
+        engine_fused._QWEN4: types.SimpleNamespace(), engine_fused._CONNECTIONS: types.SimpleNamespace(fused=None),
     }
+    monkeypatch.setattr(engine_fused, "_fuse_hyper_connections", lambda *_given: None)  # test_engine_fused.py
     monkeypatch.setattr(engine_fused.importlib, "import_module", fake.modules.__getitem__)
     return fake
 

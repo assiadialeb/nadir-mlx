@@ -14,6 +14,8 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 _QWEN4 = "mlx_vlm.models.qwen4_exp.language"
+# All of them run this code: qwen4_exp (Qwen3.8), qwen4_moe (Qwen4-35B-A3B), qwen4, and the same without images.
+_QWEN4_TYPES = "qwen4"
 _CONNECTIONS = "orchestrator.fused_connections"
 _EXPERTS = "orchestrator.fused_experts"
 _VERIFIER = "mlx_vlm.models.qwen3_5.speculative_verifier"
@@ -24,14 +26,14 @@ def install_in_mlx_lm() -> None:
 
 
 def install_in_mlx_vlm(model_type: str | None) -> None:
-    """The experts for each family that has some, the hyper-connections for the only one that has them."""
+    """The experts for each family that has some, the hyper-connections for the models of Qwen4."""
     _install_experts("mlx_vlm.models.switch_layers", _VERIFIER)
-    if model_type != "qwen4_exp":
+    if not (model_type or "").startswith(_QWEN4_TYPES):
         return
     try:
         _fuse_hyper_connections(importlib.import_module(_QWEN4), importlib.import_module(_CONNECTIONS).fused)
     except (ImportError, AttributeError):
-        logger.warning("Qwen3.8 answers at its ordinary speed: this mlx-vlm works in another way.")
+        logger.warning("Qwen4 models answer at their ordinary speed: this mlx-vlm works in another way.")
 
 
 def _install_experts(layers: str, verifier: str | None = None) -> None:

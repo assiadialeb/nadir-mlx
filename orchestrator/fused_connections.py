@@ -1,4 +1,4 @@
-"""The hyper-connections of Qwen3.8, in two GPU programs instead of about ten (MLX-278).
+"""The hyper-connections of Qwen4 and Qwen3.8, in two GPU programs instead of about ten (MLX-278).
 
 Between two layers the model keeps four streams of numbers. A hyper-connection normalizes them, reduces
 them to a few numbers ("down"), and draws from these how to mix the streams for the next layer ("up") and
@@ -51,7 +51,7 @@ def fused(module: nn.Module, streams: mx.array) -> Any:
         return None
     try:
         mixed, injection = _run(module, layout, streams.reshape(-1, streams.shape[2]))
-        proof = (layout.dtype, streams.shape[0] * streams.shape[1], layout.inject is None, layout.down.bits, layout.up.bits)
+        proof = (layout.dtype, module.hc_norm.weight.dtype, streams.shape[0] * streams.shape[1], layout.inject is None, layout.down.bits, layout.up.bits)
         if proof not in _proven:
             mx.eval(mixed, injection)  # Metal compiles at the first use: a failure must show here.
             _proven.add(proof)
@@ -77,9 +77,10 @@ def _layout_of(module: nn.Module) -> _Layout | None:
 
 def _read_layout(module: nn.Module, down: Any, up: Any, inject: Any) -> _Layout | None:
     norm, hidden = module.hc_norm, module.hidden_size
-    dtype = norm.weight.dtype
+    # mlx-vlm turns the weights of the norm of some models into 32-bit numbers: the other layers give the format.
+    dtype = getattr(getattr(down, "scales", None), "dtype", None)
     layers = [down, up] if inject is None else [down, up, inject]
-    if not mx.metal.is_available() or dtype not in (mx.bfloat16, mx.float16):
+    if not mx.metal.is_available() or dtype not in (mx.bfloat16, mx.float16) or norm.weight.dtype not in (dtype, mx.float32):
         return None
     if module.hc_count != _STREAMS or norm.group_size != hidden or not all(_is_supported(layer, dtype) for layer in layers):
         return None
