@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from orchestrator import engine_fused, engine_guesses, engine_mtp, engine_sampling, engine_talks
+from orchestrator import engine_fused, engine_guesses, engine_mtp, engine_prompts, engine_sampling, engine_talks
 from orchestrator.model_utils import get_model_type, requires_relaxed_weight_loading
 from orchestrator.engine_priority import answer_before_background_work
 from orchestrator.model_code import refuse_model_code
@@ -177,6 +177,7 @@ def main() -> None:
     _install_model_alias_patch(model_path, api_model_id)
     _install_json_format()
     engine_talks.install_in_mlx_vlm()
+    engine_prompts.install_in_mlx_vlm()
     engine_fused.install_in_mlx_vlm(get_model_type(model_path))
     # Before the rest of the accelerator: while it rests, there is nothing to choose.
     engine_guesses.install_in_mlx_vlm()
