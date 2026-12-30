@@ -60,7 +60,7 @@ The accelerator is inside the original version, and the model is its own `draft_
 
 ## Is it useful for you?
 
-Fast generation helps one request at a time, and slows a model down when many arrive together: from 2 for Mistral 5, from 8 for Qwen4. With Qwen4, the accelerator rests by itself while 8 requests or more run together: you can keep it on.
+Fast generation helps most with one request at a time. When several arrive together, or when a text is hard to guess, Nadir measures the speed with and without it, and lets the accelerator rest when the model is faster alone: you can keep it on. This works for the families whose accelerator repeats one layer: Qwen3.5 to Qwen4, Gemma 4, GLM and Ernie 5.5. Mistral 5 does not have it: there, fast generation is slower from 2 requests together.
 
 For a request that runs alone, the number of tokens guessed in advance follows the text: more for code, which is easy to guess, fewer for a story. It works for the models whose accelerator guesses one token after the other, such as Qwen, GLM and DeepSeek. If you set `draft_block_size`, your number stays: the Mistral 5 profile sets it to 2.
 
