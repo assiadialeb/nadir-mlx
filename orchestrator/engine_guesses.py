@@ -34,14 +34,15 @@ _FURTHER = 0.9
 # The first steps with a new size, or after a long prompt, are slower than the next ones: their time says nothing.
 _WARM_UP = 2
 # Another size must promise this much more, or the choice moves at each step for nothing.
-_WORTH_IT = 1.06
-# After so many steps, try a neighbour for a few: what is known of it may be old, or only supposed.
-_LOOK_AROUND = 64
-_TRY = 4
-# Not for a neighbour that is clearly slower.
-_CLOSE = 0.98
-# Before two sizes are measured: what one more guess adds to a step.
-_COST_OF_A_GUESS = 0.05
+_WORTH_IT = 1.03
+# After so many steps, look at another size for a few: what is known of it may be old, or measured at a bad time.
+_LOOK_AROUND, _LOOK_FROM_REST, _LOOK_AT_UNKNOWN = 32, 64, 16
+_TRY = 5
+# What one more guess adds to a step, as a share of it: the usual value, and the values to believe.
+_COST_OF_A_GUESS = 0.12
+_LEAST, _MOST = 0.02, 0.3
+# With fewer times than that, the other sizes tell more of a size than its own times.
+_ENOUGH = 3
 
 
 class Costs:
@@ -51,26 +52,28 @@ class Costs:
         self._times: dict[int, deque[float]] = {}
 
     def add(self, size: int, seconds: float) -> None:
-        self._times.setdefault(size, deque(maxlen=7)).append(seconds)
+        self._times.setdefault(size, deque(maxlen=5)).append(seconds)
 
     def knows(self, size: int) -> bool:
-        return size in self._times
+        return len(self._times.get(size, ())) >= _ENOUGH
 
     def of(self, size: int) -> float:
-        """The usual time, or what the nearest size lets expect."""
+        """The usual time, or what the other sizes let expect."""
+        if self.knows(size):
+            return median(self._times[size])
         # At rest the model works in another way: it says nothing of what a guess costs.
-        known = {length: median(times) for length, times in self._times.items() if (length == _REST) == (size == _REST)}
-        if not known:
+        known = [(length, median(some), len(some)) for length, some in self._times.items() if length != _REST]
+        if not known or size == _REST:
             alone = median(self._times[_REST]) if self.knows(_REST) else 1.0
             return alone * (1 + _COST_OF_A_GUESS * size)
-        if size in known:
-            return known[size]
-        near = min(known, key=lambda length: abs(length - size))
-        short, long = min(known), max(known)
-        one_more = (known[long] - known[short]) / (long - short) if long > short else 0.0
-        if one_more <= 0:
-            one_more = _COST_OF_A_GUESS * known[near]
-        return max(known[near] + one_more * (size - near), known[near] / 2)
+        count = sum(number for *_, number in known)
+        length = sum(at * number for at, _, number in known) / count
+        usual = sum(time * number for _, time, number in known) / count
+        spread = sum((at - length) ** 2 * number for at, _, number in known)
+        one_more = _COST_OF_A_GUESS * usual
+        if spread:
+            one_more = sum((at - length) * (time - usual) * number for at, time, number in known) / spread
+        return max(usual + min(max(one_more, _LEAST * usual), _MOST * usual) * (size - length), usual / 2)
 
 
 class Guesses:
@@ -80,7 +83,7 @@ class Guesses:
         self.size, self._usual, self._costs = size, size, costs
         # The chance that the guess at this place is accepted, when the ones before it are.
         self._chances: list[float] = []
-        self._steps = self._same = self._tries = 0
+        self._steps = self._same = self._tries = self._usual_steps = self._looks = 0
         self._last = 0
         if not costs.knows(_REST):
             self.size, self._tries = _REST, _TRY
@@ -95,6 +98,9 @@ class Guesses:
         for place in range(min(max(kept) + 1, size - 1)):
             tried = [place < count for count in kept if place <= count]
             self._chances[place:place + 1] = [self._chance(place) * (1 - weight) + sum(tried) / len(tried) * weight]
+        # Nothing was guessed further: what is known there follows the place before.
+        for place in range(max(size - 1, 1), len(self._chances)):
+            self._chances[place] += (self._chances[place - 1] * _FURTHER - self._chances[place]) * weight
         if self._same > _WARM_UP:
             self._costs.add(size, seconds)
         self._choose()
@@ -121,11 +127,17 @@ class Guesses:
         if self._speed(best) > self._speed(self._usual) * _WORTH_IT:
             self._usual = best
         self.size = self._usual
-        if self._same >= _LOOK_AROUND:
-            near = max((size for size in (self._usual - 1, self._usual + 1) if _REST <= size <= _LARGEST), key=self._speed)
-            # At rest, nothing is learned of the text.
-            if self._usual == _REST or self._speed(near) > self._speed(self._usual) * _CLOSE:
-                self.size, self._tries = near, _TRY
+        self._usual_steps += 1
+        self._look_around()
+
+    def _look_around(self) -> None:
+        others = [_REST + 1] if self._usual == _REST else sorted({self._usual + 1, self._usual - 1, _REST} - {_LARGEST + 1}, reverse=True)
+        unknown = [size for size in others if not self._costs.knows(size)]
+        usually = _LOOK_FROM_REST if self._usual == _REST else _LOOK_AROUND
+        if self._usual_steps >= (_LOOK_AT_UNKNOWN if unknown else usually):
+            self.size, self._tries = (unknown or others)[self._looks % len(unknown or others)], _TRY
+            self._looks += 1
+            self._usual_steps = 0
 
 
 def install_in_mlx_vlm() -> None:

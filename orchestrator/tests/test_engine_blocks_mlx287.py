@@ -237,7 +237,7 @@ def _plain_words(parts=9):
     )
 
 
-def test_ac4_a_large_table_is_read_in_several_programs(without_gpu):
+def test_ac4_a_table_in_many_parts_is_read_in_one_program(without_gpu):
     kept = {}
 
     class Cache(dict):
@@ -245,7 +245,7 @@ def test_ac4_a_large_table_is_read_in_several_programs(without_gpu):
             kept[index] = history.shape, width
 
     assert word_groups.fused(_plain_words(), _numbers(1, 3), Cache({3: None})).shape == (1, 3, 8 * 64)
-    assert without_gpu.launched == ["nadir_word_groups", "nadir_word_lines_8", "nadir_word_lines_1"]
+    assert without_gpu.launched == ["nadir_word_groups", "nadir_word_lines_5"]
     assert kept == {3: ((1, 5), 2)}
     assert word_groups.fused(_plain_words(), _numbers(1, 1), None) is not None
 

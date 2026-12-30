@@ -163,6 +163,58 @@ def test_all_the_requests_of_a_group_count():
     assert engine_guesses._FIRST_CHANCE > first and first < second and first < third
 
 
+def _guesses(times, chances, usual):
+    """A choice that already knows how long a step takes for each size, and what is accepted."""
+    costs = engine_guesses.Costs()
+    for size, seconds in times.items():
+        for _ in range(engine_guesses._ENOUGH):
+            costs.add(size, seconds)
+    guesses = engine_guesses.Guesses(usual, costs)
+    guesses._chances = chances
+    return guesses
+
+
+@pytest.mark.ticket("MLX-281")
+def test_a_time_measured_at_a_bad_time_is_measured_again():
+    guesses = _guesses({1: 0.007, 2: 0.011, 3: 0.0125, 4: 0.030}, [0.95, 0.95, 0.95], usual=3)
+    sizes = []
+    for _ in range(4 * engine_guesses._LOOK_AROUND):
+        sizes.append(guesses.size)
+        guesses.learn(guesses.size, [guesses.size - 1], 0.007 if guesses.size == 1 else 0.008 + 0.0015 * guesses.size)
+
+    assert sizes[0] == 3 and _usual(sizes) >= 4
+
+
+@pytest.mark.ticket("MLX-281")
+def test_the_first_steps_with_a_size_say_nothing_of_its_time():
+    guesses = engine_guesses.Guesses(4, engine_guesses.Costs())
+    for seconds in (0.09, 0.05, 0.01, 0.01, 0.01):
+        guesses.learn(1, [0], seconds)
+
+    assert guesses._costs.of(1) == 0.01
+
+
+@pytest.mark.ticket("MLX-281")
+def test_what_is_no_longer_guessed_follows_the_place_before():
+    guesses = _guesses({1: 0.007}, [0.3, 0.3, 0.3], usual=2)
+    for _ in range(200):
+        guesses.learn(2, [1], 0.01)
+
+    assert guesses._chances[0] > 0.95 and guesses._chances[2] > 0.7
+
+
+@pytest.mark.ticket("MLX-281")
+def test_the_largest_size_does_not_look_further():
+    largest = engine_guesses._LARGEST
+    guesses = _guesses(dict.fromkeys(range(1, largest + 1), 0.01), [0.99] * largest, usual=largest)
+    sizes = set()
+    for _ in range(5 * engine_guesses._LOOK_AROUND):
+        sizes.add(guesses.size)
+        guesses.learn(guesses.size, [guesses.size - 1], 0.01)
+
+    assert sizes == {1, largest - 1, largest}
+
+
 def test_what_a_step_takes_is_kept_for_the_next_answer(installed):
     first = installed(0.9)
     _sizes(first)

@@ -6,6 +6,7 @@ mlx-vlm sorts these lines by part one by one in Python. Here numpy sorts them al
 
 from __future__ import annotations
 
+import math
 from functools import lru_cache
 from typing import Any
 
@@ -15,7 +16,7 @@ import numpy as np
 
 # While it writes, the engine must not wait for the last word to look up its groups: the GPU does it all.
 MOST_WORDS = 16
-_PARTS_AT_ONCE = 8  # A GPU program takes at most 31 tables, and each part has three.
+_MOST_PARTS = 8  # A GPU program takes at most 31 tables, and each part has three.
 
 # The lines of the table for each word. A group stops at the end of a text, as in ``_shift_right_ignore_eos``.
 _LINES = r"""
@@ -33,19 +34,15 @@ _LINES = r"""
     lines[(request * WORDS + word) * HEADS + head] = line + starts[head];
 """
 
-# The numbers of these lines, or 0 for the lines of the other parts.
+# The numbers of these lines.
 _READ = r"""
     const int i = thread_position_in_grid.x, at = thread_position_in_grid.y;
     const long line = lines[at];
     const device uint* w = w0;
     const device T* s = s0;
     const device T* b = b0;
-    long first = starts[0];
+    long first = 0;
     __CHOOSE__
-    if (line < starts[0] || line >= starts[PARTS]) {
-      y[at * DIMS + i] = T(0);
-      return;
-    }
     const size_t row = line - first;
     const device uint* packed = w + row * (DIMS * BITS / 32);
     const int bit = i * BITS, shift = bit % 32;
@@ -82,6 +79,7 @@ def fused(module: Any, words: mx.array, cache: Any) -> Any:
     table = module.ngram_embedding
     if length > MOST_WORDS or not _fits(table):
         return None
+    _join(table)
     words = words.astype(mx.int64)
     before = None if cache is None else cache[3]
     if before is None:
@@ -111,21 +109,39 @@ def _fits(table: Any) -> bool:
     )
 
 
+def _join(table: Any) -> None:
+    """At most 8 parts, for one program to read them all: some models cut the table into 128."""
+    size = math.ceil(len(table.shards) / _MOST_PARTS)
+    if size == 1:
+        return
+    joined = []
+    while table.shards:
+        parts, table.shards = table.shards[:size], table.shards[size:]
+        whole = parts[0]
+        for name in ("weight", "scales", "biases"):
+            whole[name] = mx.concatenate([part[name] for part in parts])
+        # One at a time: what the parts used is free before the next ones are copied.
+        mx.eval(whole.parameters())
+        del parts
+        mx.clear_cache()
+        joined.append(whole)
+    table.shards = joined
+    table.shard_offsets = (*table.shard_offsets[:-1:size], table.shard_offsets[-1])
+
+
 def _read(table: Any, lines: mx.array) -> mx.array:
-    first, found = table.shards[0], None
-    for start in range(0, len(table.shards), _PARTS_AT_ONCE):
-        parts = table.shards[start : start + _PARTS_AT_ONCE]
-        starts = mx.array(table.shard_offsets[start : start + len(parts) + 1], dtype=mx.int64)
-        some = _read_program(len(parts))(
-            inputs=[lines, starts, *(part[name] for name in ("weight", "scales", "biases") for part in parts)],
-            template=[
-                ("T", first.scales.dtype), ("DIMS", table.dims), ("BITS", first.bits), ("GROUP", first.group_size), ("PARTS", len(parts)),
-            ],
-            grid=(table.dims, lines.size, 1), threadgroup=(min(table.dims, 128), 1, 1),
-            output_shapes=[(lines.size, table.dims)], output_dtypes=[first.scales.dtype],
-        )[0]
-        found = some if found is None else found + some
-    return found
+    parts, first = table.shards, table.shards[0]
+    return _read_program(len(parts))(
+        inputs=[
+            lines, mx.array(table.shard_offsets, dtype=mx.int64),
+            *(part[name] for name in ("weight", "scales", "biases") for part in parts),
+        ],
+        template=[
+            ("T", first.scales.dtype), ("DIMS", table.dims), ("BITS", first.bits), ("GROUP", first.group_size), ("PARTS", len(parts)),
+        ],
+        grid=(table.dims, lines.size, 1), threadgroup=(min(table.dims, 128), 1, 1),
+        output_shapes=[(lines.size, table.dims)], output_dtypes=[first.scales.dtype],
+    )[0]
 
 
 @lru_cache(maxsize=1)
@@ -135,7 +151,7 @@ def _lines_program() -> Any:
     )
 
 
-@lru_cache(maxsize=_PARTS_AT_ONCE)
+@lru_cache(maxsize=_MOST_PARTS)
 def _read_program(parts: int) -> Any:
     choose = "\n    ".join(f"if (line >= starts[{n}]) {{ w = w{n}; s = s{n}; b = b{n}; first = starts[{n}]; }}" for n in range(1, parts))
     return mx.fast.metal_kernel(

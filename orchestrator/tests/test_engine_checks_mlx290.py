@@ -50,12 +50,13 @@ class Layer:
 
 
 @pytest.mark.ac("MLX-290:AC1")
-@pytest.mark.parametrize(("bits", "requests", "at_once"), [(4, 1, 4), (8, 1, 6), (None, 1, 3), (4, 3, 9)])
-def test_a_small_group_is_filled_so_that_the_neural_units_take_it(mx, bits, requests, at_once):
-    layer, words = Layer(bits), np.repeat(WORDS, requests, axis=0)
+@pytest.mark.ticket("MLX-281")
+@pytest.mark.parametrize("requests", [1, 3])
+def test_the_words_go_at_once_and_nothing_is_added_to_a_small_group(mx, requests):
+    layer, words = Layer(4), np.repeat(WORDS, requests, axis=0)
 
     assert np.array_equal(engine_checks.together(layer, words), words * 2)
-    assert layer.seen == [(at_once, 8)]
+    assert layer.seen == [(3 * requests, 8)]
 
 
 @pytest.mark.ac("MLX-290:AC1")
