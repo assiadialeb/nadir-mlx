@@ -1,7 +1,7 @@
 # ADR 011 — One model on several Macs
 
 **Date:** 2026-12-30  
-**Status:** Proposed (MLX-270). Tried on two real Macs; waits for the decision.
+**Status:** Accepted (MLX-270), after a trial on two real Macs
 
 ## Context
 
@@ -86,7 +86,7 @@ RDMA goes around this road: nothing could encrypt it. So no cut inside the layer
 | Inside each layer, with RDMA | Not encrypted, equal parts, and Thunderbolt 5 on every Mac. To see again if speed becomes the need |
 | Engines that listen on the network | No key and no encryption |
 
-## Next tickets, if this is accepted
+## Next tickets
 
 1. The helper starts and stops its part, with an order of ADR 010, and gives its free memory and its speed.
 2. The two Macs start, stop and start again together. The answers in progress end with an error.
