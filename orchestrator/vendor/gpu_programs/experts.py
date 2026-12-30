@@ -9,6 +9,8 @@ The arithmetic follows ``mlx/backend/metal/kernels/quantized.h``.
 MLX is Copyright © 2023 Apple Inc., under the MIT License: its text is in ``hyper_connections.py``.
 """
 
+import re
+
 HEADER = r"""
 using namespace metal;
 
@@ -16,6 +18,7 @@ constant constexpr int SIMD_SIZE = 32;
 constant constexpr int BITS = __BITS__;
 constant constexpr int GS = __GS__;
 constant constexpr int FAST = __FAST__;
+constant constexpr bool IS_FLOAT = __IS_FLOAT__;  // MXFP4: each weight is a tiny float, and a group has a power of 2.
 constant constexpr int PACK_FACTOR =
     (BITS == 3 || BITS == 5) ? 8 : (BITS == 6 ? 4 : 32 / BITS);
 constant constexpr int BYTES_PER_PACK =
@@ -28,7 +31,11 @@ constant constexpr int SCALE_STEP_PER_THREAD = GS / VALUES_PER_THREAD;
 template <typename T>
 inline float load_vector(const device T* x, thread float* x_thread) {
   float sum = 0;
-  if (BITS == 2) {
+  if (IS_FLOAT) {
+    for (int i = 0; i < VALUES_PER_THREAD; i++) {
+      x_thread[i] = x[i];
+    }
+  } else if (BITS == 2) {
     for (int i = 0; i < VALUES_PER_THREAD; i += 4) {
       sum += float(x[i]) + float(x[i + 1]) + float(x[i + 2]) + float(x[i + 3]);
       x_thread[i] = x[i];
@@ -90,7 +97,11 @@ inline float load_vector(const device T* x, thread float* x_thread) {
 template <typename T>
 inline float load_vector_safe(const device T* x, thread float* x_thread, int N) {
   float sum = 0;
-  if (BITS == 2) {
+  if (IS_FLOAT) {
+    for (int i = 0; i < N; i++) {
+      x_thread[i] = x[i];
+    }
+  } else if (BITS == 2) {
     for (int i = 0; i < N; i += 4) {
       sum += float(x[i]) + float(x[i + 1]) + float(x[i + 2]) + float(x[i + 3]);
       x_thread[i] = x[i];
@@ -160,7 +171,19 @@ inline float qdot_n(
     float sum,
     int N) {
   float accum = 0;
-  if (BITS == 2) {
+  if (IS_FLOAT) {
+    const device uint16_t* ws = (const device uint16_t*)w;
+    for (int i = 0; i < (N / 4); i++) {
+      // The three bits of the number, then its sign, at their place in a 16-bit float: 2^14 times too small.
+      const ushort4 bits = ushort4(ws[i]) >> ushort4(0, 4, 8, 12);
+      const half4 values = as_type<half4>(ushort4(((bits & 7) << 9) | ((bits & 8) << 12))) * 16384.0h;
+      accum += x_thread[4 * i] * float(values.x);
+      accum += x_thread[4 * i + 1] * float(values.y);
+      accum += x_thread[4 * i + 2] * float(values.z);
+      accum += x_thread[4 * i + 3] * float(values.w);
+    }
+    return scale * accum;
+  } else if (BITS == 2) {
     for (int i = 0; i < (N / 4); i++) {
       accum +=
           (x_thread[4 * i] * (w[i] & 0x03) +
@@ -236,15 +259,26 @@ inline float qdot_n(
   return scale * accum + sum * bias;
 }
 
-template <typename T, int K, int NA, int NB>
+template <typename S>
+inline float number(S value) {
+  return float(value);
+}
+
+// The power of 2 of a group, written as the exponent of a float.
+template <>
+inline float number(uint8_t value) {
+  return as_type<float>(value == 0 ? 0x400000u : uint(value) << 23);
+}
+
+template <typename T, int K, int NA, int NB, typename S>
 METAL_FUNC void qmv_rows(
     const device uint8_t* wa,
-    const device T* sa,
-    const device T* ba,
+    const device S* sa,
+    const device S* ba,
     size_t row_a,
     const device uint8_t* wb,
-    const device T* sb,
-    const device T* bb,
+    const device S* sb,
+    const device S* bb,
     size_t row_b,
     const device T* x,
     uint simd_lid,
@@ -272,8 +306,8 @@ METAL_FUNC void qmv_rows(
       const bool a = row < NA;
       const int r = a ? row : row - NA;
       const device uint8_t* wl = (a ? wa : wb) + r * in_vec_size_w;
-      float s = (a ? sa : sb)[r * in_vec_size_g];
-      float b = (a ? ba : bb)[r * in_vec_size_g];
+      float s = number((a ? sa : sb)[r * in_vec_size_g]);
+      float b = number((a ? ba : bb)[r * in_vec_size_g]);
       result[row] += qdot_n(wl, x_thread, s, b, sum, VALUES_PER_THREAD);
     }
     wa += BLOCK_SIZE * BYTES_PER_PACK / PACK_FACTOR;
@@ -293,8 +327,8 @@ METAL_FUNC void qmv_rows(
         const bool a = row < NA;
         const int r = a ? row : row - NA;
         const device uint8_t* wl = (a ? wa : wb) + r * in_vec_size_w;
-        float s = (a ? sa : sb)[r * in_vec_size_g];
-        float b = (a ? ba : bb)[r * in_vec_size_g];
+        float s = number((a ? sa : sb)[r * in_vec_size_g]);
+        float b = number((a ? ba : bb)[r * in_vec_size_g]);
         result[row] += qdot_n(wl, x_thread, s, b, sum, remaining);
       }
     }
@@ -550,17 +584,18 @@ def down(has_shared: bool) -> str:
     return _BLOCK_DOWN.replace("__SHARED__", _SHARED_DOWN if has_shared else "").replace("__ADD__", _ADD_SHARED if has_shared else "")
 
 
-def with_constants(source: str, are_there: bool) -> str:
-    """Some families (gpt-oss) add a constant to each result of an expert."""
+def with_constants(source: str, are_there: bool, is_float: bool = False) -> str:
+    """Some families (gpt-oss) add a constant to each result of an expert. MXFP4 has no offsets: nothing reads them."""
     for name in ("gate", "up", "down"):
         source = source.replace(f"__PLUS_{name.upper()}__", f" + {name}_c[start + i]" if are_there else "")
-    return source
+    return re.sub(r"\b(gate|up|down)_b\b", r"\1_s", source) if is_float else source
 
 
-def in_namespaces(formats: dict[str, tuple[int, int, bool]]) -> str:
+def in_namespaces(formats: dict[str, tuple[int, int, bool, bool]]) -> str:
     """The reading of several formats in one program."""
     return "\n".join(f"namespace {name} {{\n{header(*one)}\n}}" for name, one in formats.items())
 
 
-def header(bits: int, group: int, fast: bool) -> str:
-    return HEADER.replace("__BITS__", str(bits)).replace("__GS__", str(group)).replace("__FAST__", str(int(fast)))
+def header(bits: int, group: int, fast: bool, is_float: bool = False) -> str:
+    values = {"__BITS__": bits, "__GS__": group, "__FAST__": int(fast), "__IS_FLOAT__": str(is_float).lower()}
+    return re.sub("|".join(values), lambda found: str(values[found[0]]), HEADER)

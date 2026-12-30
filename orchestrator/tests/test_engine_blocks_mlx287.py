@@ -296,6 +296,28 @@ def test_ac2_the_numbers_are_those_of_the_engine(ready, shape, norm):
 
 
 @needs_gpu
+@pytest.mark.ticket("MLX-291")
+@pytest.mark.ac("MLX-291:AC2")
+@pytest.mark.parametrize("module", ["mlx_lm.models.gpt_oss", "mlx_vlm.models.gpt_oss.language"])
+def test_mlx291_ac2_a_block_of_gpt_oss_in_mxfp4_gives_the_numbers_of_the_engine(ready, module):
+    mx, nn = importlib.import_module("mlx.core"), importlib.import_module("mlx.nn")
+    mx.random.seed(291)
+    block = importlib.import_module(module).MLPBlock(types.SimpleNamespace(
+        hidden_size=256, intermediate_size=128, num_local_experts=16, num_experts_per_tok=4,
+    ))
+    block.set_dtype(mx.bfloat16)
+    nn.quantize(block, 32, 4, mode="mxfp4", class_predicate=lambda path, layer: "proj" in path and hasattr(layer, "to_quantized"))
+    block.eval()
+    x = mx.random.normal((2, 3, 256)).astype(mx.bfloat16)
+
+    answer = fused_expert_blocks.fused(block, x, fused_expert_blocks.Family(**engine_fused._GPT_OSS))
+
+    expected = block(x)
+    assert answer.shape == expected.shape
+    assert mx.allclose(answer.astype(mx.float32), expected.astype(mx.float32), rtol=0, atol=0.015 * mx.abs(expected).max().item())
+
+
+@needs_gpu
 def test_ac2_other_weights_are_seen(ready):
     mx, block = _block()
     x = mx.random.normal((1, 1, 256)).astype(mx.bfloat16)
