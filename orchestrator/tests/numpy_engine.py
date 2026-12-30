@@ -85,6 +85,9 @@ class Mlx:
         np.put_along_axis(x, places, values, axis=axis)
         return x
 
+    def dequantize(self, weight: Any, scales: Any, *_format: Any) -> Any:
+        return np.zeros((*weight.shape[:-1], scales.shape[-1] * 64), dtype=np.float32)
+
     def contiguous(self, x: Any) -> Any:
         return x
 

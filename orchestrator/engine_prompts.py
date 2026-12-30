@@ -19,6 +19,18 @@ _FEWEST_KEPT = 64
 _LAST_TOKENS = 32
 # A piece may be this much longer than asked, so that no short one is left after it.
 _LONGER = 1.25
+# These models read fast: larger pieces, and fewer copies of the state between them (MLX-302).
+_FAST_READERS, _LARGE_PIECE, _USUAL_PIECE = "qwen4", 4096, 2048
+
+
+def choose_pieces(model_type: str | None, asked: str | None) -> dict[str, str]:
+    """The settings of mlx-vlm for the size of the pieces. ``asked`` is the choice of the user, that is always followed."""
+    is_fast = (model_type or "").startswith(_FAST_READERS)
+    size = int(asked) if asked else _LARGE_PIECE if is_fast else _USUAL_PIECE
+    if size <= _USUAL_PIECE:
+        return {}
+    # Each kept state ends a piece: they must not be closer than the pieces are long.
+    return {"PREFILL_STEP_SIZE": str(size), "APC_CHECKPOINT_INTERVAL_TOKENS": str(size)}
 
 
 def install_in_mlx_vlm() -> None:

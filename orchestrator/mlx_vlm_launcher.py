@@ -188,6 +188,7 @@ def main() -> None:
     engine_talks.install_in_mlx_vlm()
     engine_inner_drafter.install_in_mlx_vlm(model_path)
     engine_prompts.install_in_mlx_vlm()
+    os.environ.update(engine_prompts.choose_pieces(get_model_type(model_path), _parse_cli_arg(argv, "--prefill-step-size")))
     engine_checks.install_in_mlx_vlm(get_model_type(model_path))
     engine_fused.install_in_mlx_vlm(get_model_type(model_path))
     engine_guesses.install_in_mlx_vlm()
