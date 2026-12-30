@@ -48,6 +48,10 @@ The accelerator is inside the versions whose name ends with `-mtp`. There is not
 
 **In the app:** the profile **Fast generation (MTP)** appears only for the versions that include it. See the [Qwen4 runbook](gateway-runbooks/qwen4.md).
 
+## Other models that include their accelerator
+
+Some Qwen3.5 to Qwen3.8 and Gemma 4 models also include it, often with a name that ends with `-mtp`. The model is its own `draft_model`, and the profile **Fast generation (MTP)** appears in **Options…**. The other Gemma 4 models use an accelerator in another folder, as above.
+
 ## Mistral 5 (NemoChonk)
 
 The accelerator is inside the original version, and the model is its own `draft_model`. A conversion does not include it: Nadir refuses it as a `draft_model`.
@@ -56,7 +60,7 @@ The accelerator is inside the original version, and the model is its own `draft_
 
 ## Is it useful for you?
 
-Fast generation helps one request at a time, and slows a model down when many arrive together: from 2 for Mistral 5, from 8 for Qwen4. With Qwen4, the accelerator rests by itself while 8 requests or more run together: you can keep it on.
+Fast generation helps most with one request at a time. When several arrive together, or when a text is hard to guess, Nadir measures the speed with and without it, and lets the accelerator rest when the model is faster alone: you can keep it on. This works for the families whose accelerator repeats one layer: Qwen3.5 to Qwen4, Gemma 4, GLM and Ernie 5.5. Mistral 5 does not have it: there, fast generation is slower from 2 requests together.
 
 For a request that runs alone, the number of tokens guessed in advance follows the text: more for code, which is easy to guess, fewer for a story. It works for the models whose accelerator guesses one token after the other, such as Qwen, GLM and DeepSeek. If you set `draft_block_size`, your number stays: the Mistral 5 profile sets it to 2.
 

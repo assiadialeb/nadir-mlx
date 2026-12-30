@@ -81,7 +81,7 @@ def _profile_matches_model(
     if str(profile.get("launch_mode") or "") != launch_mode:
         return False
     profile_family = str(profile.get("family") or "").strip()
-    if profile_family and profile_family != family_id:
+    if profile_family and profile_family != family_id or profile.get("without_family") and family_id:
         return False
     if (profile.get("match") or not profile_family) and not _pattern_matches(folder_name, profile):
         return False

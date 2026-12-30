@@ -49,6 +49,8 @@ def engines(monkeypatch):
     monkeypatch.setattr(engine_fused, "_fuse_hyper_connections", lambda *_given: None)  # test_engine_fused.py
     monkeypatch.setattr(engine_fused, "_install_linear_attention", lambda *_given: None)  # its test: mlx279
     monkeypatch.setattr(engine_fused, "_install_long_texts", lambda: None)  # test_engine_long_texts_mlx280.py
+    for name in ("_install_expert_blocks", "_install_qwen4_layers"):
+        monkeypatch.setattr(engine_fused, name, lambda *_given: None)  # test_engine_blocks_mlx287.py
     monkeypatch.setattr(engine_fused.importlib, "import_module", fake.modules.__getitem__)
     return fake
 
@@ -226,7 +228,7 @@ def test_ac3_other_tokens_are_left_to_the_engine(gpu):
     [
         {"activation": object()}, {"up_proj": None}, {"up_proj": dict(weight="w")},
         {"up_proj": QuantizedSwitchLinear(512, 128, bits=8)}, {"down_proj": QuantizedSwitchLinear(256, 512)},
-        {"down_proj": QuantizedSwitchLinear(128, 512, mode="mxfp4")}, {"down_proj": QuantizedSwitchLinear(128, 512, bits=2)},
+        {"down_proj": QuantizedSwitchLinear(128, 512, mode="nvfp4")}, {"down_proj": QuantizedSwitchLinear(128, 512, bits=2)},
         {"down_proj": QuantizedSwitchLinear(128, 512, bias="b")}, {"down_proj": QuantizedSwitchLinear(128, 512, global_scale="s")},
         {"down_proj": QuantizedSwitchLinear(128, 512, group_size=16)},
     ],
@@ -311,6 +313,34 @@ def test_mlx286_ac5_large_experts_with_constants_win_for_a_few_at_once(gpu):
     assert _ask(block, 5, 1, 4096) is None
 
 
+def _in_mxfp4(**changes):
+    sizes, powers = {"gate_proj": (512, 128), "up_proj": (512, 128), "down_proj": (128, 512)}, types.SimpleNamespace(dtype="u8")
+    mxfp4 = {"mode": "mxfp4", "group_size": 32, "scales": powers, "biases": None} | changes
+    return {name: QuantizedSwitchLinear(*size, **mxfp4) for name, size in sizes.items()}
+
+
+@pytest.mark.ticket("MLX-291")
+@pytest.mark.ac("MLX-291:AC1")
+def test_mlx291_ac1_experts_in_mxfp4_take_two_programs(gpu):
+    assert _ask(SwitchGLU(**_in_mxfp4()), 1, 4, 512) is not None
+    assert _ask(SwitchGLU(**_in_mxfp4(bias=types.SimpleNamespace(dtype="bf16"))), 1, 1, 512) is not None
+    assert gpu.launched == [
+        "nadir_gate_and_up_4_32_1_f", "nadir_down_4_32_0_f", "nadir_gate_and_up_4_32_1_f_c", "nadir_down_4_32_0_f_c",
+    ]
+
+
+@pytest.mark.ticket("MLX-291")
+@pytest.mark.ac("MLX-291:AC3")
+def test_mlx291_ac3_other_floats_are_left_to_the_engine(gpu):
+    mixed = _in_mxfp4() | {"gate_proj": QuantizedSwitchLinear(512, 128, group_size=32)}
+
+    assert _ask(SwitchGLU(**mixed), 1, 1, 512) is None  # The gate and the up weights share one program.
+    assert _ask(SwitchGLU(**_in_mxfp4()), 1, 1, 512, dtype="f16") is None
+    for mode in ("nvfp4", "mxfp8"):
+        assert _ask(SwitchGLU(**_in_mxfp4(mode=mode)), 1, 1, 512) is None
+    assert not gpu.launched
+
+
 class _Array(bytearray):
     """Weights whose first expert is a view, or a copy."""
 
@@ -327,6 +357,8 @@ def test_ac1_the_programs_receive_the_first_expert_only(monkeypatch):
     assert [len(array) for array in fused_experts._first(layer)] == [1, 1, 1]
     layer["bias"] = _Array(8)
     assert [len(array) for array in fused_experts._first(layer)] == [1, 1, 1, 1]
+    layer |= {"mode": "mxfp4", "biases": None}
+    assert [len(array) for array in fused_experts._first(layer)] == [1, 1, 1]
 
 
 def test_ac3_a_first_expert_that_is_a_copy_is_not_used(monkeypatch):
@@ -348,11 +380,11 @@ def real(request):
     return types.SimpleNamespace(mx=mx, nn=importlib.import_module("mlx.nn"), layers=importlib.import_module(request.param))
 
 
-def _block(real, hidden=512, inner=128, bits=4, group=64, dtype="bfloat16"):
+def _block(real, hidden=512, inner=128, bits=4, group=64, dtype="bfloat16", mode="affine"):
     real.mx.random.seed(283)
     block = real.layers.SwitchGLU(hidden, inner, 12)
     block.set_dtype(getattr(real.mx, dtype))
-    real.nn.quantize(block, group, bits)
+    real.nn.quantize(block, group, bits, mode=mode)
     block.eval()
     return block
 
@@ -385,6 +417,21 @@ def test_mlx286_ac2_ac3_constants_and_another_activation_give_the_numbers_of_the
         layer.bias = mx.random.normal((12, layer.output_dims)).astype(mx.bfloat16)
     if not usual:
         block.activation = lambda up, gate: mx.clip(up, -1, 1) * mx.tanh(gate)
+    x, indices = _tokens(real, 3)
+
+    expected = mx.concatenate([block(x[:, i:i + 1], indices[:, i:i + 1]) for i in range(3)], axis=1)
+
+    assert mx.array_equal(fused_experts.fused(block, x, indices), expected).item()
+
+
+@pytest.mark.ticket("MLX-291")
+@pytest.mark.ac("MLX-291:AC2")
+@pytest.mark.parametrize("constants", [True, False])
+@pytest.mark.parametrize("inner", [128, 512, 352])
+def test_mlx291_ac2_mxfp4_gives_the_numbers_of_the_engine(real, inner, constants):
+    mx, block = real.mx, _block(real, inner=inner, group=32, mode="mxfp4")
+    for layer in (block.gate_proj, block.up_proj, block.down_proj) * constants:
+        layer.bias = mx.random.normal((12, layer.output_dims)).astype(mx.bfloat16)
     x, indices = _tokens(real, 3)
 
     expected = mx.concatenate([block(x[:, i:i + 1], indices[:, i:i + 1]) for i in range(3)], axis=1)

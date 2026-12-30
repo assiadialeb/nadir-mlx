@@ -292,7 +292,7 @@ def test_ac1_qwen3_next_puts_its_projections_in_order(gpu):
     net["fix_query_key_value_ordering"] = lambda _qkvz, _ba: (split, split, split, gate, small, small)
 
     assert fused_linear_attention.fused_qwen(net, _Numbers(1, 1, HIDDEN), None, _cache()) is not None
-    assert gpu.launched[0][0].shape == (1, 4, CHANNELS)
+    assert [given.shape for given in gpu.launched[0][:2]] == [(1, 3, CHANNELS), (1, 1, CHANNELS)]
 
 
 def test_ac1_the_projections_of_fast_generation_are_used(gpu):
@@ -333,16 +333,16 @@ def test_ac3_kimi_linear_does_not_go_back(gpu):
 @pytest.mark.parametrize(
     "case",
     [
-        "mask", "no cache", "empty cache", "lengths", "long", "many", "training", "sharded", "dtype", "flat",
+        "mask", "no cache", "empty cache", "lengths", "between", "many", "training", "sharded", "dtype", "flat",
         "other requests", "odd width", "no metal",
     ],
 )
 def test_ac3_what_does_not_fit_is_left_to_the_engine(gpu, case):
-    shape = {"long": (1, 9, HIDDEN), "many": (33, 1, HIDDEN), "flat": (1, HIDDEN)}.get(case, (1, 1, HIDDEN))
+    shape = {"between": (9, 4, HIDDEN), "many": (33, 1, HIDDEN), "flat": (1, HIDDEN)}.get(case, (1, 1, HIDDEN))
     x = _Numbers(*shape, dtype="f32" if case == "dtype" else "bf16")
     net = _qwen(**({"sharding_group": "g"} if case == "sharded" else {"head_k_dim": 48} if case == "odd width" else {}))
     net.training = case == "training"
-    cache = _cache(requests={"many": 33, "other requests": 2}.get(case, 1))
+    cache = _cache(requests={"many": 33, "between": 9, "other requests": 2}.get(case, 1))
     if case == "empty cache":
         cache[0] = None
     elif case == "lengths":

@@ -40,29 +40,44 @@ class _Layout(NamedTuple):
     hidden: int
     low: int
     eps: mx.array
+    ready: dict[Any, Any]  # For each number of tokens, how to launch the programs.
 
 
-def fused(module: nn.Module, streams: mx.array) -> Any:
-    """The answer of ``Qwen4ExpGatedResidual``, or None when mlx-vlm must compute it."""
+def fused(module: nn.Module, streams: mx.array, branch: Any = None, share: Any = None) -> Any:
+    """The answer of ``Qwen4ExpGatedResidual``, or None when mlx-vlm must compute it.
+
+    ``branch`` is what the last block answered and ``share`` how much of it goes to each stream, when they are not
+    added yet.
+    """
     if _state["broken"] or streams.ndim != 3 or not 1 <= streams.shape[0] * streams.shape[1] <= MOST_TOKENS:
         return None
     layout = _layout_of(module)
     if layout is None or streams.dtype != layout.dtype or streams.shape[2] != _STREAMS * layout.hidden:
         return None
     try:
-        mixed, injection = _run(module, layout, streams.reshape(-1, streams.shape[2]))
-        proof = (layout.dtype, module.hc_norm.weight.dtype, streams.shape[0] * streams.shape[1], layout.inject is None, layout.down.bits, layout.up.bits)
-        if proof not in _proven:
-            mx.eval(mixed, injection)  # Metal compiles at the first use: a failure must show here.
-            _proven.add(proof)
+        size = (*streams.shape, branch is not None)
+        is_known = size in layout.ready
+        mixed, injection, *written = _run(module, layout, size, streams, branch, share)
+        if not is_known:
+            _prove(module, layout, size, mixed, injection, *written)
     except Exception:  # Whatever Metal refuses, the model must still answer.
         _state["broken"] = True
         logger.warning("The fused hyper-connections failed: this model answers at its ordinary speed.", exc_info=True)
         return None
-    mixed = mixed.reshape(*streams.shape[:2], layout.hidden)
-    if layout.inject is None:
-        return mixed
-    return mixed, streams, injection.reshape(*streams.shape[:2], _STREAMS)
+    if written:
+        streams = written[0]
+        if layout.inject is None:
+            return mixed, streams
+    return mixed if layout.inject is None else (mixed, streams, injection)
+
+
+def _prove(module: nn.Module, layout: _Layout, size: tuple[Any, ...], *answers: mx.array) -> None:
+    """Metal compiles at the first use: a failure must show here."""
+    bits = layout.down.bits, layout.up.bits, None if layout.inject is None else layout.inject.bits
+    proof = (layout.dtype, module.hc_norm.weight.dtype, size[0] * size[1], size[3], bits)
+    if proof not in _proven:
+        mx.eval(*answers)
+        _proven.add(proof)
 
 
 def _layout_of(module: nn.Module) -> _Layout | None:
@@ -92,7 +107,7 @@ def _read_layout(module: nn.Module, down: Any, up: Any, inject: Any) -> _Layout 
         and -(-hidden // _THREADS) <= min(low // (8 * rows) for rows in (1, 2, 4)) + (inject is not None)
         and hidden * 2 + 32 <= _GROUP_MEMORY and low * 2 + 128 * (chunks + 1) * 4 <= _GROUP_MEMORY
     )
-    return _Layout(down, up, inject, dtype, hidden, low, mx.array([norm.eps], dtype=mx.float32)) if fits else None
+    return _Layout(down, up, inject, dtype, hidden, low, mx.array([norm.eps], dtype=mx.float32), {}) if fits else None
 
 
 def _is_supported(layer: Any, dtype: mx.Dtype) -> bool:
@@ -119,41 +134,52 @@ def _shares(tokens: int) -> tuple[int, int]:
     return 1 if tokens <= 2 else 2, 32
 
 
-@lru_cache(maxsize=2)
+@lru_cache(maxsize=3)
 def _program(name: str) -> Any:
+    norm_and_down = ["x", "w", "eps", "down_w", "down_s", "down_b", "inject_w", "inject_s", "inject_b"]
     takes, gives, source = {
-        "norm_and_down": (
-            ["x", "w", "eps", "down_w", "down_s", "down_b", "inject_w", "inject_s", "inject_b"], ["xn", "parts"], metal.NORM_AND_DOWN,
-        ),
+        "norm_and_down": (norm_and_down, ["xn", "parts"], metal.norm_and_down(False)),
+        "add_norm_and_down": ([*norm_and_down, "branch", "share"], ["xn", "parts", "written"], metal.norm_and_down(True)),
         "up_and_mix": (["xn", "parts", "up_w", "up_s", "up_b"], ["mixed", "inj"], metal.UP_AND_MIX),
     }[name]
     return mx.fast.metal_kernel(name=f"nadir_{name}", input_names=takes, output_names=gives, source=source, header=metal.HEADER)
 
 
-def _run(module: nn.Module, layout: _Layout, x: mx.array) -> tuple[mx.array, mx.array]:
-    down, up, inject, dtype, hidden, low, eps = layout
+def _run(module: nn.Module, layout: _Layout, size: tuple[Any, ...], x: mx.array, branch: Any, share: Any) -> list[mx.array]:
+    added = [] if branch is None else [branch, share]
+    ready = layout.ready.get(size)
+    if ready is None:
+        ready = layout.ready[size] = _prepare(module, layout, *size)
+    (first, weights, how), (second, up_weights, how_up) = ready
+    normed, parts, *written = first(inputs=[x, *weights, *added], **how)
+    return [*second(inputs=[normed, parts, *up_weights], **how_up), *written]
+
+
+def _prepare(module: nn.Module, layout: _Layout, requests: int, length: int, width: int, is_added: bool) -> tuple[Any, Any]:
+    """All that does not change from one token to the next: Python would take as long as the GPU to say it again."""
+    down, up, inject, dtype, hidden, low, eps, _ready = layout
     # Without "inject" the program still wants weights: it does not read them.
     last = down if inject is None else inject
-    tokens, width = x.shape
+    tokens, shape = requests * length, (requests, length, width)
     rows, results = _shares(tokens)
     sizes = [("T", dtype), ("K", width), ("H", hidden), ("R", low), ("HC", _STREAMS), ("INJ", int(inject is not None))]
-    normed, parts = _program("norm_and_down")(
-        inputs=[x, module.hc_norm.weight, eps, *_weights(down), *_weights(last)],
-        template=[
+    first = {
+        "template": [
             *sizes, ("BITS_D", down.bits), ("GS_D", down.group_size), ("BITS_I", last.bits), ("GS_I", last.group_size), ("RPS", rows),
         ],
-        grid=(_THREADS, _STREAMS * (low // (8 * rows) + int(inject is not None)), tokens), threadgroup=(_THREADS, 1, 1),
-        output_shapes=[(tokens, width), (tokens, _STREAMS, low + _STREAMS)], output_dtypes=[dtype, mx.float32],
-    )
+        "grid": (_THREADS, _STREAMS * (low // (8 * rows) + int(inject is not None)), tokens), "threadgroup": (_THREADS, 1, 1),
+        "output_shapes": [shape, (tokens, _STREAMS, low + _STREAMS), *[shape] * is_added],
+        "output_dtypes": [dtype, mx.float32, *[dtype] * is_added],
+    }
     chunks = _chunks(up.bits, low)
     threads = _UP_THREADS // chunks * chunks
-    mixed, injection = _program("up_and_mix")(
-        inputs=[normed, parts, *_weights(up)],
-        template=[*sizes, ("BITS_U", up.bits), ("GS_U", up.group_size), ("NO", results), ("TGS", threads)],
-        grid=(threads, width // results, tokens), threadgroup=(threads, 1, 1),
-        output_shapes=[(tokens, hidden), (tokens, _STREAMS)], output_dtypes=[dtype, dtype],
-    )
-    return mixed, injection
+    second = {
+        "template": [*sizes, ("BITS_U", up.bits), ("GS_U", up.group_size), ("NO", results), ("TGS", threads)],
+        "grid": (threads, width // results, tokens), "threadgroup": (threads, 1, 1),
+        "output_shapes": [(requests, length, hidden), (requests, length, _STREAMS)], "output_dtypes": [dtype, dtype],
+    }
+    weights = [module.hc_norm.weight, eps, *_weights(down), *_weights(last)]
+    return (_program("add_norm_and_down" if is_added else "norm_and_down"), weights, first), (_program("up_and_mix"), _weights(up), second)
 
 
 def _weights(layer: nn.Module) -> tuple[mx.array, mx.array, mx.array]:

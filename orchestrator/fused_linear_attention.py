@@ -17,6 +17,8 @@ from zlib import crc32
 import mlx.core as mx
 import mlx.nn as nn
 
+from orchestrator import fused_long_texts as long_texts
+
 logger = logging.getLogger(__name__)
 
 # For all the requests together, and for one. Above, that is the reading of a prompt: the engine is made for it.
@@ -39,11 +41,29 @@ _SOURCE = r"""
   auto conv = [&](int t, uint c) {
     float sum = 0;
     for (int i = 0; i < KS; i++) {
-      sum += float(window[((request * (KS - 1 + L)) + t + i) * C + c]) * float(conv_w[c * KS + i]);
+      const int at = t + i - (KS - 1);
+      const float x = at < 0 ? float(past[(int(request) * (KS - 1) + t + i) * C + c]) : float(qkv[(int(request) * L + at) * C + c]);
+      sum += x * float(conv_w[c * KS + i]);
     }
     return sum / (1.0f + metal::exp(-sum));
   };
   auto sigmoid = [](float x) { return 1.0f / (1.0f + metal::exp(-x)); };
+
+  // The last tokens, that the convolution of the next ones wants.
+  auto keep_last = [&](uint c) {
+    for (int i = 0; i < KS - 1; i++) {
+      const int at = L + i - (KS - 1);
+      kept[(request * (KS - 1) + i) * C + c] =
+          at < 0 ? past[(int(request) * (KS - 1) + L + i) * C + c] : qkv[(int(request) * L + at) * C + c];
+    }
+  };
+  if (me < DV) {
+    keep_last(2 * HK * DK + hv * DV + me);
+  }
+  if (me < DK && hv % (HV / HK) == 0) {
+    keep_last(hk * DK + me);
+    keep_last((HK + hk) * DK + me);
+  }
 
   threadgroup float answers[L * DV];
   threadgroup float squares[L * GROUPS];
@@ -150,6 +170,16 @@ class _Layer(NamedTuple):
     weights: tuple[mx.array, ...]  # conv, A_log, dt_bias, norm
 
 
+class _Text(NamedTuple):
+    """The tokens to read, and what the cache knows of those before: nothing at the start of a text."""
+
+    tokens: int
+    is_long: bool
+    keeps_history: bool
+    pasts: list[mx.array]
+    state: mx.array | None
+
+
 class _Projected(NamedTuple):
     qkv: mx.array
     gate: mx.array
@@ -234,32 +264,64 @@ def _fused(net: nn.Module, x: mx.array, mask: Any, cache: Any, read: Any, projec
     """
     if _state["broken"] or net.training or mask is not None or cache is None or x.ndim != 3:
         return None
-    requests, tokens = x.shape[:2]
-    if not 1 <= tokens <= MOST_TOKENS_EACH or requests * tokens > MOST_TOKENS:
-        return None
-    # A cache may hold more after the state: Qwen3.8 puts the memory of its word groups there.
-    pasts, state = [cache[index] for index in range(parts)], cache[parts]
-    keeps_history = bool(getattr(cache, "history_capacity", 0)) and tokens > 1
-    if state is None or any(past is None for past in pasts) or cache.lengths is not None or keeps_history and parts > 1:
+    text = _text(x, cache, parts)
+    if text is None:
         return None
     try:
-        past = pasts[0] if parts == 1 else mx.concatenate(pasts, axis=-1)
-        layer = read()
-        if not _fits(layer.shape, layer.weights, x, past, state):
-            return None
-        projected = project()
-        window = mx.concatenate([past, projected.qkv], axis=1)
-        answer, *states = _run(layer, window, projected, state, tokens, keeps_history)
-        proof = (layer.shape, tokens, keeps_history)
-        if proof not in _proven:
-            mx.eval(answer)  # The first use compiles the program: what Metal refuses must show before the cache changes.
-            _proven.add(proof)
+        done = _compute(read(), text, x, project)
     except Exception:  # The model must answer in any case.
         _state["broken"] = True
         logger.warning("The fused linear attention failed: this model answers at its ordinary speed.", exc_info=True)
         return None
-    _remember(cache, parts, window, layer.shape.kernel - 1, tokens, states)
+    if done is None:
+        return None
+    answer, window, kept, states = done
+    _remember(cache, parts, window if getattr(cache, "history_capacity", 0) else None, kept, text.tokens, states)
     return answer
+
+
+def _text(x: mx.array, cache: Any, parts: int) -> _Text | None:
+    requests, tokens = x.shape[:2]
+    is_long = tokens >= long_texts.FEWEST_TOKENS
+    is_short = 1 <= tokens <= MOST_TOKENS_EACH and requests * tokens <= MOST_TOKENS
+    keeps_history = bool(getattr(cache, "history_capacity", 0)) and tokens > 1
+    if not (is_long or is_short) or cache.lengths is not None or keeps_history and (parts > 1 or is_long):
+        return None
+    # A cache may hold more after the state: Qwen3.8 puts the memory of its word groups there.
+    known = [cache[index] is not None for index in range(parts + 1)]
+    if not all(known) and (any(known) or not is_long):
+        return None
+    pasts = [cache[index] for index in range(parts)]
+    return _Text(tokens, is_long, keeps_history, pasts if all(known) else [], cache[parts])
+
+
+def _compute(layer: _Layer, text: _Text, x: mx.array, project: Any) -> tuple[Any, ...] | None:
+    """The answer, the numbers that the convolution read, its last ones, and the states."""
+    shape = layer.shape
+    if text.is_long and shape.widths[0] != shape.widths[1]:
+        return None
+    if text.pasts:
+        past, state = mx.concatenate(text.pasts, axis=-1) if len(text.pasts) > 1 else text.pasts[0], text.state
+    else:
+        past, state = _nothing_read(shape, x.shape[0])
+    if not _fits(shape, layer.weights, x, past, state):
+        return None
+    projected = project()
+    if text.is_long:
+        answer, kept, *states = _read_long(layer, past, projected, state)
+    else:
+        answer, kept, *states = _run(layer, past, projected, state, text.tokens, text.keeps_history)
+    proof = (shape, text.is_long or text.tokens, text.keeps_history)
+    if proof not in _proven:
+        mx.eval(answer)  # The first use compiles the program: what Metal refuses must show before the cache changes.
+        _proven.add(proof)
+    return answer, mx.concatenate([past, projected.qkv], axis=1), kept, states
+
+
+def _nothing_read(shape: _Shape, requests: int) -> tuple[mx.array, mx.array]:
+    (key_heads, heads), (key, value) = shape.heads, shape.widths
+    past = mx.zeros((requests, shape.kernel - 1, 2 * key_heads * key + heads * value), dtype=shape.dtype)
+    return past, mx.zeros((requests, heads, value, key), dtype=mx.float32)
 
 
 def _fits(shape: _Shape, weights: tuple[mx.array, ...], x: mx.array, past: mx.array, state: mx.array) -> bool:
@@ -274,25 +336,38 @@ def _fits(shape: _Shape, weights: tuple[mx.array, ...], x: mx.array, past: mx.ar
     )
 
 
+def _read_long(layer: _Layer, past: mx.array, projected: _Projected, state: mx.array) -> list[mx.array]:
+    """The recurrence of the engine is made for long texts: only what lies around it changes."""
+    shape, (conv, rates, bias, weight) = layer.shape, layer.weights
+    heads, key = shape.heads[1], shape.widths[0]
+    qkv = long_texts.prepare_attention(past, projected.qkv, conv, shape.heads, key, shape.qk_eps)
+    a = projected.a
+    if shape.keeps_each:
+        a, rates, bias = a.reshape(*a.shape[:2], heads, key), rates.reshape(heads, 1), bias.reshape(heads, key)
+    y, state = long_texts.recurrence(qkv, a, projected.b, rates, bias, state, shape.lower_bound)
+    answer = long_texts.finish_attention(y, projected.gate, weight, shape.norm_eps, shape.has_silu)
+    return [answer, mx.contiguous(projected.qkv[:, 1 - shape.kernel:]), state]
+
+
 def _run(
-    layer: _Layer, window: mx.array, projected: _Projected, state: mx.array, tokens: int, keeps_history: bool,
+    layer: _Layer, past: mx.array, projected: _Projected, state: mx.array, tokens: int, keeps_history: bool,
 ) -> list[mx.array]:
     shape = layer.shape
     (key_heads, heads), (key, value) = shape.heads, shape.widths
-    requests = window.shape[0]
+    requests = past.shape[0]
     # Measured on M5: for one request the heads leave the GPU idle, and more threads for each are faster.
     groups = 16 if requests == 1 else 8
     states = [(requests, tokens - 1, *state.shape[1:])] if keeps_history else []
     return _program(shape.qk_eps, shape.norm_eps, shape.lower_bound, keeps_history)(
-        inputs=[window, projected.gate, projected.a, projected.b, state, *layer.weights],
+        inputs=[past, projected.qkv, projected.gate, projected.a, projected.b, state, *layer.weights],
         template=[
             ("T", shape.dtype), ("HK", key_heads), ("HV", heads), ("DK", key), ("DV", value), ("KS", shape.kernel),
             ("L", tokens), ("GROUPS", groups), ("EACH", shape.keeps_each), ("SAFE", shape.lower_bound is not None),
             ("SILU", shape.has_silu),
         ],
         grid=(32 * groups, requests * heads, 1), threadgroup=(32 * groups, 1, 1),
-        output_shapes=[(requests, tokens, heads * value), state.shape, *states],
-        output_dtypes=[shape.dtype, mx.float32, *[mx.float32] * len(states)],
+        output_shapes=[(requests, tokens, heads * value), past.shape, state.shape, *states],
+        output_dtypes=[shape.dtype, shape.dtype, mx.float32, *[mx.float32] * len(states)],
     )
 
 
@@ -303,21 +378,19 @@ def _program(qk_eps: float, norm_eps: float, lower_bound: float | None, keeps_hi
         source = source.replace(name, f"({value:.9e}f)")
     return mx.fast.metal_kernel(
         name=f"nadir_linear_attention_{crc32(source.encode()):08x}",  # mlx compiles again when a name changes its source.
-        input_names=["window", "gate", "a", "b", "state_in", "conv_w", "A_log", "dt_bias", "norm_w"],
-        output_names=["y", "state_out", *["states"] * keeps_history], source=source,
+        input_names=["past", "qkv", "gate", "a", "b", "state_in", "conv_w", "A_log", "dt_bias", "norm_w"],
+        output_names=["y", "kept", "state_out", *["states"] * keeps_history], source=source,
     )
 
 
-def _remember(cache: Any, parts: int, window: mx.array, width: int, tokens: int, states: list[mx.array]) -> None:
+def _remember(cache: Any, parts: int, window: Any, kept: mx.array, tokens: int, states: list[mx.array]) -> None:
     """As the engine does: mlx-vlm's cache keeps what fast generation needs to go back, mlx-lm's is a list."""
     if parts > 1:
-        kept = mx.contiguous(window[:, -width:, :])
         for index, part in enumerate([*mx.split(kept, parts, axis=-1), states[0]]):
             cache[index] = part
-    elif hasattr(cache, "update_window"):
-        cache.update_window(0, window, width)
+    elif window is not None:
+        cache.update_window(0, window, kept.shape[1])
         cache.update_recurrent(1, tokens, lambda _state, _steps: (None, *states))
     else:
-        cache[0] = mx.contiguous(window[:, -width:, :])
-        cache[1] = states[0]
+        cache[0], cache[1] = kept, states[0]
     cache.advance(tokens)

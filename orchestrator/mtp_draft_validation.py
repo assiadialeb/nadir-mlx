@@ -24,7 +24,7 @@ _MTP_ORDERED_ASSISTANT_ERROR = (
 
 _NO_NATIVE_MTP_ERROR = (
     "draft_model: this version of the model does not include the accelerator. "
-    "For Qwen4, choose a version whose name ends with -mtp. For Mistral 5, choose the original version."
+    "For Qwen, choose a version whose name ends with -mtp. For Mistral 5, choose the original version."
 )
 
 

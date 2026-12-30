@@ -16,7 +16,6 @@ from django.conf import settings
 from django.utils import timezone
 
 from mlx_orchestrator.paths import python_executable
-from orchestrator import engine_mtp
 from orchestrator.gateway.route_cache import clear_gateway_route_cache
 from orchestrator.lifecycle_selectors import is_on_demand_lifecycle
 from orchestrator.model_check import ask_after_start
@@ -32,12 +31,13 @@ from .instance_locks import (
     is_slot_lock_held_elsewhere,
 )
 from .models import InferenceInstance
+from .oq_format import oqh_refusal
 from .server_config_schema import (
     build_default_server_config,
     text_mtp_preview_enabled,
     validate_and_normalize_server_config,
 )
-from .audio_models import VOICE_DESCRIPTION_ENV, refusal as audio_refusal
+from .audio_models import VOICE_DESCRIPTION_ENV, read_config, refusal as audio_refusal
 from .model_utils import (
     is_model_complete,
     prepare_model_for_multimodal_inference,
@@ -586,8 +586,6 @@ def _build_launch_command(
         mode_args = _CLI_ARGS_BY_MODE.get(launch_mode)
         if mode_args is not None:
             _append_cli_args(command, mode_args(server_config, advanced))
-        if launch_mode == "MULTIMODAL":
-            _append_cli_args(command, engine_mtp.flags(model_name, advanced))
         return command
 
     _append_cli_args(command, _text_cli_args(server_config, advanced))
@@ -624,6 +622,8 @@ _MODE_SUPPORT_CHECKS: dict[
 
 
 def _prepare_model_for_launch(model_path: str, launch_mode: LaunchMode) -> None:
+    if reason := oqh_refusal(Path(model_path).name, read_config(Path(model_path))):
+        raise ValueError(reason)
     check = _MODE_SUPPORT_CHECKS.get(launch_mode)
     if check is None:
         prepare_model_for_text_inference(model_path)

@@ -1,7 +1,8 @@
-"""Use fast generation (MTP) only while few requests run together (MLX-215), and never for a JSON format (MLX-257).
+"""Let the accelerator of fast generation (MTP) rest (MLX-215), and never use it for a JSON format (MLX-257).
 
-The accelerator of mlx-vlm proposes the next tokens of each request, one request after the other: with many, this takes longer than it gains.
-Here it then rests. The model goes on alone, with the same weights and in the same group, so the change is immediate in both directions.
+It proposes the next tokens of each request, one request after the other: with many, this takes longer than it gains. ``engine_guesses``
+says when. The model then goes on alone, with the same weights and in the same group, so the change is immediate in both directions.
+Alone, it starts the next token of each request before the last one is read: the GPU never waits.
 """
 
 from __future__ import annotations
@@ -9,17 +10,13 @@ from __future__ import annotations
 import copy
 import importlib
 import inspect
-import logging
-from typing import TYPE_CHECKING, Any
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 if TYPE_CHECKING:
     import mlx.core as mx
 
-logger = logging.getLogger(__name__)
-
-FLAG = "mtp-rests-from"
-# From how many requests at once, for the families that were measured with an accelerator that rests.
-_RESTS_FROM = {"qwen4_vlm": 8}
+MODULE = "mlx_vlm.speculative.mtp"
 # What a resting accelerator did not read is kept in memory: about 20 KB for each token.
 _MOST_MISSED = 256
 _STEP = ["self", "budgets", "positions", "thinking_budget_criteria"]
@@ -32,6 +29,8 @@ class _Resting:
         self.draft = draft
         self.accept_lens: list[float] = []
         self._missed: list[tuple[mx.array, int]] = []
+        # The others look at the memory of the model, and miss nothing.
+        self._must_read = hasattr(draft, "accept_verified_tokens")
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self.draft, name)
@@ -44,13 +43,17 @@ class _Resting:
     def accept_verified_tokens(
         self, hidden: mx.array, _proposed: Any, _accepted: int, tokens: list[int], *how: Any, **options: Any,
     ) -> None:
+        if not self._must_read:
+            return
         self._missed.append((hidden[:, :1], tokens[-1]))
         self._how = how, options
         if len(self._missed) == _MOST_MISSED:
             self.catch_up()
 
-    def set_shared_kv(self, *_given: Any, **_options: Any) -> None:
-        """Its place in the text is the one of the first token that it did not read."""
+    def set_shared_kv(self, *given: Any, **options: Any) -> None:
+        """When it must read, its place in the text is the one of the first token that it did not read."""
+        if not self._must_read:
+            self.draft.set_shared_kv(*given, **options)
 
     def catch_up(self) -> None:
         """Read at once all that was missed."""
@@ -66,45 +69,111 @@ class _Resting:
             )
 
 
-def flags(model_name: str, advanced: dict[str, Any]) -> dict[str, int | None]:
-    from orchestrator.model_registry import resolve_registry_family
+class _Ahead(NamedTuple):
+    """The next token of each request, that the GPU computes. The memory of the model already holds the one before."""
 
-    is_fast = advanced.get("draft_kind") == "mtp"
-    return {FLAG: _RESTS_FROM.get(resolve_registry_family(model_name) or "") if is_fast else None}
+    check: Any
+    tokens: mx.array
+
+
+def rest(batch: Any, budgets: list[int], places: list[int], criteria: Any, *, is_last: bool = False) -> list[list[int]]:
+    """What ``MTPBatch.step`` does, without the accelerator. ``is_last``: it comes back at the next step."""
+    rounds = importlib.import_module(MODULE)
+    for row in batch.rows:
+        if not isinstance(row.draft, _Resting):
+            row.draft = _Resting(row.draft)
+            rounds._release_shared_kv(row.draft.draft)
+    now = vars(batch).pop("ahead", None) or _launch(rounds, batch, [[row.bonus] for row in batch.rows], places)
+    now.check.commit(batch.model, batch.cache, [0] * len(batch.rows), 1)
+    if not is_last:
+        # Who keeps a part of this memory makes the engine copy it, instead of adding a token to it.
+        now.check.shared_kv_states, now.check.committed_shared_kv = {}, None
+    if not is_last and min(budgets) > 1:
+        batch.ahead = _launch(rounds, batch, now.tokens, [place + 1 for place in places])
+    found = now.tokens.tolist()
+    _, answers = rounds._apply_thinking_budget([0] * len(found), found, criteria, list(range(len(found))), uniform=False)
+    if [list(answer) for answer in answers] != found:
+        forget_ahead(batch)
+    for index, (row, answer) in enumerate(zip(batch.rows, answers, strict=True)):
+        hidden = now.check.hidden[index : index + 1]
+        row.bonus = answer[-1]
+        row.position += 1
+        row.draft.accept_verified_tokens(
+            hidden, None, 0, answer, batch.sampler, batch.dtype, **rounds._mtp_draft_kwargs(row.draft, batch.greedy, batch.sampler),
+        )
+        if is_last:
+            _come_back(rounds, batch, index, now.check)
+    return answers
+
+
+def _launch(rounds: Any, batch: Any, tokens: Any, places: list[int]) -> _Ahead:
+    import mlx.core as mx
+
+    if batch.rope_deltas is not None:
+        batch.model._rope_deltas, batch.model._position_ids = batch.rope_deltas, None
+    check = rounds._mtp_verify_target(batch.model, mx.array(tokens, batch.dtype), batch.cache, batch.sampler, sample_target_tokens=batch.greedy)
+    found = check.target_tokens
+    if found is None:
+        scores = rounds._mtp_logits_from_hidden(batch.model, check.hidden)
+        found = scores.argmax(axis=-1) if batch.greedy else drawn(scores, batch.sampler, [0] * len(places), places)
+    mx.async_eval(found, check.hidden)
+    return _Ahead(check, found)
+
+
+def drawn(scores: Any, sampler: Any, row_ids: list[int], base_positions: list[int]) -> Any:
+    """The tokens of all the places at once. What is drawn only depends on the place in the text."""
+    count = scores.shape[1]
+    chances = (scores - scores.logsumexp(axis=-1, keepdims=True)).flatten(0, 1)
+    rows = [row for row in row_ids for _ in range(count)]
+    positions = [start + place for start in base_positions for place in range(count)]
+    return sampler.sample_target(chances, row_ids=rows, positions=positions).reshape(-1, count)
+
+
+def _come_back(rounds: Any, batch: Any, index: int, check: Any) -> None:
+    row, committed = batch.rows[index], check.committed_shared_kv
+    row.rng.draft_call(row.draft.catch_up)
+    row.draft = row.draft.draft
+    row.hidden = rounds._mtp_draft_hidden(batch.model, check.hidden[index : index + 1])
+    padding = None if committed is not None else rounds._batch_cache_left_padding(batch.cache)
+    batch._bind_shared(row, check.shared_kv_states if committed is None else committed, index, padding)
+
+
+def is_resting(batch: Any) -> bool:
+    return any(isinstance(row.draft, _Resting) for row in batch.rows)
+
+
+def can_rest(batch: Any) -> bool:
+    """When a draw changes the next one, the tokens must come one after the other."""
+    return batch.greedy or batch.positioned
+
+
+def forget_ahead(batch: Any) -> None:
+    ahead = vars(batch).pop("ahead", None)
+    if ahead is not None:
+        ahead.check.abort()
+
+
+def watch_the_group(batch: Any) -> None:
+    def _first(method: Callable[..., Any]) -> Callable[..., Any]:
+        def _changed(self: Any, *given: Any) -> Any:
+            for group in (self, *given):
+                if isinstance(group, batch):
+                    forget_ahead(group)
+            return method(self, *given)
+
+        return _changed
+
+    for name in ("snapshot", "extend", "filter"):
+        setattr(batch, name, _first(getattr(batch, name)))
 
 
 def batch_of_mlx_vlm() -> Any | None:
     """The class that runs fast generation, or None when this mlx-vlm works in another way."""
     try:
-        batch = importlib.import_module("mlx_vlm.speculative.mtp").MTPBatch
+        batch = importlib.import_module(MODULE).MTPBatch
         return batch if list(inspect.signature(batch.step).parameters) == _STEP else None
     except (ImportError, AttributeError):
         return None
-
-
-def install_in_mlx_vlm(rests_from: int) -> None:
-    batch = batch_of_mlx_vlm()
-    if batch is None:
-        logger.warning("Fast generation (MTP) stays on when many requests run together: this mlx-vlm works in another way.")
-        return
-    step = batch.step
-
-    def _step(self: Any, *given: Any, **options: Any) -> Any:
-        is_crowded = len(self.rows) >= rests_from
-        for row in self.rows:
-            if is_crowded and not isinstance(row.draft, _Resting):
-                row.draft = _Resting(row.draft)
-            elif not is_crowded and isinstance(row.draft, _Resting):
-                row.rng.draft_call(row.draft.catch_up)
-                row.draft = row.draft.draft
-        size = self.block_size
-        self.block_size = 1 if is_crowded else size
-        try:
-            return step(self, *given, **options)
-        finally:
-            self.block_size = size
-
-    batch.step = _step
 
 
 def answer_json_without_draft_in_mlx_vlm(generation: Any) -> None:

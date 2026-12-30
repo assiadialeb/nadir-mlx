@@ -215,8 +215,8 @@ def _any_value(kind: str, name: str) -> Any:
 
 
 def _can_shrink(path: str, layer: Any) -> bool:
-    # Ernie 5.5 reads the weights of its "compressor" itself.
-    return hasattr(layer, "to_quantized") and layer.weight.shape[-1] % 64 == 0 and "compressor" not in path
+    # Ernie 5.5 reads the weights of its "compressor" itself. Qwen models keep the scores of their experts whole.
+    return hasattr(layer, "to_quantized") and layer.weight.shape[-1] % 64 == 0 and "compressor" not in path and not path.endswith("mlp.gate")
 
 
 def _ready(model: Any) -> Any:
@@ -225,7 +225,10 @@ def _ready(model: Any) -> Any:
     import mlx.nn as nn
 
     model.set_dtype(mx.bfloat16)
-    nn.quantize(model, 64, 4, class_predicate=lambda path, layer: _can_shrink(path, layer))
+    # One small layer has a format of its own, as in many models.
+    nn.quantize(model, 64, 4, class_predicate=lambda path, layer: _can_shrink(path, layer) and (
+        {"group_size": 32, "bits": 8} if path.endswith("shared_expert_gate") else True
+    ))
     model.eval()
     return model
 
@@ -247,12 +250,15 @@ def write_one_token(library: str, model: Any, seen: dict[str, Any]) -> None:
 
 def look(library: str, also: list[str]) -> dict[str, dict[str, Any]]:
     """What each family does for one token. To run in a process of its own: it changes the engine."""
-    from orchestrator import engine_fused, fused_connections, fused_experts
+    from orchestrator import engine_fused, fused_connections, fused_expert_blocks, fused_experts
 
     seen: dict[str, Any] = {}
     shared, program = importlib.import_module(f"{library}.models.switch_layers").SwitchGLU, fused_experts.fused
     ordinary = shared.__call__
-    for part, module in (("experts", fused_experts), ("connections", fused_connections)):
+    listed = engine_fused._BLOCKS_IN_MLX_LM if library == "mlx_lm" else engine_fused._BLOCKS_IN_MLX_VLM
+    whole = [getattr(importlib.import_module(module), name) for module, name, _names in listed]
+    whole = {block: block.__call__ for block in whole}
+    for part, module in (("experts", fused_experts), ("connections", fused_connections), ("whole", fused_expert_blocks)):
         module.fused = _noted(module.fused, part, seen)
     if library == "mlx_lm":
         engine_fused.install_in_mlx_lm()
@@ -267,9 +273,14 @@ def look(library: str, also: list[str]) -> dict[str, dict[str, Any]]:
             report[family] = {"error": f"{type(error).__name__}: {error}"}
             continue
         blocks = [one for _, one in model.named_modules() if isinstance(one, shared)]
-        report[family] = {"blocks": len(blocks), **seen}
-        if all(seen.get("experts", [False])):
+        report[family] = {"blocks": len(blocks), **{part: [*done] for part, done in seen.items()}}
+        if blocks and all(seen.get("experts", seen.get("whole", [False]))):
             report[family]["same"] = _is_same(program, ordinary, blocks[0])
+        if "whole" in seen:
+            kind, block = next((kind, one) for _, one in model.named_modules() for kind in whole if isinstance(one, kind))
+            seen["whole"].clear()
+            report[family]["difference"] = _difference(block, whole[kind])
+            report[family]["every length"] = all(seen["whole"])  # The long texts too (MLX-288).
     return report
 
 
@@ -283,9 +294,32 @@ def _is_same(program: Any, ordinary: Any, block: Any) -> bool:
     return mx.array_equal(program(block, x, chosen), ordinary(block, x, chosen)).item()
 
 
+def _difference(block: Any, ordinary: Any) -> float:
+    """The largest one between the whole block of experts and what the engine answers, next to the largest number."""
+    import mlx.core as mx
+
+    mx.random.seed(287)
+    found = []
+    for shape in ((1, 1), (1, 2), (4, 1), (2, 4), (1, 64), (3, 40)):
+        x = mx.random.normal((*shape, 256)).astype(mx.bfloat16)
+        expected, answer = ordinary(block, x).astype(mx.float32), block(x).astype(mx.float32)
+        apart = mx.abs(expected - answer).max(axis=-1) * _is_clear(block, x)
+        found.append((apart.max() / mx.abs(expected).max()).item())
+    return max(found)
+
+
+def _is_clear(block: Any, x: Any) -> Any:
+    """False where the last chosen expert and the next one have the same score, but for a rounding: both are right."""
+    import mlx.core as mx
+
+    scores = mx.sort(block["router" if "router" in block else "gate"](x).astype(mx.float32), axis=-1)
+    routes = next(getattr(block, name) for name in ("top_k", "num_experts_per_tok") if hasattr(block, name))
+    return scores[..., -routes] - scores[..., -routes - 1] > 0.02
+
+
 def _noted(program: Any, part: str, seen: dict[str, Any]) -> Any:
-    def _call(block: Any, x: Any, *more: Any) -> Any:
-        done = program(block, x, *more)
+    def _call(block: Any, x: Any, *more: Any, **named: Any) -> Any:
+        done = program(block, x, *more, **named)
         seen.setdefault(part, []).append(done is not None)
         return done
 
