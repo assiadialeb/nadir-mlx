@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 _READS_AT_ONCE = 32
 _OLD = 1  # Before the first call.
 _MOST_SPARE_MEMORY = 4 * 1024**3  # mlx keeps what it freed: many GB after a long text.
-_NO_CACHE = getattr(fcntl, "F_NOCACHE", 48)  # macOS must not keep a second copy of what is read.
+_NO_CACHE = getattr(fcntl, "F_NOCACHE", None)  # macOS must not keep a second copy of what is read. Not on Linux.
 
 
 class ExpertsOnDisk:
@@ -106,7 +106,8 @@ class Disk:
     def _file(self, path: Path) -> int:
         if path not in self._files:
             self._files[path] = os.open(path, os.O_RDONLY)
-            fcntl.fcntl(self._files[path], _NO_CACHE, 1)
+            if _NO_CACHE is not None:
+                fcntl.fcntl(self._files[path], _NO_CACHE, 1)
         return self._files[path]
 
 
