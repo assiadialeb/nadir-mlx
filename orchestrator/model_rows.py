@@ -13,7 +13,8 @@ from orchestrator.gpu_memory import gpu_limit_bytes, held_for_others, running_by
 from orchestrator.instance_locks import is_slot_lock_held_elsewhere
 from orchestrator.lifecycle_selectors import enrich_instance_lifecycle_ui
 from orchestrator.mac_model_fit import load_mac_hardware_profile
-from orchestrator.memory_pressure import host_available_bytes, part_here
+from orchestrator.memory_choice import AUTOMATIC, ECONOMY, PERFORMANCE, memory_choice, model_tables, with_memory_choice
+from orchestrator.memory_pressure import estimate_instance_footprint_bytes, host_available_bytes, part_here
 from orchestrator.model_check import check_summary, checks_stamp, read_checks
 from orchestrator.model_support import LABELS as SUPPORT_LABELS
 from orchestrator.model_utils import resolve_log_file_path
@@ -98,6 +99,31 @@ def _failure(instance: InferenceInstance) -> Failure | None:
         return None
 
 
+def _memory(instance: InferenceInstance) -> dict[str, Any] | None:
+    """The choice between speed and memory, for a model whose large tables can stay on the disk."""
+    if not model_tables(instance.model_name, instance.launch_mode).can_move:
+        return None
+    full, small = (
+        _gigabytes(estimate_instance_footprint_bytes(
+            instance.model_name, with_memory_choice(instance.server_config, choice), launch_mode=instance.launch_mode))
+        for choice in (PERFORMANCE, ECONOMY)
+    )
+    missing = instance.economy.get("missing") if instance.status in ("RUNNING", "LOADING") else 0
+    return {
+        "chosen": memory_choice(instance.server_config),
+        "choices": (
+            (AUTOMATIC, "Automatic", "Performance when there is room at the start. If not, Economy."),
+            (PERFORMANCE, "Performance", f"Needs about {full}. Everything is in memory: the fastest."),
+            (ECONOMY, "Economy", f"Needs about {small}. Its largest tables stay on the disk: the same answers, more slowly."),
+        ),
+        "missing": f"{missing / _GB:.1f} GB" if missing else "",
+    }
+
+
+def _gigabytes(size: int) -> str:
+    return f"{size / _GB:.0f} GB"
+
+
 def _server_row(
     instance: InferenceInstance, model: dict[str, Any] | None, checks: dict[str, dict[str, Any]]
 ) -> dict[str, Any]:
@@ -121,6 +147,7 @@ def _server_row(
         "is_available": dot in ("ready", "busy", "asleep"),
         "can_try": can_try(instance),
         "mtp_advice": advice_for(instance),
+        "memory": _memory(instance),
         "failure": _failure(instance) if dot == "failed" else None,
         "check": check_summary(instance, checks),
         "can_test": instance.status == "RUNNING" and instance.launch_mode in ("TEXT", "MULTIMODAL"),

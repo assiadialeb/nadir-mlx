@@ -26,7 +26,7 @@ from .answer_defaults import CHAT_MODES, SAMPLING_OPTIONS, values_when_empty
 from .app_connections import APPS, PLACES
 from .instance_background import restart_instance_in_background, start_instance_in_background
 from .instance_locks import USER_ACTION_SLOT_WAIT_SECONDS, InstanceSlotBusy
-from .instance_changes import change_lifecycle, change_options
+from .instance_changes import change_lifecycle, change_memory, change_options
 from .instance_health import refresh_instance_health
 from .model_check import ask_check
 from .model_registry import (
@@ -525,6 +525,17 @@ def lifecycle_view(request, instance_id):
             request.POST.get('lifecycle_mode', ''),
             (request.POST.get('idle_minutes') or '').strip(),
         )
+    except (ValueError, InstanceSlotBusy) as exc:
+        messages.error(request, str(exc))
+    return redirect('servers')
+
+
+@login_required
+@require_POST
+def memory_view(request, instance_id):
+    instance = get_object_or_404(InferenceInstance, id=instance_id)
+    try:
+        change_memory(instance, request.POST.get('memory', ''))
     except (ValueError, InstanceSlotBusy) as exc:
         messages.error(request, str(exc))
     return redirect('servers')

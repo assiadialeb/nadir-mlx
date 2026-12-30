@@ -67,6 +67,8 @@
     {% include 'orchestrator/partials/when_not_in_use.html' with can_change=True %}
     {% endif %}
 
+    {% if row.memory %}{% include 'orchestrator/partials/memory_choice.html' with memory=row.memory %}{% endif %}
+
     {% if row.check %}
     {% url 'check_model' server.pk as check_url %}
     {% include 'orchestrator/partials/what_it_can_do.html' with can_change=True %}

@@ -21,6 +21,7 @@ from orchestrator.instance_background import run_with_handoff
 from orchestrator.instance_eviction import eviction_grace_seconds
 from orchestrator.instance_health import why_no_answer
 from orchestrator.instance_locks import USER_ACTION_SLOT_WAIT_SECONDS, SlotLockHandoff
+from orchestrator.memory_choice import as_it_runs
 from orchestrator.memory_pressure import estimate_instance_footprint_bytes, host_available_bytes
 from orchestrator.models import BenchmarkRun, InferenceInstance, ModelReplacement
 from orchestrator.replacement_choice import Choice, former_model
@@ -44,7 +45,7 @@ def keeps_answering(instance: InferenceInstance, choice: Choice) -> bool:
         return False
     new = estimate_instance_footprint_bytes(choice.model, choice.config, launch_mode=choice.mode)
     former = estimate_instance_footprint_bytes(
-        instance.model_name, instance.server_config, launch_mode=instance.launch_mode
+        instance.model_name, as_it_runs(instance), launch_mode=instance.launch_mode
     )
     # Once the former one has stopped, the new one is there twice for a moment.
     return min(rooms) >= max(new, 2 * new - former)

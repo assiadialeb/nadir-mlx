@@ -25,6 +25,7 @@ from orchestrator.mcp.options import can_change_options
 from orchestrator.mcp.server import mcp
 from orchestrator.mcp_servers import Server, ServerError, all_servers, only_reads, run_tool
 from orchestrator.gpu_memory import gpu_room_bytes
+from orchestrator.memory_choice import as_it_runs
 from orchestrator.memory_pressure import estimate_instance_footprint_bytes, host_available_bytes
 from orchestrator.model_utils import chat_template as _chat_template, resolve_model_dir
 from orchestrator.models import InferenceInstance
@@ -373,4 +374,4 @@ def _memory_problem(target: InferenceInstance) -> str | None:
 
 
 def _footprint(target: InferenceInstance) -> int:
-    return estimate_instance_footprint_bytes(target.model_name, target.server_config, launch_mode=target.launch_mode)
+    return estimate_instance_footprint_bytes(target.model_name, as_it_runs(target), launch_mode=target.launch_mode)
