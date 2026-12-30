@@ -39,11 +39,29 @@ _SOURCE = r"""
   auto conv = [&](int t, uint c) {
     float sum = 0;
     for (int i = 0; i < KS; i++) {
-      sum += float(window[((request * (KS - 1 + L)) + t + i) * C + c]) * float(conv_w[c * KS + i]);
+      const int at = t + i - (KS - 1);
+      const float x = at < 0 ? float(past[(int(request) * (KS - 1) + t + i) * C + c]) : float(qkv[(int(request) * L + at) * C + c]);
+      sum += x * float(conv_w[c * KS + i]);
     }
     return sum / (1.0f + metal::exp(-sum));
   };
   auto sigmoid = [](float x) { return 1.0f / (1.0f + metal::exp(-x)); };
+
+  // The last tokens, that the convolution of the next ones wants.
+  auto keep_last = [&](uint c) {
+    for (int i = 0; i < KS - 1; i++) {
+      const int at = L + i - (KS - 1);
+      kept[(request * (KS - 1) + i) * C + c] =
+          at < 0 ? past[(int(request) * (KS - 1) + L + i) * C + c] : qkv[(int(request) * L + at) * C + c];
+    }
+  };
+  if (me < DV) {
+    keep_last(2 * HK * DK + hv * DV + me);
+  }
+  if (me < DK && hv % (HV / HK) == 0) {
+    keep_last(hk * DK + me);
+    keep_last((HK + hk) * DK + me);
+  }
 
   threadgroup float answers[L * DV];
   threadgroup float squares[L * GROUPS];
@@ -248,8 +266,7 @@ def _fused(net: nn.Module, x: mx.array, mask: Any, cache: Any, read: Any, projec
         if not _fits(layer.shape, layer.weights, x, past, state):
             return None
         projected = project()
-        window = mx.concatenate([past, projected.qkv], axis=1)
-        answer, *states = _run(layer, window, projected, state, tokens, keeps_history)
+        answer, kept, *states = _run(layer, past, projected, state, tokens, keeps_history)
         proof = (layer.shape, tokens, keeps_history)
         if proof not in _proven:
             mx.eval(answer)  # The first use compiles the program: what Metal refuses must show before the cache changes.
@@ -258,7 +275,8 @@ def _fused(net: nn.Module, x: mx.array, mask: Any, cache: Any, read: Any, projec
         _state["broken"] = True
         logger.warning("The fused linear attention failed: this model answers at its ordinary speed.", exc_info=True)
         return None
-    _remember(cache, parts, window, layer.shape.kernel - 1, tokens, states)
+    window = mx.concatenate([past, projected.qkv], axis=1) if getattr(cache, "history_capacity", 0) else None
+    _remember(cache, parts, window, kept, tokens, states)
     return answer
 
 
@@ -275,24 +293,24 @@ def _fits(shape: _Shape, weights: tuple[mx.array, ...], x: mx.array, past: mx.ar
 
 
 def _run(
-    layer: _Layer, window: mx.array, projected: _Projected, state: mx.array, tokens: int, keeps_history: bool,
+    layer: _Layer, past: mx.array, projected: _Projected, state: mx.array, tokens: int, keeps_history: bool,
 ) -> list[mx.array]:
     shape = layer.shape
     (key_heads, heads), (key, value) = shape.heads, shape.widths
-    requests = window.shape[0]
+    requests = past.shape[0]
     # Measured on M5: for one request the heads leave the GPU idle, and more threads for each are faster.
     groups = 16 if requests == 1 else 8
     states = [(requests, tokens - 1, *state.shape[1:])] if keeps_history else []
     return _program(shape.qk_eps, shape.norm_eps, shape.lower_bound, keeps_history)(
-        inputs=[window, projected.gate, projected.a, projected.b, state, *layer.weights],
+        inputs=[past, projected.qkv, projected.gate, projected.a, projected.b, state, *layer.weights],
         template=[
             ("T", shape.dtype), ("HK", key_heads), ("HV", heads), ("DK", key), ("DV", value), ("KS", shape.kernel),
             ("L", tokens), ("GROUPS", groups), ("EACH", shape.keeps_each), ("SAFE", shape.lower_bound is not None),
             ("SILU", shape.has_silu),
         ],
         grid=(32 * groups, requests * heads, 1), threadgroup=(32 * groups, 1, 1),
-        output_shapes=[(requests, tokens, heads * value), state.shape, *states],
-        output_dtypes=[shape.dtype, mx.float32, *[mx.float32] * len(states)],
+        output_shapes=[(requests, tokens, heads * value), past.shape, state.shape, *states],
+        output_dtypes=[shape.dtype, shape.dtype, mx.float32, *[mx.float32] * len(states)],
     )
 
 
@@ -303,21 +321,19 @@ def _program(qk_eps: float, norm_eps: float, lower_bound: float | None, keeps_hi
         source = source.replace(name, f"({value:.9e}f)")
     return mx.fast.metal_kernel(
         name=f"nadir_linear_attention_{crc32(source.encode()):08x}",  # mlx compiles again when a name changes its source.
-        input_names=["window", "gate", "a", "b", "state_in", "conv_w", "A_log", "dt_bias", "norm_w"],
-        output_names=["y", "state_out", *["states"] * keeps_history], source=source,
+        input_names=["past", "qkv", "gate", "a", "b", "state_in", "conv_w", "A_log", "dt_bias", "norm_w"],
+        output_names=["y", "kept", "state_out", *["states"] * keeps_history], source=source,
     )
 
 
-def _remember(cache: Any, parts: int, window: mx.array, width: int, tokens: int, states: list[mx.array]) -> None:
+def _remember(cache: Any, parts: int, window: Any, kept: mx.array, tokens: int, states: list[mx.array]) -> None:
     """As the engine does: mlx-vlm's cache keeps what fast generation needs to go back, mlx-lm's is a list."""
     if parts > 1:
-        kept = mx.contiguous(window[:, -width:, :])
         for index, part in enumerate([*mx.split(kept, parts, axis=-1), states[0]]):
             cache[index] = part
-    elif hasattr(cache, "update_window"):
-        cache.update_window(0, window, width)
+    elif window is not None:
+        cache.update_window(0, window, kept.shape[1])
         cache.update_recurrent(1, tokens, lambda _state, _steps: (None, *states))
     else:
-        cache[0] = mx.contiguous(window[:, -width:, :])
-        cache[1] = states[0]
+        cache[0], cache[1] = kept, states[0]
     cache.advance(tokens)

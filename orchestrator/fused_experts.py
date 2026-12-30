@@ -57,7 +57,7 @@ def fused(block: nn.Module, x: mx.array, indices: mx.array) -> Any:
     tokens = x.size // x.shape[-1]
     if _state["broken"] or block.training or indices.shape[:-1] != x.shape[:-1] or not 1 <= tokens <= MOST_TOKENS:
         return None
-    layout = _layout_of(block)
+    layout = layout_of(block)
     if layout is None or (x.dtype, x.shape[-1]) != (layout.dtype, layout.hidden) or indices.size > layout.most_experts:
         return None
     try:
@@ -75,7 +75,7 @@ def fused(block: nn.Module, x: mx.array, indices: mx.array) -> Any:
     return y.reshape(*indices.shape, layout.hidden)
 
 
-def _layout_of(block: nn.Module) -> _Layout | None:
+def layout_of(block: nn.Module) -> _Layout | None:
     """Asked for each layer and each token: kept beside the block, as long as its weights are the same."""
     layers = [block.get(name) for name in ("gate_proj", "up_proj", "down_proj")]
     weights = [None if layer is None else layer.get("weight") for layer in layers]
@@ -111,9 +111,9 @@ def _read_layout(block: nn.Module, gate: Any, up: Any, down: Any) -> _Layout | N
     first = "gate_and_up" if is_usual else "gate_then_up"
     return _Layout(
         dtype, hidden, inner,
-        _program(first, gate.bits, gate.group_size, hidden % _block(gate.bits) == 0, constants), (*_first(gate), *_first(up)),
+        _program(first, gate.bits, gate.group_size, hidden % numbers_at_once(gate.bits) == 0, constants), (*_first(gate), *_first(up)),
         None if is_usual else activation, _MOST_LARGE_EXPERTS if is_large else math.inf,
-        _program("down", down.bits, down.group_size, inner % _block(down.bits) == 0, constants), _first(down),
+        _program("down", down.bits, down.group_size, inner % numbers_at_once(down.bits) == 0, constants), _first(down),
     )
 
 
@@ -126,7 +126,7 @@ def _is_supported(layer: Any, dtype: mx.Dtype) -> bool:
     )
 
 
-def _block(bits: int) -> int:
+def numbers_at_once(bits: int) -> int:
     """How many numbers mlx reads at once in its fast program."""
     return 64 * {3: 8, 5: 8, 6: 4}.get(bits, 32 // bits)
 
@@ -154,7 +154,6 @@ def _address(view: memoryview) -> int:
 
 @lru_cache(maxsize=None)
 def _program(name: str, bits: int, group: int, fast: bool, constants: bool) -> Any:
-    header = metal.HEADER.replace("__BITS__", str(bits)).replace("__GS__", str(group)).replace("__FAST__", str(int(fast)))
     parts, gives, source = {
         "gate_and_up": (("gate_", "up_"), ["y"], metal.GATE_AND_UP),
         "gate_then_up": (("gate_", "up_"), ["gate", "up"], metal.GATE_THEN_UP),
@@ -163,7 +162,7 @@ def _program(name: str, bits: int, group: int, fast: bool, constants: bool) -> A
     takes = ["x", "experts", *(part + kind for part in parts for kind in ("wsbc" if constants else "wsb"))]
     return mx.fast.metal_kernel(
         name=f"nadir_{name}_{bits}_{group}_{int(fast)}" + "_c" * constants, input_names=takes, output_names=gives,
-        source=metal.with_constants(source, constants), header=header,
+        source=metal.with_constants(source, constants), header=metal.header(bits, group, fast),
     )
 
 
