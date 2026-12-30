@@ -79,12 +79,16 @@ If somebody changes the options on the helper itself, the main Mac does not repl
 
 A model that is too large for the main Mac alone can run on several Macs together: each one keeps some of its layers. Sharing makes the model run. It does not make it faster.
 
-1. Install the model on the main Mac and on the helpers. For now, each Mac needs all the files.
+1. Install the model on the main Mac, from **Discover**.
 2. On the main Mac, select the model in **Models**. If the Macs are enough together, the page says so. Choose **Share Between Macs…**, or turn on the model.
-3. The window shows the part that Nadir gives to each Mac, and says when the link between them is slow. Choose **Share and Start**.
+3. The window shows the part that Nadir gives to each Mac, and says when the link between them is slow. If a helper has files to download, it says how much. Choose **Share and Start**, or **Download and Share**.
 
 Your apps then use it like the other models, with the same address, key and name. A shared model reads text only. The page of the model shows what each Mac does, and **Stop sharing…** makes it again what it was.
 
+- Each helper downloads only the files that hold its part, from Hugging Face, with its own key. The model starts by itself when they are there, unless **When not in use** is **Manual**. If the download fails, the page of the model says why. **Download Its Part** tries again.
+- On a helper, these files are under **Shared with other Macs**. They are not a model of this Mac: only the shared model uses them. **Delete…** gives the disk space back.
+- Nadir keeps the same parts as the last time when they still fit, to download nothing again. If other parts are needed, the window says what they download before you choose.
+- If you did not install the model from **Discover**, Nadir does not know where to find it: install it on the helper too.
 - If the page says that the Macs can run it when their other models are off, turn those off first.
 - Nadir cannot share every kind of model. It can for DeepSeek, GLM-4, the large Qwen3 and Qwen3.5 to 3.8, Mistral 4, MiniMax M3 and Muse Spark. It cannot yet for Qwen4, Gemma 4 and gpt-oss.
 - If a helper stops, the answers in progress end with an error, and the model waits for this Mac. It then starts again by itself, unless **When not in use** is **Manual**.

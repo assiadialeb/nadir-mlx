@@ -20,7 +20,7 @@ from django.db import DatabaseError
 from fastapi import Depends, FastAPI, HTTPException, Request
 from starlette.responses import Response
 
-from orchestrator.macs import links, orders, parts
+from orchestrator.macs import files, links, orders, parts
 from orchestrator.macs.engines import my_engines
 from orchestrator.macs.identity import LinkError, tls
 from orchestrator.macs.load import my_load
@@ -69,13 +69,17 @@ def create_app(link_id: int) -> FastAPI:
     def specialize(number: int, asked: orders.Specialized) -> dict[str, bool]:
         return _done(orders.specialize, number, asked)
 
-    @app.post("/models/{number}/part", dependencies=[Depends(may_manage)])
-    def run_part(number: int, asked: parts.Part) -> dict[str, Any]:
-        return _done(orders.run_part, number, asked)
+    @app.post("/parts", dependencies=[Depends(may_manage)])
+    def run_part(asked: parts.Part) -> dict[str, Any]:
+        return _done(orders.run_part, asked)
 
-    @app.post("/models/{number}/part/stop", dependencies=[Depends(may_manage)])
-    def stop_part(number: int) -> dict[str, Any]:
-        return _done(parts.stop, number)
+    @app.post("/parts/files", dependencies=[Depends(may_manage)])
+    def download_part(wanted: files.Wanted) -> dict[str, Any]:
+        return _done(files.download_part, wanted)
+
+    @app.post("/parts/stop", dependencies=[Depends(may_manage)])
+    def stop_part(asked: parts.Model) -> dict[str, Any]:
+        return _done(parts.stop, asked.model)
 
     @app.post("/models/{number}/{order}", dependencies=[Depends(may_manage)])
     def manage(number: int, order: orders.Order) -> dict[str, bool]:

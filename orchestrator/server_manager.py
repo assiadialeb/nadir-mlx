@@ -614,7 +614,7 @@ def part_command(model_name: str, port: int, server_config: dict[str, Any], part
     Raises:
         ValueError: this Mac cannot run this model.
     """
-    model_path = _validated_model_path(validate_model_folder_name(model_name), "TEXT")
+    model_path = _validated_model_path(validate_model_folder_name(model_name), "TEXT", is_part=True)
     config = {**server_config, "host": "127.0.0.1", "trust_remote_code": False}
     command = _build_launch_command(model_path, port, "TEXT", config, model_name)
     shared = ["--pipeline", "--parts", ",".join(map(str, parts))]
@@ -765,14 +765,15 @@ def _get_or_create_instance(
     return reusable
 
 
-def _validated_model_path(safe_model_name: str, launch_mode: LaunchMode) -> str:
+def _validated_model_path(safe_model_name: str, launch_mode: LaunchMode, *, is_part: bool = False) -> str:
+    """``is_part``: this Mac can have only the files of its layers, that were checked before (MLX-296)."""
     from .models_folder import assert_available
 
     assert_available()
     model_path = str(resolve_model_dir(safe_model_name))
     if not os.path.isdir(model_path):
         raise ValueError(f"Model folder '{safe_model_name}' was not found in {settings.MODELS_DIR}.")
-    if not is_model_complete(model_path):
+    if not is_part and not is_model_complete(model_path):
         raise ValueError(
             f"Model '{safe_model_name}' is incomplete. Wait for the download to finish."
         )

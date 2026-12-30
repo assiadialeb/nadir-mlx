@@ -20,6 +20,7 @@ from orchestrator.macs import copies, links, offer, orders, pairing
 from orchestrator.macs.identity import LinkError
 from orchestrator.macs.load import Load, load_of_this_mac
 from orchestrator.macs.rows import managed_rows
+from orchestrator.macs.shared import waits
 from orchestrator.models import InferenceInstance, MacLink
 from orchestrator.playground_tools import servers_to_choose
 from orchestrator.reasoning_levels import reasoning_choices
@@ -131,16 +132,34 @@ def share_view(request: HttpRequest) -> HttpResponse:
             "instance": get_object_or_404(InferenceInstance, pk=int(number)) if number else None,
             "model": asked.get("model", ""), "mode": asked.get("mode", ""), "settings": asked.get("settings", ""),
             "layers": _numbers(asked.get("layers", "")), "macs": _numbers(asked.get("macs", "")),
+            "downloads": _numbers(asked.get("downloads", "")),
         })
-    except (ValueError, InstanceSlotBusy) as error:
+    except (ValueError, LinkError, InstanceSlotBusy) as error:
         messages.error(request, str(error))
     else:
-        messages.success(request, f"{row.model_name} is starting on {len(row.shared['parts'])} Macs.")
+        waiting = " and ".join(wait.mac for wait in waits(row))
+        messages.success(
+            request, f"The download of its part starts on {waiting}." if waiting
+            else f"{row.model_name} is starting on {len(row.shared['parts'])} Macs.")
     return redirect("servers")
 
 
 def _numbers(text: str) -> list[int]:
     return [int(number) for number in text.split(",")]
+
+
+@staff_only
+@require_POST
+def download_part_view(request: HttpRequest, row_id: int) -> HttpResponse:
+    """After a failed download, or when the files were deleted there (MLX-296)."""
+    row = get_object_or_404(InferenceInstance, pk=row_id)
+    try:
+        names = offer.download_again(row)
+    except (LinkError, ValueError) as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(request, f"The download of its part starts on {' and '.join(names)}." if names else "Nothing is missing.")
+    return redirect("servers")
 
 
 @staff_only

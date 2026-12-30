@@ -294,17 +294,18 @@ def _render_models_page(request):
     sort = 'name_asc' if sort == 'mac_recommended' else sort
     rows = build_rows(models, instances, query=query, capability=capability, sort=sort)
     macs_rows.add_macs(rows, place.macs_to_install_on(request.user), query=query, capability=capability)
-    held = macs_rows.take_held(rows, main_link())
+    held, partial = macs_rows.take_held(rows, main_link()), macs_rows.partial_rows()
     shown = [*rows['available'], *rows['off'], *held]
     add_offers(shown, request.user)
     elsewhere = macs_rows.page_data(shown)
-    is_empty = not models and not instances and not InferenceInstance.anywhere.exists()
+    is_empty = not models and not instances and not partial and not InferenceInstance.anywhere.exists()
     return render(request, 'orchestrator/servers.html', {
         **rows,
         'list_state': state,
         'rows': shown,
         'held': held,
-        'has_rows': bool(shown or rows['unsupported']),
+        'partial': partial,
+        'has_rows': bool(shown or partial or rows['unsupported']),
         'is_empty': is_empty,
         'first_choices': first_choices() if is_empty else [],
         'running_count': sum(instance.status == 'RUNNING' for instance in instances),

@@ -12,6 +12,7 @@ from types import SimpleNamespace
 import pytest
 from django.urls import reverse
 
+from mlx_orchestrator.version import nadir_version
 from orchestrator import gpu_memory, model_rows
 from orchestrator.macs import engines, links, offer, split
 from orchestrator.macs.place import Place
@@ -32,10 +33,14 @@ def big(client, django_user_model, settings, tmp_path, monkeypatch):
     folder = tmp_path / "models" / "big"
     folder.mkdir(parents=True)
     (folder / "config.json").write_text(json.dumps({"model_type": "deepseek_v41", "architectures": ["ForCausalLM"]}))
-    (folder / "model.safetensors").write_bytes(b"weights")
+    names = {f"model.layers.{layer}.w": f"model-{1 if layer < 9 else 2}.safetensors" for layer in range(61)}
+    (folder / "model.safetensors.index.json").write_text(json.dumps({"weight_map": {**names, "norm": "model-1.safetensors"}}))
+    for number, size in ((1, 34), (2, 170)):
+        with (folder / f"model-{number}.safetensors").open("wb") as file:
+            file.truncate(size * 10**9)  # It takes no place on the disk.
     mac = MacLink.objects.create(
         role=MacLink.HELPER, name="MacBook Pro", address="10.0.0.2", port=1, certificate="x", is_here=True, may_manage=True,
-        place=Place(room=40 * GB, gpu_memory=44 * GB, speed=546 * 10**9, free_disk=489 * GB).model_dump())
+        place=Place(room=40 * GB, gpu_memory=44 * GB, speed=546 * 10**9, free_disk=489 * 10**9, version=nadir_version()).model_dump())
     row = model("big", status="STOPPED")
     there = InferenceInstance.anywhere.create(
         mac=mac, model_name="big", port=0, same_as=row, status="STOPPED",
@@ -88,7 +93,7 @@ def test_no_offer_when_it_is_useless_or_impossible(big, change):
         big.whole = 199 * GB
     elif change in ("too small", "alone", "no speed"):
         room = {"too small": 10, "alone": 300, "no speed": 40}[change] * GB
-        MacLink.objects.update(place=Place(room=room, gpu_memory=room, speed=None if change == "no speed" else 1).model_dump())
+        MacLink.objects.update(place=Place(room=room, gpu_memory=room, speed=None if change == "no speed" else 1, version=nadir_version()).model_dump())
     elif change == "other files":
         big.there.elsewhere["facts"]["files"] = "others"
         big.there.save()
@@ -172,7 +177,8 @@ def test_nothing_starts_when_the_parts_are_not_those_shown(big, change):
 @pytest.mark.ac("MLX-295:AC2")
 def test_a_model_that_started_in_between_is_left_alone(big):
     shown(big)
-    given = {"instance": big.row, "model": "big", "mode": "TEXT", "settings": "", "layers": [53, 8], "macs": [big.mac.pk]}
+    given = {"instance": big.row, "model": "big", "mode": "TEXT", "settings": "", "layers": [53, 8], "macs": [big.mac.pk],
+             "downloads": [0]}
     big.row.status = "RUNNING"
     with pytest.raises(ValueError, match="Look at the parts again"):
         offer.share(None, given)
@@ -347,7 +353,7 @@ def test_the_page_of_a_helper_shows_its_part(big, settings):
     MacLink.objects.all().delete()
     MacLink.objects.create(role=MacLink.MAIN, name="Mac Studio", address="10.0.0.1", port=1, certificate="y")
     before = model_rows.list_state()
-    gpu_memory.tell_held([{"row": big.row.pk, "model": "big", "layers": 8, "of": 61, "size": 30 * GB}])
+    gpu_memory.tell_held([{"model": "big", "layers": 8, "of": 61, "size": 30 * GB}])
     assert model_rows.list_state() != before
     text = shown(big)
     assert "Shared with other Macs" in text and "8 of 61 layers · 30 GB" in text and "Runs its part" in text

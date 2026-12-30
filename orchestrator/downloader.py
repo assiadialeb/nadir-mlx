@@ -24,15 +24,19 @@ from .ui_selectors import infer_hf_model_capabilities, main_mode
 logger = logging.getLogger(__name__)
 
 
-def _download(repo_id: str, download_id: int, when_ready: Callable[[str], None] | None) -> None:
+def _download(
+    repo_id: str, download_id: int, when_ready: Callable[[str], None] | None, fetch: Callable[[], None] | None,
+) -> None:
     with download_lock(repo_id, wait_seconds=USER_ACTION_SLOT_WAIT_SECONDS) as is_mine:
         if is_mine:
             # A page can have found it without its lock, just before.
             ModelDownload.objects.filter(pk=download_id).update(status="DOWNLOADING", error_message="")
-            _download_thread(repo_id, download_id, when_ready)
+            _download_thread(repo_id, download_id, when_ready, fetch)
 
 
-def _download_thread(repo_id: str, download_id: int, when_ready: Callable[[str], None] | None = None) -> None:
+def _download_thread(
+    repo_id: str, download_id: int, when_ready: Callable[[str], None] | None = None, fetch: Callable[[], None] | None = None,
+) -> None:
     record = ModelDownload.objects.get(id=download_id)
     local_dir = record.local_path
 
@@ -41,11 +45,17 @@ def _download_thread(repo_id: str, download_id: int, when_ready: Callable[[str],
         assert_available()
         os.makedirs(settings.MODELS_DIR, exist_ok=True)
 
-        snapshot_download(
-            repo_id=repo_id,
-            local_dir=local_dir,
-            token=huggingface_key(),
-        )
+        if fetch:
+            fetch()
+            if not is_model_complete(local_dir):
+                record.delete()  # Some of the files are no model of this Mac.
+                return
+        else:
+            snapshot_download(
+                repo_id=repo_id,
+                local_dir=local_dir,
+                token=huggingface_key(),
+            )
 
         if not is_model_complete(local_dir):
             raise RuntimeError("Download finished but model files are incomplete.")
@@ -90,8 +100,13 @@ def _reject_folder_used_by_other_repo(repo_id: str, local_dir: str) -> None:
         )
 
 
-def start_model_download(repo_id: str, when_ready: Callable[[str], None] | None = None) -> ModelDownload:
-    """``when_ready`` receives the folder, in place of the start of a first model."""
+def start_model_download(
+    repo_id: str, when_ready: Callable[[str], None] | None = None, fetch: Callable[[], None] | None = None,
+) -> ModelDownload:
+    """``when_ready`` receives the folder, in place of the start of a first model.
+
+    ``fetch`` takes only some of the files, in place of the whole model (MLX-296).
+    """
     validate_hf_repo_id(repo_id)
     assert_available()
     folder_name = get_folder_name(repo_id)
@@ -129,7 +144,7 @@ def start_model_download(repo_id: str, when_ready: Callable[[str], None] | None 
 
     thread = threading.Thread(
         target=_download,
-        args=(repo_id, record.id, when_ready),
+        args=(repo_id, record.id, when_ready, fetch),
         daemon=True,
     )
     thread.start()

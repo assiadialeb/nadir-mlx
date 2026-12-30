@@ -26,7 +26,7 @@ from orchestrator import (
 )
 from orchestrator.gateway.selectors import engines_of
 from orchestrator.lifecycle_services import ensure_instance_ready
-from orchestrator.macs import orders, part, parts, shared, tunnel
+from orchestrator.macs import engines, orders, part, parts, shared, tunnel
 from orchestrator.macs.identity import LinkError
 from orchestrator.models import InferenceInstance, MacLink
 from orchestrator.start_failure import explain
@@ -54,25 +54,26 @@ def big(settings, tmp_path, monkeypatch):
     row.save()
     for number, mac in enumerate(macs):
         InferenceInstance.anywhere.create(
-            mac=mac, model_name="big", port=0, same_as=row, status="STOPPED", elsewhere={"id": number, "facts": {"places": 1}})
+            mac=mac, model_name="big", port=0, same_as=row, status="STOPPED", elsewhere={"id": number, "facts": {"places": 1, "files": "files", "template": "template"}})
     big = SimpleNamespace(row=row, macs=macs, asked=[], ended=[], says={"Laptop": 41, "Mini": 42}, why={}, answers=True, log=None)
 
-    def ask_part(there, asked):
-        big.asked.append((there.mac.name, asked))
-        if isinstance(said := big.says[there.mac.name], Exception):
+    def ask_part(mac, asked):
+        big.asked.append((mac.name, asked))
+        if isinstance(said := big.says[mac.name], Exception):
             raise said
         return said
 
-    def ask_end(there):
-        big.ended.append(there.mac.name)
-        if isinstance(said := big.why.get(there.mac.name, ""), Exception):
+    def ask_end(mac, _model):
+        big.ended.append(mac.name)
+        if isinstance(said := big.why.get(mac.name, ""), Exception):
             raise said
         return said
 
     monkeypatch.setattr(orders, "ask_part", ask_part)
     monkeypatch.setattr(orders, "ask_end_of_part", ask_end)
     monkeypatch.setattr(shared, "part_command", lambda *_given: (["engine"], {}))
-    monkeypatch.setattr(shared, "fingerprints", lambda _row: ("files", "template"))
+    monkeypatch.setattr(engines, "fingerprints", lambda _row: ("files", "template"))
+    monkeypatch.setattr(shared, "part_fingerprint", lambda _model, layers, rank: f"files of {layers[rank]}")
     monkeypatch.setattr(shared, "subprocess", SimpleNamespace(
         PIPE=subprocess.PIPE, DEVNULL=subprocess.DEVNULL,
         Popen=lambda command, **options: subprocess.Popen([sys.executable, "-c", PROGRAM, *command[1:]], **options),
@@ -101,7 +102,7 @@ def test_the_main_mac_starts_every_part(big):
     start(big)
     assert big.row.status == "RUNNING" and big.ended == []
     assert [(name, asked.rank, asked.parts, asked.files) for name, asked in big.asked] == [
-        ("Laptop", 1, [4, 2, 1], "files"), ("Mini", 2, [4, 2, 1], "files")]
+        ("Laptop", 1, [4, 2, 1], "files of 2"), ("Mini", 2, [4, 2, 1], "files of 1")]
     assert big.asked[0][1].config == parts.settings_for_all(big.row.server_config)
     job = part.Job.model_validate_json(Path("job").read_text())
     assert (job.rank, job.macs, job.main, job.log) == (0, 3, None, str(big.log))
@@ -115,7 +116,7 @@ def test_a_model_that_does_not_answer_yet_is_not_ready(big):
     big.answers = False
     with pytest.raises(RuntimeError, match="No answer"):
         start(big)
-    assert big.row.status == "FAILED" and big.ended == ["Mini", "Laptop"]
+    assert big.row.status == "FAILED" and sorted(big.ended) == ["Laptop", "Mini"]
 
 
 @pytest.mark.ac("MLX-294:AC2")
@@ -263,7 +264,7 @@ def test_a_cable_that_moves_again_and_again_does_not_block_a_shared_model(big, m
 def test_a_shared_model_that_waits_keeps_the_choices_of_the_user(big, monkeypatch):
     monkeypatch.setattr(instance_watchdog, "restart_instance", lambda *_given, **_options: pytest.fail("started"))
     MacLink.objects.filter(name="Mini").delete()
-    assert shared.macs_away(big.row) == ["a Mac that is no longer linked"]
+    assert [wait.mac for wait in shared.waits(big.row)] == ["a Mac that is no longer linked"]
     big.row.status, big.row.server_config = "FAILED", {"ops": {"lifecycle_mode": "manual"}}
     big.row.save()
     instance_watchdog._attempt_auto_restart(big.row)

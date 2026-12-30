@@ -6,11 +6,7 @@
         <p class="flex items-center gap-1.5 text-xs text-slate-500"><span class="dot {{ row.line.dot_class }}"></span>{{ row.line.state }}</p>
     </div>
 
-    {% if row.has_lost_a_mac %}
-    <div class="card p-3 text-xs" role="status"><strong>One of its Macs is no longer linked.</strong> Stop sharing this model, then share it again.</div>
-    {% elif row.waits_for %}
-    <div class="card p-3 text-xs" role="status"><strong>{{ row.waits_for }} does not answer.</strong> The model starts again by itself when this Mac is back.</div>
-    {% endif %}
+    {% for wait in row.waits %}{% include 'orchestrator/partials/waits_for.html' %}{% endfor %}
     {% include 'orchestrator/partials/share_offer.html' %}
     {% if row.dot == 'failed' %}
     <div class="card p-3 space-y-2 text-xs" role="alert">

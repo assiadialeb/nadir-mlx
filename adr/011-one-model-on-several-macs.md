@@ -65,7 +65,7 @@ The engines send their numbers without protection and without a key. So each one
 
 A helper never calls the main Mac (ADR 010), but the engines form a ring: each one sends to the next. So the main Mac opens both roads of each helper, the one that arrives and the one that leaves (MLX-293):
 
-- To start, the main Mac gives the number of the model, the layers of each Mac, the settings, and the fingerprint of the files. No path, no command and no address. The helper refuses other files, another version of Nadir, a part that is too large, and a model that needs its own Python code.
+- To start, the main Mac gives the name of the model, the layers of each Mac, the settings, and the fingerprint of the files of this part. No path, no command and no address. The helper refuses other files, another version of Nadir, a part that is too large, and a model that needs its own Python code.
 - The helper then listens on a port of its own, free at that moment, and gives it in its answer. It only accepts the certificate of the main Mac. Without both roads in 60 seconds, the part ends.
 - One program holds the engine and its roads, so they end together. The gateway of the helper keeps this program: it ends with the link, and with Nadir.
 - The settings that keep the engines in step (requests at once, size of the cache) are those of the main Mac, whatever the memory of each Mac.
@@ -80,12 +80,21 @@ RDMA goes around this road: nothing could encrypt it. So no cut inside the layer
 - It is ready when it has answered a first question, because only an answer needs all the Macs. When a start fails, the main Mac asks each helper to end its part, and the helper says why its engine had stopped. The page can then name the Mac.
 - While a Mac is away, nothing is tried: a start would only fail. When it is back, the model has all its tries again.
 
+### 5. Each Mac only downloads the files of its layers
+
+- The main Mac gives the name of the model on Hugging Face, its exact version, and the layers of each Mac. It gives no file name, no address and no key: the helper reads the list of files itself, and downloads with its own key (MLX-296).
+- A file often holds more layers than needed. For `Qwen3.8-27B-oQ4e-mtp`, 18 of the 64 layers are in 3 of the 4 files: 12.5 of 17.5 GB.
+- The engine does not say when a file is missing: it would answer with wrong numbers. So the helper checks that all the files of its part are there before each start, and the main Mac compares their fingerprint.
+- A folder with some of the files has a mark. It is never a model of the helper, for its page or for its apps.
+- Another cut can need other files. So Nadir takes the last cut again when it still fits, and shows any new download before it starts.
+
 ## Threats
 
 | Threat | What protects |
 |---|---|
 | Somebody listens to the numbers between two Macs: the text can be found from them | TLS 1.3 |
 | Another computer sends numbers to an engine | Certificate of the link, and an engine that only listens on its own Mac |
+| The main Mac is controlled by somebody else, and makes a helper download something | Only with the permission of ADR 010, only the files of a model, nothing of it is run as code, and the page of the helper shows them |
 | A helper is controlled by somebody else | It sees the texts of this model and can change the answers, as in ADR 010 |
 
 ## Alternatives
@@ -101,4 +110,4 @@ RDMA goes around this road: nothing could encrypt it. So no cut inside the layer
 1. The helper starts and stops its part, with an order of ADR 010, and gives its free memory and its speed. Done in MLX-293.
 2. The two Macs start, stop and start again together. The answers in progress end with an error. Done in MLX-294.
 3. The page: **Share between Macs** on a model that is too large, with the part of each Mac before the start. Done in MLX-295.
-4. The files: the helper downloads the model by itself, as for the other models.
+4. The files: each helper downloads its part by itself. Done in MLX-296. A model too large for one Mac, on two real Macs, is still to try.

@@ -12,10 +12,12 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from mlx_orchestrator.version import nadir_version
 from orchestrator.downloader import start_model_download
 from orchestrator.gateway_aliases import validate_instance_gateway_aliases
 from orchestrator.gpu_memory import gpu_room_bytes
 from orchestrator.macs import links, orders
+from orchestrator.macs.files import Kept, kept_parts
 from orchestrator.mac_model_fit import MacHardwareProfile, bandwidth_class_from_chip, load_mac_hardware_profile, memory_speed
 from orchestrator.model_registry import apply_registry_server_defaults
 from orchestrator.model_rows import written_so_far
@@ -53,6 +55,9 @@ class Place(BaseModel):
     # Its addresses that are on a slow network, and why.
     slow: dict[str, links.Slow] = {}
     downloads: list[Download] = Field(default=[], max_length=_MOST)
+    # The files that it has for its parts of shared models (MLX-296).
+    kept: dict[str, Kept] = {}
+    version: str = ""
 
 
 class Wish(BaseModel):
@@ -74,7 +79,7 @@ def my_place() -> dict[str, Any]:
         # In whole GB: the main Mac writes only what changes.
         free_disk=None if free is None else free // _GB * _GB,
         room=None if room is None else room // _GB * _GB, speed=memory_speed(profile.chip_label),
-        slow=links.my_slow_addresses(),
+        slow=links.my_slow_addresses(), kept=kept_parts(), version=nadir_version(),
         downloads=[
             Download(
                 repo_id=download.repo_id, status=download.status, error=download.error_message[:1000],

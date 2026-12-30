@@ -10,6 +10,7 @@ from django.conf import settings
 from django.db.models import Q
 
 from orchestrator.benchmark_service import delete_benchmark_runs_for_model
+from orchestrator.gpu_memory import held_for_others
 from orchestrator.model_utils import resolve_log_file_path, resolve_model_dir, validate_model_folder_name
 from orchestrator.models_folder import assert_available
 from orchestrator.models import BenchmarkRun, InferenceInstance, ModelDownload
@@ -71,6 +72,9 @@ def delete_installed_model(folder_name: str) -> DeleteModelResult:
 
     if _is_model_downloading(name, model_dir):
         raise ValueError("Cannot delete a model while it is downloading.")
+
+    if any(part["model"] == name for part in held_for_others()):
+        raise ValueError("This Mac runs its part of this model for another Mac. Stop sharing it there first.")
 
     if _has_active_benchmarks(name):
         raise ValueError("Cannot delete a model while a benchmark run is active.")

@@ -10,6 +10,7 @@ from orchestrator.gpu_memory import held_for_others
 from orchestrator.lifecycle_selectors import enrich_instance_lifecycle_ui, is_on_demand_lifecycle
 from orchestrator.macs import copies
 from orchestrator.macs.engines import RULES, has_same_files, what_differs
+from orchestrator.macs.files import partial_models
 from orchestrator.macs.offer import tell_shared
 from orchestrator.macs.orders import KEPT
 from orchestrator.model_check import check_summary
@@ -54,15 +55,21 @@ def _with_places(row: Row, others: dict[int, list[InferenceInstance]]) -> Row:
 
 def take_held(lists: dict[str, list[Row]], main: MacLink | None) -> list[Row]:
     """On a helper: the models that it runs a part of, out of the other lists. The main Mac starts and stops them."""
-    parts = {part["row"]: part for part in held_for_others()}
+    parts = {part["model"]: part for part in held_for_others()}
     held = []
     for name in ("available", "off"):
-        for row in [row for row in lists[name] if row["instance"] and row["instance"].pk in parts]:
+        for row in [row for row in lists[name] if row["name"] in parts]:
             lists[name].remove(row)
-            part = parts[row["instance"].pk]
+            part = parts.pop(row["name"])
             line = {**row["line"], "state": "Runs its part", "dot_class": "dot--ready"}
             held.append({**row, "line": line, "held": {**part, "gb": round(part["size"] / 1024**3), "main": main}})
     return held
+
+
+def partial_rows() -> list[Row]:
+    """On a helper: the models that it only has a part of. None of them is a model of this Mac (MLX-296)."""
+    working = {part["model"] for part in held_for_others()}
+    return [{**model, "is_on": model["name"] in working} for model in partial_models()]
 
 
 def _models_of_helpers() -> tuple[list[InferenceInstance], dict[int, list[InferenceInstance]]]:
