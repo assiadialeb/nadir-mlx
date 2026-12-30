@@ -14,8 +14,8 @@ from pydantic import BaseModel, Field, field_validator
 
 from orchestrator.downloader import start_model_download
 from orchestrator.gateway_aliases import validate_instance_gateway_aliases
-from orchestrator.macs import orders
-from orchestrator.mac_model_fit import MacHardwareProfile, bandwidth_class_from_chip, load_mac_hardware_profile
+from orchestrator.macs import orders, parts
+from orchestrator.mac_model_fit import MacHardwareProfile, bandwidth_class_from_chip, load_mac_hardware_profile, memory_speed
 from orchestrator.model_registry import apply_registry_server_defaults
 from orchestrator.model_rows import written_so_far
 from orchestrator.model_utils import get_folder_name, get_model_capabilities, reconcile_stale_downloads, validate_hf_repo_id
@@ -46,6 +46,9 @@ class Place(BaseModel):
     memory: int | None = None
     gpu_memory: int | None = None
     free_disk: int | None = None
+    # For a model that several Macs share: the memory that is free now, and the bytes read from it in one second.
+    room: int | None = None
+    speed: int | None = None
     downloads: list[Download] = Field(default=[], max_length=_MOST)
 
 
@@ -61,12 +64,13 @@ class Wish(BaseModel):
 
 def my_place() -> dict[str, Any]:
     reconcile_stale_downloads()  # Nobody opens the pages of a helper.
-    profile, free = load_mac_hardware_profile(), free_bytes()
+    profile, free, room = load_mac_hardware_profile(), free_bytes(), parts.free_bytes()
     downloads = ModelDownload.objects.filter(status__in=("DOWNLOADING", "FAILED")).order_by("-pk")[:_MOST]
     return Place(
         chip=profile.chip_label[:100], memory=profile.total_ram_bytes, gpu_memory=profile.gpu_limit_bytes,
         # In whole GB: the main Mac writes only what changes.
         free_disk=None if free is None else free // _GB * _GB,
+        room=None if room is None else room // _GB * _GB, speed=memory_speed(profile.chip_label),
         downloads=[
             Download(
                 repo_id=download.repo_id, status=download.status, error=download.error_message[:1000],

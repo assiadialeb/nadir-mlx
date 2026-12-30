@@ -11,6 +11,7 @@ from pydantic import BaseModel, NonNegativeInt
 
 from orchestrator.gateway.upstream_concurrency import all_requests_in_progress
 from orchestrator.gpu_memory import running_bytes
+from orchestrator.macs.parts import held_bytes
 from orchestrator.models import InferenceInstance
 from orchestrator.prompt_cache import host_total_bytes
 
@@ -26,7 +27,8 @@ class Load(BaseModel):
 
 def my_load() -> dict[str, Any]:
     """In the gateway."""
-    return _load(all_requests_in_progress()).model_dump()
+    load = _load(all_requests_in_progress())
+    return load.model_copy(update={"used": load.used + held_bytes()}).model_dump()
 
 
 def _load(requests: int) -> Load:

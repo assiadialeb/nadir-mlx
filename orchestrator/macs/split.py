@@ -63,6 +63,12 @@ def _tensors(file: Path) -> list[tuple[str, int]]:
     ]
 
 
+def part_bytes(weights: Weights, parts: Sequence[int], rank: int) -> int:
+    """What the Mac of this rank keeps. The engine gives the first layers to the last Mac."""
+    end = len(weights.layers) - sum(parts[:rank])
+    return weights.shared + sum(weights.layers[end - parts[rank]:end])
+
+
 def share(weights: Weights, conversations: int, macs: Sequence[Mac]) -> list[Part]:
     """The parts, the first Mac of the list first: it answers the requests, and always has one.
 

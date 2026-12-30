@@ -115,106 +115,163 @@ async def _engine(received):
             writer.close()
 
     server = await asyncio.start_server(_answer, "127.0.0.1", 0)
-    return server, server.sockets[0].getsockname()[1]
+    return server, tunnel.port_of(server)
 
 
-def _port(server):
-    return server.sockets[0].getsockname()[1]
+@pytest.fixture()
+def ends():
+    return []
+
+
+async def _helper(macs, ends, engine_port, leaving=None):
+    """The gate of the book, and where its engine sends its numbers."""
+    exit_, leaves = await tunnel.open_exit()
+    gate = await tunnel.open_gate(
+        "127.0.0.1", engine_port, leaving or leaves, macs("book", "studio", is_server=True), lambda: ends.append("book"),
+    )
+    return gate, exit_
+
+
+def _road(macs, ends, gate, one, way=tunnel.ARRIVES, me="studio"):
+    """The studio carries what ``one`` gives."""
+    other = tunnel.to_helper("127.0.0.1", tunnel.port_of(gate), macs(me, "book", is_server=False), way)
+    return asyncio.create_task(tunnel.carry(one, other, lambda: ends.append(me)))
+
+
+async def _until(ready):
+    for _ in range(500):
+        if ready():
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError("Too long.")
 
 
 @pytest.mark.ac("MLX-270:AC4")
-def test_the_numbers_cross_the_encrypted_road_in_both_directions(macs):
-    ends = []
-
-    def over():
-        ends.append("over")
-
+def test_the_numbers_cross_the_encrypted_road_in_both_directions(macs, ends):
     async def _run():
         received = []
         engine, engine_port = await _engine(received)
-        far = await tunnel.open_exit("127.0.0.1", 0, engine_port, macs("book", "studio", is_server=True), over)
-        near = await tunnel.open_entry(0, "127.0.0.1", _port(far), macs("studio", "book", is_server=False), over)
-        reader, writer = await asyncio.open_connection("127.0.0.1", _port(near))
+        gate, exit_ = await _helper(macs, ends, engine_port)
+        near, leaves = await tunnel.open_exit()
+        _road(macs, ends, gate, leaves)
+        reader, writer = await asyncio.open_connection("127.0.0.1", tunnel.port_of(near))
         writer.write(b"numbers" * 1000)
         back = await asyncio.wait_for(reader.readexactly(14000), 10)
         writer.close()
-        for server in (near, far, engine):
+        await _until(lambda: len(ends) == 2)
+        for server in (near, gate, exit_, engine):
             server.close()
         return back, b"".join(received)
 
     assert asyncio.run(_run()) == (b"numbers" * 2000, b"numbers" * 1000)
 
 
+@pytest.mark.ac("MLX-293:AC4")
+def test_the_main_mac_also_opens_the_road_that_leaves_the_helper(macs, ends):
+    async def _run():
+        received = []
+        engine, engine_port = await _engine(received)  # The one of the studio.
+        gate, exit_ = await _helper(macs, ends, 1)
+        _road(macs, ends, gate, tunnel.to_engine(engine_port), tunnel.LEAVES)
+        reader, writer = await asyncio.open_connection("127.0.0.1", tunnel.port_of(exit_))
+        writer.write(b"numbers")
+        back = await asyncio.wait_for(reader.readexactly(14), 10)
+        writer.close()
+        await _until(lambda: len(ends) == 2)
+        for server in (gate, exit_, engine):
+            server.close()
+        return back
+
+    assert asyncio.run(_run()) == b"numbersnumbers"
+
+
 @pytest.mark.ac("MLX-270:AC3")
-def test_when_one_engine_stops_the_other_one_knows_it(macs):
-    ends = []
-
-    def over():
-        ends.append("over")
-
+def test_when_one_engine_stops_the_other_one_knows_it(macs, ends):
     async def _run():
         async def _stop(_reader, writer):
             writer.close()
 
         engine = await asyncio.start_server(_stop, "127.0.0.1", 0)
-        far = await tunnel.open_exit("127.0.0.1", 0, _port(engine), macs("book", "studio", is_server=True), over)
-        near = await tunnel.open_entry(0, "127.0.0.1", _port(far), macs("studio", "book", is_server=False), over)
-        reader, writer = await asyncio.open_connection("127.0.0.1", _port(near))
+        gate, exit_ = await _helper(macs, ends, tunnel.port_of(engine))
+        near, leaves = await tunnel.open_exit()
+        _road(macs, ends, gate, leaves)
+        reader, writer = await asyncio.open_connection("127.0.0.1", tunnel.port_of(near))
         rest = await asyncio.wait_for(reader.read(), 10)
         writer.close()
-        for _ in range(100):
-            await asyncio.sleep(0.01 * (len(ends) < 2))
-        for server in (near, far, engine):
+        await _until(lambda: len(ends) == 2)
+        for server in (near, gate, exit_, engine):
             server.close()
         return rest
 
-    assert asyncio.run(_run()) == b"" and ends == ["over", "over"]  # Each Mac can stop its own engine.
+    assert asyncio.run(_run()) == b"" and sorted(ends) == ["book", "studio"]  # Each Mac can stop its own engine.
 
 
 @pytest.mark.ac("MLX-270:AC4")
-def test_another_mac_reaches_no_engine(macs):
-    ends = []
-
-    def over():
-        ends.append("over")
-
+def test_another_mac_reaches_no_engine(macs, ends):
     async def _run():
         received = []
         engine, engine_port = await _engine(received)
-        far = await tunnel.open_exit("127.0.0.1", 0, engine_port, macs("book", "studio", is_server=True), over)
+        gate, exit_ = await _helper(macs, ends, engine_port)
         stranger = macs("stranger", "book", is_server=False)
         with pytest.raises((ssl.SSLError, ConnectionError)):
-            reader, writer = await asyncio.open_connection("127.0.0.1", _port(far), ssl=stranger)
-            writer.write(b"numbers")
+            reader, writer = await asyncio.open_connection("127.0.0.1", tunnel.port_of(gate), ssl=stranger)
+            writer.write(tunnel.ARRIVES + b"numbers")
             if await asyncio.wait_for(reader.read(), 10) == b"":
                 raise ConnectionResetError
-        for server in (far, engine):
+        for server in (gate, exit_, engine):
             server.close()
         return received
 
     assert asyncio.run(_run()) == [] and not ends  # A stranger stops nothing.
 
 
-@pytest.mark.ac("MLX-270:AC3")
-def test_an_engine_that_is_not_ready_is_waited_for_and_not_for_ever(macs, monkeypatch):
-    with socket.create_server(("127.0.0.1", 0)) as door:
-        closed = door.getsockname()[1]
-    monkeypatch.setattr(tunnel, "_SECONDS_TO_WAIT", 0.5)
-    ends = []
-
-    def over():
-        ends.append("over")
-
+@pytest.mark.ac("MLX-293:AC4")
+def test_a_road_that_is_not_expected_is_closed(macs, ends):
     async def _run():
-        near = await tunnel.open_entry(0, "127.0.0.1", closed, macs("studio", "book", is_server=False), over)
-        reader, writer = await asyncio.open_connection("127.0.0.1", _port(near))
+        gate, exit_ = await _helper(macs, ends, 1)
+        reader, writer = await asyncio.open_connection(
+            "127.0.0.1", tunnel.port_of(gate), ssl=macs("studio", "book", is_server=False))
+        writer.write(b"?")
         rest = await asyncio.wait_for(reader.read(), 10)
         writer.close()
-        await asyncio.sleep(0.01)
+        for server in (gate, exit_):
+            server.close()
+        return rest
+
+    assert asyncio.run(_run()) == b"" and not ends
+
+
+@pytest.mark.ac("MLX-270:AC3")
+def test_an_engine_that_is_not_ready_is_waited_for_and_not_for_ever(monkeypatch, ends):
+    with socket.create_server(("127.0.0.1", 0)) as door:
+        closed = door.getsockname()[1]
+    monkeypatch.setattr(tunnel, "SECONDS_TO_WAIT", 0.5)
+
+    async def _run():
+        near, leaves = await tunnel.open_exit()
+        road = asyncio.create_task(tunnel.carry(leaves, tunnel.to_engine(closed), lambda: ends.append("over")))
+        reader, writer = await asyncio.open_connection("127.0.0.1", tunnel.port_of(near))
+        rest = await asyncio.wait_for(reader.read(), 10)
+        writer.close()
+        await road
         near.close()
         return rest
 
     assert asyncio.run(_run()) == b"" and ends == ["over"]
+
+
+@pytest.mark.ac("MLX-293:AC5")
+def test_a_helper_does_not_wait_for_ever_for_the_main_mac(macs, monkeypatch, ends):
+    monkeypatch.setattr(tunnel, "SECONDS_TO_WAIT", 0.1)
+
+    async def _run():
+        gate, exit_ = await _helper(macs, ends, 1)
+        await _until(lambda: ends)
+        for server in (gate, exit_):
+            server.close()
+
+    asyncio.run(_run())
+    assert ends == ["book"]
 
 
 @pytest.mark.ac("MLX-270:AC3")

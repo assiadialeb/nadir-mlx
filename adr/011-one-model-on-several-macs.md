@@ -63,6 +63,13 @@ Nadir reads the size of each layer, the free memory of each Mac and its speed. T
 
 The engines send their numbers without protection and without a key. So each one only listens on `127.0.0.1`, and Nadir carries the numbers to the other Mac in TLS 1.3, with the certificates of the link of ADR 010. The trial shows no cost for this.
 
+A helper never calls the main Mac (ADR 010), but the engines form a ring: each one sends to the next. So the main Mac opens both roads of each helper, the one that arrives and the one that leaves (MLX-293):
+
+- To start, the main Mac gives the number of the model, the layers of each Mac, the settings, and the fingerprint of the files. No path, no command and no address. The helper refuses other files, another version of Nadir, a part that is too large, and a model that needs its own Python code.
+- The helper then listens on a port of its own, free at that moment, and gives it in its answer. It only accepts the certificate of the main Mac. Without both roads in 60 seconds, the part ends.
+- One program holds the engine and its roads, so they end together. The gateway of the helper keeps this program: it ends with the link, and with Nadir.
+- The settings that keep the engines in step (requests at once, size of the cache) are those of the main Mac, whatever the memory of each Mac.
+
 RDMA goes around this road: nothing could encrypt it. So no cut inside the layers in this version.
 
 ### 4. When a Mac stops, the model stops
@@ -88,7 +95,7 @@ RDMA goes around this road: nothing could encrypt it. So no cut inside the layer
 
 ## Next tickets
 
-1. The helper starts and stops its part, with an order of ADR 010, and gives its free memory and its speed.
+1. The helper starts and stops its part, with an order of ADR 010, and gives its free memory and its speed. Done in MLX-293.
 2. The two Macs start, stop and start again together. The answers in progress end with an error.
 3. The page: **Share between Macs** on a model that is too large, with the part of each Mac before the start.
 4. The files: the helper downloads the model by itself, as for the other models.

@@ -120,7 +120,7 @@ def my_engines() -> list[dict[str, Any]]:
 
 def _facts(row: InferenceInstance, checks: dict[str, dict[str, Any]]) -> Facts:
     who = identity_of(row.model_name, "", ())
-    files, template = _print(row)
+    files, template = fingerprints(row)
     return Facts(
         reads_images=instance_reads_images(row), reasoning_levels=reasoning_levels(row.model_name),
         capabilities=capabilities(row, checks), real_names=who.real, has_system_role=who.has_system_role,
@@ -143,7 +143,7 @@ def _places(row: InferenceInstance) -> int | None:
     return min(filter(None, limits), default=None)
 
 
-def _print(row: InferenceInstance) -> tuple[str, str]:
+def fingerprints(row: InferenceInstance) -> tuple[str, str]:
     """The fingerprints of the files of a model of this Mac, and of its conversation template."""
     try:
         folder = resolve_model_dir(row.model_name)
@@ -286,7 +286,7 @@ def _hand_over(row: InferenceInstance, leader: InferenceInstance) -> None:
 
 def has_same_files(folder: str, row: InferenceInstance) -> bool:
     """This Mac has the files of this model of a helper."""
-    return row.model_name == folder and _print(InferenceInstance(model_name=folder)) == (row.facts["files"], row.facts["template"])
+    return row.model_name == folder and fingerprints(InferenceInstance(model_name=folder)) == (row.facts["files"], row.facts["template"])
 
 
 def _renamed(row: InferenceInstance, leaders: dict[int, InferenceInstance]) -> list[InferenceInstance]:
@@ -328,7 +328,7 @@ def _difference(row: InferenceInstance, other: InferenceInstance) -> str:
 
 
 def _to_compare(row: InferenceInstance) -> dict[str, Any]:
-    files, template = (row.facts["files"], row.facts["template"]) if row.mac_id else _print(row)
+    files, template = (row.facts["files"], row.facts["template"]) if row.mac_id else fingerprints(row)
     config = row.server_config or {}
     settings = {**config, **(config.get("advanced") or {})}
     return {
