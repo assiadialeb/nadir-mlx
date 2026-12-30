@@ -136,7 +136,7 @@ inline float hc_load_vector_tg(const threadgroup T* x, thread float* xt) {
 # One threadgroup for each group of output rows and each stream (y = group * 4 + stream). It normalizes its
 # stream, then multiplies it by its rows of the "down" weights; the last group does the "inject" rows.
 # The sums stay in 32-bit numbers: parts[token][stream][output].
-NORM_AND_DOWN = r"""
+_NORM_AND_DOWN = r"""
     const uint gy = threadgroup_position_in_grid.y;
     const uint row = threadgroup_position_in_grid.z;
     const uint t = thread_index_in_threadgroup;
@@ -168,12 +168,7 @@ NORM_AND_DOWN = r"""
     }
     const float e = eps[0];
     float ss = 0.0f;
-    const device T* xp = x + base;
-    for (int i = 0; i < PER; ++i) {
-        const int k = t + i * 256;
-        v[i] = (k < H) ? float(xp[k]) : 0.0f;
-        ss += v[i] * v[i];
-    }
+    __READ__
     ss = simd_sum(ss);
     if (lane == 0) npart[sg] = ss;
     threadgroup_barrier(mem_flags::mem_threadgroup);
@@ -272,8 +267,35 @@ NORM_AND_DOWN = r"""
     if (int(g) < PER && int(t) + int(g) * 256 < H) {
         const size_t at = base + int(t) + int(g) * 256;
         xn[at] = n_mine;
+        __KEEP__
     }
 """
+
+# What the last block answers is added to the streams here, instead of in a program of its own.
+_READ = {
+    False: ("v[i] = float(x[base + k]);", ""),
+    True: (
+        """const T y = T(float(x[base + k]) + float(branch[(size_t)row * H + k]) * float(share[(size_t)row * HC + s]));
+            if (i == int(g)) y_mine = y;
+            v[i] = float(y);""",
+        "written[at] = y_mine;",
+    ),
+}
+
+
+def norm_and_down(has_branch: bool) -> str:
+    read, keep = _READ[has_branch]
+    loop = f"""T y_mine = T(0.0f);
+    for (int i = 0; i < PER; ++i) {{
+        const int k = t + i * 256;
+        v[i] = 0.0f;
+        if (k < H) {{
+            {read}
+        }}
+        ss += v[i] * v[i];
+    }}"""
+    return _NORM_AND_DOWN.replace("__READ__", loop).replace("__KEEP__", keep)
+
 
 # Adds the four parts, applies the activations, multiplies by the "up" weights and mixes the streams.
 UP_AND_MIX = r"""
