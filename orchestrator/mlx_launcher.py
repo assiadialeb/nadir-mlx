@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from orchestrator import engine_fused, engine_sampling, engine_shared
+from orchestrator import engine_fused, engine_sampling, engine_scores, engine_shared
 from orchestrator.engine_priority import answer_before_background_work
 from orchestrator.model_code import refuse_model_code
 from orchestrator.tokenizer_compat import install_auto_fix_mistral_regex
@@ -148,6 +148,7 @@ def main() -> None:
 
     install_in_mlx_lm(server)
     engine_fused.install_in_mlx_lm()
+    engine_scores.install_in_mlx_lm(server)
     if parts:
         engine_shared.install_in_mlx_lm(parts)
     _end_with_its_worker(server)
