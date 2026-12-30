@@ -32,6 +32,8 @@ _models_were_unavailable = threading.Event()
 _LOOK_SECONDS = 2
 # A model that worked this long gets all its tries again.
 _WORKED_WELL = timedelta(hours=1)
+# For a shared model, a cable that moves is no defect: only a model that stops at once uses up its tries.
+_SHARED_WORKED_WELL = timedelta(minutes=1)
 
 
 def _ops_config(instance: InferenceInstance) -> dict[str, Any]:
@@ -76,7 +78,8 @@ def _is_restart_frozen(instance: InferenceInstance) -> bool:
 def _restart_attempts(instance: InferenceInstance) -> int:
     ops = _ops_config(instance)
     last = parse_datetime(str(ops.get("last_restart_at") or ""))
-    if last and instance.stopped_at and instance.stopped_at - last >= _WORKED_WELL:
+    worked_well = _SHARED_WORKED_WELL if instance.shared else _WORKED_WELL
+    if last and instance.stopped_at and instance.stopped_at - last >= worked_well:
         return 0
     return int(ops.get("restart_attempts") or 0)
 
