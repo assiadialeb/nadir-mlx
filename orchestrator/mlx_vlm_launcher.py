@@ -13,6 +13,7 @@ from orchestrator import (
     engine_fused,
     engine_guesses,
     engine_inner_drafter,
+    engine_light_head,
     engine_mtp,
     engine_prompts,
     engine_sampling,
@@ -192,6 +193,7 @@ def main() -> None:
     engine_checks.install_in_mlx_vlm(get_model_type(model_path))
     engine_fused.install_in_mlx_vlm(get_model_type(model_path))
     engine_guesses.install_in_mlx_vlm()
+    engine_light_head.install_in_mlx_vlm()
     tables_on_disk.install_in_mlx_vlm()
     experts_on_disk.install_in_mlx_vlm(model_path)
     engine_sampling.install_in_mlx_vlm(importlib.import_module("mlx_vlm.server.request_normalization"), chosen)
