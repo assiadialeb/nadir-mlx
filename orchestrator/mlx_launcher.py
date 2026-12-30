@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from orchestrator import engine_fused, engine_sampling, engine_scores
+from orchestrator import engine_fused, engine_sampling, engine_scores, engine_shared
 from orchestrator.engine_priority import answer_before_background_work
 from orchestrator.model_code import refuse_model_code
 from orchestrator.tokenizer_compat import install_auto_fix_mistral_regex
@@ -132,6 +132,8 @@ def main() -> None:
         or None
     )
     _strip_cli_flag("--model-id")
+    parts = _parse_cli_arg(argv, "--parts")
+    _strip_cli_flag("--parts")
     chosen = engine_sampling.take_flags(sys.argv, ("repetition-penalty",))
 
     if model_path is not None:
@@ -147,6 +149,8 @@ def main() -> None:
     install_in_mlx_lm(server)
     engine_fused.install_in_mlx_lm()
     engine_scores.install_in_mlx_lm(server)
+    if parts:
+        engine_shared.install_in_mlx_lm(parts)
     _end_with_its_worker(server)
     engine_sampling.install_in_mlx_lm(server, chosen.get("repetition-penalty"))
     server.main()
