@@ -228,6 +228,32 @@ def test_ac2_a_line_outside_the_table_is_refused_as_before(table, wrong):
         word_groups.gather(table, np.array([[[3, wrong]]]))
 
 
+def _parts(count, lines=2):
+    table = np.arange(count * lines * 3).reshape(-1, 3)
+    parts = [Part({name: table[at : at + lines] + more for more, name in enumerate(("weight", "scales", "biases"))}) for at in range(0, len(table), lines)]
+    return types.SimpleNamespace(shards=parts, shard_offsets=tuple(range(0, len(table) + 1, lines))), table
+
+
+class Part(dict):
+    parameters = dict.items
+
+
+@pytest.mark.ticket("MLX-281")
+@pytest.mark.parametrize(("count", "left"), [(8, 8), (9, 5), (16, 8), (128, 8), (130, 8)])
+def test_a_table_in_many_parts_is_joined_and_keeps_its_lines(monkeypatch, count, left):
+    done = []
+    monkeypatch.setattr(word_groups, "mx", types.SimpleNamespace(
+        concatenate=np.concatenate, eval=lambda _part: done.append("copied"), clear_cache=lambda: done.append("freed")))
+    table, lines = _parts(count)
+    word_groups._join(table)
+
+    assert len(table.shards) == left and len(table.shard_offsets) == left + 1
+    assert all(np.array_equal(part["weight"], lines[first:last]) and np.array_equal(part["biases"], lines[first:last] + 2)
+               for part, first, last in zip(table.shards, table.shard_offsets, table.shard_offsets[1:], strict=False))
+    # One part after the other: two full tables never are in memory.
+    assert done == ([] if count == left else ["copied", "freed"] * left)
+
+
 # The real program, against a computation in 32 bits. It needs a Mac with M5.
 
 

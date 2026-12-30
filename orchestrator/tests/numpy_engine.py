@@ -23,6 +23,9 @@ class Layer(dict):
         except KeyError:
             raise AttributeError(name) from None
 
+    def parameters(self) -> dict[str, Any]:
+        return dict(self)
+
     def __call__(self, x: Any, *_experts: Any, **_named: Any) -> Any:
         return np.zeros((*x.shape[:-1], self["outputs"]), dtype=x.dtype)
 
@@ -87,6 +90,9 @@ class Mlx:
 
     def default_device(self) -> str:
         return self.gpu
+
+    def clear_cache(self) -> None:
+        """numpy keeps nothing aside."""
 
     def eval(self, *_arrays: Any) -> None:
         """Nothing waits here."""

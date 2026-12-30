@@ -25,9 +25,6 @@ _QWEN4 = "mlx_vlm.models.qwen4_exp.language"
 _LINEAR = "mlx_vlm.models.linear"
 # The first GPU with neural accelerators. The ones before it are faster with the programs of mlx-vlm.
 _M5 = 17
-# MLX uses these accelerators from this number of words. With fewer, it is faster to add empty ones.
-_FULL = {4: 4}
-_USUALLY_FULL = 6
 # More words than a check ever has: it is a text to read.
 _LONG = 32
 
@@ -56,21 +53,9 @@ def install_in_mlx_vlm(model_type: str | None) -> None:
         logger.warning("Fast generation (MTP) checks its guesses one after the other: this mlx-vlm works in another way.")
 
 
-def together(layer: Any, words: Any, compute: Callable[[Any], Any] | None = None) -> Any:
-    """`compute` (the layer itself, if not given) for all the words of all the requests at once."""
-    bits = getattr(layer, "bits", None)
-    return _in_one_group(compute or layer, words, 0 if bits is None else _FULL.get(bits, _USUALLY_FULL))
-
-
-def _in_one_group(compute: Callable[[Any], Any], words: Any, full: int) -> Any:
-    import mlx.core as mx
-
-    *requests, width = words.shape
-    rows = words.reshape(-1, width)
-    count = rows.shape[0]
-    if count < full:
-        rows = mx.concatenate([rows, mx.zeros((full - count, width), rows.dtype)])
-    return compute(rows)[:count].reshape(*requests, -1)
+def together(compute: Callable[[Any], Any], words: Any) -> Any:
+    """`compute` for all the words of all the requests at once."""
+    return compute(words.reshape(-1, words.shape[-1])).reshape(*words.shape[:-1], -1)
 
 
 def _is_group(words: Any) -> bool:
@@ -88,7 +73,7 @@ def _check_words(verifier: Any) -> None:
         return tuple(together(layer, x) for layer in layers) if _is_group(x) else linears(self, layers, x)
 
     def _embedding(self: Any, layer: Any, x: Any) -> Any:
-        return together(layer, x, layer.as_linear) if _is_group(x) else embedding(self, layer, x)
+        return together(layer.as_linear, x) if _is_group(x) else embedding(self, layer, x)
 
     def _head(self: Any, layer: Any, x: Any) -> Any:
         return together(layer, x) if _is_group(x) else head(self, layer, x)
@@ -129,7 +114,7 @@ def _choose_words_at_once(rounds: Any) -> None:
     verify, project = rounds._mtp_verify_target, rounds._mtp_logits_from_hidden
 
     def _scores(model: Any, hidden: Any) -> Any:
-        return _in_one_group(lambda rows: project(model, rows[None])[0], hidden, _USUALLY_FULL)
+        return together(lambda rows: project(model, rows[None])[0], hidden)
 
     def _verify(model: Any, *given: Any, sample_target_tokens: bool = True) -> Any:
         result = verify(model, *given, sample_target_tokens=sample_target_tokens)
