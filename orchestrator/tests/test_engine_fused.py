@@ -1,4 +1,4 @@
-"""MLX-278: the hyper-connections of Qwen3.8 are computed in one GPU program."""
+"""MLX-278, MLX-284: the hyper-connections of Qwen3.8 and Qwen4 are computed in two GPU programs."""
 
 import importlib
 import logging
@@ -96,7 +96,15 @@ def test_ac3_another_mlx_vlm_is_left_as_it_is(engine, changed, caplog):
     assert "ordinary speed" in caplog.text
 
 
-@pytest.mark.parametrize("model_type", ["qwen4_moe", "gemma4", None])
+@pytest.mark.ticket("MLX-284")
+@pytest.mark.parametrize("model_type", ["qwen4_moe", "qwen4_moe_text", "qwen4", "qwen4_text"])
+def test_mlx284_ac1_every_model_of_qwen4_uses_the_programs(engine, model_type):
+    engine_fused.install_in_mlx_vlm(model_type)
+
+    assert _both(engine) == ("fused", "fused")
+
+
+@pytest.mark.parametrize("model_type", ["qwen3_5_moe", "gemma4", None])
 def test_ac4_the_other_families_are_not_touched(engine, model_type):
     engine_fused.install_in_mlx_vlm(model_type)
 
@@ -217,6 +225,15 @@ def test_ac3_other_sizes_and_layers_are_left_to_mlx_vlm(gpu):
     assert fused_connections.fused(_Connection(), streams) is None
 
 
+@pytest.mark.ticket("MLX-284")
+@pytest.mark.parametrize(("weights", "accepted"), [("f32", True), ("f16", False)])
+def test_mlx284_ac2_the_weights_of_the_norm_may_have_32_bits(gpu, weights, accepted):
+    connection = _Connection()
+    connection.hc_norm.weight.dtype = weights
+
+    assert (fused_connections.fused(connection, _Numbers(1, 1, 10240)) is not None) is accepted
+
+
 def test_ac3_a_layer_that_is_replaced_is_looked_at_again(gpu):
     connection, streams = _Connection(), _Numbers(1, 1, 10240)
     assert fused_connections.fused(connection, streams) is not None
@@ -281,6 +298,11 @@ def _parts(real, result):
     return [part.astype(real.mx.float32).reshape(-1, part.shape[-1]) for part in parts]
 
 
+def _error(real, module, streams, result):
+    mx = real.mx
+    return [mx.sqrt(mx.mean((a - b) ** 2)).item() for a, b in zip(_parts(real, result), _exact(real, module, streams), strict=True)]
+
+
 @pytest.mark.parametrize("combine", [True, False])
 @pytest.mark.parametrize("bits", [4, 8])
 @pytest.mark.parametrize("tokens", [1, 2, 3, 6, 7, 16])
@@ -288,10 +310,19 @@ def test_ac2_the_programs_are_as_exact_as_mlx_vlm(real, combine, bits, tokens):
     mx, module = real.mx, _connection(real, combine, bits)
     streams = (mx.random.normal((1, tokens, 2048)) * 3).astype(mx.bfloat16)
 
-    def error(result):
-        return [mx.sqrt(mx.mean((a - b) ** 2)).item() for a, b in zip(_parts(real, result), _exact(real, module, streams), strict=True)]
+    ours, before = _error(real, module, streams, fused_connections.fused(module, streams)), _error(real, module, streams, module(streams))
 
-    ours, before = error(fused_connections.fused(module, streams)), error(module(streams))
+    assert all(a <= b * 1.05 + 1e-6 for a, b in zip(ours, before, strict=True)), (ours, before)
+
+
+@pytest.mark.ticket("MLX-284")
+@pytest.mark.parametrize("tokens", [1, 4, 16])
+def test_mlx284_ac2_weights_of_32_bits_are_as_exact_as_mlx_vlm(real, tokens):
+    mx, module = real.mx, _connection(real, True)
+    module.hc_norm.weight = mx.random.normal((2048,)) / 10
+    streams = (mx.random.normal((1, tokens, 2048)) * 3).astype(mx.bfloat16)
+
+    ours, before = _error(real, module, streams, fused_connections.fused(module, streams)), _error(real, module, streams, module(streams))
 
     assert all(a <= b * 1.05 + 1e-6 for a, b in zip(ours, before, strict=True)), (ours, before)
 
