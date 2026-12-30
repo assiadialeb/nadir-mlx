@@ -124,11 +124,16 @@ def _port(server):
 
 @pytest.mark.ac("MLX-270:AC4")
 def test_the_numbers_cross_the_encrypted_road_in_both_directions(macs):
+    ends = []
+
+    def over():
+        ends.append("over")
+
     async def _run():
         received = []
         engine, engine_port = await _engine(received)
-        far = await tunnel.open_exit("127.0.0.1", 0, engine_port, macs("book", "studio", is_server=True))
-        near = await tunnel.open_entry(0, "127.0.0.1", _port(far), macs("studio", "book", is_server=False))
+        far = await tunnel.open_exit("127.0.0.1", 0, engine_port, macs("book", "studio", is_server=True), over)
+        near = await tunnel.open_entry(0, "127.0.0.1", _port(far), macs("studio", "book", is_server=False), over)
         reader, writer = await asyncio.open_connection("127.0.0.1", _port(near))
         writer.write(b"numbers" * 1000)
         back = await asyncio.wait_for(reader.readexactly(14000), 10)
@@ -142,29 +147,41 @@ def test_the_numbers_cross_the_encrypted_road_in_both_directions(macs):
 
 @pytest.mark.ac("MLX-270:AC3")
 def test_when_one_engine_stops_the_other_one_knows_it(macs):
+    ends = []
+
+    def over():
+        ends.append("over")
+
     async def _run():
         async def _stop(_reader, writer):
             writer.close()
 
         engine = await asyncio.start_server(_stop, "127.0.0.1", 0)
-        far = await tunnel.open_exit("127.0.0.1", 0, _port(engine), macs("book", "studio", is_server=True))
-        near = await tunnel.open_entry(0, "127.0.0.1", _port(far), macs("studio", "book", is_server=False))
+        far = await tunnel.open_exit("127.0.0.1", 0, _port(engine), macs("book", "studio", is_server=True), over)
+        near = await tunnel.open_entry(0, "127.0.0.1", _port(far), macs("studio", "book", is_server=False), over)
         reader, writer = await asyncio.open_connection("127.0.0.1", _port(near))
         rest = await asyncio.wait_for(reader.read(), 10)
         writer.close()
+        for _ in range(100):
+            await asyncio.sleep(0.01 * (len(ends) < 2))
         for server in (near, far, engine):
             server.close()
         return rest
 
-    assert asyncio.run(_run()) == b""
+    assert asyncio.run(_run()) == b"" and ends == ["over", "over"]  # Each Mac can stop its own engine.
 
 
 @pytest.mark.ac("MLX-270:AC4")
 def test_another_mac_reaches_no_engine(macs):
+    ends = []
+
+    def over():
+        ends.append("over")
+
     async def _run():
         received = []
         engine, engine_port = await _engine(received)
-        far = await tunnel.open_exit("127.0.0.1", 0, engine_port, macs("book", "studio", is_server=True))
+        far = await tunnel.open_exit("127.0.0.1", 0, engine_port, macs("book", "studio", is_server=True), over)
         stranger = macs("stranger", "book", is_server=False)
         with pytest.raises((ssl.SSLError, ConnectionError)):
             reader, writer = await asyncio.open_connection("127.0.0.1", _port(far), ssl=stranger)
@@ -175,7 +192,7 @@ def test_another_mac_reaches_no_engine(macs):
             server.close()
         return received
 
-    assert asyncio.run(_run()) == []
+    assert asyncio.run(_run()) == [] and not ends  # A stranger stops nothing.
 
 
 @pytest.mark.ac("MLX-270:AC3")
@@ -183,16 +200,21 @@ def test_an_engine_that_is_not_ready_is_waited_for_and_not_for_ever(macs, monkey
     with socket.create_server(("127.0.0.1", 0)) as door:
         closed = door.getsockname()[1]
     monkeypatch.setattr(tunnel, "_SECONDS_TO_WAIT", 0.5)
+    ends = []
+
+    def over():
+        ends.append("over")
 
     async def _run():
-        near = await tunnel.open_entry(0, "127.0.0.1", closed, macs("studio", "book", is_server=False))
+        near = await tunnel.open_entry(0, "127.0.0.1", closed, macs("studio", "book", is_server=False), over)
         reader, writer = await asyncio.open_connection("127.0.0.1", _port(near))
         rest = await asyncio.wait_for(reader.read(), 10)
         writer.close()
+        await asyncio.sleep(0.01)
         near.close()
         return rest
 
-    assert asyncio.run(_run()) == b""
+    assert asyncio.run(_run()) == b"" and ends == ["over"]
 
 
 @pytest.mark.ac("MLX-270:AC3")
