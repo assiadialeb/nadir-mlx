@@ -34,6 +34,7 @@ def engine(monkeypatch):
         engine_fused._CONNECTIONS: types.SimpleNamespace(fused=lambda _module, streams: ("fused", streams) if fake.answers else None),
     }
     monkeypatch.setattr(engine_fused.importlib, "import_module", modules.__getitem__)
+    monkeypatch.setattr(engine_fused, "_install_experts", lambda *_modules: None)  # test_engine_experts_mlx283.py
     return fake
 
 
@@ -57,8 +58,8 @@ def test_ac1_the_server_installs_them_for_its_model(monkeypatch, settings, tmp_p
 
     settings.MODELS_DIR = tmp_path.parent
     (tmp_path / "config.json").write_text('{"model_type": "qwen4_exp"}')
-    for name in ("answer_before_background_work", "install_auto_fix_mistral_regex", "_install_json_format"):
-        monkeypatch.setattr(mlx_vlm_launcher, name, lambda: None)
+    for name in ("refuse_model_code", "answer_before_background_work", "install_auto_fix_mistral_regex", "_install_json_format"):
+        monkeypatch.setattr(mlx_vlm_launcher, name, lambda *_argv: None)
     monkeypatch.setattr(mlx_vlm_launcher, "_install_model_alias_patch", lambda *_names: None)
     monkeypatch.setattr(mlx_vlm_launcher.engine_talks, "install_in_mlx_vlm", lambda: None)
     monkeypatch.setattr(mlx_vlm_launcher.engine_fused, "install_in_mlx_vlm", install)
