@@ -32,12 +32,13 @@ from .instance_locks import (
     is_slot_lock_held_elsewhere,
 )
 from .models import InferenceInstance
+from .oq_format import oqh_refusal
 from .server_config_schema import (
     build_default_server_config,
     text_mtp_preview_enabled,
     validate_and_normalize_server_config,
 )
-from .audio_models import VOICE_DESCRIPTION_ENV, refusal as audio_refusal
+from .audio_models import VOICE_DESCRIPTION_ENV, read_config, refusal as audio_refusal
 from .model_utils import (
     is_model_complete,
     prepare_model_for_multimodal_inference,
@@ -624,6 +625,8 @@ _MODE_SUPPORT_CHECKS: dict[
 
 
 def _prepare_model_for_launch(model_path: str, launch_mode: LaunchMode) -> None:
+    if reason := oqh_refusal(Path(model_path).name, read_config(Path(model_path))):
+        raise ValueError(reason)
     check = _MODE_SUPPORT_CHECKS.get(launch_mode)
     if check is None:
         prepare_model_for_text_inference(model_path)

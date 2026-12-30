@@ -772,6 +772,31 @@
           "draft_block_size": 2
         }
       }
+    },
+    {
+      "id": "gemma4_inner_mtp_perf",
+      "label": "Fast generation (MTP)",
+      "launch_mode": "MULTIMODAL",
+      "family": "gemma4_vlm",
+      "needs_native_mtp": true,
+      "server_config": {
+        "advanced": {
+          "draft_kind": "mtp"
+        }
+      }
+    },
+    {
+      "id": "qwen3_inner_mtp_perf",
+      "label": "Fast generation (MTP)",
+      "launch_mode": "MULTIMODAL",
+      "match": "qwen3",
+      "without_family": true,
+      "needs_native_mtp": true,
+      "server_config": {
+        "advanced": {
+          "draft_kind": "mtp"
+        }
+      }
     }
   ]
 }
