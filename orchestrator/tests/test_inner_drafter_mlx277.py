@@ -15,6 +15,7 @@ from orchestrator.perf_profiles import resolve_perf_profiles_for_model
 pytestmark = pytest.mark.ticket("MLX-277")
 
 GEMMA, QWEN = "gemma-4-26B-A4B-it-oQ4e-mtp", "Qwen3.8-27B-oQ4e-mtp"
+QWEN_TYPES = ("qwen3_5", "qwen3_5_text")
 SETTINGS = {"model_type": "gemma4_assistant", "backbone_hidden_size": 2816}
 
 
@@ -58,7 +59,7 @@ def engine(monkeypatch):
             bits = self.quantization_from_source(weights, source_config)
             return {"model_type": self.output_model_type, "text_config": text} | ({"quantization": bits} if bits else {}), weights
 
-    split = types.SimpleNamespace(MTPSplitter=MTPSplitter, MTP_SPLITTERS={"qwen3_5": "mlx_vlm.qwen:MTPSplitter"})
+    split = types.SimpleNamespace(MTPSplitter=MTPSplitter, MTP_SPLITTERS=dict.fromkeys(QWEN_TYPES, "mlx_vlm.qwen:MTPSplitter"))
     modules = {
         "mlx_vlm.speculative.drafters.mtp_split": split, "mlx_vlm.qwen": split,
         "mlx_vlm.models.gemma4": types.SimpleNamespace(Model=Model),
@@ -98,7 +99,8 @@ def test_ac5_the_accelerator_is_read_from_the_same_files(add, engine, compressed
 
 def test_ac5_qwen_keeps_the_reader_of_the_engine(add, engine):
     engine_inner_drafter.install_in_mlx_vlm(add(QWEN, "qwen3_5", "language_model.mtp.fc.weight"))
-    name = engine.split.MTP_SPLITTERS["qwen3_5"].split(":")[1]
+    [name] = {engine.split.MTP_SPLITTERS[model_type].split(":")[1] for model_type in QWEN_TYPES}
+    assert name == "InnerSplitter"
     weights = {"language_model.mtp.fc.weight": 1, "language_model.model.norm.weight": 2}
     source = {"weights": weights, "text_config": {}, "quantization": {"bits": 4, "language_model.mtp.fc": {"bits": 8}}}
 
@@ -111,7 +113,7 @@ def test_ac5_qwen_keeps_the_reader_of_the_engine(add, engine):
 def test_ac5_the_other_models_and_engines_are_left_as_they_are(add, engine, caplog):
     engine_inner_drafter.install_in_mlx_vlm(add("gemma-4-31b-it-4bit", "gemma4"))
     engine_inner_drafter.install_in_mlx_vlm(add("Qwen3.8-9B-mtp", "qwen3_5", "mtp.fc.weight"))
-    assert engine.split.MTP_SPLITTERS == {"qwen3_5": "mlx_vlm.qwen:MTPSplitter"}
+    assert engine.split.MTP_SPLITTERS == dict.fromkeys(QWEN_TYPES, "mlx_vlm.qwen:MTPSplitter")
 
     del engine.modules["mlx_vlm.models.gemma4"].Model
     with caplog.at_level(logging.WARNING):

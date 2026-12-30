@@ -29,10 +29,12 @@ def install_in_mlx_vlm(folder: Path) -> None:
             _leave_it_out(importlib.import_module(f"mlx_vlm.models.{model_type}").Model)
             splitter = _gemma4(split.MTPSplitter)
         else:
-            module, name = split.MTP_SPLITTERS[model_type].split(":")
-            splitter = _inner(getattr(importlib.import_module(module), name))
+            module, reader = split.MTP_SPLITTERS[model_type].split(":")
+            splitter = _inner(getattr(importlib.import_module(module), reader))
         globals()["InnerSplitter"] = splitter
-        split.MTP_SPLITTERS[model_type] = f"{__name__}:InnerSplitter"
+        # mlx-vlm looks for the name of the text part first.
+        for name in {f"{model_type}_text"} & set(split.MTP_SPLITTERS) | {model_type}:
+            split.MTP_SPLITTERS[name] = f"{__name__}:InnerSplitter"
     except (ImportError, AttributeError, KeyError):
         logger.warning("This model carries an accelerator that this mlx-vlm cannot read: it may not start.")
 
