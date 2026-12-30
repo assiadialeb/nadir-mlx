@@ -1,0 +1,13 @@
+<dialog class="sheet sheet--small" id="share-{{ row.key }}" aria-labelledby="share-title-{{ row.key }}">
+    <form method="POST" action="{% url 'macs_stop_sharing' row.instance.pk %}">
+        {% csrf_token %}
+        <div class="space-y-4">
+        <h2 id="share-title-{{ row.key }}" class="text-base font-bold break-all">Stop sharing {{ row.name }}?</h2>
+        <p class="text-sm text-slate-600">It turns off on every Mac, and your apps can no longer use it. Its files and its settings stay.</p>
+        <div class="flex justify-end gap-2">
+            <button type="button" class="btn" data-close>Cancel</button>
+            <button type="submit" class="btn btn--main">Stop Sharing</button>
+        </div>
+        </div>
+    </form>
+</dialog>

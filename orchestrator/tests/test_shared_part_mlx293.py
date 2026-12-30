@@ -90,14 +90,15 @@ def test_the_main_mac_starts_and_stops_a_part(helper, shared):
     answer = helper.post(f"/models/{row.pk}/part", json=wish(row))
     assert answer.json() == {"done": True, "port": 4321}
     program = parts._running[row.pk].program
-    assert (gpu_memory.held_for_others(), gpu_memory.gpu_room_bytes(), load.my_load()["used"] >= 10) == (10, 90, True)
+    assert (gpu_memory.held_for_others(), gpu_memory.gpu_room_bytes(), load.my_load()["used"] >= 10) == (
+        [{"row": row.pk, "model": "big", "layers": 1, "of": 4, "size": 10}], 90, True)
     job = job_of(row)
     assert (job.rank, job.macs, job.main, job.helpers) == (1, 2, "main", [])
     line = " ".join(job.command)
     assert line.endswith("--pipeline --parts 3,1") and "--host 127.0.0.1" in line and "--prefill-step-size 512" in line
 
     assert helper.post(f"/models/{row.pk}/part/stop").json() == {"done": True, "problem": ""}
-    assert program.poll() is not None and gpu_memory.held_for_others() == 0
+    assert program.poll() is not None and gpu_memory.held_for_others() == []
     assert helper.post(f"/models/{row.pk}/part/stop").status_code == 200  # Already over: nothing to do.
 
 
@@ -107,7 +108,7 @@ def test_a_new_start_replaces_the_former_part(helper, shared):
     helper.post(address, json=wish(shared.row))
     former = parts._running[shared.row.pk].program
     assert helper.post(address, json=wish(shared.row, parts=[2, 2])).status_code == 200
-    assert former.poll() is not None and gpu_memory.held_for_others() == 20
+    assert former.poll() is not None and gpu_memory.held_for_others()[0]["size"] == 20
 
 
 @pytest.mark.ac("MLX-293:AC2")

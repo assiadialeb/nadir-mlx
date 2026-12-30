@@ -6,6 +6,7 @@ value too high can block the Mac.
 
 from __future__ import annotations
 
+import json
 import logging
 import platform
 import subprocess
@@ -64,7 +65,7 @@ def _printed_number(command: list[str]) -> int | None:
 
 def running_bytes(instances: Iterable[InferenceInstance], *, except_id: int | None = None) -> int:
     """What the models in memory need, without the one that starts again. The parts for other Macs are in it."""
-    return held_for_others() + sum(
+    return sum(part["size"] for part in held_for_others()) + sum(
         int(_need(instance.model_name, instance.server_config, instance.launch_mode) * part_here(instance))
         for instance in instances
         if instance.status in ("RUNNING", "LOADING") and instance.pk != except_id
@@ -78,17 +79,19 @@ def _held_file() -> Path:
     return Path(settings.NADIR_RUNTIME_STATE_DIR) / "held-for-other-macs"
 
 
-def tell_held(size: int) -> None:
-    if size != held_for_others():
+def tell_held(parts: list[dict[str, Any]]) -> None:
+    """``parts``: the ``row`` and the ``model`` of each one, its ``layers``, ``of`` how many, and its ``size``."""
+    if parts != held_for_others():
         _held_file().parent.mkdir(parents=True, exist_ok=True)
-        _held_file().write_text(str(size), encoding="utf-8")
+        _held_file().write_text(json.dumps(parts), encoding="utf-8")
 
 
-def held_for_others() -> int:
+def held_for_others() -> list[dict[str, Any]]:
     try:
-        return int(_held_file().read_text(encoding="utf-8"))
+        held = json.loads(_held_file().read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return 0
+        return []
+    return held if isinstance(held, list) else []  # A version before this one wrote a number.
 
 
 def gpu_room_bytes(*, except_id: int | None = None) -> int | None:

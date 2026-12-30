@@ -1,20 +1,21 @@
-<div class="model-row" data-row="{{ row.key }}"{% if row.dot == 'busy' or row.instance.transition_in_progress %} data-instance-transition="1"{% endif %}>
+<div class="model-row" data-row="{{ row.key }}"{% if row.dot == 'busy' and not row.waits_for or row.instance.transition_in_progress %} data-instance-transition="1"{% endif %}>
     <span class="tile {{ row.tile_class }}">{% include 'orchestrator/partials/icon.html' with name=row.icon size=20 %}</span>
     <button type="button" class="flex-1 min-w-0 text-left" data-select="{{ row.key }}">
         <span class="block text-sm font-semibold truncate" title="{{ row.name }}">{{ row.name }}</span>
-        <span class="block text-xs text-slate-500 truncate">{{ row.kind }}{% if row.model %} · {{ row.model.disk_size_label }}{% if row.model.oq_level %} · {{ row.model.oq_level }}{% endif %}{% else %} · files not found{% endif %}{% if row.alias != row.name %} · {{ row.alias }}{% endif %}</span>
+        <span class="block text-xs text-slate-500 truncate">{% if row.held %}{{ row.held.layers }} of {{ row.held.of }} layers · {{ row.held.gb }} GB{% else %}{{ row.kind }}{% if row.model %} · {{ row.model.disk_size_label }}{% if row.model.oq_level %} · {{ row.model.oq_level }}{% endif %}{% else %} · files not found{% endif %}{% if row.alias != row.name %} · {{ row.alias }}{% endif %}{% endif %}</span>
         {% include 'orchestrator/partials/row_macs.html' %}
     </button>
     {% if row.instance.exposed_beyond_loopback %}<span class="text-amber-700" title="Every device of the network can use this model without a key">{% include 'orchestrator/partials/icon.html' with name='warning' size=16 %}</span>{% endif %}
     <span class="flex items-center gap-2 text-xs text-slate-600 whitespace-nowrap"><span class="dot {{ row.line.dot_class }}"></span>{{ row.line.state }}</span>
-    {% if row.places|length > 1 %}{% include 'orchestrator/partials/everywhere_switch.html' %}
+    {% if row.held %}
+    {% elif row.places|length > 1 %}{% include 'orchestrator/partials/everywhere_switch.html' %}
     {% elif row.instance %}
-    <form method="POST" action="{% url 'restart_instance' row.instance.pk %}"{% if row.memory_warning %} data-memory="{{ row.memory_warning }}" data-memory-name="{{ row.name }}"{% endif %}>
+    <form method="POST" action="{% url 'restart_instance' row.instance.pk %}"{% if row.offer.state == 'share' %} data-share="share-{{ row.key }}"{% endif %}{% if row.memory_warning %} data-memory="{{ row.memory_warning }}" data-memory-name="{{ row.name }}"{% endif %}>
         {% csrf_token %}
         <button type="submit" class="switch" role="switch" aria-checked="{{ row.is_enabled|yesno:'true,false' }}" aria-label="Run {{ row.name }}"
             {% if row.is_enabled %}data-stop="{% if row.dot == 'asleep' %}{% url 'lifecycle' row.instance.pk %}{% else %}{% url 'stop_instance' row.instance.pk %}{% endif %}" data-name="{{ row.name }}" data-when="{% if row.dot == 'asleep' %}asleep{% elif row.instance.lifecycle_on_demand %}on_demand{% else %}other{% endif %}"{% endif %}></button>
     </form>
     {% else %}
-    <button type="button" class="switch" role="switch" aria-checked="false" aria-label="Run {{ row.name }}" data-start="{{ row.name }}" data-mode="{{ row.mode }}"{% if row.memory_warning %} data-memory="{{ row.memory_warning }}" data-memory-name="{{ row.name }}"{% endif %}></button>
+    <button type="button" class="switch" role="switch" aria-checked="false" aria-label="Run {{ row.name }}" {% if row.offer.state == 'share' %}data-share="share-{{ row.key }}"{% endif %} data-start="{{ row.name }}" data-mode="{{ row.mode }}"{% if row.memory_warning %} data-memory="{{ row.memory_warning }}" data-memory-name="{{ row.name }}"{% endif %}></button>
     {% endif %}
 </div>

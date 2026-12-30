@@ -60,7 +60,7 @@ class Part(BaseModel):
 class _Running:
     program: subprocess.Popen[str]
     log: Path
-    size: int
+    held: dict[str, Any]
 
 
 _running: dict[int, _Running] = {}
@@ -93,7 +93,8 @@ def start(row: InferenceInstance, asked: Part, config: dict[str, Any], main_cert
                 [python_executable(), "-m", "orchestrator.macs.part"], env=env, text=True, start_new_session=True,
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors,
             )
-        _running[row.pk] = _Running(program, log, size)
+        _running[row.pk] = _Running(program, log, {
+            "row": row.pk, "model": row.model_name, "layers": asked.parts[asked.rank], "of": sum(asked.parts), "size": size})
         tell_memory()
         try:
             program.stdin.write(job.model_dump_json() + "\n")
@@ -156,4 +157,4 @@ def _why(log: Path) -> str:
 
 def tell_memory() -> None:
     """The pages of this Mac count what its parts take."""
-    tell_held(sum(part.size for part in list(_running.values()) if part.program.poll() is None))
+    tell_held([part.held for part in list(_running.values()) if part.program.poll() is None])

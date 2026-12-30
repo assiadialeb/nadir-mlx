@@ -390,6 +390,8 @@
 
     const actions = {
         select: (button) => select(button.dataset.select, true),
+        // The window that shows the part of each Mac, before any other question.
+        share: (button) => byId(button.dataset.share).showModal(),
         options: (button) => { prepare(button); byId('options-sheet').showModal(); },
         start,
         delete: askDelete,
@@ -411,6 +413,11 @@
     });
 
     document.addEventListener('submit', (event) => {
+        if (event.target.dataset.share) {
+            event.preventDefault();
+            byId(event.target.dataset.share).showModal();
+            return;
+        }
         if (!event.target.dataset.memory || event.submitter?.id === 'options-save') return;
         event.preventDefault();
         askMemory(event.target);
@@ -473,6 +480,8 @@
         const openDetails = [...page.querySelectorAll('[data-details] details[open]')]
             .map((details) => details.closest('[data-details]').dataset.details);
         for (const [name, part] of before) part.replaceChildren(...after.get(name).childNodes);
+        const sheets = (root) => root.querySelector('[data-live-sheets]');
+        sheets(document).replaceChildren(...sheets(fresh).childNodes);
         data = JSON.parse(fresh.getElementById('models-page-data').textContent);
         page.dataset.state = fresh.getElementById('models-page').dataset.state;
         restore(focused, openDetails);

@@ -6,6 +6,7 @@ take as much as their memory allows, and a Mac that is not needed is left out.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import struct
@@ -13,6 +14,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import combinations
 from pathlib import Path
+from typing import Any
 
 _LAYER = re.compile(r"(?:^|\.)layers\.(\d+)\.")
 # Left out by the engine when a model is shared: the accelerator and the image part.
@@ -36,6 +38,18 @@ class Weights:
 class Part:
     mac: Mac
     layers: int
+
+
+def can_be_cut(config: dict[str, Any]) -> bool:
+    """The engine can load some layers only: each architecture of mlx-lm says it, by the layers that it gives."""
+    if not config.get("model_type") or config.get("model_file"):
+        return False
+    # No engine, or an architecture that it does not know. OLMo ends the program when its own package is not there.
+    with contextlib.suppress(Exception, SystemExit):
+        from mlx_lm.utils import _get_classes
+
+        return "pipeline_layers" in _get_classes(config)[0].layers.fget.__code__.co_names
+    return False
 
 
 def read_weights(folder: Path) -> Weights:

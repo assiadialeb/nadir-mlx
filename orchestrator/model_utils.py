@@ -477,7 +477,7 @@ def _mlx_lm_supports_config(config: dict[str, Any]) -> bool:
         return True
     try:
         _get_classes(config)
-    except ValueError:
+    except (ValueError, SystemExit):  # OLMo ends the program when its own package is not there.
         return False
     except Exception:
         return True

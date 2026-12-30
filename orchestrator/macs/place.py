@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field, field_validator
 from orchestrator.downloader import start_model_download
 from orchestrator.gateway_aliases import validate_instance_gateway_aliases
 from orchestrator.gpu_memory import gpu_room_bytes
-from orchestrator.macs import orders
+from orchestrator.macs import links, orders
 from orchestrator.mac_model_fit import MacHardwareProfile, bandwidth_class_from_chip, load_mac_hardware_profile, memory_speed
 from orchestrator.model_registry import apply_registry_server_defaults
 from orchestrator.model_rows import written_so_far
@@ -50,6 +50,8 @@ class Place(BaseModel):
     # For a model that several Macs share: the memory that is free now, and the bytes read from it in one second.
     room: int | None = None
     speed: int | None = None
+    # Its addresses that are on a slow network, and why.
+    slow: dict[str, links.Slow] = {}
     downloads: list[Download] = Field(default=[], max_length=_MOST)
 
 
@@ -72,6 +74,7 @@ def my_place() -> dict[str, Any]:
         # In whole GB: the main Mac writes only what changes.
         free_disk=None if free is None else free // _GB * _GB,
         room=None if room is None else room // _GB * _GB, speed=memory_speed(profile.chip_label),
+        slow=links.my_slow_addresses(),
         downloads=[
             Download(
                 repo_id=download.repo_id, status=download.status, error=download.error_message[:1000],
@@ -88,15 +91,15 @@ def install(wish: Wish) -> None:
     """
     logger.info("The main Mac asks: install %s", validate_hf_repo_id(wish.repo_id))
     given = orders.allowed(wish.config, {})
-    add = partial(_add, mode=wish.mode, given=given)
+    add = partial(add_to_list, mode=wish.mode, given=given)
     if start_model_download(wish.repo_id, when_ready=add).status == "COMPLETED":
         add(get_folder_name(wish.repo_id))
 
 
-def _add(folder: str, mode: LaunchMode | None, given: dict[str, Any]) -> None:
+def add_to_list(folder: str, mode: LaunchMode | None, given: dict[str, Any]) -> InferenceInstance:
     """In the list of this Mac, off: the main Mac sees it, and its options start it."""
-    if InferenceInstance.objects.filter(model_name=folder).exists():
-        return
+    if known := InferenceInstance.objects.filter(model_name=folder).first():
+        return known
     if mode:
         config = validate_and_normalize_server_config(mode, given, folder)
     else:
@@ -107,7 +110,7 @@ def _add(folder: str, mode: LaunchMode | None, given: dict[str, Any]) -> None:
     port = next((port for port in _PORTS if port not in taken and is_port_free(port)), None)
     if port is None:
         raise ValueError("This Mac has no place for one more model.")
-    InferenceInstance.objects.create(
+    return InferenceInstance.objects.create(
         model_name=folder, port=port, launch_mode=mode, status="STOPPED", server_config=config,
         desired_state=InferenceInstance.DESIRED_STATE_STOPPED,
     )

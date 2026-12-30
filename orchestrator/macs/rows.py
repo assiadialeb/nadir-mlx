@@ -6,9 +6,11 @@ import json
 from typing import Any
 
 from orchestrator.gateway_aliases import instance_gateway_aliases
+from orchestrator.gpu_memory import held_for_others
 from orchestrator.lifecycle_selectors import enrich_instance_lifecycle_ui, is_on_demand_lifecycle
 from orchestrator.macs import copies
 from orchestrator.macs.engines import RULES, has_same_files, what_differs
+from orchestrator.macs.offer import tell_shared
 from orchestrator.macs.orders import KEPT
 from orchestrator.model_check import check_summary
 from orchestrator.model_rows import STATES, model_kind
@@ -23,7 +25,7 @@ Row = dict[str, Any]
 def add_macs(lists: dict[str, list[Row]], to_install_on: list[MacLink], *, query: str = "", capability: str = "") -> None:
     """Add the models of the helpers to the lists of the page: available to applications, and off."""
     leaders, others = _models_of_helpers()
-    rows = [{**row, "places": [_here(row), *_copies(row, others)]} for row in [*lists["available"], *lists["off"]]]
+    rows = [_with_places(row, others) for row in [*lists["available"], *lists["off"]]]
     for model in leaders:
         row = _row(model)
         if capability not in ("", row["icon"]) or not has_words(_searched(row), query):
@@ -38,8 +40,29 @@ def add_macs(lists: dict[str, list[Row]], to_install_on: list[MacLink], *, query
     for row in rows:
         row["line"] = _line(row)
         known = [place["mac"] for place in row["places"]]
-        row["to_add"] = [link for link in to_install_on if link not in known]
+        row["to_add"] = [link for link in to_install_on if link not in known and not row.get("pieces")]
         lists["available" if row["line"]["is_available"] else "off"].append(row)
+
+
+def _with_places(row: Row, others: dict[int, list[InferenceInstance]]) -> Row:
+    """A shared model has one place: this Mac starts and stops the parts of the others."""
+    if row["instance"] and row["instance"].shared:
+        tell_shared(row)
+        return {**row, "places": [_here(row)]}
+    return {**row, "places": [_here(row), *_copies(row, others)]}
+
+
+def take_held(lists: dict[str, list[Row]], main: MacLink | None) -> list[Row]:
+    """On a helper: the models that it runs a part of, out of the other lists. The main Mac starts and stops them."""
+    parts = {part["row"]: part for part in held_for_others()}
+    held = []
+    for name in ("available", "off"):
+        for row in [row for row in lists[name] if row["instance"] and row["instance"].pk in parts]:
+            lists[name].remove(row)
+            part = parts[row["instance"].pk]
+            line = {**row["line"], "state": "Runs its part", "dot_class": "dot--ready"}
+            held.append({**row, "line": line, "held": {**part, "gb": round(part["size"] / 1024**3), "main": main}})
+    return held
 
 
 def _models_of_helpers() -> tuple[list[InferenceInstance], dict[int, list[InferenceInstance]]]:

@@ -14,8 +14,9 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from orchestrator.app_settings import network_addresses
 from orchestrator.gateway.route_cache import clear_gateway_route_cache
 from orchestrator.gateway_aliases import instance_gateway_aliases
+from orchestrator.instance_locks import InstanceSlotBusy
 from orchestrator.lifecycle_selectors import is_on_demand_lifecycle
-from orchestrator.macs import copies, links, orders, pairing
+from orchestrator.macs import copies, links, offer, orders, pairing
 from orchestrator.macs.identity import LinkError
 from orchestrator.macs.load import Load, load_of_this_mac
 from orchestrator.macs.rows import managed_rows
@@ -117,6 +118,41 @@ def everywhere_view(request: HttpRequest, row_id: int, order: str) -> HttpRespon
         messages.error(request, reason)
     if not refused:
         messages.success(request, f"{leader.model_name} is {'starting' if order == orders.Order.START else 'off'} on every Mac.")
+    return redirect("servers")
+
+
+@staff_only
+@require_POST
+def share_view(request: HttpRequest) -> HttpResponse:
+    """Share a model that is too large for this Mac, as its window showed it (MLX-295)."""
+    asked, number = request.POST, request.POST.get("instance", "")
+    try:
+        row = offer.share(request.user, {
+            "instance": get_object_or_404(InferenceInstance, pk=int(number)) if number else None,
+            "model": asked.get("model", ""), "mode": asked.get("mode", ""), "settings": asked.get("settings", ""),
+            "layers": _numbers(asked.get("layers", "")), "macs": _numbers(asked.get("macs", "")),
+        })
+    except (ValueError, InstanceSlotBusy) as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(request, f"{row.model_name} is starting on {len(row.shared['parts'])} Macs.")
+    return redirect("servers")
+
+
+def _numbers(text: str) -> list[int]:
+    return [int(number) for number in text.split(",")]
+
+
+@staff_only
+@require_POST
+def stop_sharing_view(request: HttpRequest, row_id: int) -> HttpResponse:
+    row = get_object_or_404(InferenceInstance, pk=row_id)
+    try:
+        offer.stop_sharing(row)
+    except (RuntimeError, ValueError, InstanceSlotBusy) as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(request, f"{row.model_name} is off, and no longer shared.")
     return redirect("servers")
 
 

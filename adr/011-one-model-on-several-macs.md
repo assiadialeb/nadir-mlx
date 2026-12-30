@@ -100,5 +100,5 @@ RDMA goes around this road: nothing could encrypt it. So no cut inside the layer
 
 1. The helper starts and stops its part, with an order of ADR 010, and gives its free memory and its speed. Done in MLX-293.
 2. The two Macs start, stop and start again together. The answers in progress end with an error. Done in MLX-294.
-3. The page: **Share between Macs** on a model that is too large, with the part of each Mac before the start.
+3. The page: **Share between Macs** on a model that is too large, with the part of each Mac before the start. Done in MLX-295.
 4. The files: the helper downloads the model by itself, as for the other models.

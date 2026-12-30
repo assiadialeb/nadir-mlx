@@ -285,11 +285,11 @@ def test_only_the_part_of_each_mac_counts_in_its_memory(big, monkeypatch):
     monkeypatch.setattr(gpu_memory, "gpu_limit_bytes", lambda: 100)
     big.row.status = "RUNNING"
     big.row.save()
-    gpu_memory.tell_held(15)
+    gpu_memory.tell_held([{"size": 15}])
     assert memory_pressure.part_here(big.row) == 4 / 7
     assert (gpu_memory.running_bytes([big.row]), gpu_memory.gpu_room_bytes()) == (55, 45)
     big.row.shared = {}
-    gpu_memory.tell_held(0)
+    gpu_memory.tell_held([])
     assert gpu_memory.running_bytes([big.row]) == 70
 
 

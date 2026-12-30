@@ -64,6 +64,12 @@
                 <div class="card">{% for row in off %}{% if row.mac %}{% include 'orchestrator/partials/mac_model_row.html' %}{% else %}{% include 'orchestrator/partials/model_row.html' %}{% endif %}{% endfor %}</div>
             </section>
             {% endif %}
+            {% if held %}
+            <section aria-label="Shared with other Macs">
+                <h2 class="group-title">Shared with other Macs</h2>
+                <div class="card">{% for row in held %}{% include 'orchestrator/partials/model_row.html' %}{% endfor %}</div>
+            </section>
+            {% endif %}
             {% if unsupported %}
             <section aria-label="Cannot run">
                 <h2 class="group-title">Cannot run on this version</h2>
@@ -97,6 +103,8 @@
     </aside>
     {% endif %}
 </div>
+
+<div data-live-sheets>{% for row in rows %}{% if row.offer.state == 'share' %}{% include 'orchestrator/partials/share_sheet.html' with offer=row.offer here=row.offer_here %}{% elif row.pieces and user.is_staff %}{% include 'orchestrator/partials/stop_sharing_sheet.html' %}{% endif %}{% endfor %}</div>
 
 {% include 'orchestrator/partials/model_options.html' %}
 {% include 'orchestrator/partials/specialized_models.html' %}

@@ -1,0 +1,3 @@
+<div class="flex gap-0.5 h-3 rounded-full overflow-hidden bg-slate-200" aria-hidden="true">
+    {% for piece in pieces %}<span class="{{ piece.color_class }}" style="width: {{ piece.percent|stringformat:'.1f' }}%"></span>{% endfor %}
+</div>
