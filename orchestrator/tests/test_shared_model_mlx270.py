@@ -132,10 +132,16 @@ async def _helper(macs, ends, engine_port, leaving=None):
     return gate, exit_
 
 
+_ROADS = set()  # asyncio does not keep its tasks: Python could remove a road in the middle of a test.
+
+
 def _road(macs, ends, gate, one, way=tunnel.ARRIVES, me="studio"):
     """The studio carries what ``one`` gives."""
     other = tunnel.to_helper("127.0.0.1", tunnel.port_of(gate), macs(me, "book", is_server=False), way)
-    return asyncio.create_task(tunnel.carry(one, other, lambda: ends.append(me)))
+    road = asyncio.create_task(tunnel.carry(one, other, lambda: ends.append(me)))
+    _ROADS.add(road)
+    road.add_done_callback(_ROADS.discard)
+    return road
 
 
 async def _until(ready):
