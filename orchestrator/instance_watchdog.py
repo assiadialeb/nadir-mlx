@@ -16,7 +16,7 @@ from django.utils.dateparse import parse_datetime
 from orchestrator.instance_health import refresh_all_instance_health, should_skip_watchdog
 from orchestrator.instance_locks import InstanceSlotBusy
 from orchestrator.lifecycle_selectors import is_manual_lifecycle
-from orchestrator.macs.shared import macs_away
+from orchestrator.macs.shared import waits
 from orchestrator.model_utils import resolve_log_file_path
 from orchestrator.models import InferenceInstance
 from orchestrator.models_folder import unavailable_reason
@@ -116,7 +116,7 @@ def _is_auto_restart_candidate(instance: InferenceInstance) -> bool:
 
 def _wait_for_its_macs(instance: InferenceInstance) -> bool:
     """True while a Mac that shares this model is away: a start would fail and count as an attempt."""
-    away = [] if is_manual_lifecycle(instance.server_config) else macs_away(instance)
+    away = [] if is_manual_lifecycle(instance.server_config) else [wait.mac for wait in waits(instance)]
     if away and _ops_config(instance).get("waits_for") != away:
         names = " and ".join(away)
         note_in_log(resolve_log_file_path(instance.model_name, instance.port), f"It waits for {names}, then starts again.")

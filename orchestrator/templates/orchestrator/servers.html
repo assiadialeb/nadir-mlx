@@ -64,10 +64,10 @@
                 <div class="card">{% for row in off %}{% if row.mac %}{% include 'orchestrator/partials/mac_model_row.html' %}{% else %}{% include 'orchestrator/partials/model_row.html' %}{% endif %}{% endfor %}</div>
             </section>
             {% endif %}
-            {% if held %}
+            {% if held or partial %}
             <section aria-label="Shared with other Macs">
                 <h2 class="group-title">Shared with other Macs</h2>
-                <div class="card">{% for row in held %}{% include 'orchestrator/partials/model_row.html' %}{% endfor %}</div>
+                <div class="card">{% for row in held %}{% include 'orchestrator/partials/model_row.html' %}{% endfor %}{% for model in partial %}{% include 'orchestrator/partials/partial_model.html' %}{% endfor %}</div>
             </section>
             {% endif %}
             {% if unsupported %}

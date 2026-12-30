@@ -81,6 +81,7 @@ urlpatterns = [
     path('settings/backups/state/', backup_views.state_view, name='settings_backups_state'),
     path('macs/', macs_views.fleet_view, name='macs'),
     path('macs/share/', macs_views.share_view, name='macs_share'),
+    path('macs/share/<int:row_id>/files/', macs_views.download_part_view, name='macs_download_part'),
     path('macs/share/<int:row_id>/end/', macs_views.stop_sharing_view, name='macs_stop_sharing'),
     path('macs/<int:link_id>/aside/', macs_views.aside_view, name='macs_aside'),
     path('settings/macs/', macs_views.macs_view, name='settings_macs'),

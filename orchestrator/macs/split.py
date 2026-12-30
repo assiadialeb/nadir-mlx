@@ -10,12 +10,15 @@ import contextlib
 import json
 import re
 import struct
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 from itertools import combinations
 from pathlib import Path
 from typing import Any
 
+# No path, and none of the signs that Hugging Face reads as a pattern.
+_FILE = re.compile(r"[\w-][\w.-]*\.safetensors")
 _LAYER = re.compile(r"(?:^|\.)layers\.(\d+)\.")
 # Left out by the engine when a model is shared: the accelerator and the image part.
 _NOT_LOADED = re.compile(r"(?:^|\.)(?:mtp|vision_tower|visual|vision_model|audio_tower)\.")
@@ -53,18 +56,58 @@ def can_be_cut(config: dict[str, Any]) -> bool:
 
 
 def read_weights(folder: Path) -> Weights:
-    """The size of each layer, from the first lines of the files: no weight is loaded."""
+    """The size of each layer, from the first lines of the files: no weight is loaded. A layer whose file is absent has 0."""
     layers: dict[int, int] = {}
     shared = 0
-    for file in folder.glob("*.safetensors"):
-        for name, size in _tensors(file):
-            if _NOT_LOADED.search(name):
-                continue
-            if found := _LAYER.search(name):
-                layers[int(found[1])] = layers.get(int(found[1]), 0) + size
-            else:
-                shared += size
+    for name, size in [*((name, 0) for name in _index(folder)), *_sizes(folder)]:
+        if _NOT_LOADED.search(name):
+            continue
+        if found := _LAYER.search(name):
+            layers[int(found[1])] = layers.get(int(found[1]), 0) + size
+        else:
+            shared += size
     return Weights(tuple(size for _, size in sorted(layers.items())), shared)
+
+
+def says_where_layers_are(folder: Path) -> bool:
+    """The engine needs it to load a part."""
+    return bool(_index(folder))
+
+
+def files_of_part(folder: Path, parts: Sequence[int], rank: int) -> set[str]:
+    """The files that hold the layers of this Mac, and what every Mac keeps.
+
+    Raises:
+        ValueError: the model does not say which file holds what.
+    """
+    end = sum(parts[rank:])
+    mine = range(end - parts[rank], end)
+    files = {
+        file for name, file in _index(folder).items()
+        if not _NOT_LOADED.search(name) and (not (found := _LAYER.search(name)) or int(found[1]) in mine)
+    }
+    if not files or not all(_FILE.fullmatch(file) for file in files):
+        raise ValueError("This model does not say which file holds each layer.")
+    return files
+
+
+def _index(folder: Path) -> dict[str, str]:
+    """The file of each weight."""
+    file = folder / "model.safetensors.index.json"
+    try:
+        return _read_index(file, file.stat().st_mtime_ns)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {}
+
+
+@lru_cache(maxsize=16)
+def _read_index(file: Path, _changed: int) -> dict[str, str]:
+    return {str(name): str(there) for name, there in json.loads(file.read_text(encoding="utf-8"))["weight_map"].items()}
+
+
+def _sizes(folder: Path) -> Iterator[tuple[str, int]]:
+    for file in folder.glob("*.safetensors"):
+        yield from _tensors(file)
 
 
 def _tensors(file: Path) -> list[tuple[str, int]]:

@@ -80,7 +80,7 @@ def _held_file() -> Path:
 
 
 def tell_held(parts: list[dict[str, Any]]) -> None:
-    """``parts``: the ``row`` and the ``model`` of each one, its ``layers``, ``of`` how many, and its ``size``."""
+    """``parts``: the ``model`` of each one, its ``layers``, ``of`` how many, and its ``size``."""
     if parts != held_for_others():
         _held_file().parent.mkdir(parents=True, exist_ok=True)
         _held_file().write_text(json.dumps(parts), encoding="utf-8")

@@ -23,6 +23,7 @@ from orchestrator.gateway.selectors import _gateway_target_from_instance
 from orchestrator.gateway.upstream_concurrency import global_max_concurrent_upstream, resolve_max_concurrent_upstream
 from orchestrator.gateway_aliases import instance_gateway_aliases, validate_gateway_alias_format
 from orchestrator.macs import copies
+from orchestrator.macs.split import files_of_part
 from orchestrator.model_check import capabilities, check_of, read_checks
 from orchestrator.model_utils import instance_reads_images, resolve_model_dir
 from orchestrator.models import GroupModel, InferenceInstance, MacLink
@@ -47,6 +48,7 @@ _IDENTITY = {"files", "kind", "conversation template"}
 RULES = ("protection", "specialized")
 _READ_WHOLE = ("config.json", "generation_config.json", "tokenizer.json", "tokenizer_config.json", "model_index.json")
 _TEMPLATES = ("chat_template.jinja", "chat_template.json")
+_INDEX = "model.safetensors.index.json"
 _WEIGHTS = (".safetensors", ".npz")
 _LONGEST_HEADER = 100 * 1024 * 1024
 
@@ -155,6 +157,17 @@ def fingerprints(row: InferenceInstance) -> tuple[str, str]:
     if not any(name.endswith(_WEIGHTS) for name, *_ in files):
         return "", ""
     return _print_of(str(folder), tuple(files)), _print_of(str(folder), tuple(templates))
+
+
+def part_fingerprint(folder_name: str, parts: list[int], rank: int) -> str:
+    """The fingerprint of the files that a part needs. Empty: this Mac does not have them all."""
+    try:
+        folder = resolve_model_dir(folder_name)
+        small = [name for name in (*_READ_WHOLE, *_TEMPLATES, _INDEX) if (folder / name).is_file()]
+        files = tuple(_stat(folder, folder / name) for name in [*small, *sorted(files_of_part(folder, parts, rank))])
+        return _print_of(str(folder), files)
+    except (OSError, ValueError):
+        return ""
 
 
 def _stat(folder: Path, path: Path) -> tuple[str, int, int]:

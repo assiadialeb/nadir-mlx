@@ -9,10 +9,15 @@
     <p>{{ offer.names }} can run it together, when their other models are off.</p>
     {% else %}
     <p>{{ offer.names }} can run it together. Sharing makes it run, not run faster.</p>
-    {% if offer.state == 'add' %}
-    <p>{{ offer.missing.name }} does not have the files yet{% if row.model %}: {{ row.model.disk_size_label }} to download{% if offer.free_disk %}, {{ offer.free_disk }} GB free{% endif %}{% endif %}.</p>
-    <a href="{% url 'models' %}?tab=hub&amp;mac={{ offer.missing.pk }}&amp;q={{ row.name|urlencode }}" class="btn btn--main w-full">Add to {{ offer.missing.name }}…</a>
+    {% if offer.state == 'update' %}
+    <p>{{ offer.missing.name }} needs the same version of Nadir as this Mac first.</p>
+    {% elif offer.state == 'disk' %}
+    <p>{{ offer.missing.name }} has no place for its part: {{ offer.missing.download_gb }} GB to download, {{ offer.missing.free_disk }} GB free on its disk.</p>
+    {% elif offer.state == 'add' %}
+    <p>{{ offer.missing.name }} does not have the files yet{% if row.model %}: {{ row.model.disk_size_label }} to download{% if offer.missing.free_disk %}, {{ offer.missing.free_disk }} GB free{% endif %}{% endif %}.</p>
+    <a href="{% url 'models' %}?tab=hub&amp;mac={{ offer.missing.link.pk }}&amp;q={{ row.name|urlencode }}" class="btn btn--main w-full">Add to {{ offer.missing.name }}…</a>
     {% else %}
+    {% for piece in offer.downloads %}<p>{{ piece.name }} downloads its part first: {{ piece.download_gb }} GB.</p>{% endfor %}
     <button type="button" class="btn btn--main w-full" data-share="share-{{ row.key }}">{% include 'orchestrator/partials/icon.html' with name='macs' size=14 %}<span>Share Between Macs…</span></button>
     {% endif %}
     {% endif %}

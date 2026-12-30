@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 
 from mlx_orchestrator.version import nadir_version
 from orchestrator import gpu_memory, secret_store, server_manager
-from orchestrator.macs import engines, links, load, orders, part, parts, place, server, split
+from orchestrator.macs import engines, files, links, load, orders, part, parts, place, server, split
 from orchestrator.macs.identity import LinkError, own_certificate
 from orchestrator.mac_model_fit import memory_speed
 from orchestrator.models import InferenceInstance, MacLink
@@ -46,6 +46,8 @@ def shared(settings, tmp_path, monkeypatch):
     settings.MODELS_DIR, settings.LOGS_DIR = str(tmp_path / "models"), str(tmp_path / "logs")
     folder = tmp_path / "models" / "big"
     folder.mkdir(parents=True)
+    names = {f"model.layers.{n}.w": "model.safetensors" for n in range(4)}
+    (folder / "model.safetensors.index.json").write_text(json.dumps({"weight_map": names}))
     header = {f"model.layers.{n}.w": {"dtype": "U8", "shape": [10], "data_offsets": [10 * n, 10 * n + 10]} for n in range(4)}
     text = json.dumps(header).encode()
     (folder / "model.safetensors").write_bytes(struct.pack("<Q", len(text)) + text + bytes(40))
@@ -61,16 +63,15 @@ def shared(settings, tmp_path, monkeypatch):
 
 
 def wish(row, **changes):
-    files, template = engines.fingerprints(row)
     return {
-        "parts": [3, 1], "rank": 1, "files": files, "template": template, "version": nadir_version(),
+        "model": row.model_name, "parts": [3, 1], "rank": 1, "files": engines.part_fingerprint(row.model_name, [3, 1], 1),
+        "version": nadir_version(),
         "config": parts.settings_for_all({"model_id": "big", "advanced": {"prefill_step_size": 512}}), **changes,
     }
 
 
 def job_of(row):
-    log = parts.resolve_log_file_path(f"{row.model_name}-part", row.port)
-    return part.Job.model_validate_json(log.read_text())
+    return part.Job.model_validate_json(parts.log_of(row.model_name).read_text())
 
 
 @pytest.mark.ac("MLX-293:AC1")
@@ -87,26 +88,26 @@ def test_the_helper_tells_its_free_memory_and_its_speed(helper, monkeypatch):
 @pytest.mark.ac("MLX-293:AC2")
 def test_the_main_mac_starts_and_stops_a_part(helper, shared):
     row = shared.row
-    answer = helper.post(f"/models/{row.pk}/part", json=wish(row))
+    answer = helper.post("/parts", json=wish(row))
     assert answer.json() == {"done": True, "port": 4321}
-    program = parts._running[row.pk].program
+    program = parts._running["big"].program
     assert (gpu_memory.held_for_others(), gpu_memory.gpu_room_bytes(), load.my_load()["used"] >= 10) == (
-        [{"row": row.pk, "model": "big", "layers": 1, "of": 4, "size": 10}], 90, True)
+        [{"model": "big", "layers": 1, "of": 4, "size": 10}], 90, True)
     job = job_of(row)
     assert (job.rank, job.macs, job.main, job.helpers) == (1, 2, "main", [])
     line = " ".join(job.command)
     assert line.endswith("--pipeline --parts 3,1") and "--host 127.0.0.1" in line and "--prefill-step-size 512" in line
 
-    assert helper.post(f"/models/{row.pk}/part/stop").json() == {"done": True, "problem": ""}
+    assert helper.post("/parts/stop", json={"model": "big"}).json() == {"done": True, "problem": ""}
     assert program.poll() is not None and gpu_memory.held_for_others() == []
-    assert helper.post(f"/models/{row.pk}/part/stop").status_code == 200  # Already over: nothing to do.
+    assert helper.post("/parts/stop", json={"model": "big"}).status_code == 200  # Already over: nothing to do.
 
 
 @pytest.mark.ac("MLX-293:AC2")
 def test_a_new_start_replaces_the_former_part(helper, shared):
-    address = f"/models/{shared.row.pk}/part"
+    address = "/parts"
     helper.post(address, json=wish(shared.row))
-    former = parts._running[shared.row.pk].program
+    former = parts._running["big"].program
     assert helper.post(address, json=wish(shared.row, parts=[2, 2])).status_code == 200
     assert former.poll() is not None and gpu_memory.held_for_others()[0]["size"] == 20
 
@@ -114,8 +115,8 @@ def test_a_new_start_replaces_the_former_part(helper, shared):
 @pytest.mark.ac("MLX-293:AC2")
 def test_nothing_starts_without_the_permission(helper, shared):
     MacLink.objects.update(may_manage=False)
-    for address in ("part", "part/stop"):
-        assert helper.post(f"/models/{shared.row.pk}/{address}", json=wish(shared.row)).status_code == 403
+    for address in ("/parts", "/parts/stop", "/parts/files"):
+        assert helper.post(address, json=wish(shared.row)).status_code == 403
     assert not parts._running
 
 
@@ -125,7 +126,7 @@ def test_nothing_starts_without_the_permission(helper, shared):
     ({"advanced": {"adapter_path": "/etc"}}, "adapter_path"), ({"advanced": {"draft_model": "org/model"}}, "draft_model"),
 ])
 def test_the_order_opens_nothing_on_the_helper(helper, shared, setting, said):
-    answer = helper.post(f"/models/{shared.row.pk}/part", json=wish(shared.row, config=setting))
+    answer = helper.post("/parts", json=wish(shared.row, config=setting))
     assert answer.status_code == 409 and said in answer.json()["detail"]
     assert not parts._running
 
@@ -134,7 +135,7 @@ def test_the_order_opens_nothing_on_the_helper(helper, shared, setting, said):
 def test_a_model_with_its_own_code_is_refused_even_if_the_helper_allowed_it(helper, shared):
     InferenceInstance.objects.update(server_config={"trust_remote_code": True})
     (shared.folder / "config.json").write_text('{"model_type": "qwen3", "model_file": "code.py"}')
-    answer = helper.post(f"/models/{shared.row.pk}/part", json=wish(shared.row))
+    answer = helper.post("/parts", json=wish(shared.row))
     assert (answer.status_code, answer.json()["detail"]) == (409, "A model that needs its own Python code cannot be shared.")
     command, _env = server_manager.part_command("big", 11400, {"trust_remote_code": True, "host": "0.0.0.0"}, [3, 1])
     assert "--trust-remote-code" not in command and "0.0.0.0" not in command
@@ -142,29 +143,29 @@ def test_a_model_with_its_own_code_is_refused_even_if_the_helper_allowed_it(help
 
 @pytest.mark.ac("MLX-293:AC6")
 @pytest.mark.parametrize(("change", "said"), [
-    ({"files": "other"}, "the same files"), ({"template": "other"}, "the same files"), ({"files": ""}, "the same files"),
-    ({"version": "0.0.1"}, "the same version of Nadir"), ({"parts": [3, 2]}, "has 4 layers"),
+    ({"files": "other"}, "the same files"), ({"files": ""}, "the same files"),
+    ({"version": "0.0.1"}, "the same version of Nadir"), ({"parts": [3, 2]}, "has 4 layers"), ({"model": "small"}, "the same files"),
 ])
 def test_two_macs_that_differ_do_not_share(helper, shared, change, said):
-    answer = helper.post(f"/models/{shared.row.pk}/part", json=wish(shared.row, **change))
+    answer = helper.post("/parts", json=wish(shared.row, **change))
     assert answer.status_code == 409 and said in answer.json()["detail"]
     assert not parts._running
 
 
 def test_a_part_that_is_too_large_is_refused(helper, shared, monkeypatch):
     monkeypatch.setattr(parts, "gpu_room_bytes", lambda: 9)
-    answer = helper.post(f"/models/{shared.row.pk}/part", json=wish(shared.row))
+    answer = helper.post("/parts", json=wish(shared.row))
     assert answer.status_code == 409 and "Its part needs" in answer.json()["detail"]
 
 
 @pytest.mark.parametrize("change", [{"rank": 2}, {"rank": 0}, {"parts": [4]}, {"parts": [4, 0]}])
 def test_a_part_that_does_not_exist_is_refused(helper, shared, change):
-    assert helper.post(f"/models/{shared.row.pk}/part", json=wish(shared.row, **change)).status_code == 422
+    assert helper.post("/parts", json=wish(shared.row, **change)).status_code == 422
 
 
 def test_a_program_that_does_not_start_is_said(helper, shared, monkeypatch):
     monkeypatch.setattr(sys.modules[__name__], "PROGRAM", "raise SystemExit")
-    answer = helper.post(f"/models/{shared.row.pk}/part", json=wish(shared.row))
+    answer = helper.post("/parts", json=wish(shared.row))
     assert answer.status_code == 409 and "did not start" in answer.json()["detail"]
     assert not parts._running
 
@@ -172,8 +173,8 @@ def test_a_program_that_does_not_start_is_said(helper, shared, monkeypatch):
 def test_a_program_that_does_not_stop_is_killed(helper, shared, monkeypatch):
     monkeypatch.setattr(sys.modules[__name__], "PROGRAM", PROGRAM + "; import time; time.sleep(60)")
     monkeypatch.setattr(parts, "_SECONDS_TO_STOP", 0.1)
-    helper.post(f"/models/{shared.row.pk}/part", json=wish(shared.row))
-    program = parts._running[shared.row.pk].program
+    helper.post("/parts", json=wish(shared.row))
+    program = parts._running["big"].program
     parts.stop_all()
     assert program.returncode == -9
 
@@ -185,7 +186,7 @@ def test_the_first_layers_are_for_the_last_mac():
 
 def test_a_part_without_a_link_is_refused(shared):
     with pytest.raises(ValueError, match="link has ended"):
-        orders.run_part(shared.row.pk, parts.Part(**wish(shared.row)))
+        orders.run_part(parts.Part(**wish(shared.row)))
 
 
 def test_the_macs_use_the_same_settings(monkeypatch):
@@ -205,10 +206,9 @@ def test_the_macs_use_the_same_settings(monkeypatch):
 
 @pytest.fixture()
 def there(monkeypatch):
-    """A model of a helper, that gives ``there.answer``."""
+    """A helper, that gives ``there.answer``."""
     mac = MacLink.objects.create(role=MacLink.HELPER, name="Laptop", address="a", port=1, certificate="x", may_manage=True)
-    row = InferenceInstance.anywhere.create(mac=mac, model_name="big", port=0, elsewhere={"id": 7})
-    there = SimpleNamespace(row=row, answer=httpx.Response(200, json={"done": True, "port": 4321}), asked=[])
+    there = SimpleNamespace(mac=mac, answer=httpx.Response(200, json={"done": True, "port": 4321}), asked=[])
 
     def reply(request):
         there.asked.append((request.url.path, json.loads(request.content) if request.content else None))
@@ -220,16 +220,19 @@ def there(monkeypatch):
 
 @pytest.mark.ac("MLX-293:AC2")
 def test_the_main_mac_asks(there):
-    asked = parts.Part(parts=[3, 1], rank=1, files="f", template="t", version="1", config={})
-    assert orders.ask_part(there.row, asked) == 4321
-    orders.ask_end_of_part(there.row)
-    assert there.asked == [("/models/7/part", asked.model_dump()), ("/models/7/part/stop", None)]
+    asked = parts.Part(parts=[3, 1], rank=1, model="big", files="f", version="1", config={})
+    assert orders.ask_part(there.mac, asked) == 4321
+    orders.ask_end_of_part(there.mac, "big")
+    wanted = files.Wanted(parts=[3, 1], rank=1, repo_id="org/big")
+    orders.ask_files(there.mac, wanted)
+    assert there.asked == [("/parts", asked.model_dump()), ("/parts/stop", {"model": "big"}),
+                           ("/parts/files", wanted.model_dump())]
     there.answer = httpx.Response(200, json={"port": 0})
     with pytest.raises(LinkError, match="cannot be read"):
-        orders.ask_part(there.row, asked)
+        orders.ask_part(there.mac, asked)
     there.answer = httpx.Response(409, json={"detail": "No."})
     with pytest.raises(orders.Refused, match="Laptop: No."):
-        orders.ask_part(there.row, asked)
+        orders.ask_part(there.mac, asked)
 
 
 # --- The program of a part ---

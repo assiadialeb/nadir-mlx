@@ -8,15 +8,20 @@ from __future__ import annotations
 
 import contextlib
 import subprocess
+from dataclasses import dataclass
+from math import ceil
 from typing import IO
 
 from mlx_orchestrator.paths import python_executable
 from mlx_orchestrator.version import nadir_version
 from orchestrator.macs import orders
-from orchestrator.macs.engines import fingerprints
+from orchestrator.macs.engines import has_same_files, part_fingerprint
+from orchestrator.macs.files import Wanted, missing_bytes, origin_of
 from orchestrator.macs.identity import LinkError
 from orchestrator.macs.part import Helper, Job
 from orchestrator.macs.parts import Part, settings_for_all
+from orchestrator.macs.place import Download, Place
+from orchestrator.model_utils import get_folder_name
 from orchestrator.models import InferenceInstance, MacLink
 from orchestrator.server_manager import part_command
 
@@ -31,12 +36,12 @@ def launch(row: InferenceInstance, log: IO[str]) -> subprocess.Popen[str]:
         raise ValueError("Only a model in Text mode can be shared between Macs.")
     layers, config = row.shared["parts"], settings_for_all(row.server_config or {})
     command, env = part_command(row.model_name, row.port, config, layers)
-    files, template = fingerprints(row)
     helpers = []
-    for rank, there in enumerate(_elsewhere(row), 1):
-        port = orders.ask_part(there, Part(
-            parts=layers, rank=rank, files=files, template=template, version=nadir_version(), config=config))
-        helpers.append(Helper(host=there.mac.address, port=port, certificate=there.mac.certificate))
+    for rank, mac in enumerate(_helpers(row), 1):
+        port = orders.ask_part(mac, Part(
+            model=row.model_name, parts=layers, rank=rank, files=part_fingerprint(row.model_name, layers, rank),
+            version=nadir_version(), config=config))
+        helpers.append(Helper(host=mac.address, port=port, certificate=mac.certificate))
     job = Job(command=command, log=log.name, rank=0, macs=len(layers), helpers=helpers)
     program = subprocess.Popen(
         # Nadir knows the process of a model by its port.
@@ -51,33 +56,80 @@ def launch(row: InferenceInstance, log: IO[str]) -> subprocess.Popen[str]:
 def end_after(row: InferenceInstance, error: Exception) -> str:
     """After a failed start: free the memory of the other Macs. Says which one failed and why, if it was not this one."""
     reasons = [str(error)] if isinstance(error, (LinkError, ValueError)) else []
-    for there in _on_macs(row).values():
+    for mac in _known(row).values():
         try:
-            if problem := orders.ask_end_of_part(there):
-                reasons.append(f"{there.mac.name}: {problem}")
+            if problem := orders.ask_end_of_part(mac, row.model_name):
+                reasons.append(f"{mac.name}: {problem}")
         except LinkError as silence:
             reasons.append(str(silence))
     return next(iter(reasons), "")
 
 
-def macs_away(row: InferenceInstance) -> list[str]:
-    """Those that this model waits for."""
-    numbers = row.shared.get("macs", [])
-    links = {link.pk: link for link in MacLink.objects.filter(pk__in=numbers)}
-    return [
-        links[number].name if number in links else "a Mac that is no longer linked"
-        for number in numbers if not (number in links and links[number].is_here and links[number].may_manage)
-    ]
+@dataclass(frozen=True)
+class Wait:
+    """A Mac that a shared model waits for. ``why``: ``gone``, ``away``, ``downloading``, or ``files``, to download again."""
+
+    mac: str
+    why: str
+    rank: int
+    error: str = ""
+    size: int = 0  # Bytes to download.
+
+    @property
+    def gb(self) -> int:
+        return ceil(self.size / 1000**3)
 
 
-def _elsewhere(row: InferenceInstance) -> list[InferenceInstance]:
-    """The same model on the other Macs, in the order of their parts."""
-    found = _on_macs(row)
-    if len(found) != len(row.shared["macs"]):
-        raise ValueError("One of the Macs that share this model is no longer linked, or no longer has it.")
-    return [found[number] for number in row.shared["macs"]]
+def waits(row: InferenceInstance) -> list[Wait]:
+    known = _known(row)
+    found = (_wait(row, rank, known.get(number)) for rank, number in enumerate(row.shared.get("macs", []), 1))
+    return [wait for wait in found if wait]
 
 
-def _on_macs(row: InferenceInstance) -> dict[int, InferenceInstance]:
-    rows = InferenceInstance.anywhere.select_related("mac").filter(model_name=row.model_name, mac__in=row.shared["macs"])
-    return {there.mac_id: there for there in rows}
+def _wait(row: InferenceInstance, rank: int, mac: MacLink | None) -> Wait | None:
+    if mac is None:
+        return Wait("a Mac that is no longer linked", "gone", rank)
+    if not (mac.is_here and mac.may_manage):
+        return Wait(mac.name, "away", rank)
+    size = to_download(row.model_name, row.shared["parts"], rank, mac)
+    if not size:
+        return None
+    for download in Place.model_validate(mac.place).downloads:
+        if get_folder_name(download.repo_id) == row.model_name:
+            is_working = download.status == "DOWNLOADING"
+            return Wait(mac.name, "downloading" if is_working else "files", rank, download.error, size)
+    return Wait(mac.name, "files", rank, size=size)
+
+
+def to_download(model: str, layers: list[int], rank: int, mac: MacLink) -> int:
+    """The bytes that this Mac still needs for this part."""
+    whole = InferenceInstance.anywhere.filter(mac=mac, model_name=model).first()
+    if whole and has_same_files(model, whole):
+        return 0
+    return missing_bytes(model, layers, rank, Place.model_validate(mac.place).kept.get(model))
+
+
+def ask_files(model: str, layers: list[int], rank: int, mac: MacLink) -> None:
+    """
+    Raises:
+        LinkError, ValueError: refused, with the reason for the user.
+    """
+    if (origin := origin_of(model)) is None:
+        raise ValueError(f"Nadir does not know where {model} comes from. Install it on {mac.name} from Discover.")
+    orders.ask_files(mac, Wanted(parts=layers, rank=rank, repo_id=origin[0], revision=origin[1]))
+    # Until this Mac says it, two seconds later.
+    others = [download for download in mac.place.get("downloads", []) if download["repo_id"] != origin[0]]
+    mac.place["downloads"] = [Download(repo_id=origin[0], status="DOWNLOADING").model_dump(), *others]
+    MacLink.objects.filter(pk=mac.pk).update(place=mac.place)
+
+
+def _helpers(row: InferenceInstance) -> list[MacLink]:
+    """In the order of their parts."""
+    known = _known(row)
+    if len(known) != len(row.shared["macs"]):
+        raise ValueError("One of the Macs that share this model is no longer linked.")
+    return [known[number] for number in row.shared["macs"]]
+
+
+def _known(row: InferenceInstance) -> dict[int, MacLink]:
+    return MacLink.objects.in_bulk(row.shared.get("macs", []))

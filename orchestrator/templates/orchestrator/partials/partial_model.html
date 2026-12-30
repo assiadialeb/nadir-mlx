@@ -1,0 +1,8 @@
+<div class="setting">
+    <div class="flex-1 min-w-0">
+        <span class="font-semibold break-all">{{ model.name }}</span>
+        <span class="setting-help">Files of {{ model.layers }} of {{ model.of }} layers · {{ model.gb }} GB on the disk. The main Mac starts and stops it.</span>
+    </div>
+    <span class="flex items-center gap-2 text-xs text-slate-600 whitespace-nowrap"><span class="dot {% if model.is_on %}dot--ready{% else %}dot--stopped{% endif %}"></span>{% if model.is_on %}Runs its part{% else %}Off{% endif %}</span>
+    {% if not model.is_on %}<button type="button" class="btn" data-delete data-model="{{ model.name }}" data-size="{{ model.gb }} GB">Delete…</button>{% endif %}
+</div>

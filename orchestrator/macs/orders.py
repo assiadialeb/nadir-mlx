@@ -20,7 +20,7 @@ from orchestrator.gateway_aliases import validate_instance_gateway_aliases
 from orchestrator.instance_background import restart_instance_in_background
 from orchestrator.instance_changes import change_lifecycle, change_options, change_when_not_in_use, edit_specialized
 from orchestrator.lifecycle_selectors import LIFECYCLE_MODE_MANUAL, is_on_demand_lifecycle
-from orchestrator.macs import copies, links, parts
+from orchestrator.macs import copies, files, links, parts
 from orchestrator.macs.identity import LinkError
 from orchestrator.model_check import ask_check
 from orchestrator.model_lifecycle import delete_installed_model
@@ -102,14 +102,14 @@ def change(number: int, settings: Settings) -> None:
     change_options(row, port=None, launch_mode=settings.mode, server_config=config, restart=settings.restart)
 
 
-def run_part(number: int, asked: parts.Part) -> dict[str, Any]:
+def run_part(asked: parts.Part) -> dict[str, Any]:
     """Its part of a model that several Macs share. Same errors as ``obey``."""
-    row, link = _row(number), links.main_link()
-    logger.info("The main Mac asks: part %s of %s", asked.rank, row.model_name)
+    link = links.main_link()
+    logger.info("The main Mac asks: part %s of %s", asked.rank, asked.model)
     if link is None:
         raise ValueError("This link has ended.")
-    config = validate_and_normalize_server_config("TEXT", allowed(asked.config, {}), row.model_name)
-    return {"port": parts.start(row, asked, config, link.certificate)}
+    config = validate_and_normalize_server_config("TEXT", allowed(asked.config, {}), asked.model)
+    return {"port": parts.start(asked, config, link.certificate)}
 
 
 def specialize(number: int, asked: Specialized) -> None:
@@ -243,17 +243,22 @@ def tell(copy: InferenceInstance, leader: InferenceInstance) -> copies.Told | No
     return told
 
 
-def ask_part(row: InferenceInstance, part: parts.Part) -> int:
-    """The port where its Mac waits for the roads of this one. Same errors as ``ask``."""
-    port = _post_to_model(row, "part", part.model_dump()).get("port")
+def ask_files(mac: MacLink, wanted: files.Wanted) -> None:
+    """It downloads what its part needs. Same errors as ``ask``."""
+    _post(mac, "/parts/files", wanted.model_dump())
+
+
+def ask_part(mac: MacLink, part: parts.Part) -> int:
+    """The port where this Mac waits for the roads of the main one. Same errors as ``ask``."""
+    port = _post(mac, "/parts", part.model_dump()).get("port")
     if not isinstance(port, int) or not 0 < port < 65536:
-        raise LinkError(f"{row.mac.name}: its answer cannot be read.")
+        raise LinkError(f"{mac.name}: its answer cannot be read.")
     return port
 
 
-def ask_end_of_part(row: InferenceInstance) -> str:
+def ask_end_of_part(mac: MacLink, model: str) -> str:
     """Why its engine had already stopped, if it did. Same errors as ``ask``."""
-    problem = _post_to_model(row, "part/stop").get("problem")
+    problem = _post(mac, "/parts/stop", {"model": model}).get("problem")
     return problem[:300] if isinstance(problem, str) else ""
 
 
