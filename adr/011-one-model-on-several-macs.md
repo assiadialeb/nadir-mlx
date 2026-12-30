@@ -1,7 +1,7 @@
 # ADR 011 — One model on several Macs
 
 **Date:** 2026-12-30  
-**Status:** Proposed (MLX-270). To accept after the trial on two real Macs.
+**Status:** Proposed (MLX-270). Tried on two real Macs; waits for the decision.
 
 ## Context
 
@@ -12,7 +12,7 @@ A model can be cut in two ways:
 - **By layers**: each Mac keeps some layers, and the Macs work one after the other for each token. The memory adds up. One request is not faster.
 - **Inside each layer**: all the Macs work together. It can be faster, but needs equal parts and a very fast link (RDMA over Thunderbolt 5).
 
-### Trial, 2026-12-30
+### Trial on one Mac, 2026-12-30
 
 Two engines on **one** Mac Studio (M5 Ultra), as if they were two Macs: `Qwen3.8-27B-oQ4e-mtp`, 64 layers cut in 46 and 18, temperature 0, no fast generation.
 
@@ -26,7 +26,24 @@ Two engines on **one** Mac Studio (M5 Ultra), as if they were two Macs: `Qwen3.8
 
 - The two answers (200 and 40 tokens) were the same as with one engine, to the last character. The answers with the slower network were not compared.
 - When one engine was killed during an answer, the answer ended in less than two seconds and the other engine stopped too, within five seconds. The stream ended without an error message: Nadir must add it.
-- **Not tried yet:** two real Macs, a slower second Mac, a removed cable, several requests at once, starting again after a failure.
+
+### Trial on two Macs, 2026-12-30
+
+The same model, on the Mac Studio (M5 Ultra) and a MacBook Pro (M4 Max, 48 GB), TLS 1.3 with certificates made for the trial. The cable was a USB 2 one (about 38 MB/s, 0.7 ms there and back), not Thunderbolt.
+
+| Layers, Studio + MacBook | Link | Tokens/s | 4 requests | First word (6,423 tokens) | Memory |
+|---|---|---|---|---|---|
+| 64, alone | | 48.7 | | 3.2 s | 19 GB |
+| 56 + 8 | cable | 36.5 | 112 | 5.3 s | 16 + 4.5 GB |
+| 46 + 18 | cable | 32.8 | 99 to 101 | 9.2 to 9.5 s | 14 + 7 GB |
+| 46 + 18 | Wi-Fi | 27.0 | 81 | 11.2 s | 14 + 7 GB |
+| 32 + 32 | cable | 26.1 | 79 | 16.4 s | 10 + 10 GB |
+
+- The fastest Mac must take as much as it can: this is the rule of decision 2.
+- Quality: token by token, both chips give the same numbers. When they read a block of text, they round in another way. Distance between the probabilities of the words (KL, 84 words): 0.0006 to 0.0007, and 0.0006 for one Mac that reads in blocks or not. So an answer can differ from the one of a single Mac.
+- An engine killed on either Mac: the other one stops in less than a second. This needed a fix: mlx can wait for ever for an engine that is gone, so the road now tells Nadir to stop its engine.
+- Cable removed during an answer: both engines stopped after 10 seconds.
+- **Not tried yet:** a Thunderbolt cable, a model too large for one Mac, starting again after a failure.
 
 ## Decision
 
@@ -50,7 +67,7 @@ RDMA goes around this road: nothing could encrypt it. So no cut inside the layer
 
 ### 4. When a Mac stops, the model stops
 
-- The road closes on both sides, so no engine waits. A removed cable closes nothing by itself: the road is given up after about ten seconds of silence.
+- The road closes on both sides, and each Nadir then stops its own engine. A removed cable closes nothing by itself: the road is given up after about ten seconds of silence.
 - The answers in progress end with an error. The model starts again when all its Macs are there.
 
 ## Threats
@@ -71,8 +88,7 @@ RDMA goes around this road: nothing could encrypt it. So no cut inside the layer
 
 ## Next tickets, if this is accepted
 
-1. The trial on two real Macs, with the numbers above.
-2. The helper starts and stops its part, with an order of ADR 010, and gives its free memory and its speed.
-3. The two Macs start, stop and start again together. The answers in progress end with an error.
-4. The page: **Share between Macs** on a model that is too large, with the part of each Mac before the start.
-5. The files: the helper downloads the model by itself, as for the other models.
+1. The helper starts and stops its part, with an order of ADR 010, and gives its free memory and its speed.
+2. The two Macs start, stop and start again together. The answers in progress end with an error.
+3. The page: **Share between Macs** on a model that is too large, with the part of each Mac before the start.
+4. The files: the helper downloads the model by itself, as for the other models.
