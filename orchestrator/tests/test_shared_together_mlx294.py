@@ -7,11 +7,13 @@ import signal
 import ssl
 import subprocess
 import sys
+from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
 import pytest
+from django.utils import timezone
 
 from orchestrator import (
     gpu_memory,
@@ -242,6 +244,19 @@ def test_a_shared_model_waits_for_its_macs_then_starts_again(big, monkeypatch):
     look()
     assert tries == [big.row.pk]
     assert "waits_for" not in InferenceInstance.objects.get(pk=big.row.pk).server_config["ops"]
+
+
+@pytest.mark.ac("MLX-294:AC4")
+@pytest.mark.parametrize(("worked", "starts"), [(timedelta(minutes=2), True), (timedelta(seconds=5), False)])
+def test_a_cable_that_moves_again_and_again_does_not_block_a_shared_model(big, monkeypatch, worked, starts):
+    """The Wi-Fi takes over at once: the Mac is never seen away. Only a model that stops at once uses up its tries."""
+    tries = []
+    monkeypatch.setattr(instance_watchdog, "restart_instance", lambda row, **_options: tries.append(row.pk))
+    now = timezone.now()
+    ops = {"restart_attempts": 3, "last_restart_at": (now - worked).isoformat()}
+    InferenceInstance.objects.update(status="FAILED", stopped_at=now, server_config={"ops": ops})
+    instance_watchdog._attempt_auto_restart(InferenceInstance.objects.get(pk=big.row.pk))
+    assert bool(tries) is starts
 
 
 @pytest.mark.ac("MLX-294:AC4")
