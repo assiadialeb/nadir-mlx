@@ -49,6 +49,39 @@ _NORM = r"""
   }
 """
 
+# The same, with what the last block answered: its share for each stream is added on the way.
+_ADD_AND_NORM = (
+    _NORM.replace("v[i] = c < H ? float(x[base + c]) : 0.0f;", """v[i] = 0;
+    if (c < H) {
+      const T sum = T(float(x[base + c]) + float(branch[size_t(group / GROUPS) * H + c]) * float(share[group]));
+      written[base + c] = sum;
+      v[i] = float(sum);
+    }""")
+)
+
+# The streams become one: the mean of all, each number with its own weight. The same pass multiplies them by a small
+# table: how much of the next answer goes back to each stream.
+_MIX = r"""
+  const uint me = thread_position_in_threadgroup.x, lane = thread_index_in_simdgroup;
+  const size_t token = thread_position_in_grid.y;
+  threadgroup float4 parts[32];
+  float4 back = 0;
+  for (uint c = me; c < H; c += THREADS) {
+    float sum = 0;
+    for (uint i = 0; i < 4; i++) {
+      const float v = float(x[(token * 4 + i) * H + c]);
+      sum += v / (1.0f + metal::exp(-float(gate[(token * 4 + i) * H + c])));
+      for (uint j = 0; j < 4; j++) back[j] += v * table[(j * 4 + i) * H + c];
+    }
+    y[token * H + c] = T(sum / 4);
+  }
+  back = simd_sum(back);
+  if (lane == 0) parts[simdgroup_index_in_threadgroup] = back;
+  threadgroup_barrier(mem_flags::mem_threadgroup);
+  back = simd_sum(lane < simdgroups_per_threadgroup ? parts[lane] : float4(0));
+  if (me < 4) share[token * 4 + me] = T(2.0f / (1.0f + metal::exp(-back[me] / 4)));
+"""
+
 # The answers are sorted by expert: this reads those of each token where they are, instead of sorting them back.
 _ADD_EXPERTS = r"""
   const uint c = thread_position_in_grid.x, token = thread_position_in_grid.y;
@@ -106,6 +139,8 @@ _FINISH = r"""
 """
 _PROGRAMS = {
     "norm": (["x", "weight", "eps"], ["y"], _NORM),
+    "add_and_norm": (["x", "weight", "eps", "branch", "share"], ["y", "written"], _ADD_AND_NORM),
+    "mix": (["x", "gate", "table"], ["y", "share"], _MIX),
     "add_experts": (["x", "places", "shares"], ["y"], _ADD_EXPERTS),
     "prepare_attention": (["past", "qkv", "conv_w", "eps"], ["q", "k", "out"], _PREPARE),
     "recurrence": (["q", "k", "v", "g", "beta", "state_in", "T"], ["y", "state_out"], metal.source()),
@@ -147,19 +182,59 @@ def _give_up(what: str) -> None:
     logger.warning("The programs for long texts failed on %s: this model reads at its ordinary speed.", what, exc_info=True)
 
 
-def norm(module: nn.Module, x: mx.array) -> Any:
-    """The answer of ``Qwen4ExpRMSNorm``, or None when mlx-vlm must compute it."""
+def norm(module: nn.Module, x: mx.array, *added: mx.array) -> Any:
+    """The answer of ``Qwen4ExpRMSNorm``, or None when mlx-vlm must compute it.
+
+    ``added`` is what the last block answered and its share for each stream. Both the norm and the sum are then given.
+    """
     size, width = module.group_size or x.shape[-1], x.shape[-1]
     if not _is_long(x) or not 32 <= size <= _THREADS * 32 or module.weight.shape != (width,):
         return None
     groups = width // size
     try:
-        return _launch(
-            "norm", [x, module.weight, _number(module.eps)], {"H": size, "GROUPS": groups, "THREADS": _THREADS},
-            (_THREADS, x.shape[0] * x.shape[1] * groups, 1), [x.shape],
-        )[0]
+        answers = _launch(
+            "add_and_norm" if added else "norm", [x, module.weight, _number(module.eps), *added],
+            {"H": size, "GROUPS": groups, "THREADS": _THREADS},
+            (_THREADS, x.shape[0] * x.shape[1] * groups, 1), [x.shape] * (2 if added else 1),
+        )
+        return answers if added else answers[0]
     except Exception:  # The model must answer in any case.
         return _give_up("a normalization")
+
+
+def connection(module: nn.Module, activate: Any, streams: mx.array, *added: mx.array) -> Any:
+    """The answer of ``Qwen4ExpGatedResidual`` once ``added`` is in the streams, or None."""
+    size, table = module.hidden_size, _table(module.get("block_inject_weight"))
+    done = None if table is None or module.hc_count != 4 else norm(module.hc_norm, streams, *added)
+    if done is None:
+        return None
+    normed, streams = done if added else (done, streams)
+    gate = module.input_mix_weight_up(activate(module.input_mix_weight_down(normed)))
+    requests, tokens, _width = normed.shape
+    try:
+        mixed, share = _launch(
+            "mix", [normed, gate, table], {"H": size, "THREADS": _THREADS}, (_THREADS, requests * tokens, 1),
+            [(requests, tokens, size), (requests, tokens, 4)],
+        )
+    except Exception:  # The model must answer in any case.
+        return _give_up("a hyper-connection")
+    return mixed, streams, share
+
+
+def _table(layer: Any) -> Any:
+    """The weights of a very small projection, as ordinary numbers. They are kept beside it, with what they come from."""
+    if type(layer) not in (nn.Linear, nn.QuantizedLinear) or "bias" in layer:
+        return None
+    known = layer.__dict__.get("_nadir_table")
+    if known is None or known[0] is not layer.weight:
+        weights = layer.weight
+        if type(layer) is nn.QuantizedLinear:
+            scales, biases = layer.scales.astype(mx.float32), layer.get("biases")
+            biases = None if biases is None else biases.astype(mx.float32)
+            weights = mx.dequantize(weights, scales, biases, layer.group_size, layer.bits, layer.mode)
+        known = layer.__dict__["_nadir_table"] = (layer.weight, weights.astype(mx.float32))
+        mx.eval(known[1])
+    return known[1]
 
 
 def experts(block: nn.Module, x: mx.array, family: Any) -> Any:

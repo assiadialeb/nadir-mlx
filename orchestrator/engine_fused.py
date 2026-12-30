@@ -277,12 +277,32 @@ def _find_word_groups() -> None:
 
 
 def _install_long_texts() -> None:
-    """What only Qwen4 does when it reads: its normalization, its sparse attention, its memory of groups of words."""
-    for install in (_fuse_long_norms, _fuse_sparse_attention, _gather_word_groups):
+    """What only Qwen4 does when it reads: its layers, its normalization, its sparse attention, its memory of groups of words."""
+    for install in (_fuse_reading_layers, _fuse_long_norms, _fuse_sparse_attention, _gather_word_groups):
         try:
             install()
         except (ImportError, AttributeError):
             logger.warning("Qwen4 models read long texts at their ordinary speed: this mlx-vlm works in another way.")
+
+
+def _fuse_reading_layers() -> None:
+    qwen4 = importlib.import_module(_QWEN4)
+    model, read = qwen4.Qwen4ExpModel, importlib.import_module(_LAYERS).read
+    ordinary = model.__call__
+    known = ["self", "inputs", "inputs_embeds", "mask", "cache", "position_ids", "capture_layer_ids", "hidden_sink", "kwargs"]
+    if [*inspect.signature(ordinary).parameters] != known:
+        raise AttributeError(ordinary.__qualname__)
+
+    def _call(
+        self: Any, inputs: Any, inputs_embeds: Any = None, mask: Any = None, cache: Any = None, position_ids: Any = None,
+        **options: Any,
+    ) -> Any:
+        sink, layers = options.get("hidden_sink"), options.get("capture_layer_ids")
+        is_usual = (sink is None or layers == []) and (mask is None or getattr(mask, "ndim", 0) == 2)
+        done = read(self, qwen4, inputs, inputs_embeds, mask, cache, position_ids, sink) if is_usual else None
+        return ordinary(self, inputs, inputs_embeds, mask, cache, position_ids, **options) if done is None else done
+
+    model.__call__ = _call
 
 
 def _fuse_long_norms() -> None:

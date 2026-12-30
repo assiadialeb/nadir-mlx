@@ -2,6 +2,7 @@
 
 import importlib
 import logging
+import os
 import sys
 import types
 from pathlib import Path
@@ -53,6 +54,8 @@ def test_ac1_both_paths_use_the_programs(engine):
     assert _both(engine) == ("fused", "fused")
 
 
+@pytest.mark.ticket("MLX-302")
+@pytest.mark.ac("MLX-302:AC4")
 def test_ac1_the_server_installs_them_for_its_model(monkeypatch, settings, tmp_path):
     class Installed(Exception):
         pass
@@ -71,9 +74,12 @@ def test_ac1_the_server_installs_them_for_its_model(monkeypatch, settings, tmp_p
     monkeypatch.setenv("MLX_VLM_PRELOAD_MODEL", "")
     monkeypatch.setenv("APC_ENABLED", "0")
     monkeypatch.setenv("APC_DISK_ENABLED", "0")
+    for name in ("PREFILL_STEP_SIZE", "APC_CHECKPOINT_INTERVAL_TOKENS"):
+        monkeypatch.setenv(name, "")
 
     with pytest.raises(Installed, match="qwen4_exp"):
         mlx_vlm_launcher.main()
+    assert os.environ["PREFILL_STEP_SIZE"] == os.environ["APC_CHECKPOINT_INTERVAL_TOKENS"] == "4096"
 
 
 def test_ac3_the_computation_of_mlx_vlm_stays_when_the_programs_do_not_fit(engine):
