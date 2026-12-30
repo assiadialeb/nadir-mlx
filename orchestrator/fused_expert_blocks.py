@@ -14,7 +14,7 @@ from typing import Any, NamedTuple
 import mlx.core as mx
 import mlx.nn as nn
 
-from orchestrator import fused_experts
+from orchestrator import fused_experts, fused_long_texts
 from orchestrator.vendor.gpu_programs import experts as metal
 
 logger = logging.getLogger(__name__)
@@ -64,7 +64,7 @@ def fused(block: nn.Module, x: mx.array, family: Family = _USUAL, linear: Any = 
         return None
     tokens = x.size // x.shape[-1]
     if not 1 <= tokens <= fused_experts.MOST_TOKENS:
-        return None
+        return fused_long_texts.experts(block, x, family) if linear is None else None
     layout = _layout_of(block, family)
     if layout is None or (x.dtype, x.shape[-1]) != (layout.dtype, layout.hidden) or tokens * layout.routes > layout.most_experts:
         return None

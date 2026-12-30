@@ -21,6 +21,7 @@ _CONNECTIONS = "orchestrator.fused_connections"
 _EXPERTS = "orchestrator.fused_experts"
 _BLOCKS = "orchestrator.fused_expert_blocks"
 _LAYERS = "orchestrator.fused_qwen4_layers"
+_LONG_TEXTS = "orchestrator.fused_long_texts"
 _LINEAR = "orchestrator.fused_linear_attention"
 # Each family that chooses its experts by the same formula: the module, the block, and what it calls in another way.
 _USUAL: dict[str, Any] = {}
@@ -276,12 +277,23 @@ def _find_word_groups() -> None:
 
 
 def _install_long_texts() -> None:
-    """What only Qwen4 does when it reads: its sparse attention, and its memory of groups of words."""
-    for install in (_fuse_sparse_attention, _gather_word_groups):
+    """What only Qwen4 does when it reads: its normalization, its sparse attention, its memory of groups of words."""
+    for install in (_fuse_long_norms, _fuse_sparse_attention, _gather_word_groups):
         try:
             install()
         except (ImportError, AttributeError):
             logger.warning("Qwen4 models read long texts at their ordinary speed: this mlx-vlm works in another way.")
+
+
+def _fuse_long_norms() -> None:
+    layer, fused = importlib.import_module(_QWEN4).Qwen4ExpRMSNorm, importlib.import_module(_LONG_TEXTS).norm
+    ordinary = layer.__call__
+
+    def _call(self: Any, x: Any) -> Any:
+        done = fused(self, x)
+        return ordinary(self, x) if done is None else done
+
+    layer.__call__ = _call
 
 
 def _fuse_sparse_attention() -> None:

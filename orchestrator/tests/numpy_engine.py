@@ -23,7 +23,7 @@ class Layer(dict):
         except KeyError:
             raise AttributeError(name) from None
 
-    def __call__(self, x: Any) -> Any:
+    def __call__(self, x: Any, *_experts: Any, **_named: Any) -> Any:
         return np.zeros((*x.shape[:-1], self["outputs"]), dtype=x.dtype)
 
 
@@ -71,6 +71,19 @@ class Mlx:
             self.launched.append(name)
             return [np.zeros(shape, dtype=dtype) for shape, dtype in zip(output_shapes, output_dtypes, strict=True)]
         return launch
+
+    def softmax(self, x: Any, axis: int) -> Any:
+        return np.exp(x) / np.exp(x).sum(axis=axis, keepdims=True)
+
+    def sigmoid(self, x: Any) -> Any:
+        return 1 / (1 + np.exp(-x))
+
+    def put_along_axis(self, x: Any, places: Any, values: Any, axis: int) -> Any:
+        np.put_along_axis(x, places, values, axis=axis)
+        return x
+
+    def contiguous(self, x: Any) -> Any:
+        return x
 
     def default_device(self) -> str:
         return self.gpu

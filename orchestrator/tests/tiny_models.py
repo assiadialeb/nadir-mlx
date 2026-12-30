@@ -278,7 +278,9 @@ def look(library: str, also: list[str]) -> dict[str, dict[str, Any]]:
             report[family]["same"] = _is_same(program, ordinary, blocks[0])
         if "whole" in seen:
             kind, block = next((kind, one) for _, one in model.named_modules() for kind in whole if isinstance(one, kind))
+            seen["whole"].clear()
             report[family]["difference"] = _difference(block, whole[kind])
+            report[family]["every length"] = all(seen["whole"])  # The long texts too (MLX-288).
     return report
 
 
@@ -298,11 +300,21 @@ def _difference(block: Any, ordinary: Any) -> float:
 
     mx.random.seed(287)
     found = []
-    for shape in ((1, 1), (1, 2), (4, 1), (2, 4)):
+    for shape in ((1, 1), (1, 2), (4, 1), (2, 4), (1, 64), (3, 40)):
         x = mx.random.normal((*shape, 256)).astype(mx.bfloat16)
         expected, answer = ordinary(block, x).astype(mx.float32), block(x).astype(mx.float32)
-        found.append((mx.abs(expected - answer).max() / mx.abs(expected).max()).item())
+        apart = mx.abs(expected - answer).max(axis=-1) * _is_clear(block, x)
+        found.append((apart.max() / mx.abs(expected).max()).item())
     return max(found)
+
+
+def _is_clear(block: Any, x: Any) -> Any:
+    """False where the last chosen expert and the next one have the same score, but for a rounding: both are right."""
+    import mlx.core as mx
+
+    scores = mx.sort(block["router" if "router" in block else "gate"](x).astype(mx.float32), axis=-1)
+    routes = next(getattr(block, name) for name in ("top_k", "num_experts_per_tok") if hasattr(block, name))
+    return scores[..., -routes] - scores[..., -routes - 1] > 0.02
 
 
 def _noted(program: Any, part: str, seen: dict[str, Any]) -> Any:
