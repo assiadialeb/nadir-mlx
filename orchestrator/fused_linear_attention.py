@@ -170,6 +170,16 @@ class _Layer(NamedTuple):
     weights: tuple[mx.array, ...]  # conv, A_log, dt_bias, norm
 
 
+class _Text(NamedTuple):
+    """The tokens to read, and what the cache knows of those before: nothing at the start of a text."""
+
+    tokens: int
+    is_long: bool
+    keeps_history: bool
+    pasts: list[mx.array]
+    state: mx.array | None
+
+
 class _Projected(NamedTuple):
     qkv: mx.array
     gate: mx.array
@@ -254,44 +264,58 @@ def _fused(net: nn.Module, x: mx.array, mask: Any, cache: Any, read: Any, projec
     """
     if _state["broken"] or net.training or mask is not None or cache is None or x.ndim != 3:
         return None
-    requests, tokens = x.shape[:2]
-    is_long = tokens >= long_texts.FEWEST_TOKENS
-    if not is_long and (not 1 <= tokens <= MOST_TOKENS_EACH or requests * tokens > MOST_TOKENS):
-        return None
-    # A cache may hold more after the state: Qwen3.8 puts the memory of its word groups there.
-    pasts, state = [cache[index] for index in range(parts)], cache[parts]
-    keeps_history = bool(getattr(cache, "history_capacity", 0)) and tokens > 1
-    is_new = state is None and all(past is None for past in pasts)
-    if cache.lengths is not None or keeps_history and (parts > 1 or is_long):
-        return None
-    if not (is_new and is_long) and (state is None or any(past is None for past in pasts)):
+    text = _text(x, cache, parts)
+    if text is None:
         return None
     try:
-        layer = read()
-        if is_long and layer.shape.widths[0] != layer.shape.widths[1]:
-            return None
-        if is_new:
-            past, state = _nothing_read(layer.shape, requests)
-        else:
-            past = pasts[0] if parts == 1 else mx.concatenate(pasts, axis=-1)
-        if not _fits(layer.shape, layer.weights, x, past, state):
-            return None
-        projected = project()
-        if is_long:
-            answer, kept, *states = _read_long(layer, past, projected, state)
-        else:
-            answer, kept, *states = _run(layer, past, projected, state, tokens, keeps_history)
-        proof = (layer.shape, is_long or tokens, keeps_history)
-        if proof not in _proven:
-            mx.eval(answer)  # The first use compiles the program: what Metal refuses must show before the cache changes.
-            _proven.add(proof)
+        done = _compute(read(), text, x, project)
     except Exception:  # The model must answer in any case.
         _state["broken"] = True
         logger.warning("The fused linear attention failed: this model answers at its ordinary speed.", exc_info=True)
         return None
-    window = mx.concatenate([past, projected.qkv], axis=1) if getattr(cache, "history_capacity", 0) else None
-    _remember(cache, parts, window, kept, tokens, states)
+    if done is None:
+        return None
+    answer, window, kept, states = done
+    _remember(cache, parts, window if getattr(cache, "history_capacity", 0) else None, kept, text.tokens, states)
     return answer
+
+
+def _text(x: mx.array, cache: Any, parts: int) -> _Text | None:
+    requests, tokens = x.shape[:2]
+    is_long = tokens >= long_texts.FEWEST_TOKENS
+    is_short = 1 <= tokens <= MOST_TOKENS_EACH and requests * tokens <= MOST_TOKENS
+    keeps_history = bool(getattr(cache, "history_capacity", 0)) and tokens > 1
+    if not (is_long or is_short) or cache.lengths is not None or keeps_history and (parts > 1 or is_long):
+        return None
+    # A cache may hold more after the state: Qwen3.8 puts the memory of its word groups there.
+    known = [cache[index] is not None for index in range(parts + 1)]
+    if not all(known) and (any(known) or not is_long):
+        return None
+    pasts = [cache[index] for index in range(parts)]
+    return _Text(tokens, is_long, keeps_history, pasts if all(known) else [], cache[parts])
+
+
+def _compute(layer: _Layer, text: _Text, x: mx.array, project: Any) -> tuple[Any, ...] | None:
+    """The answer, the numbers that the convolution read, its last ones, and the states."""
+    shape = layer.shape
+    if text.is_long and shape.widths[0] != shape.widths[1]:
+        return None
+    if text.pasts:
+        past, state = mx.concatenate(text.pasts, axis=-1) if len(text.pasts) > 1 else text.pasts[0], text.state
+    else:
+        past, state = _nothing_read(shape, x.shape[0])
+    if not _fits(shape, layer.weights, x, past, state):
+        return None
+    projected = project()
+    if text.is_long:
+        answer, kept, *states = _read_long(layer, past, projected, state)
+    else:
+        answer, kept, *states = _run(layer, past, projected, state, text.tokens, text.keeps_history)
+    proof = (shape, text.is_long or text.tokens, text.keeps_history)
+    if proof not in _proven:
+        mx.eval(answer)  # The first use compiles the program: what Metal refuses must show before the cache changes.
+        _proven.add(proof)
+    return answer, mx.concatenate([past, projected.qkv], axis=1), kept, states
 
 
 def _nothing_read(shape: _Shape, requests: int) -> tuple[mx.array, mx.array]:
@@ -316,11 +340,11 @@ def _read_long(layer: _Layer, past: mx.array, projected: _Projected, state: mx.a
     """The recurrence of the engine is made for long texts: only what lies around it changes."""
     shape, (conv, rates, bias, weight) = layer.shape, layer.weights
     heads, key = shape.heads[1], shape.widths[0]
-    q, k, v = long_texts.prepare_attention(past, projected.qkv, conv, shape.heads, key, shape.qk_eps)
+    qkv = long_texts.prepare_attention(past, projected.qkv, conv, shape.heads, key, shape.qk_eps)
     a = projected.a
     if shape.keeps_each:
         a, rates, bias = a.reshape(*a.shape[:2], heads, key), rates.reshape(heads, 1), bias.reshape(heads, key)
-    y, state = long_texts.recurrence(q, k, v, a, projected.b, rates, bias, state, shape.lower_bound)
+    y, state = long_texts.recurrence(qkv, a, projected.b, rates, bias, state, shape.lower_bound)
     answer = long_texts.finish_attention(y, projected.gate, weight, shape.norm_eps, shape.has_silu)
     return [answer, mx.contiguous(projected.qkv[:, 1 - shape.kernel:]), state]
 

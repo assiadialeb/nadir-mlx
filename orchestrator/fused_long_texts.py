@@ -212,12 +212,13 @@ def prepare_attention(past: mx.array, qkv: mx.array, conv: mx.array, heads: tupl
 
 
 def recurrence(
-    q: mx.array, k: mx.array, v: mx.array, a: mx.array, b: mx.array, rates: mx.array, bias: mx.array, state: mx.array,
+    qkv: list[mx.array], a: mx.array, b: mx.array, rates: mx.array, bias: mx.array, state: mx.array,
     lower_bound: float | None,
 ) -> Any:
     """The answers and the last state. One program is faster than the engine's for the most usual keys."""
     from mlx_lm.models.gated_delta import compute_g, gated_delta_update
 
+    q, k, v = qkv
     requests, tokens, heads, width = v.shape
     if lower_bound is not None or a.ndim != 3 or q.shape[-1] != 128 or width % metal.BLOCK_ROWS:
         return gated_delta_update(q, k, v, a, b, rates, bias, state, lower_bound=lower_bound)
