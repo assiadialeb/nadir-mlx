@@ -96,7 +96,7 @@ def model():
     ]
     return types.SimpleNamespace(
         embed_tokens=lambda words: _numbers(*words.shape, 8), args=types.SimpleNamespace(hc_count=4, hidden_size=8),
-        layers=layers, fa_idx=1, ssm_idx=0, hyper_connection_mixer=lambda streams: ("mixed", streams.shape),
+        layers=layers, fa_idx=1, ssm_idx=0,
     )
 
 
@@ -120,13 +120,11 @@ def test_ac1_the_answer_of_a_block_waits_for_the_next_connection(without_gpu, mo
         _qwen4_inject=lambda _answer, streams, _share: put.append(1) or streams,
     )
     monkeypatch.setattr(fused_long_texts, "connection", connection)
-    sink = []
 
-    def read(words, cache=(None, None), to=None):
-        return fused_qwen4_layers.read(model, language, words, None, None, cache, None, to)
+    def read(words, cache=(None, None)):
+        return fused_qwen4_layers.read(model, language, words, None, None, cache, None)
 
-    assert read(_numbers(1, 20), to=sink) == ("mixed", (1, 20, 32))
-    assert [streams.shape for streams in sink] == [(1, 20, 32)]
+    assert read(_numbers(1, 20)).shape == (1, 20, 32)
     # Two additions of their own, before the word groups and at the end: the others are in the programs.
     assert len(put) == (2 if connected else 4)
     assert read(_numbers(2, 20)) is None and read(_numbers(1, 8)) is None and read(_numbers(1, 20), cache=None) is None
@@ -144,6 +142,9 @@ def engine(monkeypatch):
         ):
             return "engine"
 
+        def hyper_connection_mixer(self, streams):
+            return f"mixed {streams}"
+
     fake.model = Model
     modules = {
         engine_fused._QWEN4: types.SimpleNamespace(Qwen4ExpModel=Model),
@@ -157,9 +158,10 @@ def engine(monkeypatch):
 @pytest.mark.ac("MLX-302:AC3")
 def test_ac1_the_model_reads_with_the_programs_when_they_fit(engine):
     engine_fused._fuse_reading_layers()
-    model = engine.model()
+    model, sink = engine.model(), []
 
-    assert model("words") == model("words", hidden_sink=[], capture_layer_ids=[]) == "fused"
+    assert model("words") == model("words", hidden_sink=sink, capture_layer_ids=[]) == "mixed fused"
+    assert sink == ["fused"]
     assert model("words", hidden_sink=[], capture_layer_ids=[3]) == model("words", mask="causal") == "engine"
     engine.answers = False
     assert model("words") == "engine"
@@ -243,12 +245,10 @@ def test_ac2_ac5_a_long_text_in_pieces_gives_the_streams_of_the_engine(monkeypat
     caches, model = [whole.make_cache(), whole.make_cache()], whole.model
 
     for start, size in ((0, 40), (40, 25)):
-        words, sinks = mx.random.randint(0, 500, (1, size)), ([], [])
+        words, sink = mx.random.randint(0, 500, (1, size)), []
         places = mx.arange(start, start + size)[None]
-        options = {"position_ids": places, "capture_layer_ids": [], "hidden_sink": sinks[0]}
-        expected = type(model).__call__(model, words, cache=caches[0], **options)
-        answer = fused_qwen4_layers.read(model, language, words, None, None, caches[1], places, sinks[1])
-        for one, right in ((answer, expected), (sinks[1][0], sinks[0][0])):
-            difference = mx.abs((one - right).astype(mx.float32)).max() / mx.abs(right.astype(mx.float32)).max()
-            assert one.shape == right.shape and difference.item() < 0.03
+        model(words, cache=caches[0], position_ids=places, capture_layer_ids=[], hidden_sink=sink)
+        streams = fused_qwen4_layers.read(model, language, words, None, None, caches[1], places)
+        difference = mx.abs((streams - sink[0]).astype(mx.float32)).max() / mx.abs(sink[0].astype(mx.float32)).max()
+        assert streams.shape == sink[0].shape and difference.item() < 0.03
 
