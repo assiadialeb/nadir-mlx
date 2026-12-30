@@ -65,7 +65,7 @@ def announce(mac, *found, status="RUNNING"):
 
 @pytest.fixture()
 def same_files(monkeypatch):
-    monkeypatch.setattr(engines, "_print", lambda _row: ("weights", "chat"))
+    monkeypatch.setattr(engines, "fingerprints", lambda _row: ("weights", "chat"))
 
 
 def goes_to(name):
@@ -112,16 +112,16 @@ def test_ac1_a_helper_announces_its_models(files, mac):
 ])
 def test_ac6_the_fingerprint_follows_the_files(files, change, is_same):
     row = model("gemma", "MULTIMODAL")
-    before = engines._print(row)
+    before = engines.fingerprints(row)
     change(files)
-    assert (engines._print(row) == before) is is_same
+    assert (engines.fingerprints(row) == before) is is_same
 
 
 @pytest.mark.parametrize("name", ["gone", "../outside"])
 def test_a_model_without_files_is_like_no_other(settings, tmp_path, name):
     settings.MODELS_DIR = tmp_path
     rows = [InferenceInstance(pk=pk, model_name=name, launch_mode="TEXT", server_config={"model_id": "chat"}) for pk in (1, 2)]
-    assert engines._print(rows[0]) == ("", "")
+    assert engines.fingerprints(rows[0]) == ("", "")
     assert engines._to_compare(rows[0])["files"] != engines._to_compare(rows[1])["files"]
 
 

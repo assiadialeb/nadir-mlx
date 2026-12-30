@@ -94,7 +94,7 @@ ALL = {"Authorization": f"Bearer {ADMIN}"}
 @pytest.fixture()
 def two_macs(monkeypatch, started) -> SimpleNamespace:
     """``chat`` on this Mac and on a helper. ``hold``: the answers wait for it. ``instead``: what a host does, by host."""
-    monkeypatch.setattr(engines, "_print", lambda _row: ("weights", "chat"))
+    monkeypatch.setattr(engines, "fingerprints", lambda _row: ("weights", "chat"))
     reset_upstream_coordinator_for_tests()
     monkeypatch.setattr("orchestrator.lifecycle_services.probe_http_health", lambda _row: True)
     here = model("chat", "TEXT", max_concurrent_upstream=1)

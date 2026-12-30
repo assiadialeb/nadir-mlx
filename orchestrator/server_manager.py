@@ -608,6 +608,19 @@ def _build_launch_command(
     return command
 
 
+def part_command(model_name: str, port: int, server_config: dict[str, Any], parts: list[int]) -> tuple[list[str], dict[str, str]]:
+    """The engine that runs some layers of a model shared by several Macs, and its environment (MLX-293).
+
+    Raises:
+        ValueError: this Mac cannot run this model.
+    """
+    model_path = _validated_model_path(validate_model_folder_name(model_name), "TEXT")
+    config = {**server_config, "host": "127.0.0.1", "trust_remote_code": False}
+    command = _build_launch_command(model_path, port, "TEXT", config, model_name)
+    shared = ["--pipeline", "--parts", ",".join(map(str, parts))]
+    return [*command, *shared], _get_launch_env("TEXT", config, model_name=model_name)
+
+
 _MODE_SUPPORT_CHECKS: dict[
     LaunchMode,
     tuple[Any, str],

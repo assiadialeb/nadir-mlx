@@ -20,7 +20,7 @@ from orchestrator.gateway_aliases import validate_instance_gateway_aliases
 from orchestrator.instance_background import restart_instance_in_background
 from orchestrator.instance_changes import change_lifecycle, change_options, change_when_not_in_use, edit_specialized
 from orchestrator.lifecycle_selectors import LIFECYCLE_MODE_MANUAL, is_on_demand_lifecycle
-from orchestrator.macs import copies, links
+from orchestrator.macs import copies, links, parts
 from orchestrator.macs.identity import LinkError
 from orchestrator.model_check import ask_check
 from orchestrator.model_lifecycle import delete_installed_model
@@ -100,6 +100,16 @@ def change(number: int, settings: Settings) -> None:
         change_when_not_in_use(row, config.get("ops") or {})
         return
     change_options(row, port=None, launch_mode=settings.mode, server_config=config, restart=settings.restart)
+
+
+def run_part(number: int, asked: parts.Part) -> dict[str, Any]:
+    """Its part of a model that several Macs share. Same errors as ``obey``."""
+    row, link = _row(number), links.main_link()
+    logger.info("The main Mac asks: part %s of %s", asked.rank, row.model_name)
+    if link is None:
+        raise ValueError("This link has ended.")
+    config = validate_and_normalize_server_config("TEXT", allowed(asked.config, {}), row.model_name)
+    return {"port": parts.start(row, asked, config, link.certificate)}
 
 
 def specialize(number: int, asked: Specialized) -> None:
@@ -233,6 +243,19 @@ def tell(copy: InferenceInstance, leader: InferenceInstance) -> copies.Told | No
     return told
 
 
+def ask_part(row: InferenceInstance, part: parts.Part) -> int:
+    """The port where its Mac waits for the roads of this one. Same errors as ``ask``."""
+    port = _post_to_model(row, "part", part.model_dump()).get("port")
+    if not isinstance(port, int) or not 0 < port < 65536:
+        raise LinkError(f"{row.mac.name}: its answer cannot be read.")
+    return port
+
+
+def ask_end_of_part(row: InferenceInstance) -> None:
+    """Same errors as ``ask``."""
+    _post_to_model(row, "part/stop")
+
+
 def ask_everywhere(rows: list[InferenceInstance], order: Order) -> list[str]:
     """Start or stop a model on several Macs at once. Returns the reasons of those that did not do it."""
     def ask_one(row: InferenceInstance) -> str:
@@ -259,11 +282,11 @@ def ask_install(mac: MacLink, repo_id: str) -> None:
     _post(mac, "/downloads", {"repo_id": repo_id, **settings})
 
 
-def _post_to_model(row: InferenceInstance, what: str, body: dict[str, Any] | None = None) -> None:
-    _post(row.mac, f"/models/{row.elsewhere['id']}/{what}", body)
+def _post_to_model(row: InferenceInstance, what: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+    return _post(row.mac, f"/models/{row.elsewhere['id']}/{what}", body)
 
 
-def _post(mac: MacLink, path: str, body: dict[str, Any] | None) -> None:
+def _post(mac: MacLink, path: str, body: dict[str, Any] | None) -> dict[str, Any]:
     try:
         with links.client(mac) as helper:
             answer = helper.post(path, json=body, timeout=_SECONDS)
@@ -271,6 +294,7 @@ def _post(mac: MacLink, path: str, body: dict[str, Any] | None) -> None:
         raise LinkError(f"{mac.name} does not answer.") from error
     if answer.status_code != 200:
         raise Refused(f"{mac.name}: {_reason(answer)}")
+    return answer.json()
 
 
 def _reason(answer: httpx.Response) -> str:

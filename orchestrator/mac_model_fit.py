@@ -388,16 +388,20 @@ def _darwin_cpu_brand() -> str | None:
 
 
 def _bandwidth_class_from_chip(chip_label: str) -> BandwidthClass:
-    parsed = _parse_apple_silicon(chip_label)
-    if parsed is None:
+    speed = memory_speed(chip_label)
+    if speed is None:
         if "apple" in chip_label.lower():
             return "low"
         return "unknown"
-    generation, tier = parsed
-    gbps = _BANDWIDTH_GBPS.get((generation, tier))
-    if gbps is None:
-        gbps = _TIER_FALLBACK_BANDWIDTH[tier]
-    return _bandwidth_class_from_gbps(gbps)
+    return _bandwidth_class_from_gbps(speed // 1000**3)
+
+
+def memory_speed(chip_label: str) -> int | None:
+    """Bytes that this chip reads from its memory in one second."""
+    parsed = _parse_apple_silicon(chip_label)
+    if parsed is None:
+        return None
+    return _BANDWIDTH_GBPS.get(parsed, _TIER_FALLBACK_BANDWIDTH[parsed[1]]) * 1000**3
 
 
 def _parse_apple_silicon(chip_label: str) -> tuple[int, ChipTier] | None:

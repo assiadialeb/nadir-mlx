@@ -20,7 +20,7 @@ from django.db import DatabaseError
 from fastapi import Depends, FastAPI, HTTPException, Request
 from starlette.responses import Response
 
-from orchestrator.macs import links, orders
+from orchestrator.macs import links, orders, parts
 from orchestrator.macs.engines import my_engines
 from orchestrator.macs.identity import LinkError, tls
 from orchestrator.macs.load import my_load
@@ -69,6 +69,14 @@ def create_app(link_id: int) -> FastAPI:
     def specialize(number: int, asked: orders.Specialized) -> dict[str, bool]:
         return _done(orders.specialize, number, asked)
 
+    @app.post("/models/{number}/part", dependencies=[Depends(may_manage)])
+    def run_part(number: int, asked: parts.Part) -> dict[str, Any]:
+        return _done(orders.run_part, number, asked)
+
+    @app.post("/models/{number}/part/stop", dependencies=[Depends(may_manage)])
+    def stop_part(number: int) -> dict[str, Any]:
+        return _done(parts.stop, number)
+
     @app.post("/models/{number}/{order}", dependencies=[Depends(may_manage)])
     def manage(number: int, order: orders.Order) -> dict[str, bool]:
         return _done(orders.obey, number, order)
@@ -85,15 +93,15 @@ def create_app(link_id: int) -> FastAPI:
     return app
 
 
-def _done(work: Callable[..., None], *given: Any) -> dict[str, bool]:
+def _done(work: Callable[..., dict[str, Any] | None], *given: Any) -> dict[str, Any]:
     """The reason of a refusal is for the administrator of the main Mac."""
     try:
-        work(*given)
+        said = work(*given)
     except LookupError as error:
         raise HTTPException(404, "This model is no longer there.") from error
     except (ValueError, RuntimeError) as error:
         raise HTTPException(409, str(error)) from error
-    return {"done": True}
+    return {"done": True, **(said or {})}
 
 
 class Door(uvicorn.Server):
@@ -127,6 +135,7 @@ class Door(uvicorn.Server):
             connection.transport.abort()
         await asyncio.wait({self._work}, timeout=_CLOSE_SECONDS)
         self._work.cancel()
+        await asyncio.to_thread(parts.stop_all)
 
 
 async def keep_the_door() -> None:
