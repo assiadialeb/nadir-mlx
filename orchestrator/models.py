@@ -114,6 +114,8 @@ class InferenceInstance(models.Model):
     problem = models.TextField(blank=True, default="")
     # Run by several Macs together (MLX-294): the layers of each one, this Mac first, and the links of the others.
     shared = models.JSONField(default=dict, blank=True)
+    # It started with its large tables on the disk (MLX-298): the bytes ``missing`` then, 0 when the user chose it.
+    economy = models.JSONField(default=dict, blank=True)
 
     objects = _WithoutStandIns()
     every = _OfThisMac()

@@ -17,6 +17,7 @@ from django.utils import timezone
 
 from mlx_orchestrator.paths import python_executable
 from orchestrator.gateway.route_cache import clear_gateway_route_cache
+from orchestrator.disk_tables import ENV as TABLES_ON_DISK_ENV
 from orchestrator.lifecycle_selectors import is_on_demand_lifecycle
 from orchestrator.model_check import ask_after_start
 from orchestrator.protection import keep_names
@@ -961,9 +962,14 @@ def _spawn_instance_process(
     log_file: Any,
 ) -> subprocess.Popen:
     # Free on_demand LRU victims when unified memory is tight (MLX-112).
-    from orchestrator.instance_eviction import ensure_headroom_for_load
+    from orchestrator.instance_eviction import NotEnoughMemory, ensure_headroom_for_load
 
-    ensure_headroom_for_load(instance)
+    try:
+        ensure_headroom_for_load(instance)
+    except NotEnoughMemory as refusal:
+        # An app can read the message: the names of the other models are only in the log.
+        note_in_log(Path(log_file.name), str(refusal))
+        raise RuntimeError("Server failed to start: Not enough memory.") from None
     process = _spawn_shared(instance, log_file) if instance.shared else _spawn_alone(instance, plan, log_file)
     instance.pid = process.pid
     instance.status = "LOADING"
@@ -980,17 +986,9 @@ def _spawn_alone(instance: InferenceInstance, plan: InstanceLaunchPlan, log_file
         server_config,
         instance.model_name,
     )
-    return subprocess.Popen(
-        cmd,
-        stdout=log_file,
-        stderr=subprocess.STDOUT,
-        start_new_session=True,
-        env=_get_launch_env(
-            plan.launch_mode,
-            server_config,
-            model_name=plan.requested_model_name,
-        ),
-    )
+    env = _get_launch_env(plan.launch_mode, server_config, model_name=plan.requested_model_name)
+    env[TABLES_ON_DISK_ENV] = "1" if instance.economy else "0"
+    return subprocess.Popen(cmd, stdout=log_file, stderr=subprocess.STDOUT, start_new_session=True, env=env)
 
 
 def _spawn_shared(instance: InferenceInstance, log_file: Any) -> subprocess.Popen:

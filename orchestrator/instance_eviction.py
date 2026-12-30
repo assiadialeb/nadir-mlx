@@ -5,25 +5,41 @@ from __future__ import annotations
 import logging
 import os
 import threading
+import time
+from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
+from typing import Any
 
 from orchestrator.gateway.route_cache import clear_gateway_route_cache
 from orchestrator.gateway_aliases import instance_gateway_alias
-from orchestrator.gpu_memory import instance_start_warning
+from orchestrator.gpu_memory import gpu_room_bytes, instance_start_warning
 from orchestrator.lifecycle_selectors import is_on_demand_lifecycle, is_pinned_lifecycle
 from orchestrator.lifecycle_services import instance_activity_at, is_wake_in_progress
+from orchestrator.memory_choice import (
+    AUTOMATIC,
+    ECONOMY,
+    PERFORMANCE,
+    as_it_runs,
+    bytes_on_disk,
+    memory_choice,
+    model_tables,
+    with_memory_choice,
+)
 from orchestrator.memory_pressure import (
     estimate_instance_footprint_bytes,
     host_available_bytes,
     lru_eviction_enabled,
+    memory_reserve_bytes,
     part_here,
 )
+from orchestrator.model_utils import get_model_folder_size_bytes
 from orchestrator.models import InferenceInstance
 
 logger = logging.getLogger(__name__)
 
 _MAX_EVICTIONS_PER_LOAD = 3
 _DEFAULT_EVICTION_GRACE_SECONDS = 60
+_SECONDS_TO_FREE_MEMORY = 5
 _eviction_lock = threading.Lock()
 _reserved_victim_ids: set[int] = set()
 
@@ -88,27 +104,104 @@ def evict_one_lru_instance(*, exclude_id: int | None = None) -> InferenceInstanc
     return None
 
 
-def ensure_headroom_for_load(pending: InferenceInstance) -> int:
-    """Evict LRU on_demand instances until pending footprint fits, or give up.
+class NotEnoughMemory(Exception):
+    """The files of the model are larger than the free memory. Its message names the models to turn off."""
 
-    Returns the number of instances stopped. No-op when eviction is disabled
-    or host available memory cannot be measured. Victim selection is serialized;
-    ``stop_instance`` runs outside the lock to avoid blocking other planners.
+
+def ensure_headroom_for_load(pending: InferenceInstance) -> int:
+    """Make room for a model that starts, or refuse it. Returns the number of models stopped.
+
+    In this order: everything in memory; the sleeping models that nobody uses stop; the large tables of this
+    model stay on the disk, when it has some (MLX-298); it does not start.
+
+    Raises:
+        NotEnoughMemory: a model that chats does not fit, even so.
     """
     warning = instance_start_warning(pending)
     if warning:
         logger.warning("Loading %s: %s", pending.model_name, warning)
-    if not lru_eviction_enabled():
-        return 0
+    choice = memory_choice(pending.server_config)
+    can_move = model_tables(pending.model_name, pending.launch_mode).can_move
+    pending.economy = {"missing": 0} if can_move and choice == ECONOMY else {}
+    stopped = _evict_for(pending) if lru_eviction_enabled() else 0
+    if can_move and choice == AUTOMATIC:
+        needed = _needed(pending)
+        free = _free_bytes(needed, lambda: _least(host_available_bytes(), gpu_room_bytes(except_id=pending.pk)))
+        if free is not None and free < needed:
+            pending.economy = {"missing": needed - free}
+            logger.info("%s starts in economy: %s MiB are missing.", pending.model_name, (needed - free) // 1024**2)
+    pending.save(update_fields=["economy"])
+    _refuse_if_too_large(pending)
+    return stopped
 
-    needed = int(part_here(pending) * estimate_instance_footprint_bytes(
-        pending.model_name,
-        pending.server_config,
-        launch_mode=pending.launch_mode,
-    ))
+
+def _needed(pending: InferenceInstance) -> int:
+    return _footprint(pending, _choice_at_start(pending))
+
+
+def _choice_at_start(pending: InferenceInstance) -> dict[str, Any]:
+    return with_memory_choice(pending.server_config, ECONOMY if pending.economy else PERFORMANCE)
+
+
+def _footprint(instance: InferenceInstance, config: dict[str, Any] | None) -> int:
+    return int(part_here(instance) * estimate_instance_footprint_bytes(instance.model_name, config, launch_mode=instance.launch_mode))
+
+
+def _least(*sizes: int | None) -> int | None:
+    return min((size for size in sizes if size is not None), default=None)
+
+
+def _free_bytes(needed: int, read: Callable[[], int | None]) -> int | None:
+    """What is free. macOS takes a moment to give back the memory of a model that has just stopped."""
+    for _ in range(_SECONDS_TO_FREE_MEMORY):
+        free = read()
+        if free is None or free >= needed:
+            return free
+        time.sleep(1)
+    return read()
+
+
+def _refuse_if_too_large(pending: InferenceInstance) -> None:
+    """Counts the files only. When just the room for long conversations is missing, the model starts as before."""
+    if pending.launch_mode not in ("TEXT", "MULTIMODAL") or pending.shared:
+        return
+    needed = _files_in_memory(pending)
+    if not needed:
+        return
+    # The reserve is for the other apps: a model that fits without it can start.
+    free = _free_bytes(needed, lambda: None if (size := host_available_bytes()) is None else size + memory_reserve_bytes())
+    if free is not None and free < needed:
+        raise NotEnoughMemory(_refusal(pending, needed, free))
+
+
+def _files_in_memory(pending: InferenceInstance) -> int:
+    try:
+        size = get_model_folder_size_bytes(pending.model_name) or 0
+    except (OSError, ValueError):
+        return 0
+    return size - bytes_on_disk(pending.model_name, _choice_at_start(pending), pending.launch_mode)
+
+
+def _refusal(pending: InferenceInstance, needed: int, free: int) -> str:
+    running = InferenceInstance.every.filter(status__in=("RUNNING", "LOADING")).exclude(pk=pending.pk)
+    names, freed = [], 0
+    for size, name in sorted(((_footprint(other, as_it_runs(other)), other.model_name) for other in running), reverse=True):
+        if free + freed >= needed:
+            break
+        names.append(name)
+        freed += size
+    advice = f"Turn off {' and '.join(names)} first." if free + freed >= needed else (
+        f"Even without {' and '.join(names)}, it would not fit." if names else "Close other apps, or choose a smaller model.")
+    if memory_choice(pending.server_config) == PERFORMANCE and model_tables(pending.model_name, pending.launch_mode).can_move:
+        advice += " Or choose Economy for it."
+    return f"Not enough memory: {pending.model_name} needs {needed / 1024**3:.0f} GB, and {free / 1024**3:.0f} GB is free. {advice}"
+
+
+def _evict_for(pending: InferenceInstance) -> int:
+    """Stop the models that nobody uses until this one fits. Victims are chosen one load at a time, and stop outside the lock."""
+    needed = _needed(pending)
     with _eviction_lock:
         plan = _plan_evictions(pending, needed=needed)
-
     if plan is None:
         return 0
 
@@ -122,19 +215,11 @@ def ensure_headroom_for_load(pending: InferenceInstance) -> int:
     available = host_available_bytes()
     if stopped:
         logger.info(
-            "LRU eviction freed %s instance(s) before loading %s (need≈%s MiB)",
-            stopped,
-            pending.model_name,
-            needed // (1024**2),
-        )
+            "LRU eviction freed %s instance(s) before loading %s (need≈%s MiB)", stopped, pending.model_name, needed // 1024**2)
     if available is not None and available < needed:
         logger.warning(
-            "Proceeding to load %s despite insufficient free memory "
-            "(need≈%s MiB, available≈%s MiB) after %s eviction(s)",
-            pending.model_name,
-            needed // (1024**2),
-            available // (1024**2),
-            stopped,
+            "%s may be short of memory (need≈%s MiB, available≈%s MiB) after %s eviction(s)",
+            pending.model_name, needed // 1024**2, available // 1024**2, stopped,
         )
     return stopped
 
@@ -160,11 +245,7 @@ def _plan_evictions(
             continue
         victims.append(candidate)
         _reserved_victim_ids.add(candidate.pk)
-        projected += int(part_here(candidate) * estimate_instance_footprint_bytes(
-            candidate.model_name,
-            candidate.server_config,
-            launch_mode=candidate.launch_mode,
-        ))
+        projected += _footprint(candidate, as_it_runs(candidate))
     return {"victims": victims, "available": available}
 
 

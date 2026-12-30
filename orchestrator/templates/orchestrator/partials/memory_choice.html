@@ -1,0 +1,14 @@
+<form method="POST" action="{% url 'memory' server.pk %}" data-lifecycle-form>
+    {% csrf_token %}
+    <h3 class="group-title" id="memory-{{ row.key }}">Memory</h3>
+    <div class="card" role="radiogroup" aria-labelledby="memory-{{ row.key }}">
+        {% for value, label, meaning in memory.choices %}
+        <label class="setting">
+            <span>{{ label }}<span class="setting-help">{{ meaning }}</span></span>
+            <input type="radio" name="memory" value="{{ value }}"{% if memory.chosen == value %} checked{% endif %}>
+        </label>
+        {% endfor %}
+    </div>
+    {% if memory.missing %}<p class="text-xs text-slate-500 mt-2" role="status">It runs in Economy now: {{ memory.missing }} of memory was missing when it started.</p>{% endif %}
+    {% if row.is_on %}<p class="text-xs text-slate-500 mt-2">A change restarts the model.</p>{% endif %}
+</form>

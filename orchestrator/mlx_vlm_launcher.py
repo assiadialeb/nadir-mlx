@@ -17,6 +17,7 @@ from orchestrator import (
     engine_prompts,
     engine_sampling,
     engine_talks,
+    tables_on_disk,
 )
 from orchestrator.model_utils import get_model_type, requires_relaxed_weight_loading
 from orchestrator.engine_priority import answer_before_background_work
@@ -189,6 +190,7 @@ def main() -> None:
     engine_checks.install_in_mlx_vlm(get_model_type(model_path))
     engine_fused.install_in_mlx_vlm(get_model_type(model_path))
     engine_guesses.install_in_mlx_vlm()
+    tables_on_disk.install_in_mlx_vlm()
     engine_sampling.install_in_mlx_vlm(importlib.import_module("mlx_vlm.server.request_normalization"), chosen)
 
     from mlx_vlm.server.cli import main as server_main

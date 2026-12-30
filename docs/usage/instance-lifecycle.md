@@ -16,6 +16,7 @@ Operator guide for Ollama-like **sleep / wake** behaviour on Nadir MLX.
 | **Pinned** | Never selected as an LRU victim under memory pressure (idle offload still applies when `on_demand`) |
 | **Warmup** | After load/wake, a 1-token generation pays Metal shader compile before the first user request |
 | **Speculative wake** | Optional background wake on `GET /v1/models/{id}` or Ollama `/api/show` |
+| **Memory** | For the models with very large tables: in memory, or on the disk. See [Memory: speed or room](#memory-speed-or-room) |
 | **LRU eviction** | Before starting a model, stop least-recently-used unpinned `on_demand` instances if free memory is below the pending footprint (+ reserve) |
 | **Eviction grace** | Instances touched within the grace window are not evictable (default 60s, at least `2 ×` activity heartbeat) |
 | **Activity heartbeat** | Gateway refreshes `last_used_at` ~every 15s during long JSON calls and SSE streams (including prefill waits) |
@@ -66,6 +67,9 @@ Recommendations:
 
 !!! note "Memory footprint (MLX-127)"
     Before loading a model, Nadir estimates **weights** (on-disk × 1.15) **+ active KV** (layer-aware: full / sliding-window / shared KV / linear-attention state, × `min(decode_concurrency, gateway caps, NADIR_MEMORY_PLANNING_PARALLEL_SEQUENCES)`) **+ a small prompt-cache budget** (explicit `prompt_cache_bytes`, otherwise `min(prompt_cache_size, NADIR_MEMORY_PLANNING_PROMPT_CACHE_ENTRIES)` × assumed prefix KV — cold loads do not reserve the full LRU; multimodal models: the whole limit of their cache). That total is compared to free unified memory minus `NADIR_MEMORY_RESERVE_GB`.
+
+!!! note "A model that does not fit"
+    When the files of a chat model are larger than the free memory, even after the models that nobody uses stopped, Nadir does not start it. The page says how much is missing and which models to turn off. When only the room for long conversations is short, the model starts, and the log of Nadir warns you.
 
 !!! note "Memory that macOS lets the models use"
     macOS limits the memory that all the models can use together. The share depends on the Mac: Nadir reads the real value, and shows it in **Settings → Models and memory**. Before you start a model that would pass this limit with those already running, Nadir warns you. You can still start it, because the sizes are estimates. A model that wakes up for an application is not stopped: the warning goes to the log of Nadir.
@@ -220,3 +224,34 @@ If the new model does not start, or does not answer, the former one comes back w
 After a change of embedding model, your apps must index their documents again.
 
 An assistant connected with MCP cannot replace a model.
+
+## Memory: speed or room
+
+Some models have very large tables, and each word reads only a few lines of them: Qwen3.8 Flash Next, for example. These tables can stay on the disk. The answers are the same, and the model needs less memory.
+
+For these models only, the details of the model in **Models** show **Memory**:
+
+| Choice | What it does |
+|---|---|
+| **Automatic** | Performance when there is room at the start. If not, Economy |
+| **Performance** | Everything is in memory: the fastest. The model does not start when there is no room |
+| **Economy** | The tables stay on the disk, even when there is room |
+
+A change restarts the model. In **Automatic**, Nadir decides only when a model starts, in this order:
+
+1. There is room: everything goes in memory.
+2. If not, the models that sleep when nobody uses them stop. A model that stays ready, or that you chose never to stop, is left alone.
+3. If it is not enough, the model starts in Economy. Its details say how much memory was missing.
+4. If it still does not fit, it does not start, and the page names the models to turn off.
+
+Nadir never restarts a model that runs to change its mode.
+
+Measured with Qwen3.8 Flash Next in 4 bits, on a Mac Studio M5 Ultra, with the model on an external disk:
+
+| | Performance | Economy |
+|---|---|---|
+| Memory | 106 GB | 77 GB |
+| Writing | 120 tokens per second | 104 |
+| First word after a text of 7,800 tokens | 2.0 s | 4.0 s |
+
+The disk must stay connected while the model runs. A slow disk makes Economy slower.

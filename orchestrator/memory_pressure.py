@@ -16,6 +16,7 @@ from typing import Any
 
 from django.conf import settings
 
+from orchestrator.memory_choice import bytes_on_disk
 from orchestrator.model_utils import get_model_folder_size_bytes, get_model_path
 
 logger = logging.getLogger(__name__)
@@ -150,6 +151,7 @@ def estimate_instance_footprint_bytes(
     ).total_bytes
 
 
+
 def estimate_instance_footprint(
     model_name: str,
     server_config: dict[str, Any] | None = None,
@@ -162,7 +164,7 @@ def estimate_instance_footprint(
         launch_mode or config.get("launch_mode") or "TEXT"
     ).upper()
 
-    weights = _estimate_weights_bytes(model_name)
+    weights = _estimate_weights_bytes(model_name, bytes_on_disk(model_name, config, resolved_mode))
     if resolved_mode not in _LAUNCH_MODES_WITH_KV:
         total = max(_DEFAULT_FOOTPRINT_BYTES, weights)
         return MemoryFootprintEstimate(
@@ -332,14 +334,14 @@ def host_available_bytes() -> int | None:
     return _linux_available_bytes()
 
 
-def _estimate_weights_bytes(model_name: str) -> int:
+def _estimate_weights_bytes(model_name: str, on_disk: int = 0) -> int:
     try:
         disk = int(get_model_folder_size_bytes(model_name) or 0)
     except Exception:
         disk = 0
     if disk <= 0:
         return _DEFAULT_FOOTPRINT_BYTES
-    return max(_DEFAULT_FOOTPRINT_BYTES, int(disk * DISK_TO_RUNTIME_FACTOR))
+    return max(_DEFAULT_FOOTPRINT_BYTES, int((disk - on_disk) * DISK_TO_RUNTIME_FACTOR))
 
 
 def _resolve_context_tokens(

@@ -10,6 +10,7 @@ from orchestrator.gateway.route_cache import clear_gateway_route_cache
 from orchestrator.gateway_aliases import instance_gateway_alias, validate_instance_gateway_aliases
 from orchestrator.instance_background import restart_instance_in_background
 from orchestrator.instance_locks import USER_ACTION_SLOT_WAIT_SECONDS, instance_slot_lock
+from orchestrator.memory_choice import CHOICES, keep_memory_choice, with_memory_choice
 from orchestrator.models import InferenceInstance
 from orchestrator.monitoring_names import forget_former_names
 from orchestrator.protection import checked_names, forget_rule, is_own, keep_names, keep_protection, protection_rules
@@ -33,7 +34,7 @@ def change_options(
         InstanceSlotBusy: another start or stop is in progress.
     """
     # They have their own window and page: the options do not send them.
-    server_config = keep_names(server_config, instance.server_config)
+    server_config = keep_memory_choice(keep_names(server_config, instance.server_config), instance.server_config)
     was_active = instance.status in ("RUNNING", "LOADING")
     if was_active and restart:
         # The intent to run is kept: the server comes back even if the options are refused.
@@ -64,6 +65,21 @@ def change_lifecycle(instance: InferenceInstance, mode: str, idle_minutes: str) 
         return {**config, "ops": ops}
 
     _change_while_running(instance, change)
+
+
+def change_memory(instance: InferenceInstance, choice: str) -> None:
+    """Choose where the large tables of a model are. A model that runs restarts.
+
+    Raises:
+        ValueError: unknown choice.
+        InstanceSlotBusy: another start or stop is in progress.
+    """
+    if choice not in CHOICES:
+        raise ValueError("Choose Automatic, Performance or Economy.")
+    change_options(
+        instance, port=None, launch_mode=None, server_config=with_memory_choice(instance.server_config, choice),
+        restart=instance.status in ("RUNNING", "LOADING"),
+    )
 
 
 def change_when_not_in_use(instance: InferenceInstance, ops: dict[str, Any]) -> None:

@@ -17,6 +17,7 @@ from typing import Any, Iterable
 
 from django.conf import settings
 
+from orchestrator.memory_choice import as_it_runs
 from orchestrator.memory_pressure import estimate_instance_footprint_bytes, part_here
 from orchestrator.models import InferenceInstance
 
@@ -66,7 +67,7 @@ def _printed_number(command: list[str]) -> int | None:
 def running_bytes(instances: Iterable[InferenceInstance], *, except_id: int | None = None) -> int:
     """What the models in memory need, without the one that starts again. The parts for other Macs are in it."""
     return sum(part["size"] for part in held_for_others()) + sum(
-        int(_need(instance.model_name, instance.server_config, instance.launch_mode) * part_here(instance))
+        int(_need(instance.model_name, as_it_runs(instance), instance.launch_mode) * part_here(instance))
         for instance in instances
         if instance.status in ("RUNNING", "LOADING") and instance.pk != except_id
     )

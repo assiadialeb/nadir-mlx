@@ -34,7 +34,7 @@ _REASONS = (
         "memory", "Not enough memory.",
         "Turn off other models, or close some apps, then try again. If it does not help, choose a smaller model.",
         re.compile(
-            r"insufficient memory|out ?of ?memory|MemoryError|\[metal::malloc\]|attempting to allocate \d+ bytes|\(signal 9\)", re.I,
+            r"insufficient memory|not enough memory|out ?of ?memory|MemoryError|\[metal::malloc\]|attempting to allocate \d+ bytes|\(signal 9\)", re.I,
         ),
     ),
     Reason(
