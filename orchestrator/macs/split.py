@@ -1,0 +1,102 @@
+"""Cut a model that is too big for one Mac: which layers each Mac keeps (MLX-270).
+
+The Macs work one after the other for each word, so the time of a word is the sum of their times. The fastest Macs
+take as much as their memory allows, and a Mac that is not needed is left out.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import struct
+from collections.abc import Sequence
+from dataclasses import dataclass
+from itertools import combinations
+from pathlib import Path
+
+_LAYER = re.compile(r"(?:^|\.)layers\.(\d+)\.")
+# Left out by the engine when a model is shared: the accelerator and the image part.
+_NOT_LOADED = re.compile(r"(?:^|\.)(?:mtp|vision_tower|visual|vision_model|audio_tower)\.")
+
+
+@dataclass(frozen=True)
+class Mac:
+    name: str
+    room: int  # Bytes that a model can take.
+    speed: float  # Bytes read from memory in one second.
+
+
+@dataclass(frozen=True)
+class Weights:
+    layers: tuple[int, ...]  # Bytes of each layer.
+    shared: int  # What every Mac keeps: the words, the last normalization.
+
+
+@dataclass(frozen=True)
+class Part:
+    mac: Mac
+    layers: int
+
+
+def read_weights(folder: Path) -> Weights:
+    """The size of each layer, from the first lines of the files: no weight is loaded."""
+    layers: dict[int, int] = {}
+    shared = 0
+    for file in folder.glob("*.safetensors"):
+        for name, size in _tensors(file):
+            if _NOT_LOADED.search(name):
+                continue
+            if found := _LAYER.search(name):
+                layers[int(found[1])] = layers.get(int(found[1]), 0) + size
+            else:
+                shared += size
+    return Weights(tuple(size for _, size in sorted(layers.items())), shared)
+
+
+def _tensors(file: Path) -> list[tuple[str, int]]:
+    with file.open("rb") as stream:
+        (length,) = struct.unpack("<Q", stream.read(8))
+        header = json.loads(stream.read(length))
+    return [
+        (name, tensor["data_offsets"][1] - tensor["data_offsets"][0])
+        for name, tensor in header.items() if name != "__metadata__"
+    ]
+
+
+def share(weights: Weights, conversations: int, macs: Sequence[Mac]) -> list[Part]:
+    """The parts, the first Mac of the list first: it answers the requests, and always has one.
+
+    ``conversations``: bytes that the texts in progress take, for the whole model.
+
+    Raises:
+        ValueError: these Macs are too small, even together.
+    """
+    main, *helpers = macs
+    for count in range(len(helpers) + 1):
+        chosen = [_fastest(weights, conversations, (main, *others)) for others in combinations(helpers, count)]
+        if possible := [plan for plan in chosen if plan]:
+            return min(possible, key=lambda plan: plan[0])[1]
+    needed = sum(weights.layers) + weights.shared + conversations
+    raise ValueError(
+        f"This model needs {needed / 1024**3:.0f} GB, and the linked Macs have "
+        f"{sum(mac.room for mac in macs) / 1024**3:.0f} GB for it.",
+    )
+
+
+def _fastest(weights: Weights, conversations: int, macs: Sequence[Mac]) -> tuple[float, list[Part]] | None:
+    """The best cut for these Macs. The engine gives the first layers to the last Mac."""
+    text = conversations / max(1, len(weights.layers))
+    best: dict[int, tuple[float, list[Part]]] = {0: (0.0, [])}
+    for mac in reversed(macs):
+        longer: dict[int, tuple[float, list[Part]]] = {}
+        for start, (seconds, parts) in best.items():
+            read = weights.shared
+            for end in range(start + 1, len(weights.layers) + 1):
+                read += weights.layers[end - 1]
+                if read + text * (end - start) > mac.room:
+                    break
+                total = seconds + read / mac.speed
+                if end not in longer or total < longer[end][0]:
+                    longer[end] = total, [Part(mac, end - start), *parts]
+        best = longer
+    return best.get(len(weights.layers))
