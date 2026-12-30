@@ -47,6 +47,7 @@ def engines(monkeypatch):
         engine_fused._QWEN4: types.SimpleNamespace(), engine_fused._CONNECTIONS: types.SimpleNamespace(fused=None),
     }
     monkeypatch.setattr(engine_fused, "_fuse_hyper_connections", lambda *_given: None)  # test_engine_fused.py
+    monkeypatch.setattr(engine_fused, "_install_linear_attention", lambda *_given: None)  # its test: mlx279
     monkeypatch.setattr(engine_fused.importlib, "import_module", fake.modules.__getitem__)
     return fake
 
