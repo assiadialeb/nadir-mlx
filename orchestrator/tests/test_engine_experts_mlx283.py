@@ -49,6 +49,8 @@ def engines(monkeypatch):
     monkeypatch.setattr(engine_fused, "_fuse_hyper_connections", lambda *_given: None)  # test_engine_fused.py
     monkeypatch.setattr(engine_fused, "_install_linear_attention", lambda *_given: None)  # its test: mlx279
     monkeypatch.setattr(engine_fused, "_install_long_texts", lambda: None)  # test_engine_long_texts_mlx280.py
+    for name in ("_install_expert_blocks", "_install_qwen4_layers"):
+        monkeypatch.setattr(engine_fused, name, lambda *_given: None)  # test_engine_blocks_mlx287.py
     monkeypatch.setattr(engine_fused.importlib, "import_module", fake.modules.__getitem__)
     return fake
 

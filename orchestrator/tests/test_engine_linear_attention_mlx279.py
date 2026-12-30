@@ -292,7 +292,7 @@ def test_ac1_qwen3_next_puts_its_projections_in_order(gpu):
     net["fix_query_key_value_ordering"] = lambda _qkvz, _ba: (split, split, split, gate, small, small)
 
     assert fused_linear_attention.fused_qwen(net, _Numbers(1, 1, HIDDEN), None, _cache()) is not None
-    assert gpu.launched[0][0].shape == (1, 4, CHANNELS)
+    assert [given.shape for given in gpu.launched[0][:2]] == [(1, 3, CHANNELS), (1, 1, CHANNELS)]
 
 
 def test_ac1_the_projections_of_fast_generation_are_used(gpu):

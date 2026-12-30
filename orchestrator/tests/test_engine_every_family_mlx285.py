@@ -35,6 +35,14 @@ OTHER_BLOCKS = {
         "phixtral", "zaya1_vl",
     ],
 }
+# They choose their experts by the usual formula: the choice, the experts and their sum are in the programs (MLX-287).
+_USUAL_CHOICE = {"gpt_oss", "mellum", "mixtral", "olmoe", "qwen2_moe", "qwen3_moe", "qwen3_next"}
+WHOLE_BLOCKS = {
+    "mlx_lm": _USUAL_CHOICE,
+    "mlx_vlm": _USUAL_CHOICE | {
+        "lfm2_moe", "qwen3_5_moe", "qwen3_omni_moe", "qwen3_vl_moe", "qwen4_exp", "qwen4_moe", "qwen4_moe_text",
+    },
+}
 NOT_LOOKED_AT = {"lfm2": "it has no experts itself: lfm2_moe uses its code", "ming_image": "it makes images"}
 QWEN4 = ["qwen4", "qwen4_text", "qwen4_exp", "qwen4_moe", "qwen4_moe_text"]
 
@@ -67,7 +75,7 @@ def test_ac1_ac2_ac3_every_family_uses_the_programs_or_is_in_the_list(reports, l
     ordinary = {
         family for family, seen in reports[library].items()
         if family not in dense and family not in NOT_LOOKED_AT
-        and not (seen["blocks"] and seen.get("experts") == [True] * seen["blocks"])
+        and not (seen["blocks"] and seen.get("experts", seen.get("whole")) == [True] * seen["blocks"])
     }
     assert ordinary == set(ORDINARY[library])
 
@@ -84,6 +92,17 @@ def test_mlx286_ac2_each_family_gets_the_numbers_of_its_engine(reports, library)
 
     assert {"gpt_oss", "gemma4_text", "kimi_k3", "minimax_m3_vl", "qwen3_moe"} <= set(compared)
     assert [family for family, same in compared.items() if not same] == []
+
+
+@pytest.mark.ticket("MLX-287")
+@pytest.mark.parametrize("library", ["mlx_lm", "mlx_vlm"])
+def test_mlx287_ac1_ac2_the_whole_block_is_in_the_programs_with_the_same_numbers(reports, library):
+    seen = {family: seen for family, seen in reports[library].items() if "whole" in seen}
+
+    assert set(seen) == WHOLE_BLOCKS[library]
+    assert {family for family, one in seen.items() if one["whole"] != [True] * one["blocks"]} == set()
+    # 16-bit numbers are rounded to 0.4 %, and the engine rounds them several times.
+    assert {family: one["difference"] for family, one in seen.items() if one["difference"] > 0.015} == {}
 
 
 def test_ac4_every_model_type_of_qwen4_has_its_connections(reports):

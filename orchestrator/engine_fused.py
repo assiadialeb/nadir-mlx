@@ -19,7 +19,36 @@ _QWEN4 = "mlx_vlm.models.qwen4_exp.language"
 _QWEN4_TYPES = "qwen4"
 _CONNECTIONS = "orchestrator.fused_connections"
 _EXPERTS = "orchestrator.fused_experts"
+_BLOCKS = "orchestrator.fused_expert_blocks"
+_LAYERS = "orchestrator.fused_qwen4_layers"
 _LINEAR = "orchestrator.fused_linear_attention"
+# Each family that chooses its experts by the same formula: the module, the block, and what it calls in another way.
+_USUAL: dict[str, Any] = {}
+_ALL_SHARES = {"only_chosen": False}
+_MIXTRAL = {"routes": "num_experts_per_tok", "only_chosen": True}
+_GPT_OSS = _MIXTRAL | {"score": "router", "experts": "experts", "activation": "clipped"}
+_BLOCKS_IN_MLX_LM = (
+    ("mlx_lm.models.gpt_oss", "MLPBlock", _GPT_OSS),
+    ("mlx_lm.models.mellum", "MellumSparseMoeBlock", _USUAL),
+    ("mlx_lm.models.mixtral", "MixtralSparseMoeBlock", _MIXTRAL),
+    ("mlx_lm.models.olmoe", "OlmoeSparseMoeBlock", _USUAL),
+    ("mlx_lm.models.qwen2_moe", "Qwen2MoeSparseMoeBlock", _ALL_SHARES),
+    ("mlx_lm.models.qwen3_moe", "Qwen3MoeSparseMoeBlock", _USUAL),
+    ("mlx_lm.models.qwen3_next", "Qwen3NextSparseMoeBlock", _USUAL),
+)
+_BLOCKS_IN_MLX_VLM = (
+    ("mlx_vlm.models.gpt_oss.language", "MLPBlock", _GPT_OSS),
+    ("mlx_vlm.models.lfm2.language", "Lfm2MoeSparseMoeBlock", _USUAL),
+    ("mlx_vlm.models.mellum.language", "MellumSparseMoeBlock", _USUAL),
+    ("mlx_vlm.models.mixtral.language", "MixtralSparseMoeBlock", _MIXTRAL),
+    ("mlx_vlm.models.olmoe.language", "OlmoeSparseMoeBlock", _USUAL),
+    ("mlx_vlm.models.qwen2_moe.language", "Qwen2MoeSparseMoeBlock", _ALL_SHARES),
+    ("mlx_vlm.models.qwen3_5_moe.language", "Qwen3_5MoeSparseMoeBlock", _USUAL),
+    ("mlx_vlm.models.qwen3_moe.language", "Qwen3MoeSparseMoeBlock", _USUAL),
+    ("mlx_vlm.models.qwen3_next.language", "Qwen3NextSparseMoeBlock", _USUAL),
+    ("mlx_vlm.models.qwen3_omni_moe.language", "Qwen3OmniMoeThinkerTextSparseMoeBlock", _USUAL),
+    ("mlx_vlm.models.qwen3_vl_moe.language", "Qwen3VLMoESparseMoeBlock", _USUAL),
+)
 # Each family that shares this computation: the module, the layer, the function that reads it, its last projection.
 _LINEAR_IN_MLX_LM = (
     ("mlx_lm.models.qwen3_5", "GatedDeltaNet", "fused_qwen", "out_proj"),
@@ -42,12 +71,14 @@ _VERIFIER = "mlx_vlm.models.qwen3_5.speculative_verifier"
 
 def install_in_mlx_lm() -> None:
     _install_experts("mlx_lm.models.switch_layers")
+    _install_expert_blocks(_BLOCKS_IN_MLX_LM)
     _install_linear_attention(_LINEAR_IN_MLX_LM)
 
 
 def install_in_mlx_vlm(model_type: str | None) -> None:
     """The experts and the linear attention for each family that has some, the hyper-connections for the models of Qwen4."""
     _install_experts("mlx_vlm.models.switch_layers", _VERIFIER)
+    _install_expert_blocks(_BLOCKS_IN_MLX_VLM, _VERIFIER)
     _install_linear_attention(_LINEAR_IN_MLX_VLM, _VERIFIER)
     if not (model_type or "").startswith(_QWEN4_TYPES):
         return
@@ -55,6 +86,7 @@ def install_in_mlx_vlm(model_type: str | None) -> None:
         _fuse_hyper_connections(importlib.import_module(_QWEN4), importlib.import_module(_CONNECTIONS).fused)
     except (ImportError, AttributeError):
         logger.warning("Qwen4 models answer at their ordinary speed: this mlx-vlm works in another way.")
+    _install_qwen4_layers()
     _install_long_texts()
 
 
@@ -99,6 +131,46 @@ def _fuse_checked_experts(invariant: Any, fused: Any) -> None:
         return ordinary(self, switch_mlp, x, indices) if done is None else done
 
     invariant._switch_glu = _switch_glu
+
+
+def _install_expert_blocks(families: tuple[tuple[str, str, dict[str, Any]], ...], verifier: str | None = None) -> None:
+    for module, name, names in families:
+        try:
+            blocks = importlib.import_module(_BLOCKS)
+            _fuse_block(getattr(importlib.import_module(module), name), partial(blocks.fused, family=blocks.Family(**names)))
+        except (ImportError, AttributeError):
+            logger.warning("%s chooses its experts at its ordinary speed: this engine works in another way.", module)
+    if verifier is None:
+        return
+    try:
+        _fuse_checked_block(importlib.import_module(verifier).Qwen3_5BatchInvariantForward, importlib.import_module(_BLOCKS).fused)
+    except (ImportError, AttributeError):
+        logger.warning("Qwen models choose their experts at their ordinary speed: this mlx-vlm works in another way.")
+
+
+def _fuse_block(block: Any, fused: Any) -> None:
+    ordinary = block.__call__
+    if [*inspect.signature(ordinary).parameters] != ["self", "x"]:
+        raise AttributeError(ordinary.__qualname__)
+
+    def _call(self: Any, x: Any) -> Any:
+        done = fused(self, x)
+        return ordinary(self, x) if done is None else done
+
+    block.__call__ = _call
+
+
+def _fuse_checked_block(invariant: Any, fused: Any) -> None:
+    """Qwen checks the tokens of fast generation (MTP), and Qwen4 writes each token, without the call of the block."""
+    ordinary = invariant._feed_forward
+    if [*inspect.signature(ordinary).parameters] != ["self", "feed_forward", "x"]:
+        raise AttributeError(ordinary.__qualname__)
+
+    def _feed_forward(self: Any, feed_forward: Any, x: Any) -> Any:
+        done = fused(feed_forward, x, linear=self._linear) if "switch_mlp" in feed_forward else None
+        return ordinary(self, feed_forward, x) if done is None else done
+
+    invariant._feed_forward = _feed_forward
 
 
 def _install_linear_attention(families: tuple[tuple[str, str, str, str], ...], verifier: str | None = None) -> None:
@@ -165,6 +237,42 @@ def _fuse_hyper_connections(qwen4: Any, fused: Any) -> None:
         return checked(self, module, hidden_states) if done is None else done
 
     residual.__call__, invariant._hyper_connection = _call, _hyper_connection
+
+
+def _install_qwen4_layers() -> None:
+    """How Qwen4 writes: its layers one after the other, and its memory of groups of words."""
+    for install in (_fuse_qwen4_layers, _find_word_groups):
+        try:
+            install()
+        except (ImportError, AttributeError):
+            logger.warning("Qwen4 models write at their ordinary speed: this mlx-vlm works in another way.")
+
+
+def _fuse_qwen4_layers() -> None:
+    qwen4, fused = importlib.import_module(_QWEN4), importlib.import_module(_LAYERS).model
+    invariant = qwen4.Qwen4ExpBatchInvariantForward
+    ordinary = invariant._model
+    if [*inspect.signature(ordinary).parameters] != ["self", "model", "inputs", "cache", "inputs_embeds", "position_ids"]:
+        raise AttributeError(ordinary.__qualname__)
+
+    def _model(self: Any, *given: Any) -> Any:
+        done = fused(self, qwen4, *given)
+        return ordinary(self, *given) if done is None else done
+
+    invariant._model = _model
+
+
+def _find_word_groups() -> None:
+    words, fused = importlib.import_module(_QWEN4).Qwen4ExpNGramEmbedding, importlib.import_module(_WORD_GROUPS).fused
+    ordinary = words.__call__
+    if [*inspect.signature(ordinary).parameters] != ["self", "input_ids", "cache"]:
+        raise AttributeError(ordinary.__qualname__)
+
+    def _call(self: Any, input_ids: Any, cache: Any) -> Any:
+        done = fused(self, input_ids, cache)
+        return ordinary(self, input_ids, cache) if done is None else done
+
+    words.__call__ = _call
 
 
 def _install_long_texts() -> None:
