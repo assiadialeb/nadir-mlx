@@ -177,10 +177,10 @@ def test_ac5_another_block_is_left_to_the_engine(without_gpu, changes):
     assert fused_expert_blocks.fused(block, _numbers(1, 1, 256)) is None and without_gpu.launched == []
 
 
-def test_ac5_other_numbers_or_too_many_are_left_to_the_engine(without_gpu):
+def test_ac5_other_numbers_are_left_to_the_engine(without_gpu):
     block = _plain_block()
 
-    for x in (_numbers(1, 9, 256), _numbers(1, 1, 256).astype("float32"), _numbers(1, 1, 128)):
+    for x in (_numbers(1, 1, 256).astype("float32"), _numbers(1, 1, 128)):
         assert fused_expert_blocks.fused(block, x) is None
 
 
@@ -315,7 +315,7 @@ def test_ac5_what_does_not_fit_is_left_to_the_engine(ready):
     def answer(tokens=1, dtype=mx.bfloat16):
         return fused_expert_blocks.fused(block, mx.zeros((1, tokens, 256), dtype=dtype))
 
-    assert answer() is not None and answer(tokens=9) is None and answer(dtype=mx.float32) is None
+    assert answer() is not None and answer(dtype=mx.float32) is None
     block.sharding_group = "two Macs"
     assert answer() is None
     block.sharding_group = None

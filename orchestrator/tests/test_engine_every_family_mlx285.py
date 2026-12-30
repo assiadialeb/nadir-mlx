@@ -105,6 +105,12 @@ def test_mlx287_ac1_ac2_the_whole_block_is_in_the_programs_with_the_same_numbers
     assert {family: one["difference"] for family, one in seen.items() if one["difference"] > 0.015} == {}
 
 
+@pytest.mark.ticket("MLX-288")
+@pytest.mark.parametrize("library", ["mlx_lm", "mlx_vlm"])
+def test_mlx288_ac1_ac4_the_experts_of_a_long_text_too(reports, library):
+    assert [family for family, seen in reports[library].items() if not seen.get("every length", True)] == []
+
+
 def test_ac4_every_model_type_of_qwen4_has_its_connections(reports):
     for model_type in QWEN4:
         used = reports["mlx_vlm"][model_type]["connections"]

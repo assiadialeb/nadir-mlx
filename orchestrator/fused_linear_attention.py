@@ -17,6 +17,8 @@ from zlib import crc32
 import mlx.core as mx
 import mlx.nn as nn
 
+from orchestrator import fused_long_texts as long_texts
+
 logger = logging.getLogger(__name__)
 
 # For all the requests together, and for one. Above, that is the reading of a prompt: the engine is made for it.
@@ -253,21 +255,33 @@ def _fused(net: nn.Module, x: mx.array, mask: Any, cache: Any, read: Any, projec
     if _state["broken"] or net.training or mask is not None or cache is None or x.ndim != 3:
         return None
     requests, tokens = x.shape[:2]
-    if not 1 <= tokens <= MOST_TOKENS_EACH or requests * tokens > MOST_TOKENS:
+    is_long = tokens >= long_texts.FEWEST_TOKENS
+    if not is_long and (not 1 <= tokens <= MOST_TOKENS_EACH or requests * tokens > MOST_TOKENS):
         return None
     # A cache may hold more after the state: Qwen3.8 puts the memory of its word groups there.
     pasts, state = [cache[index] for index in range(parts)], cache[parts]
     keeps_history = bool(getattr(cache, "history_capacity", 0)) and tokens > 1
-    if state is None or any(past is None for past in pasts) or cache.lengths is not None or keeps_history and parts > 1:
+    is_new = state is None and all(past is None for past in pasts)
+    if cache.lengths is not None or keeps_history and (parts > 1 or is_long):
+        return None
+    if not (is_new and is_long) and (state is None or any(past is None for past in pasts)):
         return None
     try:
-        past = pasts[0] if parts == 1 else mx.concatenate(pasts, axis=-1)
         layer = read()
+        if is_long and layer.shape.widths[0] != layer.shape.widths[1]:
+            return None
+        if is_new:
+            past, state = _nothing_read(layer.shape, requests)
+        else:
+            past = pasts[0] if parts == 1 else mx.concatenate(pasts, axis=-1)
         if not _fits(layer.shape, layer.weights, x, past, state):
             return None
         projected = project()
-        answer, kept, *states = _run(layer, past, projected, state, tokens, keeps_history)
-        proof = (layer.shape, tokens, keeps_history)
+        if is_long:
+            answer, kept, *states = _read_long(layer, past, projected, state)
+        else:
+            answer, kept, *states = _run(layer, past, projected, state, tokens, keeps_history)
+        proof = (layer.shape, is_long or tokens, keeps_history)
         if proof not in _proven:
             mx.eval(answer)  # The first use compiles the program: what Metal refuses must show before the cache changes.
             _proven.add(proof)
@@ -280,6 +294,12 @@ def _fused(net: nn.Module, x: mx.array, mask: Any, cache: Any, read: Any, projec
     return answer
 
 
+def _nothing_read(shape: _Shape, requests: int) -> tuple[mx.array, mx.array]:
+    (key_heads, heads), (key, value) = shape.heads, shape.widths
+    past = mx.zeros((requests, shape.kernel - 1, 2 * key_heads * key + heads * value), dtype=shape.dtype)
+    return past, mx.zeros((requests, heads, value, key), dtype=mx.float32)
+
+
 def _fits(shape: _Shape, weights: tuple[mx.array, ...], x: mx.array, past: mx.array, state: mx.array) -> bool:
     (key_heads, heads), (key, value) = shape.heads, shape.widths
     channels = 2 * key_heads * key + heads * value
@@ -290,6 +310,19 @@ def _fits(shape: _Shape, weights: tuple[mx.array, ...], x: mx.array, past: mx.ar
         and weights[0].shape == (channels, shape.kernel, 1)
         and past.shape == (x.shape[0], shape.kernel - 1, channels) and state.shape == (x.shape[0], heads, value, key)
     )
+
+
+def _read_long(layer: _Layer, past: mx.array, projected: _Projected, state: mx.array) -> list[mx.array]:
+    """The recurrence of the engine is made for long texts: only what lies around it changes."""
+    shape, (conv, rates, bias, weight) = layer.shape, layer.weights
+    heads, key = shape.heads[1], shape.widths[0]
+    q, k, v = long_texts.prepare_attention(past, projected.qkv, conv, shape.heads, key, shape.qk_eps)
+    a = projected.a
+    if shape.keeps_each:
+        a, rates, bias = a.reshape(*a.shape[:2], heads, key), rates.reshape(heads, 1), bias.reshape(heads, key)
+    y, state = long_texts.recurrence(q, k, v, a, projected.b, rates, bias, state, shape.lower_bound)
+    answer = long_texts.finish_attention(y, projected.gate, weight, shape.norm_eps, shape.has_silu)
+    return [answer, mx.contiguous(projected.qkv[:, 1 - shape.kernel:]), state]
 
 
 def _run(
