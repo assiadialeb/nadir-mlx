@@ -35,6 +35,7 @@ def _instance(
 ) -> MagicMock:
     row = MagicMock()
     row.pk = pk
+    row.shared = {}
     row.model_name = model_name
     row.port = 11400 + pk
     row.status = status

@@ -131,6 +131,12 @@ def planning_parallel_sequences_cap() -> int:
     )
 
 
+def part_here(instance: Any) -> float:
+    """How much of a model this Mac runs: other Macs run the rest of a shared one (MLX-294)."""
+    layers = instance.shared.get("parts")
+    return layers[0] / sum(layers) if layers else 1
+
+
 def estimate_instance_footprint_bytes(
     model_name: str,
     server_config: dict[str, Any] | None = None,

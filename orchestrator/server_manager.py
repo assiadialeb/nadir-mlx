@@ -936,17 +936,21 @@ def _launch_locked(instance: InferenceInstance, plan: InstanceLaunchPlan) -> Inf
         from orchestrator.instance_warmup import maybe_run_load_warmup
 
         maybe_run_load_warmup(instance)
-        if instance.stand_in_for_id and (problem := why_no_answer(instance)):
+        # An answer needs all the Macs of a shared model.
+        if (instance.stand_in_for_id or instance.shared) and (problem := why_no_answer(instance)):
             raise RuntimeError(problem)
         if _stop_requested(instance.pk):
             raise InstanceStartCancelled(START_CANCELLED_STOP_REQUESTED_MSG)
         _mark_instance_running(instance)
         return instance
-    except InstanceStartCancelled:
+    except InstanceStartCancelled as cancelled:
         _stop_instance_locked(instance, desired_state=None)
+        _end_other_parts(instance, cancelled, log_file_path)
         raise
-    except Exception:
+    except Exception as error:
         _abort_failed_launch(instance)
+        if reason := _end_other_parts(instance, error, log_file_path):
+            raise RuntimeError(reason) from error
         raise
 
 
@@ -959,6 +963,14 @@ def _spawn_instance_process(
     from orchestrator.instance_eviction import ensure_headroom_for_load
 
     ensure_headroom_for_load(instance)
+    process = _spawn_shared(instance, log_file) if instance.shared else _spawn_alone(instance, plan, log_file)
+    instance.pid = process.pid
+    instance.status = "LOADING"
+    instance.save(update_fields=["pid", "status"])
+    return process
+
+
+def _spawn_alone(instance: InferenceInstance, plan: InstanceLaunchPlan, log_file: Any) -> subprocess.Popen:
     server_config = dict(instance.server_config or {})
     cmd = _build_launch_command(
         plan.model_path,
@@ -967,7 +979,7 @@ def _spawn_instance_process(
         server_config,
         instance.model_name,
     )
-    process = subprocess.Popen(
+    return subprocess.Popen(
         cmd,
         stdout=log_file,
         stderr=subprocess.STDOUT,
@@ -978,10 +990,23 @@ def _spawn_instance_process(
             model_name=plan.requested_model_name,
         ),
     )
-    instance.pid = process.pid
-    instance.status = "LOADING"
-    instance.save(update_fields=["pid", "status"])
-    return process
+
+
+def _spawn_shared(instance: InferenceInstance, log_file: Any) -> subprocess.Popen:
+    from orchestrator.macs.shared import launch  # It needs this file.
+
+    return launch(instance, log_file)
+
+
+def _end_other_parts(instance: InferenceInstance, error: Exception, log: Path) -> str:
+    """After a failed start of a shared model: the reason, when another Mac has it."""
+    if not instance.shared:
+        return ""
+    from orchestrator.macs.shared import end_after
+
+    if reason := end_after(instance, error):
+        note_in_log(log, reason)
+    return reason
 
 
 def _stop_requested(instance_id: int) -> bool:

@@ -442,6 +442,11 @@ async def proxy_json_post(
         return response
 
 
+def _why_no_answer(error: httpx.HTTPError) -> str:
+    has_stopped = isinstance(error, (httpx.ReadError, httpx.RemoteProtocolError))
+    return MSG_ANSWER_STOPPED if has_stopped else MSG_BAD_GATEWAY
+
+
 async def _proxy_json_post_impl(
     url: str,
     body: dict[str, Any],
@@ -462,10 +467,10 @@ async def _proxy_json_post_impl(
         if collector is not None:
             collector.set_error("gateway_timeout")
         return gateway_error(504, "gateway_timeout", MSG_UPSTREAM_TIMEOUT)
-    except httpx.HTTPError:
+    except httpx.HTTPError as error:
         if collector is not None:
             collector.set_error("bad_gateway")
-        return gateway_error(502, "bad_gateway", MSG_BAD_GATEWAY)
+        return gateway_error(502, "bad_gateway", _why_no_answer(error))
 
     if response.status_code >= 400:
         return read_upstream_error(response)

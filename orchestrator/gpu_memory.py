@@ -11,9 +11,12 @@ import platform
 import subprocess
 import sys
 import time
+from pathlib import Path
 from typing import Any, Iterable
 
-from orchestrator.memory_pressure import estimate_instance_footprint_bytes
+from django.conf import settings
+
+from orchestrator.memory_pressure import estimate_instance_footprint_bytes, part_here
 from orchestrator.models import InferenceInstance
 
 logger = logging.getLogger(__name__)
@@ -60,12 +63,32 @@ def _printed_number(command: list[str]) -> int | None:
 
 
 def running_bytes(instances: Iterable[InferenceInstance], *, except_id: int | None = None) -> int:
-    """What the models in memory need, without the one that starts again."""
-    return sum(
-        _need(instance.model_name, instance.server_config, instance.launch_mode)
+    """What the models in memory need, without the one that starts again. The parts for other Macs are in it."""
+    return held_for_others() + sum(
+        int(_need(instance.model_name, instance.server_config, instance.launch_mode) * part_here(instance))
         for instance in instances
         if instance.status in ("RUNNING", "LOADING") and instance.pk != except_id
     )
+
+
+# The gateway of a helper runs its parts of shared models (MLX-293). The pages are another program: they read a file.
+
+
+def _held_file() -> Path:
+    return Path(settings.NADIR_RUNTIME_STATE_DIR) / "held-for-other-macs"
+
+
+def tell_held(size: int) -> None:
+    if size != held_for_others():
+        _held_file().parent.mkdir(parents=True, exist_ok=True)
+        _held_file().write_text(str(size), encoding="utf-8")
+
+
+def held_for_others() -> int:
+    try:
+        return int(_held_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return 0
 
 
 def gpu_room_bytes(*, except_id: int | None = None) -> int | None:
@@ -77,12 +100,13 @@ def gpu_room_bytes(*, except_id: int | None = None) -> int | None:
 
 
 def start_warning(
-    model_name: str, server_config: dict[str, Any] | None, launch_mode: str, *, limit: int | None, used: int
+    model_name: str, server_config: dict[str, Any] | None, launch_mode: str, *, limit: int | None, used: int,
+    part: float = 1,
 ) -> str:
     """What to tell before a start when the limit would be passed. The sizes are estimates."""
     if limit is None:
         return ""
-    needed = _need(model_name, server_config, launch_mode)
+    needed = int(_need(model_name, server_config, launch_mode) * part)
     if needed + used <= limit:
         return ""
     others = f", and those already running need about {_gigabytes(used)}" if used else ""
@@ -98,7 +122,8 @@ def instance_start_warning(instance: InferenceInstance) -> str:
     if limit is None:
         return ""
     used = running_bytes(InferenceInstance.every.all(), except_id=instance.pk)
-    return start_warning(instance.model_name, instance.server_config, instance.launch_mode, limit=limit, used=used)
+    return start_warning(
+        instance.model_name, instance.server_config, instance.launch_mode, limit=limit, used=used, part=part_here(instance))
 
 
 def limit_summary() -> dict[str, Any]:

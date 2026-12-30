@@ -11,6 +11,7 @@ import signal
 import subprocess
 import threading
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, Field, PositiveInt, model_validator
@@ -18,7 +19,7 @@ from pydantic import BaseModel, Field, PositiveInt, model_validator
 from mlx_orchestrator.paths import python_executable
 from mlx_orchestrator.version import nadir_version
 from orchestrator.audio_models import read_config
-from orchestrator.gpu_memory import gpu_room_bytes
+from orchestrator.gpu_memory import gpu_room_bytes, tell_held
 from orchestrator.macs import copies
 from orchestrator.macs.engines import fingerprints
 from orchestrator.macs.part import Job
@@ -27,6 +28,7 @@ from orchestrator.model_utils import resolve_log_file_path, resolve_model_dir
 from orchestrator.models import InferenceInstance
 from orchestrator.prompt_cache import resolve_prompt_cache_cli_flags
 from orchestrator.server_manager import part_command
+from orchestrator.start_failure import explain
 
 _GB = 1000**3
 _MOST_MACS = 8
@@ -57,6 +59,7 @@ class Part(BaseModel):
 @dataclass(frozen=True)
 class _Running:
     program: subprocess.Popen[str]
+    log: Path
     size: int
 
 
@@ -90,7 +93,8 @@ def start(row: InferenceInstance, asked: Part, config: dict[str, Any], main_cert
                 [python_executable(), "-m", "orchestrator.macs.part"], env=env, text=True, start_new_session=True,
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors,
             )
-        _running[row.pk] = _Running(program, size)
+        _running[row.pk] = _Running(program, log, size)
+        tell_memory()
         try:
             program.stdin.write(job.model_dump_json() + "\n")
             program.stdin.flush()
@@ -111,15 +115,16 @@ def _checked_size(row: InferenceInstance, asked: Part) -> int:
     weights = read_weights(folder)
     if sum(asked.parts) != len(weights.layers):
         raise ValueError(f"This model has {len(weights.layers)} layers.")
-    size, room = part_bytes(weights, asked.parts, asked.rank), free_bytes()
+    size, room = part_bytes(weights, asked.parts, asked.rank), gpu_room_bytes()
     if room is not None and size > room:
         raise ValueError(f"Its part needs {size / _GB:.0f} GB, and this Mac has {room / _GB:.0f} GB for it.")
     return size
 
 
-def stop(number: int) -> None:
+def stop(number: int) -> dict[str, str]:
+    """Tells why its engine had already stopped, if it did."""
     with _lock:
-        _end(number)
+        return {"problem": _end(number)}
 
 
 def stop_all() -> None:
@@ -128,9 +133,10 @@ def stop_all() -> None:
             _end(number)
 
 
-def _end(number: int) -> None:
+def _end(number: int) -> str:
     if (part := _running.pop(number, None)) is None:
-        return
+        return ""
+    has_failed = part.program.poll() == 1
     with contextlib.suppress(OSError):  # Already over.
         part.program.stdin.close()
     try:
@@ -139,14 +145,15 @@ def _end(number: int) -> None:
         os.killpg(part.program.pid, signal.SIGKILL)
         part.program.wait()
     part.program.stdout.close()
+    tell_memory()
+    return _why(part.log) if has_failed else ""
 
 
-def held_bytes() -> int:
-    """What the parts of this Mac take in memory."""
-    return sum(part.size for part in list(_running.values()) if part.program.poll() is None)
+def _why(log: Path) -> str:
+    failure = explain(log)
+    return failure.title if failure.kind != "other" else failure.line or "Its engine stopped."
 
 
-def free_bytes() -> int | None:
-    """What a new model can take. None: not known."""
-    room = gpu_room_bytes()
-    return None if room is None else max(0, room - held_bytes())
+def tell_memory() -> None:
+    """The pages of this Mac count what its parts take."""
+    tell_held(sum(part.size for part in list(_running.values()) if part.program.poll() is None))

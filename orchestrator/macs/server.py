@@ -144,6 +144,7 @@ async def keep_the_door() -> None:
     try:
         while True:
             door = await _follow(door)
+            await asyncio.to_thread(parts.tell_memory)
             await asyncio.sleep(_LOOK_SECONDS)
     finally:
         if door:

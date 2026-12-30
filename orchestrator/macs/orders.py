@@ -251,9 +251,10 @@ def ask_part(row: InferenceInstance, part: parts.Part) -> int:
     return port
 
 
-def ask_end_of_part(row: InferenceInstance) -> None:
-    """Same errors as ``ask``."""
-    _post_to_model(row, "part/stop")
+def ask_end_of_part(row: InferenceInstance) -> str:
+    """Why its engine had already stopped, if it did. Same errors as ``ask``."""
+    problem = _post_to_model(row, "part/stop").get("problem")
+    return problem[:300] if isinstance(problem, str) else ""
 
 
 def ask_everywhere(rows: list[InferenceInstance], order: Order) -> list[str]:

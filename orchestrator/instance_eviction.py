@@ -16,6 +16,7 @@ from orchestrator.memory_pressure import (
     estimate_instance_footprint_bytes,
     host_available_bytes,
     lru_eviction_enabled,
+    part_here,
 )
 from orchestrator.models import InferenceInstance
 
@@ -100,11 +101,11 @@ def ensure_headroom_for_load(pending: InferenceInstance) -> int:
     if not lru_eviction_enabled():
         return 0
 
-    needed = estimate_instance_footprint_bytes(
+    needed = int(part_here(pending) * estimate_instance_footprint_bytes(
         pending.model_name,
         pending.server_config,
         launch_mode=pending.launch_mode,
-    )
+    ))
     with _eviction_lock:
         plan = _plan_evictions(pending, needed=needed)
 
@@ -159,11 +160,11 @@ def _plan_evictions(
             continue
         victims.append(candidate)
         _reserved_victim_ids.add(candidate.pk)
-        projected += estimate_instance_footprint_bytes(
+        projected += int(part_here(candidate) * estimate_instance_footprint_bytes(
             candidate.model_name,
             candidate.server_config,
             launch_mode=candidate.launch_mode,
-        )
+        ))
     return {"victims": victims, "available": available}
 
 
