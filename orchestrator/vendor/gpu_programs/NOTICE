@@ -6,3 +6,4 @@ Source: https://github.com/jundot/omlx, version 0.8.9.
 
 hyper_connections.py and experts.py contain code that follows MLX,
 Copyright (c) 2023-2025 Apple Inc., under the MIT License: its text is in hyper_connections.py.
+sparse_attention.py only contains code of the authors named above.

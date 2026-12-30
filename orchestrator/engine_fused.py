@@ -34,6 +34,9 @@ _LINEAR_IN_MLX_VLM = (
     ("mlx_vlm.models.kimi_k3.language", "KimiK3DeltaAttention", "fused_kimi_k3", "o_proj"),
     ("mlx_vlm.models.glm5_next.language", "Glm5NextLinearAttention", "fused_glm5", "o_proj"),
 )
+_SPARSE = "orchestrator.fused_sparse_attention"
+_WORD_GROUPS = "orchestrator.word_groups"
+_QWEN4_SPARSE = "mlx_vlm.models.qwen4_exp.qsa_kernel"
 _VERIFIER = "mlx_vlm.models.qwen3_5.speculative_verifier"
 
 
@@ -52,6 +55,7 @@ def install_in_mlx_vlm(model_type: str | None) -> None:
         _fuse_hyper_connections(importlib.import_module(_QWEN4), importlib.import_module(_CONNECTIONS).fused)
     except (ImportError, AttributeError):
         logger.warning("Qwen4 models answer at their ordinary speed: this mlx-vlm works in another way.")
+    _install_long_texts()
 
 
 def _install_experts(layers: str, verifier: str | None = None) -> None:
@@ -161,3 +165,38 @@ def _fuse_hyper_connections(qwen4: Any, fused: Any) -> None:
         return checked(self, module, hidden_states) if done is None else done
 
     residual.__call__, invariant._hyper_connection = _call, _hyper_connection
+
+
+def _install_long_texts() -> None:
+    """What only Qwen4 does when it reads: its sparse attention, and its memory of groups of words."""
+    for install in (_fuse_sparse_attention, _gather_word_groups):
+        try:
+            install()
+        except (ImportError, AttributeError):
+            logger.warning("Qwen4 models read long texts at their ordinary speed: this mlx-vlm works in another way.")
+
+
+def _fuse_sparse_attention() -> None:
+    kernel, fused = importlib.import_module(_QWEN4_SPARSE), importlib.import_module(_SPARSE).fused
+    ordinary = kernel.qsa_sparse_attention
+    given = ["queries", "keys", "values", "block_indices", "query_ends", "scale", "block_size"]
+    if [*inspect.signature(ordinary).parameters][:7] != given:
+        raise AttributeError(ordinary.__qualname__)
+
+    def _attention(
+        queries: Any, keys: Any, values: Any, blocks: Any, ends: Any, *, scale: float, block_size: int, **options: Any,
+    ) -> Any:
+        done = fused(queries, keys, values, blocks, ends, scale, block_size)
+        if done is None:
+            return ordinary(queries, keys, values, blocks, ends, scale=scale, block_size=block_size, **options)
+        return done
+
+    kernel.qsa_sparse_attention = _attention
+
+
+def _gather_word_groups() -> None:
+    table, gather = importlib.import_module(_QWEN4).ShardedEmbedding, importlib.import_module(_WORD_GROUPS).gather
+    ordinary = table.__call__
+    if [*inspect.signature(ordinary).parameters] != ["self", "indices"]:
+        raise AttributeError(ordinary.__qualname__)
+    table.__call__ = gather
