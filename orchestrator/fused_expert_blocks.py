@@ -103,15 +103,17 @@ def _read_layout(block: nn.Module, family: Family) -> _Layout | None:
     routes, count = getattr(block, family.routes), gate.weight.shape[0]
     if not (1 <= routes <= min(count, _MOST_ROUTES) and count >= 8):
         return None
-    first, last = {"routed": _format(gate, experts.hidden)}, {"routed": _format(down, experts.inner)}
+    first = {"routed": fused_experts.format_of(gate, experts.hidden)}
+    last = {"routed": fused_experts.format_of(down, experts.inner)}
     first_weights, last_weights, size = experts.gate_and_up_weights, experts.down_weights, 0
     shared, opening = block.get("shared_expert"), block.get("shared_expert_gate")
     if shared is not None:
         if not _is_shared_supported(shared, opening, experts):
             return None
         size = shared.gate_proj.scales.shape[0]
-        first |= {"shared": _format(shared.gate_proj, experts.hidden), "opening": _format(opening, experts.hidden)}
-        last |= {"shared": _format(shared.down_proj, size)}
+        first["shared"] = fused_experts.format_of(shared.gate_proj, experts.hidden)
+        first["opening"] = fused_experts.format_of(opening, experts.hidden)
+        last["shared"] = fused_experts.format_of(shared.down_proj, size)
         first_weights += (*_weights(shared.gate_proj), *_weights(shared.up_proj), *_weights(opening))
         last_weights += _weights(shared.down_proj)
     only_chosen = family.only_chosen if isinstance(family.only_chosen, bool) else bool(getattr(block, family.only_chosen))
@@ -147,17 +149,14 @@ def _is_supported(layer: Any, dtype: mx.Dtype) -> bool:
     )
 
 
-def _format(layer: Any, size: int) -> tuple[int, int, bool]:
-    return layer.bits, layer.group_size, size % fused_experts.numbers_at_once(layer.bits) == 0
-
-
 def _weights(layer: Any) -> tuple[mx.array, ...]:
     return layer.weight, layer.scales, layer.biases
 
 
 @lru_cache(maxsize=None)
-def _program(name: str, formats: tuple[tuple[str, tuple[int, int, bool]], ...], has_constants: bool, activation: str = "") -> Any:
-    is_shared, kinds = len(formats) > 1, "wsbc" if has_constants else "wsb"
+def _program(name: str, formats: tuple[tuple[str, tuple[int, int, bool, bool]], ...], has_constants: bool, activation: str = "") -> Any:
+    is_shared, is_float = len(formats) > 1, formats[0][1][3]
+    kinds = fused_experts.kinds(is_float, has_constants)
     if name == "gate_and_up":
         takes, gives, layers = ["x", "scores"], ["y", "experts", "shares"], ["gate_", "up_"]
         shared_layers, source, header = ["shared_gate_", "shared_up_", "open_"], metal.gate_and_up(is_shared, activation), metal.CHOICE
@@ -166,10 +165,10 @@ def _program(name: str, formats: tuple[tuple[str, tuple[int, int, bool]], ...], 
         shared_layers, source, header = ["shared_down_"], metal.down(is_shared), ""
     takes += [layer + kind for layer in layers for kind in kinds]
     takes += [layer + kind for layer in shared_layers * is_shared for kind in "wsb"]
-    title = activation + "_".join(f"{part}{bits}g{group}{'f' * fast}" for part, (bits, group, fast) in formats)
+    title = activation + "_".join(f"{part}{bits}g{group}{'f' * fast}{'m' * floats}" for part, (bits, group, fast, floats) in formats)
     return mx.fast.metal_kernel(
         name=f"nadir_block_{name}_{title}" + "_c" * has_constants, input_names=takes, output_names=gives,
-        header=metal.in_namespaces(dict(formats)) + header, source=metal.with_constants(source, has_constants),
+        header=metal.in_namespaces(dict(formats)) + header, source=metal.with_constants(source, has_constants, is_float),
     )
 
 

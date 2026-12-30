@@ -97,10 +97,11 @@ def _read_layout(block: nn.Module, gate: Any, up: Any, down: Any) -> _Layout | N
     constants = "bias" in gate
     if ("bias" in up, "bias" in down) != (constants, constants):
         return None
-    dtype, inner, hidden = down.scales.dtype, gate.output_dims, down.output_dims
+    inner, hidden = gate.output_dims, down.output_dims
+    dtype = down.scales.dtype if down.mode == "affine" else mx.bfloat16
     if not all(_is_supported(layer, dtype) for layer in (gate, up, down)):
         return None
-    if (gate.bits, gate.group_size, gate.weight.shape) != (up.bits, up.group_size, up.weight.shape):
+    if (gate.mode, gate.bits, gate.group_size, gate.weight.shape) != (up.mode, up.bits, up.group_size, up.weight.shape):
         return None
     if gate.input_dims != hidden or down.input_dims != inner:
         return None
@@ -111,19 +112,26 @@ def _read_layout(block: nn.Module, gate: Any, up: Any, down: Any) -> _Layout | N
     first = "gate_and_up" if is_usual else "gate_then_up"
     return _Layout(
         dtype, hidden, inner,
-        _program(first, gate.bits, gate.group_size, hidden % numbers_at_once(gate.bits) == 0, constants), (*_first(gate), *_first(up)),
+        _program(first, format_of(gate, hidden), constants), (*_first(gate), *_first(up)),
         None if is_usual else activation, _MOST_LARGE_EXPERTS if is_large else math.inf,
-        _program("down", down.bits, down.group_size, inner % numbers_at_once(down.bits) == 0, constants), _first(down),
+        _program("down", format_of(down, inner), constants), _first(down),
     )
 
 
 def _is_supported(layer: Any, dtype: mx.Dtype) -> bool:
+    if "global_scale" in layer or ("bias" in layer and layer.bias.dtype != dtype) or layer.output_dims % 8:
+        return False
+    if layer.mode == "mxfp4":
+        return dtype == mx.bfloat16
     return (
         layer.mode == "affine" and layer.bits in (3, 4, 5, 6, 8) and layer.group_size in (32, 64, 128)
-        and "global_scale" not in layer and ("bias" not in layer or layer.bias.dtype == dtype)
         and dtype in (mx.bfloat16, mx.float16) and layer.scales.dtype == dtype and layer.biases.dtype == dtype
-        and layer.output_dims % 8 == 0
     )
+
+
+def format_of(layer: Any, size: int) -> tuple[int, int, bool, bool]:
+    """What a program must know of the weights: their bits, their groups, if all is read at once, if they are floats."""
+    return layer.bits, layer.group_size, size % numbers_at_once(layer.bits) == 0, layer.mode == "mxfp4"
 
 
 def numbers_at_once(bits: int) -> int:
@@ -137,8 +145,9 @@ def _first(layer: nn.Module) -> tuple[mx.array, ...]:
     The programs find the other experts from there. mlx counts the size of what a program receives, and
     interrupts the GPU after some 50 MB: with all the experts, that is after each program.
     """
+    offsets = (layer.biases,) if layer.mode == "affine" else ()
     constants = (layer.bias,) if "bias" in layer else ()
-    return tuple(_first_of(array) for array in (layer.weight, layer.scales, layer.biases, *constants))
+    return tuple(_first_of(array) for array in (layer.weight, layer.scales, *offsets, *constants))
 
 
 def _first_of(array: mx.array) -> mx.array:
@@ -153,17 +162,23 @@ def _address(view: memoryview) -> int:
 
 
 @lru_cache(maxsize=None)
-def _program(name: str, bits: int, group: int, fast: bool, constants: bool) -> Any:
+def _program(name: str, weights: tuple[int, int, bool, bool], constants: bool) -> Any:
     parts, gives, source = {
         "gate_and_up": (("gate_", "up_"), ["y"], metal.GATE_AND_UP),
         "gate_then_up": (("gate_", "up_"), ["gate", "up"], metal.GATE_THEN_UP),
         "down": (("down_",), ["y"], metal.DOWN),
     }[name]
-    takes = ["x", "experts", *(part + kind for part in parts for kind in ("wsbc" if constants else "wsb"))]
+    bits, group, fast, is_float = weights
+    takes = ["x", "experts", *(part + kind for part in parts for kind in kinds(is_float, constants))]
     return mx.fast.metal_kernel(
-        name=f"nadir_{name}_{bits}_{group}_{int(fast)}" + "_c" * constants, input_names=takes, output_names=gives,
-        source=metal.with_constants(source, constants), header=metal.header(bits, group, fast),
+        name=f"nadir_{name}_{bits}_{group}_{int(fast)}" + "_f" * is_float + "_c" * constants, input_names=takes, output_names=gives,
+        source=metal.with_constants(source, constants, is_float), header=metal.header(*weights),
     )
+
+
+def kinds(is_float: bool, constants: bool) -> str:
+    """The arrays of a layer: its weights, their scales, their offsets, and the constants that are added at the end."""
+    return "ws" + "b" * (not is_float) + "c" * constants
 
 
 def _activated(layout: _Layout, gate: mx.array, up: mx.array, indices: mx.array) -> Any:
