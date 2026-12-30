@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import struct
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -11,8 +13,8 @@ import pytest
 from django.urls import reverse
 from fastapi.testclient import TestClient
 
-from orchestrator import downloader, gpu_memory, instance_watchdog, server_manager
-from orchestrator.macs import engines, files, offer, orders, parts, place, server, shared, split
+from orchestrator import downloader, engine_shared, gpu_memory, instance_watchdog, server_manager
+from orchestrator.macs import engines, files, offer, orders, parts, place, server, shared, split, tunnel
 from orchestrator.macs.identity import LinkError
 from orchestrator.models import InferenceInstance, MacLink, ModelDownload
 from orchestrator.tests.test_share_button_mlx295 import GB, big, click, shown  # noqa: F401
@@ -244,6 +246,40 @@ def test_the_click_downloads_then_the_model_starts_by_itself(away, monkeypatch):
     away.row.refresh_from_db()
     instance_watchdog._attempt_auto_restart(away.row)
     assert started == [away.row.pk]
+
+
+@pytest.mark.ac("MLX-296:AC1")
+def test_the_page_does_not_tell_a_failure_before_the_start(away):
+    """The follow-up of the models takes up to half a minute to see that the files are there."""
+    click(away)
+    away.row.refresh_from_db()
+    instance_watchdog._attempt_auto_restart(away.row)
+    announce(away, kept=HAS_ITS_PART)
+    text = shown(away)
+    assert "Starting…" in text and "could not start" not in text and "Waits for" not in text
+    InferenceInstance.objects.update(server_config={})
+    assert "could not start" in shown(away)
+
+
+@pytest.mark.ac("MLX-296:AC5")
+def test_the_macs_wait_for_each_other_without_the_gpu(monkeypatch):
+    """A large part takes long to prepare: macOS would stop the GPU program of the Mac that waits."""
+    done = []
+    monkeypatch.setitem(sys.modules, "mlx.core", SimpleNamespace(
+        cpu="cpu", array=lambda _value: "one", eval=done.append, random=SimpleNamespace(state=[1]),
+        distributed=SimpleNamespace(all_sum=lambda _value, stream: f"together on {stream}")))
+    load = engine_shared._ready_together(lambda *given, **options: done.append((given, options)) or "model")
+    assert load("folder", return_config=True) == "model"
+    assert done == [(("folder",), {"return_config": True}), 2, "together on cpu"]
+
+
+def test_the_log_tells_why_a_road_closed(capsys):
+    class Cut:
+        async def read(self, _size):
+            raise TimeoutError("Operation timed out")
+
+    asyncio.run(tunnel._copy(Cut(), None))
+    assert "The road between the Macs closed: Operation timed out" in capsys.readouterr().err
 
 
 @pytest.mark.ac("MLX-296:AC3")

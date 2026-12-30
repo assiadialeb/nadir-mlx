@@ -132,7 +132,9 @@ async def _reach(host: str, port: int, tls: ssl.SSLContext | None) -> Road:
 
 
 async def _copy(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-    with contextlib.suppress(OSError):
+    try:
         while block := await reader.read(_BLOCK):
             writer.write(block)
             await writer.drain()
+    except OSError as error:
+        print(f"The road between the Macs closed: {error}", file=sys.stderr, flush=True)  # In the log of the model.

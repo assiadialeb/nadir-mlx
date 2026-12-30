@@ -150,7 +150,7 @@ def main() -> None:
     engine_fused.install_in_mlx_lm()
     engine_scores.install_in_mlx_lm(server)
     if parts:
-        engine_shared.install_in_mlx_lm(parts)
+        engine_shared.install_in_mlx_lm(server, parts)
     _end_with_its_worker(server)
     engine_sampling.install_in_mlx_lm(server, chosen.get("repetition-penalty"))
     server.main()

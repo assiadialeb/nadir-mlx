@@ -76,7 +76,7 @@ def test_the_engine_receives_the_parts(monkeypatch):
     module = ModuleType("mlx_lm.models.pipeline")
     module.PipelineMixin = type("PipelineMixin", (), {"pipeline": lambda self, group, split=None: asked.append((group, split))})
     monkeypatch.setitem(sys.modules, module.__name__, module)
-    engine_shared.install_in_mlx_lm("46,18")
+    engine_shared.install_in_mlx_lm(SimpleNamespace(sharded_load=None), "46,18")
     module.PipelineMixin().pipeline("group")
     module.PipelineMixin().pipeline("group", [1, 2])
 
