@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from orchestrator import (
+    engine_checks,
     engine_fused,
     engine_guesses,
     engine_inner_drafter,
@@ -172,8 +173,6 @@ def main() -> None:
     _configure_prompt_cache(_parse_cli_arg(argv, "--prompt-cache-bytes"))
     _strip_cli_flag("--prompt-cache-bytes")
     chosen = engine_sampling.take_flags(sys.argv, tuple(engine_sampling.FLAGS))
-    rests_from = _parse_cli_arg(argv, f"--{engine_mtp.FLAG}")
-    _strip_cli_flag(f"--{engine_mtp.FLAG}")
 
     for index, arg in enumerate(sys.argv[1:], start=1):
         if arg == "--model" and index + 1 < len(sys.argv):
@@ -187,11 +186,9 @@ def main() -> None:
     engine_talks.install_in_mlx_vlm()
     engine_inner_drafter.install_in_mlx_vlm(model_path)
     engine_prompts.install_in_mlx_vlm()
+    engine_checks.install_in_mlx_vlm(get_model_type(model_path))
     engine_fused.install_in_mlx_vlm(get_model_type(model_path))
-    # Before the rest of the accelerator: while it rests, there is nothing to choose.
     engine_guesses.install_in_mlx_vlm()
-    if rests_from:
-        engine_mtp.install_in_mlx_vlm(int(rests_from))
     engine_sampling.install_in_mlx_vlm(importlib.import_module("mlx_vlm.server.request_normalization"), chosen)
 
     from mlx_vlm.server.cli import main as server_main

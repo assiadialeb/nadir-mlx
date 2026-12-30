@@ -60,7 +60,7 @@ With the fast generation, the log of the model says `Drafter ready; speculative 
 | 4 | 86 / **94** | 84 / **99** | 83 / **102** |
 | 8 | **145** / 111 | **140** / 129 | **151** / 135 |
 
-From 8 requests together, the accelerator rests by itself, and works again when fewer run. You have nothing to choose: keep it on. The change is immediate, it concerns the answers in progress too, and their text stays the same.
+The accelerator rests by itself when the model writes faster alone: often with several requests together, sometimes with one, when its text is hard to guess. It then looks from time to time whether it can help again. You have nothing to choose: keep it on. The change is immediate, and concerns the answers in progress too.
 
 | Requests together | Without | With, before | With, now |
 |---|---|---|---|

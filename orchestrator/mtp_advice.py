@@ -28,7 +28,7 @@ FEWEST_REQUESTS = 50
 # Below this, requests almost never meet: turning it on is safe.
 _ALONE = 1.2
 # From how many requests at the same time the fast generation was measured slower than the usual one.
-# The accelerator of Qwen4 rests by itself when it is slower: see engine_mtp.
+# The accelerator of Qwen4 rests by itself when it is slower: see engine_guesses.
 _SLOWER_FROM = {"mistral5_vlm": 2.0, "qwen4_vlm": math.inf}
 _MTP_KEYS = ("draft_kind", "draft_model", "draft_block_size")
 

@@ -37,6 +37,7 @@ class Batch:
         self.configured_block_size, self.requested_block_size = 2, asked
         self.draft, self.rows = _draft(module), [SimpleNamespace(draft=None) for _ in range(requests)]
         self.chance, self.guess, self.sizes, self.luck = chance, guess, [], random.Random(7)
+        self.greedy, self.alone, self.is_resting = True, 0.024, False
 
     def step(self, budgets, positions, thinking_budget_criteria=None):
         size = min(self.block_size, min(budgets) + 1)
@@ -48,6 +49,18 @@ class Batch:
             kept += 1
         return [[0] * (kept + 1) for _ in self.rows]
 
+    def rest(self, budgets, positions, criteria, *, is_last=False):
+        """``engine_mtp.rest``: one token each, in the time ``alone``."""
+        Batch.clock += self.alone
+        self.sizes.append(1)
+        self.is_resting = not is_last
+        return [[0] for _ in self.rows]
+
+    def snapshot(self, index):
+        return self
+
+    extend = filter = snapshot
+
 
 @pytest.fixture()
 def installed(monkeypatch):
@@ -56,6 +69,8 @@ def installed(monkeypatch):
     module.MTPBatch = type("MTPBatch", (Batch,), {"step": Batch.step})
     monkeypatch.setitem(sys.modules, module.__name__, module)
     monkeypatch.setattr(engine_guesses.time, "perf_counter", lambda: Batch.clock)
+    monkeypatch.setattr(engine_mtp, "rest", Batch.rest)
+    monkeypatch.setattr(engine_mtp, "is_resting", lambda batch: batch.is_resting)
     engine_guesses.install_in_mlx_vlm()
     return module.MTPBatch
 
@@ -96,17 +111,56 @@ def test_ac1_a_model_where_a_guess_costs_a_lot_guesses_less(installed):
 def test_ac1_each_family_that_repeats_its_layer_has_it(installed, module):
     sizes = _sizes(installed(0.97, module=module, size=2))
 
-    assert sizes[0] == 2 and max(sizes) > 4 and max(sizes) <= engine_guesses._LARGEST
+    assert set(sizes[:engine_guesses._TRY]) == {1}  # First, how fast the model is alone.
+    assert max(sizes) > 4 and max(sizes) <= engine_guesses._LARGEST
 
 
-@pytest.mark.ac("AC1")
-def test_ac1_several_requests_keep_the_choice_of_mlx_vlm(installed):
-    batch = installed(0.97, requests=2)
-    assert set(_sizes(batch, 40)) == {4}
+@pytest.mark.ticket("MLX-290")
+@pytest.mark.ac("MLX-290:AC2")
+@pytest.mark.parametrize("requests", [1, 4])
+def test_the_accelerator_rests_when_the_model_is_faster_alone(installed, requests):
+    slow, useful = (installed(chance, requests=requests, guess=0.004) for chance in (0.1, 0.97))
+    slow.draft = useful.draft = _draft()
 
-    batch.rows.pop()
+    assert _usual(_sizes(slow)) == 1 and _usual(_sizes(useful)) > 4
 
-    assert _usual(_sizes(batch)) >= 7
+
+@pytest.mark.ticket("MLX-290")
+@pytest.mark.ac("MLX-290:AC2")
+def test_an_accelerator_at_rest_looks_whether_it_can_help_again(installed):
+    batch = installed(0.1, guess=0.01)
+    before = _sizes(batch)[-100:]
+    batch.chance = 0.97
+
+    assert before.count(1) > 90 and max(before) == 2  # It costs little to look.
+    assert _usual(_sizes(batch, 600)) >= 4
+
+
+@pytest.mark.ticket("MLX-290")
+@pytest.mark.ac("MLX-290:AC3")
+def test_each_number_of_requests_has_its_own_choice(installed):
+    batch = installed(0.9, requests=3)
+    batch.alone = 0.001
+    assert _usual(_sizes(batch)) == 1
+
+    del batch.rows[1:]
+    batch.alone = 0.024
+
+    assert _usual(_sizes(batch)) > 4
+
+
+@pytest.mark.ticket("MLX-290")
+def test_the_guesses_are_tried_as_soon_as_the_speed_alone_is_known(installed):
+    assert max(_sizes(installed(0.9), steps=engine_guesses._TRY + 2)) >= 4
+
+
+@pytest.mark.ticket("MLX-290")
+def test_all_the_requests_of_a_group_count():
+    guesses = engine_guesses.Guesses(4, engine_guesses.Costs())
+    guesses.learn(4, [3, 0], 0.03)
+    first, second, third = guesses._chances
+
+    assert engine_guesses._FIRST_CHANCE > first and first < second and first < third
 
 
 def test_what_a_step_takes_is_kept_for_the_next_answer(installed):
@@ -116,7 +170,7 @@ def test_what_a_step_takes_is_kept_for_the_next_answer(installed):
     second.draft = first.draft
     second.step([1000], [0])
 
-    assert second.guesses._costs is first.guesses._costs and second.guesses is not first.guesses
+    assert second.guesses[1]._costs is first.guesses[1]._costs and second.guesses[1] is not first.guesses[1]
 
 
 @pytest.mark.ac("AC2")
@@ -130,22 +184,25 @@ def test_ac2_an_accelerator_with_its_own_depth_keeps_it(installed):
 
 
 @pytest.mark.ac("AC3")
-def test_ac3_it_leaves_the_accelerator_at_rest(installed):
-    engine_mtp.install_in_mlx_vlm(2)
-    crowded = installed(0.97, requests=2)
+def test_ac3_draws_that_follow_one_another_keep_the_choice_of_mlx_vlm(installed):
+    batch = installed(0.97)
+    batch.greedy = batch.positioned = False
 
-    assert set(_sizes(crowded, 40)) == {1} and not hasattr(crowded, "guesses")
+    assert set(_sizes(batch, 40)) == {4} and not hasattr(batch, "guesses")
 
 
 def test_the_end_of_an_answer_teaches_nothing(installed):
     batch = installed(0.97)
-    _sizes(batch, steps=5, budget=2)
+    _sizes(batch, steps=5)
+    known = batch.guesses[1]._steps
+    _sizes(batch, steps=5, budget=1)
 
-    assert batch.guesses._steps == 0
+    assert known and batch.guesses[1]._steps == known
 
 
 def test_a_step_that_fails_leaves_the_batch_as_it_was(installed):
     batch = installed(0.9)
+    _sizes(batch, steps=engine_guesses._TRY + 1)
     with pytest.raises(TypeError):
         batch.step(None, [])
 
