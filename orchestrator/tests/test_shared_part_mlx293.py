@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import signal
 import struct
 import subprocess
 import sys
@@ -15,7 +17,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from mlx_orchestrator.version import nadir_version
-from orchestrator import secret_store, server_manager
+from orchestrator import gpu_memory, secret_store, server_manager
 from orchestrator.macs import engines, links, load, orders, part, parts, place, server, split
 from orchestrator.macs.identity import LinkError, own_certificate
 from orchestrator.mac_model_fit import memory_speed
@@ -48,7 +50,8 @@ def shared(settings, tmp_path, monkeypatch):
     text = json.dumps(header).encode()
     (folder / "model.safetensors").write_bytes(struct.pack("<Q", len(text)) + text + bytes(40))
     (folder / "config.json").write_text('{"model_type": "qwen3"}')
-    monkeypatch.setattr(parts, "gpu_room_bytes", lambda: 100)
+    monkeypatch.setattr(gpu_memory, "gpu_limit_bytes", lambda: 100)
+    monkeypatch.setattr(gpu_memory, "_need", lambda *_given: 0)
     monkeypatch.setattr(server_manager, "_prepare_model_for_launch", lambda *_given: None)
     monkeypatch.setattr(parts, "subprocess", SimpleNamespace(
         PIPE=subprocess.PIPE, TimeoutExpired=subprocess.TimeoutExpired,
@@ -72,7 +75,7 @@ def job_of(row):
 
 @pytest.mark.ac("MLX-293:AC1")
 def test_the_helper_tells_its_free_memory_and_its_speed(helper, monkeypatch):
-    monkeypatch.setattr(parts, "gpu_room_bytes", lambda: 40 * GB + 5)
+    monkeypatch.setattr(place, "gpu_room_bytes", lambda: 40 * GB + 5)
     monkeypatch.setattr(place, "load_mac_hardware_profile", lambda: SimpleNamespace(
         chip_label="Apple M4 Max", total_ram_bytes=48 * GB, gpu_limit_bytes=40 * GB))
     said = place.Place.model_validate(helper.get("/state").json()["place"])
@@ -81,25 +84,20 @@ def test_the_helper_tells_its_free_memory_and_its_speed(helper, monkeypatch):
     assert memory_speed("Apple M9 Ultra") == 800 * GB and memory_speed("Intel") is None  # A new chip counts as the last known one.
 
 
-def test_a_memory_that_is_not_known_is_said(monkeypatch):
-    monkeypatch.setattr(parts, "gpu_room_bytes", lambda: None)
-    assert parts.free_bytes() is None
-
-
 @pytest.mark.ac("MLX-293:AC2")
 def test_the_main_mac_starts_and_stops_a_part(helper, shared):
     row = shared.row
     answer = helper.post(f"/models/{row.pk}/part", json=wish(row))
     assert answer.json() == {"done": True, "port": 4321}
     program = parts._running[row.pk].program
-    assert (parts.held_bytes(), parts.free_bytes(), load.my_load()["used"] >= 10) == (10, 90, True)
+    assert (gpu_memory.held_for_others(), gpu_memory.gpu_room_bytes(), load.my_load()["used"] >= 10) == (10, 90, True)
     job = job_of(row)
     assert (job.rank, job.macs, job.main, job.helpers) == (1, 2, "main", [])
     line = " ".join(job.command)
     assert line.endswith("--pipeline --parts 3,1") and "--host 127.0.0.1" in line and "--prefill-step-size 512" in line
 
-    assert helper.post(f"/models/{row.pk}/part/stop").json() == {"done": True}
-    assert program.poll() is not None and parts.held_bytes() == 0
+    assert helper.post(f"/models/{row.pk}/part/stop").json() == {"done": True, "problem": ""}
+    assert program.poll() is not None and gpu_memory.held_for_others() == 0
     assert helper.post(f"/models/{row.pk}/part/stop").status_code == 200  # Already over: nothing to do.
 
 
@@ -109,7 +107,7 @@ def test_a_new_start_replaces_the_former_part(helper, shared):
     helper.post(address, json=wish(shared.row))
     former = parts._running[shared.row.pk].program
     assert helper.post(address, json=wish(shared.row, parts=[2, 2])).status_code == 200
-    assert former.poll() is not None and parts.held_bytes() == 20
+    assert former.poll() is not None and gpu_memory.held_for_others() == 20
 
 
 @pytest.mark.ac("MLX-293:AC2")
@@ -304,9 +302,10 @@ def test_the_engines_form_a_ring_and_end_together(macs, tmp_path, stopped):
 
 
 @pytest.mark.ac("MLX-293:AC5")
-@pytest.mark.parametrize("rank", [0, 2])
-def test_when_nadir_stops_on_one_mac_every_engine_stops(macs, rank):
-    macs(lambda inputs: inputs[rank].closed.set())
+@pytest.mark.parametrize("stop", [lambda _inputs: os.kill(os.getpid(), signal.SIGTERM), lambda inputs: inputs[2].closed.set()])
+def test_when_nadir_stops_on_one_mac_every_engine_stops(macs, stop):
+    """The main Mac stops its part like its other models. A helper closes the input of its own."""
+    macs(stop)
 
 
 def test_an_engine_that_does_not_stop_is_killed(monkeypatch):

@@ -80,20 +80,27 @@ def to_helper(host: str, port: int, tls: ssl.SSLContext, way: bytes) -> Opening:
 async def carry(one: Opening, other: Opening, ended: Callable[[], None]) -> None:
     """Both directions, until one side ends: the other side is then closed, so that no engine waits for ever."""
     roads: list[Road] = []
-    with contextlib.suppress(OSError, TimeoutError):
-        async with asyncio.timeout(SECONDS_TO_WAIT):
-            for opening in (one, other):
-                roads.append(await opening())
+    try:
+        with contextlib.suppress(OSError, TimeoutError):
+            async with asyncio.timeout(SECONDS_TO_WAIT):
+                for opening in (one, other):
+                    roads.append(await opening())
+            await _exchange(*roads)
+    finally:
         for _reader, writer in roads:
-            _notice_a_cut(writer.get_extra_info("socket"))
-        (reader, writer), (far_reader, far_writer) = roads
-        both = {asyncio.create_task(_copy(reader, far_writer)), asyncio.create_task(_copy(far_reader, writer))}
-        _, unfinished = await asyncio.wait(both, return_when=asyncio.FIRST_COMPLETED)
-        for task in unfinished:
+            writer.close()
+        ended()
+
+
+async def _exchange(one: Road, other: Road) -> None:
+    for _reader, writer in (one, other):
+        _notice_a_cut(writer.get_extra_info("socket"))
+    both = {asyncio.create_task(_copy(one[0], other[1])), asyncio.create_task(_copy(other[0], one[1]))}
+    try:
+        await asyncio.wait(both, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        for task in both:
             task.cancel()
-    for _reader, writer in roads:
-        writer.close()
-    ended()
 
 
 def _already(road: Road) -> Opening:
@@ -119,6 +126,8 @@ async def _reach(host: str, port: int, tls: ssl.SSLContext | None) -> Road:
         try:
             return await asyncio.open_connection(host, port, ssl=tls, limit=_BLOCK)
         except ConnectionRefusedError:
+            if tls:
+                raise  # A helper gives its port when it is ready: its part is already over.
             await asyncio.sleep(0.2)
 
 

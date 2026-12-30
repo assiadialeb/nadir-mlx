@@ -16,10 +16,13 @@ from django.utils.dateparse import parse_datetime
 from orchestrator.instance_health import refresh_all_instance_health, should_skip_watchdog
 from orchestrator.instance_locks import InstanceSlotBusy
 from orchestrator.lifecycle_selectors import is_manual_lifecycle
+from orchestrator.macs.shared import macs_away
+from orchestrator.model_utils import resolve_log_file_path
 from orchestrator.models import InferenceInstance
 from orchestrator.models_folder import unavailable_reason
 from orchestrator.process_state import OncePerProcess
 from orchestrator.server_manager import is_stop_in_progress, restart_instance, stop_instance
+from orchestrator.start_failure import note_in_log
 
 logger = logging.getLogger(__name__)
 
@@ -104,10 +107,23 @@ def _is_auto_restart_candidate(instance: InferenceInstance) -> bool:
         return False
     if is_stop_in_progress(instance) or is_manual_lifecycle(instance.server_config):
         return False
-    return _auto_restart_enabled(instance) and not _is_restart_frozen(instance)
+    # A shared model stops when a cable moves or a Mac sleeps: it always comes back.
+    return (_auto_restart_enabled(instance) or bool(instance.shared)) and not _is_restart_frozen(instance)
+
+
+def _wait_for_its_macs(instance: InferenceInstance) -> bool:
+    """True while a Mac that shares this model is away: a start would fail and count as an attempt."""
+    away = [] if is_manual_lifecycle(instance.server_config) else macs_away(instance)
+    if away and _ops_config(instance).get("waits_for") != away:
+        names = " and ".join(away)
+        note_in_log(resolve_log_file_path(instance.model_name, instance.port), f"It waits for {names}, then starts again.")
+        _persist_restart_ops(instance, {"waits_for": away}, remove=("restart_attempts", "restart_frozen_until"))
+    return bool(away)
 
 
 def _attempt_auto_restart(instance: InferenceInstance) -> None:
+    if _wait_for_its_macs(instance):
+        return
     if not _is_auto_restart_candidate(instance):
         return
 
@@ -143,6 +159,7 @@ def _attempt_auto_restart(instance: InferenceInstance) -> None:
                 "last_restart_error": str(exc),
                 "restart_frozen_until": (timezone.now() + backoff).isoformat(),
             },
+            remove=("waits_for",),
         )
         return
 
@@ -152,7 +169,7 @@ def _attempt_auto_restart(instance: InferenceInstance) -> None:
             "restart_attempts": attempts + 1,
             "last_restart_at": timezone.now().isoformat(),
         },
-        remove=("restart_frozen_until",),
+        remove=("restart_frozen_until", "waits_for"),
     )
     logger.info(
         "Auto-restarted instance %s on port %s (attempt %s)",

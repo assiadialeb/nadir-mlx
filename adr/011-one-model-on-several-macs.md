@@ -76,6 +76,9 @@ RDMA goes around this road: nothing could encrypt it. So no cut inside the layer
 
 - The road closes on both sides, and each Nadir then stops its own engine. A removed cable closes nothing by itself: the road is given up after about ten seconds of silence.
 - The answers in progress end with an error. The model starts again when all its Macs are there.
+- Each Mac has the model in its list. The one of the main Mac says who shares it, and with how many layers each. Its process is the program of its part: to stop it is enough to stop all the Macs (MLX-294).
+- It is ready when it has answered a first question, because only an answer needs all the Macs. When a start fails, the main Mac asks each helper to end its part, and the helper says why its engine had stopped. The page can then name the Mac.
+- While a Mac is away, nothing is tried: a start would only fail. When it is back, the model has all its tries again.
 
 ## Threats
 
@@ -96,6 +99,6 @@ RDMA goes around this road: nothing could encrypt it. So no cut inside the layer
 ## Next tickets
 
 1. The helper starts and stops its part, with an order of ADR 010, and gives its free memory and its speed. Done in MLX-293.
-2. The two Macs start, stop and start again together. The answers in progress end with an error.
+2. The two Macs start, stop and start again together. The answers in progress end with an error. Done in MLX-294.
 3. The page: **Share between Macs** on a model that is too large, with the part of each Mac before the start.
 4. The files: the helper downloads the model by itself, as for the other models.

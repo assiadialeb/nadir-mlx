@@ -13,7 +13,7 @@ from orchestrator.gpu_memory import gpu_limit_bytes, running_bytes, start_warnin
 from orchestrator.instance_locks import is_slot_lock_held_elsewhere
 from orchestrator.lifecycle_selectors import enrich_instance_lifecycle_ui
 from orchestrator.mac_model_fit import load_mac_hardware_profile
-from orchestrator.memory_pressure import host_available_bytes
+from orchestrator.memory_pressure import host_available_bytes, part_here
 from orchestrator.model_check import check_summary, checks_stamp, read_checks
 from orchestrator.model_support import LABELS as SUPPORT_LABELS
 from orchestrator.model_utils import resolve_log_file_path
@@ -246,8 +246,8 @@ def _add_memory_warnings(rows: list[dict[str, Any]], instances: list[InferenceIn
     used = running_bytes(instances)
     for row in rows:
         if row["model"] and not row["is_on"]:
-            config = row["instance"].server_config if row["instance"] else None
-            row["memory_warning"] = start_warning(row["name"], config, row["mode"], limit=limit, used=used)
+            config, part = (row["instance"].server_config, part_here(row["instance"])) if row["instance"] else (None, 1)
+            row["memory_warning"] = start_warning(row["name"], config, row["mode"], limit=limit, used=used, part=part)
 
 
 def memory_summary(models: list[dict[str, Any]], instances: Iterable[InferenceInstance]) -> dict[str, Any]:

@@ -112,6 +112,8 @@ class InferenceInstance(models.Model):
     # The first Mac that had the same model: this row is one more engine for its names.
     same_as = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL, related_name="twins")
     problem = models.TextField(blank=True, default="")
+    # Run by several Macs together (MLX-294): the layers of each one, this Mac first, and the links of the others.
+    shared = models.JSONField(default=dict, blank=True)
 
     objects = _WithoutStandIns()
     every = _OfThisMac()
@@ -136,6 +138,8 @@ class InferenceInstance(models.Model):
 
     def engines_of_helpers(self):
         """The helpers that answer now with this model, those that have it in memory first."""
+        if self.shared:
+            return []  # Each of them has only a part.
         rows = InferenceInstance.anywhere.filter(
             models.Q(pk=self.pk) | models.Q(same_as=self), mac__is_here=True, mac__is_aside=False, problem="",
         )

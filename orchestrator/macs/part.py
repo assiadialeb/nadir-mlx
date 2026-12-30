@@ -1,7 +1,8 @@
 """The program that runs the part of one Mac in a shared model: its engine, and the roads to the others (MLX-293).
 
 They end together: a road that ends stops the engine, and an engine that stops closes the roads, so the other Macs
-stop too. It receives its job on its input, that stays open: when Nadir closes it, or stops, everything ends.
+stop too. It receives its job on its input. On a helper, the input stays open: when Nadir closes it, or stops,
+everything ends. On the main Mac, it is the process of the model, stopped like the others.
 """
 
 from __future__ import annotations
@@ -9,17 +10,20 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import signal
 import socket
 import sys
 import tempfile
 import threading
 from collections.abc import Callable
+from pathlib import Path
 from typing import IO
 
 from pydantic import BaseModel
 
 from orchestrator.macs import tunnel
 from orchestrator.macs.identity import tls
+from orchestrator.start_failure import note_in_log
 
 _SECONDS_TO_STOP = 3
 
@@ -40,18 +44,19 @@ class Job(BaseModel):
     helpers: list[Helper] = []
 
 
-async def run(job: Job, orders: IO[str], tell: Callable[[int], None]) -> None:
-    """``tell`` receives the port where a helper waits for the main Mac."""
+async def run(job: Job, orders: IO[str], tell: Callable[[int], None]) -> bool:
+    """``tell`` receives the port where a helper waits for the main Mac. Says whether its own engine ended everything."""
     over = asyncio.Event()
     loop = asyncio.get_running_loop()
-    threading.Thread(target=_wait_for_the_end, args=(orders, loop, over.set), daemon=True).start()
     leaving, leaves = await tunnel.open_exit()
     engine_port, servers, roads = _free_port(), [leaving], []
     if job.main:
+        threading.Thread(target=_wait_for_the_end, args=(orders, loop, over.set), daemon=True).start()
         gate = await tunnel.open_gate("0.0.0.0", engine_port, leaves, tls(is_server=True, peer=job.main), over.set)
         tell(tunnel.port_of(gate))
         servers.append(gate)
     else:
+        loop.add_signal_handler(signal.SIGTERM, over.set)
         roads = [asyncio.create_task(tunnel.carry(*ends, over.set)) for ends in _ring(job.helpers, engine_port, leaves)]
     with tempfile.NamedTemporaryFile("w", suffix=".json") as hosts, open(job.log, "a", encoding="utf-8") as log:
         json.dump(_addresses(job, engine_port, tunnel.port_of(leaving)), hosts)
@@ -62,11 +67,15 @@ async def run(job: Job, orders: IO[str], tell: Callable[[int], None]) -> None:
         )
         ends = {asyncio.create_task(over.wait()), asyncio.create_task(engine.wait())}
         await asyncio.wait(ends, return_when=asyncio.FIRST_COMPLETED)
+        is_alone = not over.is_set()
+        for road in roads:
+            road.cancel()  # An engine that waits for the others only stops when its road is closed.
         await _stop(engine)
-    for road in roads:
-        road.cancel()
+    if is_alone and engine.returncode < 0 and engine.returncode != -signal.SIGTERM:
+        note_in_log(Path(job.log), f"macOS stopped the server (signal {-engine.returncode}).")
     for server in servers:
         server.close()
+    return is_alone
 
 
 def _ring(helpers: list[Helper], engine_port: int, leaves: tunnel.Opening) -> list[tuple[tunnel.Opening, tunnel.Opening]]:
@@ -107,8 +116,8 @@ async def _stop(engine: asyncio.subprocess.Process) -> None:
 
 def main() -> None:
     job = Job.model_validate_json(sys.stdin.readline())
-    asyncio.run(run(job, sys.stdin, lambda port: print(port, flush=True)))
-    os._exit(0)  # A thread still waits for the input.
+    is_alone = asyncio.run(run(job, sys.stdin, lambda port: print(port, flush=True)))
+    os._exit(1 if is_alone else 0)  # A thread still waits for the input.
 
 
 if __name__ == "__main__":

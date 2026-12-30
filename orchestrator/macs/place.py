@@ -14,7 +14,8 @@ from pydantic import BaseModel, Field, field_validator
 
 from orchestrator.downloader import start_model_download
 from orchestrator.gateway_aliases import validate_instance_gateway_aliases
-from orchestrator.macs import orders, parts
+from orchestrator.gpu_memory import gpu_room_bytes
+from orchestrator.macs import orders
 from orchestrator.mac_model_fit import MacHardwareProfile, bandwidth_class_from_chip, load_mac_hardware_profile, memory_speed
 from orchestrator.model_registry import apply_registry_server_defaults
 from orchestrator.model_rows import written_so_far
@@ -64,7 +65,7 @@ class Wish(BaseModel):
 
 def my_place() -> dict[str, Any]:
     reconcile_stale_downloads()  # Nobody opens the pages of a helper.
-    profile, free, room = load_mac_hardware_profile(), free_bytes(), parts.free_bytes()
+    profile, free, room = load_mac_hardware_profile(), free_bytes(), gpu_room_bytes()
     downloads = ModelDownload.objects.filter(status__in=("DOWNLOADING", "FAILED")).order_by("-pk")[:_MOST]
     return Place(
         chip=profile.chip_label[:100], memory=profile.total_ram_bytes, gpu_memory=profile.gpu_limit_bytes,
