@@ -150,7 +150,7 @@ def install_in_mlx_vlm() -> None:
     engine_mtp.watch_the_group(batch)
 
     def _step(self: Any, budgets: Any, positions: Any, thinking_budget_criteria: Any = None) -> Any:
-        if self.requested_block_size is not None or not engine_mtp.can_rest(self) or not _can_repeat(self.draft):
+        if self.requested_block_size is not None or not engine_mtp.can_rest(self) or kind_of(self.draft) not in _REPEAT:
             return step(self, budgets, positions, thinking_budget_criteria)
         guesses = _guesses_of(self, costs)
         size = guesses.size
@@ -160,7 +160,7 @@ def install_in_mlx_vlm() -> None:
         if size == _REST:
             answers = engine_mtp.rest(self, budgets, positions, thinking_budget_criteria)
         else:
-            answers = _step_of(self, size, step, budgets, positions, thinking_budget_criteria)
+            answers = step_of(self, size, step, budgets, positions, thinking_budget_criteria)
         # Near the end of an answer the block is cut: it says nothing of this size.
         if min(budgets) >= size:
             guesses.learn(size, [len(answer) - 1 for answer in answers], time.perf_counter() - start)
@@ -169,7 +169,7 @@ def install_in_mlx_vlm() -> None:
     batch.step = _step
 
 
-def _step_of(batch: Any, size: int, step: Any, *given: Any) -> Any:
+def step_of(batch: Any, size: int, step: Any, *given: Any) -> Any:
     before = batch.block_size, batch.configured_block_size, batch.requested_block_size
     batch.block_size = batch.configured_block_size = batch.requested_block_size = size
     try:
@@ -186,5 +186,6 @@ def _guesses_of(batch: Any, costs: dict[tuple[type, int], Costs]) -> Guesses:
     return known[together]
 
 
-def _can_repeat(draft: Any) -> bool:
-    return getattr(type(draft), "draft_block", _can_repeat).__module__.rpartition(".")[2] in _REPEAT
+def kind_of(draft: Any) -> str:
+    """The file of mlx-vlm that says how this accelerator guesses."""
+    return getattr(type(draft), "draft_block", kind_of).__module__.rpartition(".")[2]

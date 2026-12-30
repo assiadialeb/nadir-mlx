@@ -10,6 +10,7 @@ from typing import Any
 
 from orchestrator import (
     engine_checks,
+    engine_copies,
     engine_fused,
     engine_guesses,
     engine_inner_drafter,
@@ -196,6 +197,7 @@ def main() -> None:
     engine_guesses.install_in_mlx_vlm()
     engine_light_head.install_in_mlx_vlm()
     engine_known_question.install_in_mlx_vlm()
+    engine_copies.install_in_mlx_vlm()
     tables_on_disk.install_in_mlx_vlm()
     experts_on_disk.install_in_mlx_vlm(model_path)
     engine_sampling.install_in_mlx_vlm(importlib.import_module("mlx_vlm.server.request_normalization"), chosen)
