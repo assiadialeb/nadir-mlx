@@ -43,7 +43,23 @@ The same model, on the Mac Studio (M5 Ultra) and a MacBook Pro (M4 Max, 48 GB), 
 - Quality: token by token, both chips give the same numbers. When they read a block of text, they round in another way. Distance between the probabilities of the words (KL, 84 words): 0.0006 to 0.0007, and 0.0006 for one Mac that reads in blocks or not. So an answer can differ from the one of a single Mac.
 - An engine killed on either Mac: the other one stops in less than a second. This needed a fix: mlx can wait for ever for an engine that is gone, so the road now tells Nadir to stop its engine.
 - Cable removed during an answer: both engines stopped after 10 seconds.
-- **Not tried yet:** a Thunderbolt cable, a model too large for one Mac, starting again after a failure.
+- **Not tried yet:** a Thunderbolt cable, starting again after a failure.
+
+### Trial with a model too large for one Mac, 2026-12-30
+
+`Qwen3.5-397B-A17B-4bit`: 224 GB, 60 layers. The same two Macs and the same USB 2 cable, with two Nadirs made for the trial. The Mac Studio has 256 GB: Nadir can use 240 GiB of it, but does not count the other programs, and Docker held about 36 GB. So the trial set its limit to 210 GiB.
+
+| 52 + 8 layers | Result |
+|---|---|
+| Download by the MacBook, alone | 8 files, 37 GB, about 5 minutes on Wi-Fi |
+| Start | 80 to 106 s |
+| Tokens/s, one request | 42 to 50 |
+| Tokens/s, 4 requests | 118 |
+| First word (5,698 tokens) | 4.2 to 4.5 s |
+| Weights in memory | 180 + 28 GiB |
+
+- The first start failed. macOS stops a GPU program that waits too long, and the MacBook waited with its GPU while the Mac Studio still prepared its weights. Now each Mac prepares its own weights, then they wait for each other without the GPU.
+- **Not explained:** with this fix, two clean starts still failed, because the road between the Macs closed during the load. The next eight did not show it: seven answered, and the result of one was not read. The log of the model now gives the reason when a road closes on an error.
 
 ## Decision
 
@@ -110,4 +126,4 @@ RDMA goes around this road: nothing could encrypt it. So no cut inside the layer
 1. The helper starts and stops its part, with an order of ADR 010, and gives its free memory and its speed. Done in MLX-293.
 2. The two Macs start, stop and start again together. The answers in progress end with an error. Done in MLX-294.
 3. The page: **Share between Macs** on a model that is too large, with the part of each Mac before the start. Done in MLX-295.
-4. The files: each helper downloads its part by itself. Done in MLX-296. A model too large for one Mac, on two real Macs, is still to try.
+4. The files: each helper downloads its part by itself. Done in MLX-296, and tried with a model too large for one Mac.

@@ -261,7 +261,10 @@ def tell_shared(row: Row) -> None:
     row["waits"] = list(missing.values())
     row["comes_back"] = not is_manual_lifecycle(model.server_config)
     is_wanted = model.status == "FAILED" and model.desired_state == model.DESIRED_STATE_RUNNING
-    if missing and is_wanted and row["comes_back"]:
+    if not missing and is_wanted and (model.server_config.get("ops") or {}).get("waits_for"):
+        # Its Macs are ready: the follow-up of the models starts it in less than a minute.
+        row.update(state="Starting…", dot="busy", dot_class="dot--busy", is_enabled=True)
+    elif missing and is_wanted and row["comes_back"]:
         names = " and ".join(wait.mac for wait in missing.values())
         row.update(waits_for=names, state=f"Waits for {names}", dot="busy", dot_class="dot--busy", is_enabled=True)
 
