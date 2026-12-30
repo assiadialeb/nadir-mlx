@@ -7,9 +7,11 @@ import os
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from orchestrator.disk_tables import Tables
 from orchestrator.gateway.route_cache import clear_gateway_route_cache
 from orchestrator.gateway_aliases import instance_gateway_alias
 from orchestrator.gpu_memory import gpu_room_bytes, instance_start_warning
@@ -20,6 +22,7 @@ from orchestrator.memory_choice import (
     ECONOMY,
     PERFORMANCE,
     as_it_runs,
+    as_it_starts,
     bytes_on_disk,
     memory_choice,
     model_tables,
@@ -112,7 +115,7 @@ def ensure_headroom_for_load(pending: InferenceInstance) -> int:
     """Make room for a model that starts, or refuse it. Returns the number of models stopped.
 
     In this order: everything in memory; the sleeping models that nobody uses stop; the large tables of this
-    model stay on the disk, when it has some (MLX-298); it does not start.
+    model stay on the disk, when it has some (MLX-298); then as many experts as needed (MLX-299); it does not start.
 
     Raises:
         NotEnoughMemory: a model that chats does not fit, even so.
@@ -121,26 +124,39 @@ def ensure_headroom_for_load(pending: InferenceInstance) -> int:
     if warning:
         logger.warning("Loading %s: %s", pending.model_name, warning)
     choice = memory_choice(pending.server_config)
-    can_move = model_tables(pending.model_name, pending.launch_mode).can_move
-    pending.economy = {"missing": 0} if can_move and choice == ECONOMY else {}
+    tables = _tables(pending)
+    has_choice = bool(tables.can_move or tables.experts)
+    pending.economy = {"missing": 0, "experts": tables.experts} if has_choice and choice == ECONOMY else {}
     stopped = _evict_for(pending) if lru_eviction_enabled() else 0
-    if can_move and choice == AUTOMATIC:
-        needed = _needed(pending)
-        free = _free_bytes(needed, lambda: _least(host_available_bytes(), gpu_room_bytes(except_id=pending.pk)))
-        if free is not None and free < needed:
-            pending.economy = {"missing": needed - free}
-            logger.info("%s starts in economy: %s MiB are missing.", pending.model_name, (needed - free) // 1024**2)
+    if has_choice and choice != PERFORMANCE:
+        pending.economy = _economy(pending, tables, choice)
     pending.save(update_fields=["economy"])
     _refuse_if_too_large(pending)
     return stopped
 
 
+def _tables(pending: InferenceInstance) -> Tables:
+    tables = model_tables(pending.model_name, pending.launch_mode)
+    return replace(tables, experts=0) if pending.shared else tables
+
+
+def _economy(pending: InferenceInstance, tables: Tables, choice: str) -> dict[str, int]:
+    """What stays on the disk: the tables first, then only as many experts as needed."""
+    full = _footprint(pending, with_memory_choice(pending.server_config, PERFORMANCE))
+    needed = full if choice == AUTOMATIC else full - tables.can_move
+    free = _free_bytes(needed, lambda: _least(host_available_bytes(), gpu_room_bytes(except_id=pending.pk)))
+    missing = 0 if free is None else max(0, full - free)
+    if choice == AUTOMATIC and not missing:
+        return {}
+    experts = min(max(0, missing - tables.can_move), tables.experts)
+    logger.info(
+        "%s starts in economy: %s MiB are missing, %s MiB of its experts stay on the disk.",
+        pending.model_name, missing // 1024**2, experts // 1024**2)
+    return {"missing": missing if choice == AUTOMATIC else 0, **({"experts": experts} if experts else {})}
+
+
 def _needed(pending: InferenceInstance) -> int:
-    return _footprint(pending, _choice_at_start(pending))
-
-
-def _choice_at_start(pending: InferenceInstance) -> dict[str, Any]:
-    return with_memory_choice(pending.server_config, ECONOMY if pending.economy else PERFORMANCE)
+    return _footprint(pending, as_it_starts(pending))
 
 
 def _footprint(instance: InferenceInstance, config: dict[str, Any] | None) -> int:
@@ -179,7 +195,7 @@ def _files_in_memory(pending: InferenceInstance) -> int:
         size = get_model_folder_size_bytes(pending.model_name) or 0
     except (OSError, ValueError):
         return 0
-    return size - bytes_on_disk(pending.model_name, _choice_at_start(pending), pending.launch_mode)
+    return size - bytes_on_disk(pending.model_name, as_it_starts(pending), pending.launch_mode)
 
 
 def _refusal(pending: InferenceInstance, needed: int, free: int) -> str:
@@ -192,7 +208,7 @@ def _refusal(pending: InferenceInstance, needed: int, free: int) -> str:
         freed += size
     advice = f"Turn off {' and '.join(names)} first." if free + freed >= needed else (
         f"Even without {' and '.join(names)}, it would not fit." if names else "Close other apps, or choose a smaller model.")
-    if memory_choice(pending.server_config) == PERFORMANCE and model_tables(pending.model_name, pending.launch_mode).can_move:
+    if memory_choice(pending.server_config) == PERFORMANCE and (_tables(pending).can_move or _tables(pending).experts):
         advice += " Or choose Economy for it."
     return f"Not enough memory: {pending.model_name} needs {needed / 1024**3:.0f} GB, and {free / 1024**3:.0f} GB is free. {advice}"
 

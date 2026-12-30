@@ -16,7 +16,7 @@ Operator guide for Ollama-like **sleep / wake** behaviour on Nadir MLX.
 | **Pinned** | Never selected as an LRU victim under memory pressure (idle offload still applies when `on_demand`) |
 | **Warmup** | After load/wake, a 1-token generation pays Metal shader compile before the first user request |
 | **Speculative wake** | Optional background wake on `GET /v1/models/{id}` or Ollama `/api/show` |
-| **Memory** | For the models with very large tables: in memory, or on the disk. See [Memory: speed or room](#memory-speed-or-room) |
+| **Memory** | For the largest models: all in memory, or a part on the disk. See [Memory: speed or room](#memory-speed-or-room) |
 | **LRU eviction** | Before starting a model, stop least-recently-used unpinned `on_demand` instances if free memory is below the pending footprint (+ reserve) |
 | **Eviction grace** | Instances touched within the grace window are not evictable (default 60s, at least `2 ×` activity heartbeat) |
 | **Activity heartbeat** | Gateway refreshes `last_used_at` ~every 15s during long JSON calls and SSE streams (including prefill waits) |
@@ -229,20 +229,23 @@ An assistant connected with MCP cannot replace a model.
 
 Some models have very large tables, and each word reads only a few lines of them: Qwen3.8 Flash Next, for example. These tables can stay on the disk. The answers are the same, and the model needs less memory.
 
-For these models only, the details of the model in **Models** show **Memory**:
+In the same way, a model with experts asks only a few of them for each word. When it is larger than the free memory, a part of its experts can stay on the disk. It is then several times slower.
+
+For these models only, the details of the model in **Models** show **Memory**. A model with experts shows it when it takes more than half of the memory that models can use.
 
 | Choice | What it does |
 |---|---|
 | **Automatic** | Performance when there is room at the start. If not, Economy |
 | **Performance** | Everything is in memory: the fastest. The model does not start when there is no room |
-| **Economy** | The tables stay on the disk, even when there is room |
+| **Economy** | The tables stay on the disk, even when there is room. Experts go there only if the model does not fit, before any other model is stopped for them |
 
 A change restarts the model. In **Automatic**, Nadir decides only when a model starts, in this order:
 
 1. There is room: everything goes in memory.
 2. If not, the models that sleep when nobody uses them stop. A model that stays ready, or that you chose never to stop, is left alone.
-3. If it is not enough, the model starts in Economy. Its details say how much memory was missing.
-4. If it still does not fit, it does not start, and the page names the models to turn off.
+3. If it is not enough, the model starts in Economy, with its tables on the disk. Its details say how much memory was missing.
+4. If it is still not enough, as many experts as needed stay on the disk too, up to half of them. The page says it before the start.
+5. If it still does not fit, it does not start, and the page names the models to turn off.
 
 Nadir never restarts a model that runs to change its mode.
 
@@ -254,4 +257,13 @@ Measured with Qwen3.8 Flash Next in 4 bits, on a Mac Studio M5 Ultra, with the m
 | Writing | 120 tokens per second | 104 |
 | First word after a text of 7,800 tokens | 2.0 s | 4.0 s |
 
-The disk must stay connected while the model runs. A slow disk makes Economy slower.
+With experts on the disk, `Qwen3.5-397B-A17B-4bit` (209 GB) on the same Mac:
+
+| Experts in memory | Memory | First answer | Next answers |
+|---|---|---|---|
+| Three quarters | 160 GB | 3 to 4 tokens per second | 8 to 11 |
+| Half | 109 GB | 3 to 5 | 6 to 7 |
+
+A long text takes time to read: 5,400 tokens in a little more than a minute. No copy of the model is needed. Fast generation (MTP) is off, because it would be slower. To make it faster, turn off other models, then restart it. The reasons are in [ADR 012](https://github.com/assiadialeb/nadir-mlx/blob/main/adr/012-experts-on-the-disk.md).
+
+The disk must stay connected while the model runs. A slow disk makes Economy slower: with experts on the disk, use an SSD that reads at least 2 GB per second.
