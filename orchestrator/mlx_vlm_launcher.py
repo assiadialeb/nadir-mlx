@@ -161,6 +161,13 @@ def _configure_prompt_cache(max_bytes: str | None) -> None:
         os.environ["APC_CHECKPOINT_GUARD_TOKENS"] = "32"
 
 
+def _set_reasoning_marks(model_type: str | None) -> None:
+    """Tell mlx-vlm where the reasoning of Gemma 4 starts and ends: it looks for ``<think>``, and never limits it."""
+    if (model_type or "").startswith("gemma4"):
+        os.environ["MLX_VLM_THINKING_START_TOKEN"] = "<|channel>"
+        os.environ["MLX_VLM_THINKING_END_TOKEN"] = "<channel|>"
+
+
 def main() -> None:
     refuse_model_code(sys.argv)
     answer_before_background_work()
@@ -191,6 +198,7 @@ def main() -> None:
     _install_relaxed_weight_loading_patch(model_path)
     _install_model_alias_patch(model_path, api_model_id)
     _install_json_format()
+    _set_reasoning_marks(get_model_type(model_path))
     engine_mistral5.install_in_mlx_vlm(model_path)
     engine_talks.install_in_mlx_vlm()
     engine_inner_drafter.install_in_mlx_vlm(model_path)

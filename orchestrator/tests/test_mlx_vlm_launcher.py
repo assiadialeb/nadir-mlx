@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 from threading import Event
 from unittest.mock import MagicMock
@@ -6,7 +7,7 @@ from unittest.mock import MagicMock
 import pytest
 from django.test import override_settings
 
-from orchestrator.mlx_vlm_launcher import _install_model_alias_patch
+from orchestrator.mlx_vlm_launcher import _install_model_alias_patch, _set_reasoning_marks
 from orchestrator.model_utils import requires_relaxed_weight_loading
 
 
@@ -102,3 +103,20 @@ def test_model_requires_relaxed_weight_loading_false_for_non_gemma4(tmp_path: Pa
         (model_dir / "config.json").write_text(json.dumps(config), encoding="utf-8")
 
         assert requires_relaxed_weight_loading(model_dir) is False
+
+
+@pytest.mark.ticket("MLX-312")
+@pytest.mark.ac("MLX-312:AC1", "MLX-312:AC4")
+@pytest.mark.parametrize(("model_type", "marks"), [
+    ("gemma4", ("<|channel>", "<channel|>")),
+    ("gemma4_unified", ("<|channel>", "<channel|>")),
+    ("qwen3_5_moe", (None, None)),
+    (None, (None, None)),
+])
+def test_the_reasoning_of_gemma4_can_be_limited(monkeypatch, model_type, marks) -> None:
+    names = ("MLX_VLM_THINKING_START_TOKEN", "MLX_VLM_THINKING_END_TOKEN")
+    for name in names:
+        monkeypatch.setenv(name, "")
+        monkeypatch.delenv(name)
+    _set_reasoning_marks(model_type)
+    assert tuple(map(os.environ.get, names)) == marks
