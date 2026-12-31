@@ -94,6 +94,23 @@ def test_the_layer_that_the_other_families_share_is_replaced_everywhere(mx, monk
     assert family.native_batch_linear(Layer(4), WORDS[:, :1]) == "one"
 
 
+@pytest.mark.ticket("MLX-307")
+@pytest.mark.ac("MLX-307:AC1")
+@pytest.mark.parametrize(("words", "launches"), [(1, 3), (5, 3), (engine_checks._LONG + 1, 0)])
+def test_the_gpu_starts_while_the_next_layers_are_prepared(mx, words, launches):
+    class Verifier:
+        def _layer(self, layer, hidden, mask):
+            return hidden + layer
+
+    launched, hidden = [], np.zeros((1, words, 8))
+    mx.async_eval = launched.append
+    engine_checks._start_early(Verifier)
+    for _ in range(3 * engine_checks._LAYERS_AT_ONCE):
+        hidden = Verifier()._layer(1, hidden, None)
+
+    assert (hidden == 3 * engine_checks._LAYERS_AT_ONCE).all() and len(launched) == launches
+
+
 def test_the_attention_of_a_check_looks_back_once():
     asked = []
     language = SimpleNamespace(_qwen3_5_left_padded_attention=lambda *_given, mask, **_options: "shifted" if mask == "shift" else None)
@@ -222,14 +239,14 @@ def test_another_mlx_vlm_keeps_its_way_and_the_log_says_so(mx, monkeypatch, capl
 @pytest.mark.parametrize(("model_type", "own"), [("gemma4", ["masks"]), ("qwen4_moe", ["attention"]), ("qwen3_5", []), (None, [])])
 def test_what_only_one_family_needs(mx, monkeypatch, model_type, own):
     done = []
-    for name in ("_check_words", "_look_back_once", "_share", "_choose_words_at_once"):
+    for name in ("_check_words", "_start_early", "_look_back_once", "_share", "_choose_words_at_once"):
         monkeypatch.setattr(engine_checks, name, lambda *_parts: done.append("all"))
     monkeypatch.setattr(engine_checks, "_prepare_masks_aside", lambda _model: done.append("masks"))
     monkeypatch.setattr(engine_checks, "_attend_once", lambda _verifier: done.append("attention"))
     monkeypatch.setattr(engine_checks.importlib, "import_module", lambda _name: MagicMock())
     engine_checks.install_in_mlx_vlm(model_type)
 
-    assert done == ["all"] * 4 + own
+    assert done == ["all"] * 5 + own
 
 
 @needs_gpu
