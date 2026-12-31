@@ -1,5 +1,7 @@
-# Test-only dependencies (MLX-47 contract/smoke suites).
-# Install: pip install -r requirements-test.txt
+# For contributors: the tests and the site of the docs. After requirements.txt:
+#   pip install -r requirements-dev.txt
+
+# Tests (MLX-47 contract/smoke suites).
 # CVE-2025-71176: pytest<=9.0.2 uses predictable /tmp/pytest-of-* dirs on UNIX.
 pytest>=9.0.3
 pytest-django>=4.8
@@ -13,3 +15,7 @@ openai>=1.40.0
 # anthropic 1.x+/2.x switched to httpx2; ASGITransport smokes need classic httpx.
 anthropic>=0.40.0,<1
 ollama>=0.4.0
+
+# MkDocs site build (CI + local).
+mkdocs>=1.6,<2
+mkdocs-material>=9.7.7,<10

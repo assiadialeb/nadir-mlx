@@ -167,8 +167,8 @@ nadir-mlx/
 │   └── vendor/llmbench.py    # Vendored benchmark CLI
 ├── models/                   # Downloaded weights (gitignored)
 ├── logs/                     # Instance & benchmark logs (gitignored)
-├── requirements.txt          # Core stack (required)
-└── requirements-image.txt    # Optional image generation (install with --no-deps)
+├── requirements.txt          # Everything the app needs (install with --no-deps)
+└── requirements-dev.txt      # Tests and documentation, for contributors
 ```
 
 ---
