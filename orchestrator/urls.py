@@ -90,6 +90,7 @@ urlpatterns = [
     path('settings/macs/cancel/', macs_views.cancel_view, name='settings_macs_cancel'),
     path('settings/macs/accept/', macs_views.accept_view, name='settings_macs_accept'),
     path('settings/macs/join/', macs_views.join_view, name='settings_macs_join'),
+    path('settings/macs/<int:link_id>/direct/', macs_views.direct_view, name='settings_macs_direct'),
     path('settings/macs/manage/', macs_views.manage_view, name='settings_macs_manage'),
     path('macs/models/<int:row_id>/follow/', macs_views.follow_view, name='macs_follow'),
     path('macs/models/<int:row_id>/everywhere/<str:order>/', macs_views.everywhere_view, name='macs_everywhere'),

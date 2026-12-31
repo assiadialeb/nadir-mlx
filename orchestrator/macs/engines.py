@@ -159,12 +159,12 @@ def fingerprints(row: InferenceInstance) -> tuple[str, str]:
     return _print_of(str(folder), tuple(files)), _print_of(str(folder), tuple(templates))
 
 
-def part_fingerprint(folder_name: str, parts: list[int], rank: int) -> str:
+def part_fingerprint(folder_name: str, parts: list[int], rank: int, direct: bool = False) -> str:
     """The fingerprint of the files that a part needs. Empty: this Mac does not have them all."""
     try:
         folder = resolve_model_dir(folder_name)
         small = [name for name in (*_READ_WHOLE, *_TEMPLATES, _INDEX) if (folder / name).is_file()]
-        files = tuple(_stat(folder, folder / name) for name in [*small, *sorted(files_of_part(folder, parts, rank))])
+        files = tuple(_stat(folder, folder / name) for name in [*small, *sorted(files_of_part(folder, parts, rank, direct))])
         return _print_of(str(folder), files)
     except (OSError, ValueError):
         return ""

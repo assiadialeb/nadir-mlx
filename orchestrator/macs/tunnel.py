@@ -42,9 +42,11 @@ async def open_exit() -> tuple[asyncio.Server, Opening]:
 
 async def open_gate(
     host: str, engine_port: int, leaving: Opening, tls: ssl.SSLContext, ended: Callable[[], None],
+    ways: bytes = ARRIVES + LEAVES,
 ) -> asyncio.Server:
-    """On a helper: the main Mac opens both roads here. Without them, the engine would wait for ever."""
-    expected = {ARRIVES: to_engine(engine_port), LEAVES: leaving}
+    """On a helper: the main Mac opens its roads here. Without them, the engine would wait for ever."""
+    both = {ARRIVES: to_engine(engine_port), LEAVES: leaving}
+    expected = {way: both[way] for way in (ARRIVES, LEAVES) if way in ways}
 
     async def _open(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         way = b""

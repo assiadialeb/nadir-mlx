@@ -36,6 +36,8 @@ class Cut(BaseModel):
 
     parts: list[PositiveInt] = Field(min_length=2, max_length=MOST_MACS)
     rank: PositiveInt
+    # The Macs work together on each layer, by the direct cable: ``parts`` is then only what each one weighs (MLX-297).
+    direct: bool = False
 
     @model_validator(mode="after")
     def _is_one_of_them(self) -> Cut:
@@ -78,14 +80,14 @@ def _fetch(wanted: Wanted, folder: Path) -> None:
     given = {"repo_id": wanted.repo_id, "revision": wanted.revision or None, "local_dir": str(folder), "token": huggingface_key()}
     snapshot_download(**given, ignore_patterns=_HEAVY)
     _mark(folder, wanted)
-    files = files_of_part(folder, wanted.parts, wanted.rank)
+    files = files_of_part(folder, wanted.parts, wanted.rank, wanted.direct)
     snapshot_download(**given, allow_patterns=sorted(files))
     if absent := [name for name in files if not (folder / name).is_file()]:
         raise RuntimeError(f"Hugging Face does not have {absent[0]}.")
 
 
 def _mark(folder: Path, cut: Cut) -> None:
-    (folder / _MARK).write_text(Cut(parts=cut.parts, rank=cut.rank).model_dump_json(), encoding="utf-8")
+    (folder / _MARK).write_text(Cut(parts=cut.parts, rank=cut.rank, direct=cut.direct).model_dump_json(), encoding="utf-8")
 
 
 def kept_parts() -> dict[str, Kept]:
@@ -126,17 +128,17 @@ def origin_of(folder: str) -> tuple[str, str] | None:
     return known.repo_id, commit if _COMMIT.fullmatch(commit) else ""
 
 
-def needed(folder: str, parts: list[int], rank: int) -> dict[str, int]:
+def needed(folder: str, parts: list[int], rank: int, direct: bool = False) -> dict[str, int]:
     """The files of weights for a part, and their sizes on this Mac, that has them all."""
     path = resolve_model_dir(folder)
     try:
-        return {name: (path / name).stat().st_size for name in files_of_part(path, parts, rank)}
+        return {name: (path / name).stat().st_size for name in files_of_part(path, parts, rank, direct)}
     except (OSError, ValueError):
         return {}  # This Mac lost the model: its start tells it.
 
 
-def missing_bytes(folder: str, parts: list[int], rank: int, kept: Kept | None) -> int:
+def missing_bytes(folder: str, parts: list[int], rank: int, kept: Kept | None, direct: bool = False) -> int:
     """What a helper without the whole model still has to download."""
     there = kept.files if kept else {}
-    return sum(size for name, size in needed(folder, parts, rank).items() if there.get(name) != size)
+    return sum(size for name, size in needed(folder, parts, rank, direct).items() if there.get(name) != size)
 

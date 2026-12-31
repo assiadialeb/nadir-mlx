@@ -75,7 +75,7 @@ def big(settings, tmp_path, monkeypatch):
     monkeypatch.setattr(orders, "ask_end_of_part", ask_end)
     monkeypatch.setattr(shared, "part_command", lambda *_given: (["engine"], {}))
     monkeypatch.setattr(engines, "fingerprints", lambda _row: ("files", "template"))
-    monkeypatch.setattr(shared, "part_fingerprint", lambda _model, layers, rank: f"files of {layers[rank]}")
+    monkeypatch.setattr(shared, "part_fingerprint", lambda _model, layers, rank, _direct: f"files of {layers[rank]}")
     monkeypatch.setattr(shared, "subprocess", SimpleNamespace(
         PIPE=subprocess.PIPE, DEVNULL=subprocess.DEVNULL,
         Popen=lambda command, **options: subprocess.Popen([sys.executable, "-c", PROGRAM, *command[1:]], **options),

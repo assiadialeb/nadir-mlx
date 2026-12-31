@@ -34,6 +34,11 @@ def main_link() -> MacLink | None:
     return MacLink.objects.filter(role=MacLink.MAIN).first()
 
 
+def may_be_direct() -> bool:
+    """On a helper: this Mac accepts the direct cable, that nothing encrypts."""
+    return MacLink.objects.filter(role=MacLink.MAIN, is_direct=True).exists()
+
+
 def helpers() -> QuerySet[MacLink]:
     return MacLink.objects.filter(role=MacLink.HELPER)
 
