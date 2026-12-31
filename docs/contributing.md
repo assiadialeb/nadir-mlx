@@ -12,6 +12,7 @@ cd nadir-mlx
 python3.12 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
+pip install --no-deps -r no-deps/requirements.txt
 cp .env.example .env
 python manage.py migrate
 ```

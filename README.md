@@ -168,6 +168,7 @@ nadir-mlx/
 ├── models/                   # Downloaded weights (gitignored)
 ├── logs/                     # Instance & benchmark logs (gitignored)
 ├── requirements.txt          # Core stack (required)
+├── no-deps/requirements.txt  # Public quality tests (install with --no-deps)
 └── requirements-image.txt    # Optional image generation (install with --no-deps)
 ```
 

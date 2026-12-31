@@ -101,6 +101,7 @@ jobs:
             | grep -v '^#' \
             | grep -v '^[[:space:]]*$' > /tmp/requirements-ci.txt
           pip install -r /tmp/requirements-ci.txt
+          pip install --no-deps -r no-deps/requirements.txt
           # mflux is pure-Python metadata for image profiles; avoid mlx CUDA
           # wheels on Linux.
           pip install "mflux==0.18.0" --no-deps

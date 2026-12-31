@@ -1,0 +1,6 @@
+# Installed after ../requirements.txt, without what they ask for:
+#   pip install --no-deps -r no-deps/requirements.txt
+# lm-eval asks for sqlitedict, which has a known flaw and no fix (CVE-2024-35515). Only the cache of
+# lm-eval needs it, and Nadir never turns it on. The other packages it asks for are in ../requirements.txt.
+# In a folder of its own because the scanners only read files named requirements.txt.
+lm-eval==0.4.13

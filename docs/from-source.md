@@ -35,7 +35,10 @@ Required for the dashboard, gateway, inference launchers, and **performance** be
 
 ```bash
 pip install -r requirements.txt
+pip install --no-deps -r no-deps/requirements.txt
 ```
+
+The second line installs `lm-eval`, for the public quality tests, without a package that it asks for and that has a known flaw. `pip check` reports this missing package (`sqlitedict`): Nadir does not need it.
 
 !!! note "Python 3.14 + local-reranker"
     `local-reranker` pins `Python <3.14`. If pip refuses the install:
@@ -48,7 +51,7 @@ pip install -r requirements.txt
 
 | Install set | Enables |
 |-------------|---------|
-| `requirements.txt` only | Dashboard, gateway, speed and quality benchmarks |
+| `requirements.txt` and `no-deps/requirements.txt` | Dashboard, gateway, speed and quality benchmarks |
 | `+ requirements-image.txt` | IMAGE mode (mflux), see below |
 
 See [Quality benchmarks](usage/quality-benchmarks.md) for presets and troubleshooting.

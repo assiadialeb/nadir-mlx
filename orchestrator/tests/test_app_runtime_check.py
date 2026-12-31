@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import importlib.util
+import re
+import subprocess
+import sys
+from importlib.metadata import requires
 from types import SimpleNamespace
 
 import pytest
@@ -21,6 +25,15 @@ def check():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def _pinned(file: str) -> set[str]:
+    lines = (CODE_DIR / file).read_text().splitlines()
+    return {_plain(line.split("==")[0]) for line in lines if "==" in line}
+
+
+def _plain(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
 
 
 def _package(name: str, *tags: str) -> SimpleNamespace:
@@ -64,7 +77,33 @@ def test_a_missing_quality_test_stops_the_build(check, monkeypatch) -> None:
 @pytest.mark.ticket("MLX-180")
 @pytest.mark.ac("MLX-180:AC1")
 def test_the_packages_of_the_quality_tests_are_pinned() -> None:
-    lines = (CODE_DIR / "requirements.txt").read_text().splitlines()
-    pinned = {line.split("==")[0].lower() for line in lines if "==" in line}
+    pinned = _pinned("requirements.txt") | _pinned("no-deps/requirements.txt")
     assert {"lm-eval", "nltk", *INDUSTRY_LITE_DEPENDENCIES} <= pinned
     assert not (CODE_DIR / "requirements-quality.txt").exists()
+
+
+@pytest.mark.ticket("MLX-216")
+@pytest.mark.ac("MLX-216:AC1")
+def test_the_package_with_a_known_flaw_is_not_installed() -> None:
+    """sqlitedict (CVE-2024-35515): lm-eval asks for it, so lm-eval must stay out of the file that installs what is asked."""
+    everything = _pinned("requirements.txt")
+    assert _pinned("no-deps/requirements.txt") == {"lm-eval"} and "lm-eval" not in everything
+    assert "sqlitedict" not in everything | _pinned("requirements-image.txt")
+    script = (CODE_DIR / "desktop/scripts/build-runtime.sh").read_text()
+    assert '--no-deps -r "$checkout/no-deps/requirements.txt"' in script
+
+
+@pytest.mark.ticket("MLX-216")
+@pytest.mark.ac("MLX-216:AC1")
+def test_nothing_else_that_lm_eval_asks_for_is_missing() -> None:
+    """Nothing installs it for us any more: a new version can ask for a new package."""
+    asked = {_plain(re.match(r"[\w.-]+", line)[0]) for line in requires("lm-eval") if "extra ==" not in line}
+    assert asked - _pinned("requirements.txt") == {"sqlitedict"}
+
+
+@pytest.mark.ticket("MLX-216")
+@pytest.mark.ac("MLX-216:AC1")
+def test_lm_eval_works_without_it() -> None:
+    code = "import sys; sys.modules['sqlitedict'] = None; import lm_eval.__main__, lm_eval.evaluator, lm_eval.models.openai_completions"
+    done = subprocess.run([sys.executable, "-c", code], check=False, capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stderr
