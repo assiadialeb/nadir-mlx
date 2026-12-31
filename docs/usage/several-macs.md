@@ -95,6 +95,31 @@ Your apps then use it like the other models, with the same address, key and name
 - All the Macs need the same version of Nadir, and each helper must let the main Mac manage its models.
 - A Thunderbolt cable is the best link. Wi-Fi, a USB 2 cable or a slow Ethernet network make the answers slower.
 
+### The direct cable
+
+Two Macs of a similar power can work together on each layer, when a Thunderbolt cable with RDMA links them. It is faster than one Mac after the other.
+
+**This cable is not encrypted.** Allow it only if you see both ends of it.
+
+1. On each Mac, open **Settings**, then **Other Macs**, and turn on **Direct cable**. It is off by default.
+2. If something is missing, the page says what, and on which Mac.
+
+Nadir then uses the cable by itself, when it makes the model faster and half of the model fits on each Mac. If not, it shares the model by layers, as described above. The window says which one it is. Each Mac downloads the whole model for this.
+
+To prepare a Mac:
+
+- **RDMA is off in macOS**: start the Mac in recovery mode, open **Terminal** and type `rdma_ctl enable`. It needs macOS 26.2 or later, on both Macs.
+- **No Thunderbolt cable to another Mac**: use a Thunderbolt cable between two Thunderbolt 5 ports. A charging cable does not work.
+- **The port of the cable has no address**: macOS keeps it in the Thunderbolt bridge. Take it out, and give it an address. For the port `en3`, on the first Mac:
+
+    ```bash
+    sudo ifconfig bridge0 deletem en3 && sudo ifconfig en3 inet 10.97.0.1 netmask 255.255.255.252
+    ```
+
+    On the other Mac, use `10.97.0.2`. Do it again when a Mac restarts.
+
+If you turn it off, a model that runs keeps the cable until it stops.
+
 ## See what each Mac does
 
 When a Mac is linked, **Macs** is in the sidebar. For each Mac, it shows the requests in progress, the memory that its models need, its version of Nadir, and its models.
@@ -128,7 +153,7 @@ Choose **End the Link** on either Mac. The helper closes its port, and the answe
 
 ## Security
 
-- All the traffic between two Macs is encrypted (TLS 1.3), by cable too.
+- All the traffic between two Macs is encrypted (TLS 1.3), by cable too. The only exception is the direct cable, that you allow on each Mac.
 - After the link, each Mac recognizes the other one by its certificate, never by its address.
 - The code is not sent on the network. After five wrong tries, it stops working.
 - Without a link nor a code, nothing listens. With a link, only the helper listens, on the port 11382. `NADIR_LINK_PORT` changes it.

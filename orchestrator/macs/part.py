@@ -45,6 +45,9 @@ class Job(BaseModel):
     # On a helper: the certificate of the main Mac. On the main Mac: its helpers, in the order of their rank.
     main: str | None = None
     helpers: list[Helper] = []
+    # The port of this Mac for the direct cable (MLX-297). The engines then need one road only: it brings them together,
+    # stays open, and its end tells that a Mac stopped. It takes the same cable, to notice when it is removed.
+    rdma: str = ""
 
 
 async def run(job: Job, orders: IO[str], tell: Callable[[int], None]) -> bool:
@@ -55,18 +58,20 @@ async def run(job: Job, orders: IO[str], tell: Callable[[int], None]) -> bool:
     engine_port, servers, roads = _free_port(), [leaving], []
     if job.main:
         threading.Thread(target=_wait_for_the_end, args=(orders, loop, over.set), daemon=True).start()
-        gate = await tunnel.open_gate("0.0.0.0", engine_port, leaves, tls(is_server=True, peer=job.main), over.set)
+        gate = await tunnel.open_gate("0.0.0.0", engine_port, leaves, tls(is_server=True, peer=job.main), over.set,
+            tunnel.LEAVES if job.rdma else tunnel.ARRIVES + tunnel.LEAVES)
         tell(tunnel.port_of(gate))
         servers.append(gate)
     else:
         loop.add_signal_handler(signal.SIGTERM, over.set)
-        roads = [asyncio.create_task(tunnel.carry(*ends, over.set)) for ends in _ring(job.helpers, engine_port, leaves)]
+        roads = [asyncio.create_task(tunnel.carry(*ends, over.set)) for ends in _roads(job, engine_port, leaves)]
     with tempfile.NamedTemporaryFile("w", suffix=".json") as hosts, open(job.log, "a", encoding="utf-8") as log:
-        json.dump(_addresses(job, engine_port, tunnel.port_of(leaving)), hosts)
+        exit_port = tunnel.port_of(leaving)
+        json.dump([[None, job.rdma], [job.rdma, None]] if job.rdma else _addresses(job, engine_port, exit_port), hosts)
         hosts.flush()
         engine = await asyncio.create_subprocess_exec(
             *job.command, stdin=asyncio.subprocess.DEVNULL, stdout=log, stderr=log,
-            env={**os.environ, "MLX_HOSTFILE": hosts.name, "MLX_RANK": str(job.rank)},
+            env={**os.environ, "MLX_RANK": str(job.rank), **_link(job, hosts.name, exit_port if job.rank else engine_port)},
         )
         ends = {asyncio.create_task(over.wait()), asyncio.create_task(engine.wait())}
         await asyncio.wait(ends, return_when=asyncio.FIRST_COMPLETED)
@@ -79,6 +84,22 @@ async def run(job: Job, orders: IO[str], tell: Callable[[int], None]) -> bool:
     for server in servers:
         server.close()
     return is_alone
+
+
+def _link(job: Job, hosts: str, port: int) -> dict[str, str]:
+    """How mlx finds the other engines."""
+    if not job.rdma:
+        return {"MLX_HOSTFILE": hosts}
+    # The GPU and the cable wait for each other in microseconds, not through macOS.
+    return {"MLX_IBV_DEVICES": hosts, "MLX_JACCL_COORDINATOR": f"127.0.0.1:{port}", "MLX_METAL_FAST_SYNCH": "1"}
+
+
+def _roads(job: Job, engine_port: int, leaves: tunnel.Opening) -> list[tuple[tunnel.Opening, tunnel.Opening]]:
+    if not job.rdma:
+        return _ring(job.helpers, engine_port, leaves)
+    (helper,) = job.helpers
+    trust = tls(is_server=False, peer=helper.certificate)
+    return [(tunnel.to_helper(helper.host, helper.port, trust, tunnel.LEAVES), tunnel.to_engine(engine_port))]
 
 
 def _ring(helpers: list[Helper], engine_port: int, leaves: tunnel.Opening) -> list[tuple[tunnel.Opening, tunnel.Opening]]:

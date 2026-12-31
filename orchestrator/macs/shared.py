@@ -14,7 +14,7 @@ from typing import IO
 
 from mlx_orchestrator.paths import python_executable
 from mlx_orchestrator.version import nadir_version
-from orchestrator.macs import orders
+from orchestrator.macs import orders, rdma
 from orchestrator.macs.engines import has_same_files, part_fingerprint
 from orchestrator.macs.files import Wanted, missing_bytes, origin_of
 from orchestrator.macs.identity import LinkError
@@ -35,14 +35,17 @@ def launch(row: InferenceInstance, log: IO[str]) -> subprocess.Popen[str]:
     if row.launch_mode != "TEXT":
         raise ValueError("Only a model in Text mode can be shared between Macs.")
     layers, config = row.shared["parts"], settings_for_all(row.server_config or {})
-    command, env = part_command(row.model_name, row.port, config, layers)
+    macs = _helpers(row)
+    # Without its cable, the same parts work one after the other: every Mac has all the files.
+    direct = rdma.road_to(macs[0]) if is_direct(row) else None
+    command, env = part_command(row.model_name, row.port, config, layers, direct is not None)
     helpers = []
-    for rank, mac in enumerate(_helpers(row), 1):
+    for rank, mac in enumerate(macs, 1):
         port = orders.ask_part(mac, Part(
-            model=row.model_name, parts=layers, rank=rank, files=part_fingerprint(row.model_name, layers, rank),
-            version=nadir_version(), config=config))
-        helpers.append(Helper(host=mac.address, port=port, certificate=mac.certificate))
-    job = Job(command=command, log=log.name, rank=0, macs=len(layers), helpers=helpers)
+            model=row.model_name, parts=layers, rank=rank, direct=direct is not None, port=direct.there if direct else "",
+            files=part_fingerprint(row.model_name, layers, rank, direct is not None), version=nadir_version(), config=config))
+        helpers.append(Helper(host=direct.address if direct else mac.address, port=port, certificate=mac.certificate))
+    job = Job(command=command, log=log.name, rank=0, macs=len(layers), helpers=helpers, rdma=direct.here if direct else "")
     program = subprocess.Popen(
         # Nadir knows the process of a model by its port.
         [python_executable(), "-m", "orchestrator.macs.part", "--port", str(row.port)], env=env, text=True,
@@ -91,7 +94,7 @@ def _wait(row: InferenceInstance, rank: int, mac: MacLink | None) -> Wait | None
         return Wait("a Mac that is no longer linked", "gone", rank)
     if not (mac.is_here and mac.may_manage):
         return Wait(mac.name, "away", rank)
-    size = to_download(row.model_name, row.shared["parts"], rank, mac)
+    size = to_download(row.model_name, row.shared["parts"], rank, mac, is_direct(row))
     if not size:
         return None
     for download in Place.model_validate(mac.place).downloads:
@@ -101,22 +104,26 @@ def _wait(row: InferenceInstance, rank: int, mac: MacLink | None) -> Wait | None
     return Wait(mac.name, "files", rank, size=size)
 
 
-def to_download(model: str, layers: list[int], rank: int, mac: MacLink) -> int:
+def is_direct(row: InferenceInstance) -> bool:
+    return bool(row.shared.get("direct"))
+
+
+def to_download(model: str, layers: list[int], rank: int, mac: MacLink, direct: bool = False) -> int:
     """The bytes that this Mac still needs for this part."""
     whole = InferenceInstance.anywhere.filter(mac=mac, model_name=model).first()
     if whole and has_same_files(model, whole):
         return 0
-    return missing_bytes(model, layers, rank, Place.model_validate(mac.place).kept.get(model))
+    return missing_bytes(model, layers, rank, Place.model_validate(mac.place).kept.get(model), direct)
 
 
-def ask_files(model: str, layers: list[int], rank: int, mac: MacLink) -> None:
+def ask_files(model: str, layers: list[int], rank: int, mac: MacLink, direct: bool = False) -> None:
     """
     Raises:
         LinkError, ValueError: refused, with the reason for the user.
     """
     if (origin := origin_of(model)) is None:
         raise ValueError(f"Nadir does not know where {model} comes from. Install it on {mac.name} from Discover.")
-    orders.ask_files(mac, Wanted(parts=layers, rank=rank, repo_id=origin[0], revision=origin[1]))
+    orders.ask_files(mac, Wanted(parts=layers, rank=rank, direct=direct, repo_id=origin[0], revision=origin[1]))
     # Until this Mac says it, two seconds later.
     others = [download for download in mac.place.get("downloads", []) if download["repo_id"] != origin[0]]
     mac.place["downloads"] = [Download(repo_id=origin[0], status="DOWNLOADING").model_dump(), *others]

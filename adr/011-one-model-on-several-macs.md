@@ -1,7 +1,7 @@
 # ADR 011 — One model on several Macs
 
 **Date:** 2026-12-30  
-**Status:** Accepted (MLX-270), after a trial on two real Macs
+**Status:** Accepted (MLX-270), after a trial on two real Macs. Decision 6 added on 2026-12-31 (MLX-297)
 
 ## Context
 
@@ -61,6 +61,24 @@ The same model, on the Mac Studio (M5 Ultra) and a MacBook Pro (M4 Max, 48 GB), 
 - The first start failed. macOS stops a GPU program that waits too long, and the MacBook waited with its GPU while the Mac Studio still prepared its weights. Now each Mac prepares its own weights, then they wait for each other without the GPU.
 - **Not explained:** with this fix, two clean starts still failed, because the road between the Macs closed during the load. The next eight did not show it: seven answered, and the result of one was not read. The log of the model now gives the reason when a road closes on an error.
 
+### Trial with a direct cable (RDMA), 2026-12-31
+
+A Mac Studio (M5 Ultra) and a MacBook Pro (M4 Max), Thunderbolt cable at 20 Gb/s, trial scripts with mlx-lm. A small exchange takes 0.02 ms with RDMA and 0.10 ms without, at the same rate (17 to 18 Gb/s).
+
+| Tokens/s | gpt-oss-20b | Qwen3.8-27B oQ4e |
+|---|---|---|
+| Mac Studio alone | 187 | 48.9 |
+| MacBook Pro alone | 124 | 27.2 |
+| Inside each layer, with RDMA | 157 | 43.5 |
+| Inside each layer, without RDMA | 95 | 28.8 |
+| By layers, half and half | 103 | 29.8 |
+
+- Inside each layer, RDMA is what makes the difference. By layers, it changes nothing.
+- The slowest Mac decides, so this cut is for two Macs of a similar power.
+- Reading a text of 4,000 tokens is slower than alone: 11.4 s before the first word, and 1.8 s on the Mac Studio.
+- When the program of one Mac was killed during an answer, the engine of the other stayed blocked. This is why decision 6 keeps a road beside the cable.
+- **Not tried yet:** two Macs of the same power, more than two Macs.
+
 ## Decision
 
 ### 1. By layers, with mlx-lm
@@ -86,7 +104,7 @@ A helper never calls the main Mac (ADR 010), but the engines form a ring: each o
 - One program holds the engine and its roads, so they end together. The gateway of the helper keeps this program: it ends with the link, and with Nadir.
 - The settings that keep the engines in step (requests at once, size of the cache) are those of the main Mac, whatever the memory of each Mac.
 
-RDMA goes around this road: nothing could encrypt it. So no cut inside the layers in this version.
+RDMA goes around this road, and nothing encrypts it: see decision 6.
 
 ### 4. When a Mac stops, the model stops
 
@@ -104,11 +122,26 @@ RDMA goes around this road: nothing could encrypt it. So no cut inside the layer
 - A folder with some of the files has a mark. It is never a model of the helper, for its page or for its apps.
 - Another cut can need other files. So Nadir takes the last cut again when it still fits, and shows any new download before it starts.
 
+### 6. Inside each layer, by a direct cable that both Macs allow
+
+RDMA over Thunderbolt cannot be encrypted. It is a cable between two Macs, without any network: only somebody who touches the cable or one of the Macs can listen. The administrator decides if this is enough:
+
+- It is off by default. Each Mac allows it for itself, on its own page, and the page says that it is not encrypted. The main Mac cannot allow it for a helper.
+- Then Nadir decides alone. Each Mac announces its RDMA ports that are ready, with their address. Two ports on the same network are the two ends of a cable.
+- Nadir cuts inside the layers when this cable is there, the engine can do it for this model, half of the model fits on each Mac, and the time expected for a word is shorter than by layers. In all the other cases, it cuts by layers as before, also when RDMA is there.
+- Two Macs only. Each one needs all the files of the model.
+- If the cable is not there at the next start, the same Macs share the model by layers, with the files that they have.
+- A model that fits on one Mac is still never cut.
+
+The engines find each other through one TLS road of decision 3, so nothing more listens on the network. This road takes the same cable and stays open: when a Mac stops or the cable is removed, it ends, and each Nadir stops its engine as in decision 4.
+
+macOS turns RDMA on (in recovery mode), and the port needs an address outside of the Thunderbolt bridge. Nadir has not the right to do either: its page says what is missing.
+
 ## Threats
 
 | Threat | What protects |
 |---|---|
-| Somebody listens to the numbers between two Macs: the text can be found from them | TLS 1.3 |
+| Somebody listens to the numbers between two Macs: the text can be found from them | TLS 1.3. With the direct cable, only the cable itself, that both administrators accepted |
 | Another computer sends numbers to an engine | Certificate of the link, and an engine that only listens on its own Mac |
 | The main Mac is controlled by somebody else, and makes a helper download something | Only with the permission of ADR 010, only the files of a model, nothing of it is run as code, and the page of the helper shows them |
 | A helper is controlled by somebody else | It sees the texts of this model and can change the answers, as in ADR 010 |
@@ -118,7 +151,8 @@ RDMA goes around this road: nothing could encrypt it. So no cut inside the layer
 | Option | Rejected because |
 |--------|------------------|
 | The cluster of mlx-vlm | Starts the other Macs through SSH: a new access to protect |
-| Inside each layer, with RDMA | Not encrypted, equal parts, and Thunderbolt 5 on every Mac. To see again if speed becomes the need |
+| Inside each layer, for every model and every link | Slower than by layers without RDMA, or with Macs of a different power |
+| RDMA as soon as it is there, without asking | It is not encrypted: a person must accept it |
 | Engines that listen on the network | No key and no encryption |
 
 ## Next tickets
@@ -127,3 +161,4 @@ RDMA goes around this road: nothing could encrypt it. So no cut inside the layer
 2. The two Macs start, stop and start again together. The answers in progress end with an error. Done in MLX-294.
 3. The page: **Share between Macs** on a model that is too large, with the part of each Mac before the start. Done in MLX-295.
 4. The files: each helper downloads its part by itself. Done in MLX-296, and tried with a model too large for one Mac.
+5. The fastest link: the direct cable, when both Macs allow it. MLX-297.

@@ -20,7 +20,7 @@ from mlx_orchestrator.paths import python_executable
 from mlx_orchestrator.version import nadir_version
 from orchestrator.audio_models import read_config
 from orchestrator.gpu_memory import gpu_room_bytes, tell_held
-from orchestrator.macs import copies
+from orchestrator.macs import copies, links, rdma
 from orchestrator.macs.engines import part_fingerprint
 from orchestrator.macs.files import Cut
 from orchestrator.macs.part import Job
@@ -48,6 +48,8 @@ class Part(Cut, Model):
     """What the main Mac asks: no path, no command and no address."""
 
     files: str
+    # The port of this Mac for the direct cable.
+    port: str = Field(default="", max_length=40)
     version: str
     config: dict[str, Any]
 
@@ -82,10 +84,10 @@ def start(asked: Part, config: dict[str, Any], main_certificate: str) -> int:
         _end(asked.model)
         size = _checked_size(asked)
         # The engine asks for a port, but only the one of the main Mac listens.
-        command, env = part_command(asked.model, get_free_port(), config, asked.parts)
+        command, env = part_command(asked.model, get_free_port(), config, asked.parts, asked.direct)
         log = log_of(asked.model)
         log.parent.mkdir(parents=True, exist_ok=True)
-        job = Job(command=command, log=str(log), rank=asked.rank, macs=len(asked.parts), main=main_certificate)
+        job = Job(command=command, log=str(log), rank=asked.rank, macs=len(asked.parts), main=main_certificate, rdma=asked.port)
         with log.open("w", encoding="utf-8") as errors:
             program = subprocess.Popen(
                 [python_executable(), "-m", "orchestrator.macs.part"], env=env, text=True, start_new_session=True,
@@ -110,8 +112,10 @@ def log_of(model: str) -> Path:
 def _checked_size(asked: Part) -> int:
     if asked.version != nadir_version():
         raise ValueError(f"To share a model, all the Macs need the same version of Nadir. This one has {nadir_version()}.")
-    if not asked.files or part_fingerprint(asked.model, asked.parts, asked.rank) != asked.files:
+    if not asked.files or part_fingerprint(asked.model, asked.parts, asked.rank, asked.direct) != asked.files:
         raise ValueError("This Mac does not have the same files of the model.")
+    if asked.direct and not (links.may_be_direct() and asked.port in rdma.ready()):
+        raise ValueError(f"The direct cable cannot be used: {rdma.missing() or 'this Mac does not allow it'}.")
     folder = resolve_model_dir(asked.model)
     if read_config(folder).get("model_file"):
         raise ValueError("A model that needs its own Python code cannot be shared.")

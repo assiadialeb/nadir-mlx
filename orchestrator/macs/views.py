@@ -16,7 +16,7 @@ from orchestrator.gateway.route_cache import clear_gateway_route_cache
 from orchestrator.gateway_aliases import instance_gateway_aliases
 from orchestrator.instance_locks import InstanceSlotBusy
 from orchestrator.lifecycle_selectors import is_on_demand_lifecycle
-from orchestrator.macs import copies, links, offer, orders, pairing
+from orchestrator.macs import copies, links, offer, orders, pairing, rdma
 from orchestrator.macs.identity import LinkError
 from orchestrator.macs.load import Load, load_of_this_mac
 from orchestrator.macs.rows import managed_rows
@@ -64,7 +64,9 @@ def _state_of_model(row: InferenceInstance) -> str:
 @require_GET
 def macs_view(request: HttpRequest) -> HttpResponse:
     return render(request, _PAGE, {
-        "main": links.main_link(), "helpers": _helpers(), "invitation": pairing.invitation(), "state": _state(),
+        "main": links.main_link(), "helpers": _helpers(),
+        "no_rdma": rdma.missing() if MacLink.objects.filter(is_direct=True).exists() else "",
+        "invitation": pairing.invitation(), "state": _state(),
         "addresses": network_addresses(),
     })
 
@@ -132,7 +134,7 @@ def share_view(request: HttpRequest) -> HttpResponse:
             "instance": get_object_or_404(InferenceInstance, pk=int(number)) if number else None,
             "model": asked.get("model", ""), "mode": asked.get("mode", ""), "settings": asked.get("settings", ""),
             "layers": _numbers(asked.get("layers", "")), "macs": _numbers(asked.get("macs", "")),
-            "downloads": _numbers(asked.get("downloads", "")),
+            "downloads": _numbers(asked.get("downloads", "")), "direct": asked.get("direct") == "yes",
         })
     except (ValueError, LinkError, InstanceSlotBusy) as error:
         messages.error(request, str(error))
@@ -243,6 +245,14 @@ def model_settings_view(request: HttpRequest, row_id: int) -> HttpResponse:
 def manage_view(request: HttpRequest) -> HttpResponse:
     """On a helper: let the main Mac manage the models of this one, or not any more."""
     MacLink.objects.filter(role=MacLink.MAIN).update(may_manage=request.POST.get("may_manage") == "yes")
+    return redirect("settings_macs")
+
+
+@staff_only
+@require_POST
+def direct_view(request: HttpRequest, link_id: int) -> HttpResponse:
+    """Accept the direct cable with this Mac, that nothing encrypts, or not any more (MLX-297)."""
+    MacLink.objects.filter(pk=link_id).update(is_direct=request.POST.get("is_direct") == "yes")
     return redirect("settings_macs")
 
 

@@ -622,6 +622,8 @@ class MacLink(models.Model):
     is_aside = models.BooleanField(default=False)
     # The helper lets the main Mac manage its models (MLX-242). Decided there, and announced to the main Mac.
     may_manage = models.BooleanField(default=False)
+    # This Mac accepts the direct cable with the other one, that nothing encrypts (MLX-297). Each Mac decides for itself.
+    is_direct = models.BooleanField(default=False)
     # Of a helper: its memory, its free disk and its downloads (``macs.place.Place``).
     place = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

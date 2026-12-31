@@ -610,7 +610,9 @@ def _build_launch_command(
     return command
 
 
-def part_command(model_name: str, port: int, server_config: dict[str, Any], parts: list[int]) -> tuple[list[str], dict[str, str]]:
+def part_command(
+    model_name: str, port: int, server_config: dict[str, Any], parts: list[int], direct: bool = False,
+) -> tuple[list[str], dict[str, str]]:
     """The engine that runs some layers of a model shared by several Macs, and its environment (MLX-293).
 
     Raises:
@@ -619,7 +621,7 @@ def part_command(model_name: str, port: int, server_config: dict[str, Any], part
     model_path = _validated_model_path(validate_model_folder_name(model_name), "TEXT", is_part=True)
     config = {**server_config, "host": "127.0.0.1", "trust_remote_code": False}
     command = _build_launch_command(model_path, port, "TEXT", config, model_name)
-    shared = ["--pipeline", "--parts", ",".join(map(str, parts))]
+    shared = [*([] if direct else ["--pipeline"]), "--parts", ",".join(map(str, parts))]
     return [*command, *shared], _get_launch_env("TEXT", config, model_name=model_name)
 
 

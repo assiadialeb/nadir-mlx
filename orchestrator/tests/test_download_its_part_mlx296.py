@@ -232,7 +232,7 @@ def test_the_click_downloads_then_the_model_starts_by_itself(away, monkeypatch):
     assert "The download of its part starts on MacBook Pro." in click(away)
     (name, wanted), = away.asked
     assert (name, wanted.model_dump()) == (
-        "MacBook Pro", {"repo_id": "org/big", "revision": COMMIT, "parts": [53, 8], "rank": 1})
+        "MacBook Pro", {"repo_id": "org/big", "revision": COMMIT, "parts": [53, 8], "rank": 1, "direct": False})
     text = shown(away)
     assert "Waits for MacBook Pro" in text and "MacBook Pro downloads its part.</strong> The model then starts by itself." in text
     assert "Downloads its part" in text and "does not answer" not in text and not away.started

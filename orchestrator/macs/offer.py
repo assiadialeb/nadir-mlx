@@ -16,11 +16,11 @@ from orchestrator.gpu_memory import gpu_limit_bytes, gpu_room_bytes
 from orchestrator.instance_background import restart_instance_in_background
 from orchestrator.lifecycle_selectors import is_manual_lifecycle
 from orchestrator.mac_model_fit import load_mac_hardware_profile, memory_speed
-from orchestrator.macs import links, split
+from orchestrator.macs import links, rdma, split
 from orchestrator.macs.engines import has_same_files
 from orchestrator.macs.files import origin_of
 from orchestrator.macs.place import Place, add_to_list, macs_to_install_on
-from orchestrator.macs.shared import Wait, ask_files, to_download, waits
+from orchestrator.macs.shared import Wait, ask_files, is_direct, to_download, waits
 from orchestrator.memory_pressure import DISK_TO_RUNTIME_FACTOR, estimate_instance_footprint
 from orchestrator.model_utils import resolve_model_dir
 from orchestrator.models import InferenceInstance, MacLink
@@ -81,6 +81,7 @@ class Offer:
     loses_images: bool = False
     comes_back: bool = True
     part: float = 1  # Of the memory of the whole model, on this Mac.
+    direct: bool = False  # The Macs work together on each layer, by the direct cable (MLX-297).
 
     @property
     def layers(self) -> list[int]:
@@ -147,18 +148,55 @@ def _offer(here: Row, limit: int, helpers: list[MacLink]) -> Offer | None:
     pieces = _as_before(need, name, main, macs) or _pieces(need, main, [mac for mac in macs if mac.has_files]) or _pieces(
         need, main, macs)
     if pieces:
-        pieces = _with_downloads(name, pieces)
-        state, missing = _what_prevents(name, pieces)
-        return replace(
-            offer, state=state, missing=missing, pieces=pieces, slow=_slow_link(pieces), part=pieces[0].size / whole)
+        together = _together(need, read_config(folder), main, macs, pieces)
+        if together and (best := _plan(replace(offer, direct=True), name, together, whole)).state == "share":
+            return best
+        return _plan(offer, name, pieces, whole)
     if pieces := _pieces(need, limit, [replace(mac, room=mac.capacity) for mac in macs]):
         return replace(offer, state="busy", pieces=pieces)
     return None
 
 
+def _plan(offer: Offer, name: str, pieces: tuple[Piece, ...], whole: int) -> Offer:
+    pieces = _with_downloads(name, pieces, offer.direct)
+    state, missing = _what_prevents(name, pieces)
+    slow = "" if offer.direct else _slow_link(pieces)
+    return replace(offer, state=state, missing=missing, pieces=pieces, slow=slow, part=pieces[0].size / whole)
+
+
+def _together(need: _Need, config: Row, main: int, macs: list[_Helper], apart: tuple[Piece, ...]) -> tuple[Piece, ...]:
+    """This Mac and another one, half of the model each, when the direct cable makes it faster than ``apart``."""
+    if not split.can_work_together(config):
+        return ()
+    count, read = len(need.weights.layers), _read_for_a_word(config, need.weights)
+    halves = [count - count // 2, count // 2]
+    before = split.seconds_apart(need.weights, [_speed(piece.link) for piece in apart], [piece.layers for piece in apart], read)
+    for mac in macs:
+        pieces = _shown(need, halves, [None, mac.link])
+        rooms = (main, mac.room)
+        if (all(piece.size <= room for piece, room in zip(pieces, rooms, strict=True)) and rdma.road_to(mac.link)
+                and split.seconds_together(need.weights, [_speed(None), _speed(mac.link)], read) < before):
+            return tuple(replace(piece, room=room) for piece, room in zip(pieces, rooms, strict=True))
+    return ()
+
+
+def _read_for_a_word(config: Row, weights: split.Weights) -> float:
+    """From 0 to 1: a model with experts uses a few of them for each word."""
+    text = config.get("text_config") or config
+    experts = next((text[name] for name in ("num_experts", "n_routed_experts", "num_local_experts") if text.get(name)), 0)
+    if not experts:
+        return 1.0
+    whole = sum(weights.layers) + weights.shared
+    return 1 - weights.experts * (1 - text.get("num_experts_per_tok", experts) / experts) / max(1, whole)
+
+
+def _speed(link: MacLink | None) -> int:
+    return link.place["speed"] if link else memory_speed(load_mac_hardware_profile().chip_label) or 1
+
+
 def _as_before(need: _Need, name: str, main: int, macs: list[_Helper]) -> tuple[Piece, ...]:
     """The last cut of this model, if its Macs still have their files and enough memory: nothing to download again."""
-    kept = {mac: part for mac in macs if (part := Place.model_validate(mac.link.place).kept.get(name))}
+    kept = {mac: part for mac in macs if (part := Place.model_validate(mac.link.place).kept.get(name)) and not part.direct}
     for layers in {tuple(part.parts) for part in kept.values()}:
         there = {part.rank: mac for mac, part in kept.items() if tuple(part.parts) == layers}
         if set(there) != set(range(1, len(layers))) or sum(layers) != len(need.weights.layers):
@@ -172,10 +210,10 @@ def _as_before(need: _Need, name: str, main: int, macs: list[_Helper]) -> tuple[
     return ()
 
 
-def _with_downloads(name: str, pieces: tuple[Piece, ...]) -> tuple[Piece, ...]:
+def _with_downloads(name: str, pieces: tuple[Piece, ...], direct: bool) -> tuple[Piece, ...]:
     layers = [piece.layers for piece in pieces]
     return tuple(
-        replace(piece, download=to_download(name, layers, rank, piece.link)) if piece.link else piece
+        replace(piece, download=to_download(name, layers, rank, piece.link, direct)) if piece.link else piece
         for rank, piece in enumerate(pieces))
 
 
@@ -225,8 +263,7 @@ def _weights(folder: Path, _changed: int) -> split.Weights:
 def _pieces(need: _Need, main: int, helpers: list[_Helper]) -> tuple[Piece, ...]:
     """The parts that Nadir chooses. Nothing: these Macs are too small, even together."""
     rooms = {"": main, **{str(mac.link.pk): mac.room for mac in helpers}}
-    speeds = {"": memory_speed(load_mac_hardware_profile().chip_label) or 1, **{
-        str(mac.link.pk): mac.link.place["speed"] for mac in helpers}}
+    speeds = {"": _speed(None), **{str(mac.link.pk): _speed(mac.link) for mac in helpers}}
     macs = [split.Mac(name, int(room / DISK_TO_RUNTIME_FACTOR), speeds[name]) for name, room in rooms.items()]
     try:
         parts = split.share(need.weights, need.text, macs)
@@ -259,6 +296,8 @@ def tell_shared(row: Row) -> None:
     missing = {wait.rank: wait for wait in waits(model)}
     row["pieces"] = _states(model, missing)
     row["waits"] = list(missing.values())
+    # Without its cable, its Macs work one after the other.
+    row["direct"] = is_direct(model) and any(map(rdma.road_to, MacLink.objects.filter(pk__in=model.shared["macs"])))
     row["comes_back"] = not is_manual_lifecycle(model.server_config)
     is_wanted = model.status == "FAILED" and model.desired_state == model.DESIRED_STATE_RUNNING
     if not missing and is_wanted and (model.server_config.get("ops") or {}).get("waits_for"):
@@ -291,8 +330,8 @@ def _as_shown(user: Any, given: Row) -> Offer:
     limit, row = gpu_limit_bytes(), given["instance"]
     is_busy = row is not None and (row.shared or row.status in ("RUNNING", "LOADING"))
     offer = _offer(given, limit, macs_to_install_on(user)) if limit and not is_busy else None
-    seen = ("share", given["layers"], given["macs"], given["downloads"])
-    if offer is None or (offer.state, offer.layers, offer.macs, offer.download_gb) != seen:
+    seen = ("share", given["layers"], given["macs"], given["downloads"], given.get("direct", False))
+    if offer is None or (offer.state, offer.layers, offer.macs, offer.download_gb, offer.direct) != seen:
         raise ValueError(CHANGED)
     return offer
 
@@ -300,7 +339,8 @@ def _as_shown(user: Any, given: Row) -> Offer:
 def share(user: Any, given: Row) -> InferenceInstance:
     """Do what the window showed: ask for the files that are missing, then start, or wait for them.
 
-    ``given``: ``instance``, ``model``, ``mode``, ``settings``, ``layers``, ``macs``, and ``downloads`` in GB.
+    ``given``: ``instance``, ``model``, ``mode``, ``settings``, ``layers``, ``macs``, ``direct``, and
+    ``downloads`` in GB.
 
     Raises:
         LinkError: a Mac refused to download its part.
@@ -310,13 +350,15 @@ def share(user: Any, given: Row) -> InferenceInstance:
     offer, row = _as_shown(user, given), given["instance"]
     for rank, piece in enumerate(offer.pieces):
         if piece.download:
-            ask_files(given["model"], offer.layers, rank, piece.link)
+            ask_files(given["model"], offer.layers, rank, piece.link, offer.direct)
     if row is None:
         row = add_to_list(given["model"], "TEXT", json.loads(given["settings"] or "{}"))
     before = row.launch_mode
     if before != "TEXT":
         row = update_stopped_instance(row, launch_mode="TEXT", server_config=row.server_config)
     row.shared = {"parts": offer.layers, "macs": offer.macs, "mode": before, "part": offer.part}
+    if offer.direct:
+        row.shared["direct"] = True
     if offer.downloads:
         # The follow-up of the models starts it when the files are there.
         row.status, row.desired_state = (
@@ -336,7 +378,7 @@ def download_again(row: InferenceInstance) -> list[str]:
     macs = MacLink.objects.in_bulk(row.shared.get("macs", []))
     lacking = [wait for wait in waits(row) if wait.why == "files"]
     for wait in lacking:
-        ask_files(row.model_name, row.shared["parts"], wait.rank, macs[row.shared["macs"][wait.rank - 1]])
+        ask_files(row.model_name, row.shared["parts"], wait.rank, macs[row.shared["macs"][wait.rank - 1]], is_direct(row))
     return [wait.mac for wait in lacking]
 
 

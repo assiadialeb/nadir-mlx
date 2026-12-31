@@ -8,15 +8,16 @@ from __future__ import annotations
 
 import logging
 from functools import partial
-from typing import Any, Literal
+from ipaddress import IPv4Interface
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import AfterValidator, BaseModel, Field, field_validator
 
 from mlx_orchestrator.version import nadir_version
 from orchestrator.downloader import start_model_download
 from orchestrator.gateway_aliases import validate_instance_gateway_aliases
 from orchestrator.gpu_memory import gpu_room_bytes
-from orchestrator.macs import links, orders
+from orchestrator.macs import links, orders, rdma
 from orchestrator.macs.files import Kept, kept_parts
 from orchestrator.mac_model_fit import MacHardwareProfile, bandwidth_class_from_chip, load_mac_hardware_profile, memory_speed
 from orchestrator.model_registry import apply_registry_server_defaults
@@ -44,6 +45,10 @@ class Download(BaseModel):
     _has_good_name = field_validator("repo_id")(validate_hf_repo_id)
 
 
+# With its network, as ``10.0.0.1/30``.
+_CableAddress = Annotated[str, AfterValidator(lambda address: str(IPv4Interface(address)))]
+
+
 class Place(BaseModel):
     chip: str = Field(default="", max_length=100)
     memory: int | None = None
@@ -55,6 +60,9 @@ class Place(BaseModel):
     # Its addresses that are on a slow network, and why.
     slow: dict[str, links.Slow] = {}
     downloads: list[Download] = Field(default=[], max_length=_MOST)
+    # Its ports for the direct cable, when it allows it, or why it has none (MLX-297).
+    rdma: dict[str, _CableAddress] = {}
+    no_rdma: str = Field(default="", max_length=100)
     # The files that it has for its parts of shared models (MLX-296).
     kept: dict[str, Kept] = {}
     version: str = ""
@@ -73,6 +81,7 @@ class Wish(BaseModel):
 def my_place() -> dict[str, Any]:
     reconcile_stale_downloads()  # Nobody opens the pages of a helper.
     profile, free, room = load_mac_hardware_profile(), free_bytes(), gpu_room_bytes()
+    is_direct = links.may_be_direct()
     downloads = ModelDownload.objects.filter(status__in=("DOWNLOADING", "FAILED")).order_by("-pk")[:_MOST]
     return Place(
         chip=profile.chip_label[:100], memory=profile.total_ram_bytes, gpu_memory=profile.gpu_limit_bytes,
@@ -80,6 +89,7 @@ def my_place() -> dict[str, Any]:
         free_disk=None if free is None else free // _GB * _GB,
         room=None if room is None else room // _GB * _GB, speed=memory_speed(profile.chip_label),
         slow=links.my_slow_addresses(), kept=kept_parts(), version=nadir_version(),
+        rdma=rdma.ready() if is_direct else {}, no_rdma=rdma.missing() if is_direct else "it does not allow it yet",
         downloads=[
             Download(
                 repo_id=download.repo_id, status=download.status, error=download.error_message[:1000],
