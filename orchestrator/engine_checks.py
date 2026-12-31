@@ -11,6 +11,7 @@ import importlib
 import logging
 import sys
 from collections.abc import Callable
+from itertools import cycle
 from types import SimpleNamespace
 from typing import Any
 
@@ -27,6 +28,8 @@ _LINEAR = "mlx_vlm.models.linear"
 _M5 = 17
 # More words than a check ever has: it is a text to read.
 _LONG = 32
+# The GPU receives the layers by this number: from 2 to 8 the speed is the same on M5, and one launch at the end is 4 % slower.
+_LAYERS_AT_ONCE = 4
 
 
 def has_neural_accelerators() -> bool:
@@ -42,6 +45,7 @@ def install_in_mlx_vlm(model_type: str | None) -> None:
         if not has_neural_accelerators():
             return
         _check_words(importlib.import_module(_VERIFIER).Qwen3_5BatchInvariantForward)
+        _start_early(importlib.import_module(_VERIFIER).Qwen3_5BatchInvariantForward)
         _look_back_once(importlib.import_module(_QWEN), importlib.import_module("mlx_vlm.models.base"))
         _share(importlib.import_module(_LINEAR).native_batch_linear)
         _choose_words_at_once(importlib.import_module(engine_mtp.MODULE))
@@ -85,6 +89,21 @@ def _check_words(verifier: Any) -> None:
 
     verifier._linear, verifier._linears, verifier._embedding_as_linear = _linear, _linears, _embedding
     verifier.quantized_linear, verifier.quantized_argmax = _head, _best
+
+
+def _start_early(verifier: Any) -> None:
+    """The GPU computes the first layers while Python prepares the next ones."""
+    import mlx.core as mx
+
+    ordinary, turns = verifier._layer, cycle(range(_LAYERS_AT_ONCE))
+
+    def _layer(self: Any, layer: Any, hidden: Any, *given: Any) -> Any:
+        hidden = ordinary(self, layer, hidden, *given)
+        if hidden.shape[1] <= _LONG and next(turns) == 0:
+            mx.async_eval(hidden)
+        return hidden
+
+    verifier._layer = _layer
 
 
 def _look_back_once(language: Any, base: Any) -> None:
