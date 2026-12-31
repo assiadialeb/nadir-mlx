@@ -6,6 +6,7 @@ also keeps the state of the model after a few tokens, although reading them agai
 
 from __future__ import annotations
 
+import functools
 import importlib
 import inspect
 import logging
@@ -21,6 +22,9 @@ _LAST_TOKENS = 32
 _LONGER = 1.25
 # These models read fast: larger pieces, and fewer copies of the state between them (MLX-302).
 _FAST_READERS, _LARGE_PIECE, _USUAL_PIECE = "qwen4", 4096, 2048
+# While an answer is written, the server reads 256 tokens at a time, for all the new questions together. For these models,
+# four times as many take hardly longer: the questions wait less, and the answer is held up less often (MLX-310).
+_PIECE_BETWEEN_WORDS = 1024
 
 
 def choose_pieces(model_type: str | None, asked: str | None) -> dict[str, str]:
@@ -33,13 +37,15 @@ def choose_pieces(model_type: str | None, asked: str | None) -> dict[str, str]:
     return {"PREFILL_STEP_SIZE": str(size), "APC_CHECKPOINT_INTERVAL_TOKENS": str(size)}
 
 
-def install_in_mlx_vlm() -> None:
+def install_in_mlx_vlm(model_type: str | None = None) -> None:
     try:
-        batch = importlib.import_module("mlx_vlm.generate.ar").PromptProcessingBatch
+        engine = importlib.import_module("mlx_vlm.generate.ar")
+        batch, generator = engine.PromptProcessingBatch, engine.BatchGenerator
         coordinator = importlib.import_module("mlx_vlm.apc_coordinator").APCCoordinator
         needs_processing, prompt_step, lengths = batch.needs_processing, batch.prompt_step, coordinator.checkpoint_lengths
         alone = needs_processing, prompt_step, batch._next_apc_checkpoint_column
-        if any(list(inspect.signature(one).parameters) != ["self"] for one in alone):
+        expected = {**dict.fromkeys(alone, ["self"]), generator._prefill_chunk_size: ["self", "batch_size", "fallback"]}
+        if any(list(inspect.signature(one).parameters) != names for one, names in expected.items()):
             raise AttributeError("signature")
     except (ImportError, AttributeError):
         logger.warning("The first word of an answer comes at its ordinary speed: this mlx-vlm works in another way.")
@@ -68,3 +74,17 @@ def install_in_mlx_vlm() -> None:
         return [length for length in lengths(self, *given, **options) if length >= _FEWEST_KEPT]
 
     batch.needs_processing, batch.prompt_step, coordinator.checkpoint_lengths = _needs_processing, _prompt_step, _checkpoint_lengths
+    if (model_type or "").startswith(_FAST_READERS):
+        generator._prefill_chunk_size = _larger_between_words(generator._prefill_chunk_size)
+
+
+def _larger_between_words(usual: Any) -> Any:
+    @functools.wraps(usual)
+    def _prefill_chunk_size(self: Any, batch_size: int, *, fallback: int | None = None) -> int | None:
+        size = usual(self, batch_size, fallback=fallback)
+        asked = fallback if self.prefill_step_size is None else self.prefill_step_size
+        if size is None or not len(self._generation_batch):
+            return size
+        return max(1, min(asked, _PIECE_BETWEEN_WORDS) // batch_size)
+
+    return _prefill_chunk_size

@@ -39,16 +39,28 @@ def engine(monkeypatch):
                 self.prompt_step()
             return [*self.pieces, self._inputs_embeds.shape[1]]
 
+    class BatchGenerator:
+        """The part that shares a piece between the new questions."""
+
+        def __init__(self, writes, step=4096):
+            self.prefill_step_size, self._generation_batch = step, [None] * writes
+
+        def _prefill_chunk_size(self, batch_size, *, fallback=None):
+            budget = self.prefill_step_size if self.prefill_step_size is not None else fallback
+            if budget is None:
+                return None
+            return max(1, (min(budget, 256) if len(self._generation_batch) else budget) // batch_size)
+
     class APCCoordinator:
         def checkpoint_lengths(self, *lengths):
             return sorted(lengths)
 
     modules = {
-        "mlx_vlm.generate.ar": types.SimpleNamespace(PromptProcessingBatch=PromptProcessingBatch),
+        "mlx_vlm.generate.ar": types.SimpleNamespace(PromptProcessingBatch=PromptProcessingBatch, BatchGenerator=BatchGenerator),
         "mlx_vlm.apc_coordinator": types.SimpleNamespace(APCCoordinator=APCCoordinator),
     }
     monkeypatch.setattr(engine_prompts.importlib, "import_module", modules.__getitem__)
-    return types.SimpleNamespace(batch=PromptProcessingBatch, coordinator=APCCoordinator)
+    return types.SimpleNamespace(batch=PromptProcessingBatch, coordinator=APCCoordinator, generator=BatchGenerator)
 
 
 @pytest.mark.parametrize(
