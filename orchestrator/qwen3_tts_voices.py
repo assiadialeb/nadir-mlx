@@ -46,7 +46,7 @@ def languages_of(model_path: Path) -> Choices:
     return (("auto", "Found from the text"), *((name, name.capitalize()) for name in sorted(names)))
 
 
-def choose_voice(requested: str | None, default: str | None, voices: Choices) -> str:
+def choose_voice(requested: str | None, default: str | None, voices: Choices, man: str = _DEFAULT_MAN) -> str:
     """The voice of the model for a request.
 
     Raises:
@@ -56,8 +56,8 @@ def choose_voice(requested: str | None, default: str | None, voices: Choices) ->
     wanted = (requested or "").strip().lower()
     if wanted in names:
         return wanted
-    if wanted in OPENAI_MALE_VOICES and _DEFAULT_MAN in names:
-        return _DEFAULT_MAN
+    if wanted in OPENAI_MALE_VOICES and man in names:
+        return man
     if wanted and wanted not in OPENAI_TTS_VOICES:
         raise ValueError(f"Unknown voice '{requested}'. Voices of this model: {', '.join(names)}.")
     return next((voice for voice in (default, DEFAULT_VOICE, *names) if voice in names), DEFAULT_VOICE)

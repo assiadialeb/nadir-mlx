@@ -93,7 +93,7 @@ Nadir says why when you press **Start**, or in the logs of the model:
 
 | Message | Meaning |
 |---------|---------|
-| This voice model has no voice of its own | It copies the voice of a recording, as Chatterbox does. Nadir does not do this. |
+| This voice model has no voice of its own | It copies the voice of a recording. Nadir does not do this. A Chatterbox model with the file `conds.safetensors` has a voice, and can speak. |
 | … run the code … | The files of the model ask for their own code. Nadir never runs it for a voice or transcription model. |
 | Nadir cannot load this model | A file may be missing. Nadir does not download it by itself. |
 
