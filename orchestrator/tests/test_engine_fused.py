@@ -68,7 +68,8 @@ def test_ac1_the_server_installs_them_for_its_model(monkeypatch, settings, tmp_p
     for name in ("refuse_model_code", "answer_before_background_work", "install_auto_fix_mistral_regex", "_install_json_format"):
         monkeypatch.setattr(mlx_vlm_launcher, name, lambda *_argv: None)
     monkeypatch.setattr(mlx_vlm_launcher, "_install_model_alias_patch", lambda *_names: None)
-    monkeypatch.setattr(mlx_vlm_launcher.engine_talks, "install_in_mlx_vlm", lambda: None)
+    for module in (mlx_vlm_launcher.engine_talks, mlx_vlm_launcher.engine_memory):
+        monkeypatch.setattr(module, "install_in_mlx_vlm", lambda: None)
     monkeypatch.setattr(mlx_vlm_launcher.engine_fused, "install_in_mlx_vlm", install)
     monkeypatch.setattr(sys, "argv", ["server", "--model", str(tmp_path)])
     monkeypatch.setenv("MLX_VLM_PRELOAD_MODEL", "")
