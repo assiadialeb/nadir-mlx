@@ -30,7 +30,7 @@ Supported MIME types depend on mlx-vlm / Pillow — **JPEG** and **PNG** are the
 | **Gemma 3 VLM** | `gemma-3-4b-it-qat-4bit`, `gemma-3-12b-it-qat-4bit` | ✅ | Default Mac Studio VLM path |
 | **Gemma 4 VLM** | `gemma-4-e2b-it-4bit`, `gemma-4-12B-it-8bit` | ✅ | Unified config patched in `model_utils` |
 | **Qwen4** | `mlx-community/Qwen4-35B-A3B-*`, `mlx-community/Qwen3.8-Flash-Next-*` | Not tried yet | Always Vision, for text too: see the [Qwen4 runbook](gateway-runbooks/qwen4.md) |
-| **Mistral 5** | `mistralai/NemoChonk-Nano-95B-A7B-Preview` | Not tried yet | Always Vision, for text too: see the [Mistral 5 runbook](gateway-runbooks/mistral5.md) |
+| **Mistral 5** | `mistralai/NemoChonk-Nano-95B-A7B-Preview`, `mlx-community/NemoChonk-Nano-95B-A7B-Preview-oQ4e-mtp` | ✅ (oQ4e) | Always Vision, for text too: see the [Mistral 5 runbook](gateway-runbooks/mistral5.md) |
 | **Qwen-VL** (when installed) | `mlx-community/Qwen3-VL-*` | ✅ | Strong vision; check RAM |
 
 TEXT-only weights (Llama, Qwen2.5 instruct without vision) must **not** be launched as MULTIMODAL. The exception is a text model that mlx-lm does not know: Nadir [chooses this engine by itself](model-catalog-mac-fit.md#text-models-and-the-two-engines).

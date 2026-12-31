@@ -17,6 +17,7 @@ from orchestrator import (
     engine_known_question,
     engine_light_head,
     engine_memory,
+    engine_mistral5,
     engine_mtp,
     engine_prompts,
     engine_sampling,
@@ -189,6 +190,7 @@ def main() -> None:
     _install_relaxed_weight_loading_patch(model_path)
     _install_model_alias_patch(model_path, api_model_id)
     _install_json_format()
+    engine_mistral5.install_in_mlx_vlm(model_path)
     engine_talks.install_in_mlx_vlm()
     engine_inner_drafter.install_in_mlx_vlm(model_path)
     engine_prompts.install_in_mlx_vlm()
