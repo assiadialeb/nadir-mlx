@@ -36,8 +36,8 @@ iconutil -c icns "$iconset" -o "$resources/Nadir.icns"
 cp "$desktop/Info.plist" "$app/Contents/Info.plist"
 if [ -n "${NADIR_VERSION:-}" ]; then
   plutil -replace CFBundleShortVersionString -string "$NADIR_VERSION" "$app/Contents/Info.plist"
-  # macOS only takes numbers here: 0.5.0-beta.1 gives 0.5.0.
-  plutil -replace CFBundleVersion -string "${NADIR_VERSION%%-*}" "$app/Contents/Info.plist"
+  # Any pre-release of 0.5.0 gives 0.5.0b1, that macOS and the updates place before 0.5.0.
+  plutil -replace CFBundleVersion -string "${NADIR_VERSION/-*/b1}" "$app/Contents/Info.plist"
 fi
 if [ "$standalone" = yes ]; then
   # Without a public key, the app has no updates: see "Updates" in README.md.

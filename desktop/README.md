@@ -110,7 +110,7 @@ It creates the key in the Keychain of this Mac, gives it to GitHub as the secret
 
 **Keep a copy of the private key in a password manager.** If it is lost, the installed apps refuse every later version: each user has to replace the app by hand.
 
-**At each release,** the workflow or `publish-dmg.sh` signs the `.dmg`, attaches `appcast.xml`, then makes the release the latest. The notes shown in the app are those of the release at that moment. A pre-release is never offered. Until the release is the latest, the installed apps read the file of the former one.
+**At each release,** the workflow or `publish-dmg.sh` signs the `.dmg`, attaches `appcast.xml`, then makes the release the latest. The notes shown in the app are those of the release at that moment. A pre-release is never offered: install it by hand, from its page on GitHub. It is then offered the release that follows, but not another pre-release. Until the release is the latest, the installed apps read the file of the former one.
 
 Before an update that changes the database, `manage.py serve` copies it to `db.sqlite3.before-update`. Only the last copy is kept.
 

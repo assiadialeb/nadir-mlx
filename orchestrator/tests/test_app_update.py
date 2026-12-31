@@ -124,10 +124,23 @@ def test_the_app_reads_the_version_the_notes_and_the_file(dmg) -> None:
     assert (file.get("length"), file.get(f"{SPARKLE}edSignature")) == ("11", "sig")
 
 
-def test_a_beta_has_the_number_of_its_app(dmg) -> None:
-    item = ElementTree.fromstring(appcast.appcast("v1.2.3-beta.1", dmg, "sig", "")).find("channel/item")
-    assert item.findtext(f"{SPARKLE}version") == "1.2.3"
-    assert item.findtext(f"{SPARKLE}shortVersionString") == "1.2.3-beta.1"
+@pytest.mark.ticket("MLX-311")
+@pytest.mark.ac("MLX-311:AC1", "MLX-311:AC2", "MLX-311:AC3")
+@pytest.mark.parametrize(("version", "number"), [
+    ("1.2.3-beta.1", "1.2.3b1"), ("1.2.3-rc.12", "1.2.3b1"), ("1.2.3", "1.2.3"),
+])
+def test_a_pre_release_comes_before_its_release(dmg, version, number) -> None:
+    item = ElementTree.fromstring(appcast.appcast(f"v{version}", dmg, "sig", "")).find("channel/item")
+    assert item.findtext(f"{SPARKLE}version") == number
+    assert item.findtext(f"{SPARKLE}shortVersionString") == version
+
+    build = (CODE_DIR / "desktop" / "scripts" / "build.sh").read_text()
+    rule = next(line for line in build.splitlines() if "-replace CFBundleVersion" in line)
+    in_the_app = subprocess.run(
+        ["bash", "-c", f'plutil() {{ echo "$4"; }}; app=.; {rule}'],
+        env={"NADIR_VERSION": version}, capture_output=True, text=True, check=True,
+    )
+    assert in_the_app.stdout.strip() == number
 
 
 def test_the_command_writes_the_file_or_says_why_not(dmg, tmp_path, monkeypatch, capsys) -> None:

@@ -90,7 +90,7 @@ def appcast(tag: str, dmg: Path, signature: str, notes: str) -> bytes:
     add("title", version)
     add("pubDate", formatdate())
     # Same rule as CFBundleVersion in build.sh.
-    add(f"{{{SPARKLE}}}version", version.split("-")[0])
+    add(f"{{{SPARKLE}}}version", re.sub("-.*", "b1", version))
     add(f"{{{SPARKLE}}}shortVersionString", version)
     add(f"{{{SPARKLE}}}minimumSystemVersion", MINIMUM_MACOS)
     add(f"{{{SPARKLE}}}fullReleaseNotesLink", RELEASES)
