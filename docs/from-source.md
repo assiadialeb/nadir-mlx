@@ -29,45 +29,20 @@ source venv/bin/activate
 pip install --upgrade pip
 ```
 
-## 3. Install core dependencies
-
-Required for the dashboard, gateway, inference launchers, and **performance** benchmarks:
+## 3. Install the packages
 
 ```bash
-pip install -r requirements.txt
-pip install --no-deps -r no-deps/requirements.txt
+pip install --no-deps -r requirements.txt
 ```
 
-The second line installs `lm-eval`, for the public quality tests, without a package that it asks for and that has a known flaw. `pip check` reports this missing package (`sqlitedict`): Nadir does not need it.
+This is the list that the Mac app is built from: dashboard, gateway, all the model modes (images included) and benchmarks.
 
-!!! note "Python 3.14 + local-reranker"
-    `local-reranker` pins `Python <3.14`. If pip refuses the install:
-
-    ```bash
-    pip install -r requirements.txt --ignore-requires-python
-    ```
-
-## 4. Choose what to install
-
-| Install set | Enables |
-|-------------|---------|
-| `requirements.txt` and `no-deps/requirements.txt` | Dashboard, gateway, speed and quality benchmarks |
-| `+ requirements-image.txt` | IMAGE mode (mflux), see below |
+!!! warning "Keep `--no-deps`"
+    The list is complete. Without `--no-deps`, pip refuses it: mflux (images) officially requires older versions of `mlx` and `huggingface_hub`. For the same reason, `pip check` reports mflux, and `sqlitedict`, a package with a known flaw that Nadir does not need.
 
 See [Quality benchmarks](usage/quality-benchmarks.md) for presets and troubleshooting.
 
-### Install image generation (optional)
-
-Required only for **IMAGE** mode (mflux):
-
-```bash
-pip install --no-deps -r requirements-image.txt
-```
-
-!!! warning "Not guaranteed for now"
-    mflux 0.25.x officially requires `mlx<0.33` and `huggingface_hub<2.0`, older than the versions in `requirements.txt`. Keep `--no-deps`: without it pip downgrades or refuses the core stack.
-
-## 5. Configure environment
+## 4. Configure environment
 
 ```bash
 cp .env.example .env
@@ -77,7 +52,7 @@ Edit `.env` as needed. See [Configuration](configuration.md) for all variables.
 
 PostgreSQL is optional — SQLite is the default when `NADIR_DB_HOST` is unset.
 
-## 6. Start UI + gateway (one command)
+## 5. Start UI + gateway (one command)
 
 ```bash
 python manage.py serve
@@ -135,7 +110,7 @@ Full operator guide: [Nadir Gateway](usage/nadir-gateway.md). Client recipes: [I
 
 Use **`http://127.0.0.1:11380/v1`** as `api_base` in your client. Pass the **gateway alias** (shown on each server card) in the `model` field.
 
-## 7. Download and launch a model
+## 6. Download and launch a model
 
 1. Go to **Discover** and find a model (e.g. `mlx-community/Qwen2.5-7B-Instruct-4bit`)
 2. Click **Download** — files land in the [models folder](configuration.md#models-folder)
@@ -146,12 +121,12 @@ Use **`http://127.0.0.1:11380/v1`** as `api_base` in your client. Pass the **gat
 
 | Symptom | Check |
 |---------|-------|
-| `No module named 'django'` | `source venv/bin/activate`, then `pip install -r requirements.txt` |
+| `No module named 'django'` | `source venv/bin/activate`, then `pip install --no-deps -r requirements.txt` |
 | `404` on `/v1/chat/completions` | Restart `python manage.py serve` (or `run_gateway`) |
 | PostgreSQL connection refused | `NADIR_DB_*` values; server running on the configured port |
 | CSRF error in production | `DJANGO_CSRF_TRUSTED_ORIGINS` with the full URL |
 | Missing logo or icons | Run `python manage.py serve`, or `python manage.py collectstatic --noinput`: `DJANGO_DEBUG` is `false` by default |
-| The public quality tests were skipped | `pip install -r requirements.txt` again |
+| The public quality tests were skipped | `pip install --no-deps -r requirements.txt` again |
 
 ## MCP on the port of the pages
 

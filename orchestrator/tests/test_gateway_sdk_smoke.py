@@ -5,7 +5,7 @@ the FastAPI app via ``httpx.ASGITransport`` with mocked upstream MLX.
 
 Install clients (test extras)::
 
-    pip install -r requirements-test.txt
+    pip install -r requirements-dev.txt
 
 Run::
 

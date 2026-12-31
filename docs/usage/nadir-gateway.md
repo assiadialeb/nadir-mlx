@@ -26,7 +26,7 @@ The gateway starts with the app. To check it, in the Terminal:
 curl http://127.0.0.1:11380/health
 ```
 
-With an installation from source, see [Run the application](../from-source.md#6-start-ui-gateway-one-command).
+With an installation from source, see [Run the application](../from-source.md#5-start-ui-gateway-one-command).
 
 ### 2. Configure inference instances
 

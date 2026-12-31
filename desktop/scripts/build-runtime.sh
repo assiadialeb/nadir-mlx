@@ -22,7 +22,7 @@ if [ "$(uname -m)" != "arm64" ]; then
   exit 1
 fi
 
-stamp="$(cat "$checkout/requirements.txt" "$checkout/no-deps/requirements.txt" "$checkout/requirements-image.txt" "$desktop/scripts/check-runtime.py" "$0" | shasum -a 256 | cut -d' ' -f1)"
+stamp="$(cat "$checkout/requirements.txt" "$desktop/scripts/check-runtime.py" "$0" | shasum -a 256 | cut -d' ' -f1)"
 if [ "$(cat "$runtime/stamp" 2>/dev/null || true)" = "$stamp" ]; then
   echo "Python and its packages are up to date."
   exit 0
@@ -37,10 +37,8 @@ rm "$runtime/python.tar.gz"
 
 python="$runtime/python/bin/python3"
 install=("$python" -I -m pip install --no-compile --disable-pip-version-check --progress-bar off --quiet)
-"${install[@]}" -r "$checkout/requirements.txt"
-"${install[@]}" --no-deps -r "$checkout/no-deps/requirements.txt"
-# mflux declares older versions of MLX than Nadir uses: see requirements-image.txt.
-"${install[@]}" --no-deps -r "$checkout/requirements-image.txt"
+# The list is complete, and some packages ask for more than Nadir wants: see requirements.txt.
+"${install[@]}" --no-deps -r "$checkout/requirements.txt"
 
 # pip took the packages made for the macOS of this Mac: replace those that have an older one.
 packages="$runtime/python/lib/python3.12/site-packages"

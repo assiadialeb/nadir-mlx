@@ -11,17 +11,14 @@ git clone https://github.com/assiadialeb/nadir-mlx.git
 cd nadir-mlx
 python3.12 -m venv venv
 source venv/bin/activate
-pip install -r requirements.txt
-pip install --no-deps -r no-deps/requirements.txt
+pip install --upgrade pip
+pip install --no-deps -r requirements.txt
+pip install -r requirements-dev.txt
 cp .env.example .env
 python manage.py migrate
 ```
 
-Documentation build dependencies:
-
-```bash
-pip install -r requirements-docs.txt
-```
+`requirements.txt` holds everything that the app needs, and `requirements-dev.txt` what the tests and the documentation need. `--no-deps` is required: `requirements.txt` says why. When you add a package, add those it asks for too.
 
 ## Styles of the web interface
 
@@ -40,7 +37,7 @@ Colours are in `theme/tailwind.config.js`: the light theme uses Tailwind's value
 ## Running tests
 
 ```bash
-pip install -r requirements-test.txt
+pip install -r requirements-dev.txt
 export DJANGO_SETTINGS_MODULE=mlx_orchestrator.settings
 pytest orchestrator/tests -q
 ```
@@ -79,7 +76,7 @@ pytest -m smoke orchestrator/tests/smoke -q
 SDK façade smokes (mocked upstream, no GPU — MLX-121):
 
 ```bash
-pip install -r requirements-test.txt   # includes openai, anthropic, ollama
+pip install -r requirements-dev.txt   # includes openai, anthropic, ollama
 pytest -m sdk orchestrator/tests/test_gateway_sdk_smoke.py -q
 ```
 
@@ -111,7 +108,7 @@ export MLX_DISABLE_INSTANCE_WATCHDOG=1
 Build and preview locally:
 
 ```bash
-pip install -r requirements-docs.txt
+pip install -r requirements-dev.txt
 mkdocs serve
 # open http://127.0.0.1:8000 (MkDocs dev server — not Django)
 ```

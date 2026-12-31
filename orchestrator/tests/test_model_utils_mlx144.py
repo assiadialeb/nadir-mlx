@@ -163,15 +163,15 @@ def _pins(filename: str) -> list[str]:
 
 
 @pytest.mark.ac("MLX-144:AC4")
-def test_ac4_mlx_vlm_is_a_pypi_release_and_mflux_is_optional() -> None:
+def test_ac4_mlx_vlm_is_a_pypi_release_and_mflux_is_pinned() -> None:
     core = _pins("requirements.txt")
     vlm = [line for line in core if re.match(r"^mlx-vlm\b", line)]
 
     # 0.8.6 is the first release with the Mistral 5 architecture.
     assert vlm == ["mlx-vlm==0.8.6"]
-    # mflux caps mlx and huggingface_hub, so it must stay out of the core resolution.
-    assert not [line for line in core if line.startswith("mflux")]
-    assert [line for line in _pins("requirements-image.txt") if line.startswith("mflux==")]
+    # mflux caps mlx and huggingface_hub: the list is installed as it is, without what mflux asks for (MLX-216).
+    assert [line for line in core if line.startswith("mflux==")]
+    assert "pip install --no-deps -r requirements.txt" in (REPO_ROOT / "requirements.txt").read_text(encoding="utf-8")
 
 
 @pytest.mark.ac("MLX-144:AC4")
