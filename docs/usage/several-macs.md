@@ -77,7 +77,15 @@ If somebody changes the options on the helper itself, the main Mac does not repl
 
 ## One model shared between several Macs
 
-A model that is too large for the main Mac alone can run on several Macs together: each one keeps some of its layers. Sharing makes the model run. It does not make it faster.
+A model that is too large for the main Mac alone can run on several Macs together. Nadir chooses between two ways:
+
+| | By layers | Inside the layers |
+|---|---|---|
+| **How** | Each Mac keeps some of the layers, and they work one after the other | Each Mac keeps half of every layer, and they work at the same time |
+| **Macs** | Two or more, even different ones | Two, with the same chip |
+| **Link** | Any network, a cable is better | [The direct cable](#the-direct-cable), with RDMA |
+| **Files on each helper** | Only its part | The whole model |
+| **What it gives** | The model runs, but not faster | The model runs, and each answer can be faster |
 
 1. Install the model on the main Mac, from **Discover**.
 2. On the main Mac, select the model in **Models**. If the Macs are enough together, the page says so. Choose **Share Between Macs…**, or turn on the model.
@@ -85,7 +93,7 @@ A model that is too large for the main Mac alone can run on several Macs togethe
 
 Your apps then use it like the other models, with the same address, key and name. A shared model reads text only. The page of the model shows what each Mac does, and **Stop sharing…** makes it again what it was.
 
-- Each helper downloads only the files that hold its part, from Hugging Face, with its own key. The model starts by itself when they are there, unless **When not in use** is **Manual**. If the download fails, the page of the model says why. **Download Its Part** tries again.
+- By layers, each helper downloads only the files that hold its part, from Hugging Face, with its own key. The model starts by itself when they are there, unless **When not in use** is **Manual**. If the download fails, the page of the model says why. **Download Its Part** tries again.
 - On a helper, these files are under **Shared with other Macs**. They are not a model of this Mac: only the shared model uses them. **Delete…** gives the disk space back.
 - Nadir keeps the same parts as the last time when they still fit, to download nothing again. If other parts are needed, the window says what they download before you choose.
 - If you did not install the model from **Discover**, Nadir does not know where to find it: install it on the helper too.
@@ -104,7 +112,7 @@ Two Macs with the same chip can work together on each layer, when a Thunderbolt 
 1. On each Mac, open **Settings**, then **Other Macs**, and turn on **Direct cable**. It is off by default.
 2. If something is missing, the page says what, and on which Mac.
 
-Nadir then uses the cable by itself, when both Macs have the same chip, it makes the model faster and half of the model fits on each Mac. If not, it shares the model by layers, as described above. The window says which one it is. Each Mac downloads the whole model for this.
+Nadir then uses the cable by itself, when both Macs have the same chip, it makes the model faster and half of the model fits on each Mac. If not, it shares the model by layers, as described above. The window says which one it is.
 
 To prepare a Mac:
 
