@@ -77,7 +77,18 @@ A Mac Studio (M5 Ultra) and a MacBook Pro (M4 Max), Thunderbolt cable at 20 Gb/s
 - The slowest Mac decides, so this cut is for two Macs of a similar power.
 - Reading a text of 4,000 tokens is slower than alone: 11.4 s before the first word, and 1.8 s on the Mac Studio.
 - When the program of one Mac was killed during an answer, the engine of the other stayed blocked. This is why decision 6 keeps a road beside the cable.
-- **Not tried yet:** two Macs of the same power, more than two Macs.
+
+Then with the code of Nadir, `Qwen3.8-27B-oQ4e-mtp`, on the same two Macs and the same cable:
+
+| | Tokens/s, one request | Tokens/s, 8 requests | First word (5366 tokens) |
+|---|---|---|---|
+| Inside each layer, with RDMA | 42.2 | 151 | 14.9 s |
+| By layers, 32 + 32 | 25.9 | 148 | 13.3 s |
+| By layers, 52 + 12 | 36.3 | 212 | 5.0 s |
+
+- With two different chips, RDMA is a little faster for one answer, and clearly slower to read a text or to answer several requests: both Macs wait for the slowest. By layers, the fastest Mac takes more. So decision 6 asks for the same chip.
+- The engine of either Mac killed during an answer: the answer ended and both programs stopped in less than half a second.
+- **Not tried yet:** two Macs with the same chip, more than two Macs, the cable removed during an answer.
 
 ## Decision
 
@@ -128,7 +139,7 @@ RDMA over Thunderbolt cannot be encrypted. It is a cable between two Macs, witho
 
 - It is off by default. Each Mac allows it for itself, on its own page, and the page says that it is not encrypted. The main Mac cannot allow it for a helper.
 - Then Nadir decides alone. Each Mac announces its RDMA ports that are ready, with their address. Two ports on the same network are the two ends of a cable.
-- Nadir cuts inside the layers when this cable is there, the engine can do it for this model, half of the model fits on each Mac, and the time expected for a word is shorter than by layers. In all the other cases, it cuts by layers as before, also when RDMA is there.
+- Nadir cuts inside the layers when this cable is there, both Macs have the same chip, the engine can do it for this model, half of the model fits on each Mac, and the time expected for a word is shorter than by layers. In all the other cases, it cuts by layers as before, also when RDMA is there.
 - Two Macs only. Each one needs all the files of the model.
 - If the cable is not there at the next start, the same Macs share the model by layers, with the files that they have.
 - A model that fits on one Mac is still never cut.

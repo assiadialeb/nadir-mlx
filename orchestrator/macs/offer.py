@@ -165,13 +165,17 @@ def _plan(offer: Offer, name: str, pieces: tuple[Piece, ...], whole: int) -> Off
 
 
 def _together(need: _Need, config: Row, main: int, macs: list[_Helper], apart: tuple[Piece, ...]) -> tuple[Piece, ...]:
-    """This Mac and another one, half of the model each, when the direct cable makes it faster than ``apart``."""
+    """This Mac and another one, half of the model each, when the direct cable makes it faster than ``apart``.
+
+    Only with the same chip: a slower one can write almost as fast, but both wait for it to read a long text.
+    """
     if not split.can_work_together(config):
         return ()
     count, read = len(need.weights.layers), _read_for_a_word(config, need.weights)
     halves = [count - count // 2, count // 2]
     before = split.seconds_apart(need.weights, [_speed(piece.link) for piece in apart], [piece.layers for piece in apart], read)
-    for mac in macs:
+    chip = load_mac_hardware_profile().chip_label
+    for mac in (mac for mac in macs if mac.link.place.get("chip") == chip):
         pieces = _shown(need, halves, [None, mac.link])
         rooms = (main, mac.room)
         if (all(piece.size <= room for piece, room in zip(pieces, rooms, strict=True)) and rdma.road_to(mac.link)

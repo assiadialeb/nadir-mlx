@@ -45,7 +45,7 @@ def near(big, cable, monkeypatch):  # noqa: F811
     """A second Mac like this one, on the same cable. Both allow it."""
     monkeypatch.setattr(split, "can_work_together", lambda _config: True)
     big.mac.is_direct = True
-    big.mac.place |= {"room": 180 * GB, "speed": 800 * 10**9, "rdma": {"rdma_en4": "10.97.0.2/30"}}
+    big.mac.place |= {"chip": "Apple M5 Ultra", "room": 180 * GB, "speed": 800 * 10**9, "rdma": {"rdma_en4": "10.97.0.2/30"}}
     big.mac.save()
     return big
 
@@ -157,12 +157,14 @@ def test_two_equal_macs_work_together(near):
 
 @pytest.mark.ac("MLX-297:AC4")
 @pytest.mark.ac("MLX-297:AC7")
-@pytest.mark.parametrize("change", ["not allowed", "no cable", "slow", "small", "one way only", "no disk"])
+@pytest.mark.parametrize("change", ["not allowed", "no cable", "other chip", "slow", "small", "one way only", "no disk"])
 def test_otherwise_the_macs_work_one_after_the_other(near, cable, monkeypatch, change):
     if change == "not allowed":
         near.mac.is_direct = False
     elif change == "no cable":
         cable.ports = ""
+    elif change == "other chip":
+        near.mac.place |= {"chip": "Apple M4 Max"}
     elif change in ("slow", "small"):
         near.mac.place |= {"speed": 10**11} if change == "slow" else {"room": 60 * GB}
     elif change == "one way only":

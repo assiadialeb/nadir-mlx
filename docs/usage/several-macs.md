@@ -97,14 +97,14 @@ Your apps then use it like the other models, with the same address, key and name
 
 ### The direct cable
 
-Two Macs of a similar power can work together on each layer, when a Thunderbolt cable with RDMA links them. It is faster than one Mac after the other.
+Two Macs with the same chip can work together on each layer, when a Thunderbolt cable with RDMA links them. It is faster than one Mac after the other.
 
 **This cable is not encrypted.** Allow it only if you see both ends of it.
 
 1. On each Mac, open **Settings**, then **Other Macs**, and turn on **Direct cable**. It is off by default.
 2. If something is missing, the page says what, and on which Mac.
 
-Nadir then uses the cable by itself, when it makes the model faster and half of the model fits on each Mac. If not, it shares the model by layers, as described above. The window says which one it is. Each Mac downloads the whole model for this.
+Nadir then uses the cable by itself, when both Macs have the same chip, it makes the model faster and half of the model fits on each Mac. If not, it shares the model by layers, as described above. The window says which one it is. Each Mac downloads the whole model for this.
 
 To prepare a Mac:
 
