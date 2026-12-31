@@ -30,7 +30,7 @@ from orchestrator.macs import engines, orders, part, parts, shared, tunnel
 from orchestrator.macs.identity import LinkError
 from orchestrator.models import InferenceInstance, MacLink
 from orchestrator.start_failure import explain
-from orchestrator.tests.company import ADMIN, CHAT, app, model, started, upstream  # noqa: F401
+from orchestrator.tests.company import ADMIN, CHAT, app, free_port, model, started, upstream  # noqa: F401
 
 pytestmark = [pytest.mark.ticket("MLX-294"), pytest.mark.django_db(transaction=True)]
 
@@ -50,6 +50,8 @@ def big(settings, tmp_path, monkeypatch):
         for name in ("Mini", "Laptop")
     ]
     row = model("big", status="STOPPED", advanced={"prefill_step_size": 512})
+    row.port = free_port()  # Nobody listens there: only its number is used.
+    monkeypatch.setattr(server_manager, "is_port_free", lambda _port: True)
     row.shared = {"parts": [4, 2, 1], "macs": [macs[1].pk, macs[0].pk]}
     row.save()
     for number, mac in enumerate(macs):
@@ -203,7 +205,7 @@ def test_a_part_that_is_already_over_is_noticed_at_once():
     ended = []
 
     async def reach():
-        road = tunnel.to_helper("127.0.0.1", part._free_port(), ssl.create_default_context(), tunnel.LEAVES)
+        road = tunnel.to_helper("127.0.0.1", free_port(), ssl.create_default_context(), tunnel.LEAVES)
         await asyncio.wait_for(tunnel.carry(road, road, lambda: ended.append(1)), 5)
 
     asyncio.run(reach())

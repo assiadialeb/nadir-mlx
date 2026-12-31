@@ -20,7 +20,8 @@ from orchestrator.gateway.selectors import list_running_gateway_models, resolve_
 from orchestrator.instance_health import why_no_answer
 from orchestrator.lifecycle_services import ensure_instance_ready
 from orchestrator.models import BenchmarkRun, GroupModel, InferenceInstance, ModelPrice, ModelReplacement, PeopleGroup
-from orchestrator.server_manager import get_free_port, restart_instance, stop_instance
+from orchestrator.server_manager import restart_instance, stop_instance
+from orchestrator.tests.company import free_port
 
 pytestmark = [pytest.mark.ticket("MLX-223"), pytest.mark.django_db(transaction=True)]
 
@@ -81,6 +82,7 @@ def _small_servers(settings, tmp_path, monkeypatch):
             return False
 
     monkeypatch.setattr("orchestrator.server_manager._is_process_alive", is_alive)
+    monkeypatch.setattr("orchestrator.server_manager.get_free_port", free_port)
     monkeypatch.setattr("orchestrator.server_manager._build_launch_command", command)
     monkeypatch.setattr("orchestrator.server_manager._prepare_model_for_launch", lambda *_args: None)
     monkeypatch.setattr("orchestrator.server_manager._READY_POLL_SECONDS", 0.05)
@@ -117,7 +119,7 @@ def server(model) -> InferenceInstance:
     """A running model with everything that belongs to its names."""
     model("Former")
     instance = InferenceInstance.objects.create(
-        model_name="Former", port=get_free_port(), status="STOPPED",
+        model_name="Former", port=free_port(), status="STOPPED",
         server_config={**KEPT, "max_tokens": 77, "advanced": {"temp": 0.3}},
     )
     return restart_instance(instance)
@@ -463,7 +465,7 @@ def test_a_stand_in_is_hidden_until_it_answers(server) -> None:
 
 @pytest.mark.ac("MLX-223:AC5")
 def test_a_model_that_cannot_be_asked_or_reached(server) -> None:
-    port = get_free_port()  # Not the one of the running server.
+    port = free_port()  # Not the one of the running server.
     assert port != server.port
     assert why_no_answer(InferenceInstance(port=port, launch_mode="TTS")) == ""
     assert "did not answer (ConnectError)" in why_no_answer(InferenceInstance(port=port, model_name="New", server_config={}))

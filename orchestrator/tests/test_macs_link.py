@@ -27,13 +27,9 @@ from orchestrator import secret_store
 from orchestrator.macs import identity, links, pairing, server
 from orchestrator.macs.identity import LinkError, checked_certificate, own_certificate, tls
 from orchestrator.models import MacLink
+from orchestrator.tests.company import free_port
 
 pytestmark = [pytest.mark.ticket("MLX-225"), pytest.mark.django_db]
-
-
-def free_port() -> int:
-    with socket.create_server(("127.0.0.1", 0)) as door:
-        return door.getsockname()[1]
 
 
 @pytest.fixture(autouse=True)
