@@ -59,6 +59,7 @@ HF_HUB_MODEL_EXPAND_FIELDS: tuple[str, ...] = (
     "downloads",
     "library_name",
     "config",
+    "siblings",
 )
 
 SORT_OPTIONS_INSTALLED: tuple[tuple[str, str], ...] = (
@@ -251,6 +252,13 @@ def _estimate_model_size_bytes(param_size: float | None, bits: float) -> int:
     return int(param_size * 1_000_000_000 * (bits / 8.0))
 
 
+def _written_size(model_data: dict[str, Any]) -> int:
+    """The size of the files, when Hugging Face gives it: a name can promise a smaller one."""
+    safetensors = model_data.get("safetensors")
+    size = safetensors.get("totalFileSize") if isinstance(safetensors, dict) else None
+    return size if isinstance(size, int) else 0
+
+
 def _format_param_size_label(param_size: float | None) -> str:
     if param_size is None:
         return "Unknown"
@@ -273,7 +281,7 @@ def parse_hf_model_from_api(
 
     param_size = _param_size_from_hf_payload(model_data, name)
     bits = _extract_quantization_bits(name)
-    estimated_size_bytes = _estimate_model_size_bytes(param_size, bits)
+    estimated_size_bytes = _written_size(model_data) or _estimate_model_size_bytes(param_size, bits)
 
     parsed: dict[str, Any] = {
         "repo_id": repo_id,

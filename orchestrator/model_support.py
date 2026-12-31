@@ -13,7 +13,7 @@ from urllib.parse import quote
 
 import requests
 
-from orchestrator.audio_models import refusal_before_download
+from orchestrator.audio_models import CHATTERBOX_VOICE, audio_mode, is_chatterbox, refusal_before_download
 from orchestrator.huggingface_client import huggingface_get
 from orchestrator.model_registry import get_registry_family, resolve_registry_family
 from orchestrator.model_utils import engines_know, rerank_engine, writes_text_only
@@ -32,6 +32,8 @@ LABELS = {
 TUNED_FAMILIES = frozenset({
     "gemma4_vlm", "qwen4_vlm", "mistral5_vlm", "flux_lite", "whisper_stt", "parakeet_stt", "kokoro_tts",
 })
+# The voices and the transcriptions that were tried, without settings of their own.
+_TRIED_FAMILIES = frozenset({"qwen3_tts", "qwen3_asr", "voxtral_stt"})
 _CHAT_MODES = ("TEXT", "MULTIMODAL")
 CANNOT_RANK = "Nadir cannot rank with this model. Choose a Qwen3-Reranker model that reads text."
 _MOST_KEPT = 5000
@@ -56,7 +58,8 @@ def installed_support(name: str, mode: str, *, can_run: bool) -> str:
 
 def _refusal(name: str, config: dict[str, Any]) -> str:
     """What the name is enough to refuse, and what a word of the configuration refuses."""
-    return refusal_before_download(name, str(config.get("model_type") or "")) or oqh_refusal(name, config)
+    kind, has_voice = str(config.get("model_type") or ""), bool(config.get("has_voice"))
+    return refusal_before_download(name, kind, has_voice=has_voice) or oqh_refusal(name, config)
 
 
 def hub_support(name: str, mode: str, config: dict[str, Any], *, is_mlx: bool = True) -> str:
@@ -85,7 +88,11 @@ def _specialized_level(name: str, mode: str, config: dict[str, Any]) -> str:
     if mode == "RERANKER" and config.get("architectures"):
         return SAFE if rerank_engine(name, config) else NOT_SUPPORTED
     # Its files do not always tell the architecture: Nadir only knows those that it tried.
-    return TUNED if _is_tuned(name, mode) else UNKNOWN
+    if _is_tuned(name, mode):
+        return TUNED
+    is_orpheus = "orpheus" in name.lower() and config.get("model_type") == "llama"
+    is_tried = resolve_registry_family(name) in _TRIED_FAMILIES or is_orpheus or bool(config.get("has_voice"))
+    return SAFE if mode in ("TTS", "STT") and is_tried else UNKNOWN
 
 
 def not_supported_reason(name: str, config: dict[str, Any], mode: str = "TEXT") -> str:
@@ -100,7 +107,11 @@ def _short(payload: dict[str, Any]) -> dict[str, Any]:
     config = payload.get("config")
     if not isinstance(config, dict):
         return {}
-    return {key: config[key] for key in ("model_type", "architectures", "omlx_oqh") if config.get(key)}
+    short = {key: config[key] for key in ("model_type", "architectures", "omlx_oqh") if config.get(key)}
+    files = {file.get("rfilename") for file in payload.get("siblings") or ()}
+    if is_chatterbox("", str(config.get("model_type") or "")) and CHATTERBOX_VOICE in files:
+        short["has_voice"] = True
+    return short
 
 
 def remember_configs(payloads: Iterable[dict[str, Any]]) -> None:
@@ -115,7 +126,7 @@ def hub_config(repo_id: str) -> dict[str, Any]:
     if repo_id not in _configs:
         try:
             url = f"https://huggingface.co/api/models/{quote(repo_id)}"
-            answer = huggingface_get(url, params={"expand": "config"}, timeout=8)
+            answer = huggingface_get(url, params={"expand": ["config", "siblings"]}, timeout=8)
             payload = answer.json() if answer.ok else {}
         except (requests.RequestException, ValueError):
             logger.info("Hugging Face did not tell the architecture of %s", repo_id)
@@ -131,8 +142,11 @@ def refuse_unknown_architecture(repo_id: str, mode: str) -> None:
         ValueError: no engine can run this model.
     """
     name = repo_id.split("/")[-1]
-    # The name is enough for a voice, or for oQh: nothing is asked.
-    is_asked = mode in (*_CHAT_MODES, "RERANKER") and not _refusal(name, {})
+    # The name is enough for most voices, or for oQh: nothing is asked.
+    is_asked = is_chatterbox(name) or (mode in (*_CHAT_MODES, "RERANKER") and not _refusal(name, {}))
     config = hub_config(repo_id) if is_asked else {}
+    if mode in _CHAT_MODES and config.get("model_type") and not engines_know(config):
+        # The name did not tell that it is a voice.
+        mode = audio_mode(config["model_type"]) or mode
     if hub_support(name, mode, config) == NOT_SUPPORTED:
         raise ValueError(f"{repo_id} was not downloaded. {not_supported_reason(name, config, mode)}")

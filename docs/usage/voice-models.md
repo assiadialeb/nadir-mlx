@@ -9,12 +9,15 @@ Nadir runs these models with [mlx-audio](https://github.com/Blaizzy/mlx-audio). 
 | Kokoro | Voice | `mlx-community/Kokoro-82M-4bit` | [hexgrad/Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) | Apache 2.0 |
 | Qwen3-TTS, with ready-made voices | Voice | `mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-4bit` | [Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice) | Apache 2.0 |
 | Qwen3-TTS, with a described voice | Voice | `mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-bf16` | [Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign) | Apache 2.0 |
+| Orpheus, in English | Voice | `mlx-community/orpheus-3b-0.1-ft-bf16` | [canopylabs/orpheus-3b-0.1-ft](https://huggingface.co/canopylabs/orpheus-3b-0.1-ft) | Apache 2.0 |
+| Chatterbox | Voice | `mlx-community/chatterbox-fp16` | [ResembleAI/chatterbox](https://huggingface.co/ResembleAI/chatterbox) | MIT |
+| Chatterbox Turbo, in English | Voice | `mlx-community/chatterbox-turbo-fp16` | [ResembleAI/chatterbox-turbo](https://huggingface.co/ResembleAI/chatterbox-turbo) | MIT |
 | Whisper | Transcription | `mlx-community/whisper-large-v3-turbo-asr-fp16` | [openai/whisper-large-v3-turbo](https://huggingface.co/openai/whisper-large-v3-turbo) | MIT |
 | Parakeet | Transcription | `mlx-community/parakeet-tdt-0.6b-v3` | [nvidia/parakeet-tdt-0.6b-v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) | CC BY 4.0 |
 | Qwen3-ASR | Transcription | `mlx-community/Qwen3-ASR-1.7B-8bit` | [Qwen/Qwen3-ASR-1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) | Apache 2.0 |
 | Voxtral Mini Realtime | Transcription | `mlx-community/Voxtral-Mini-4B-Realtime-2602-4bit` | [mistralai/Voxtral-Mini-4B-Realtime-2602](https://huggingface.co/mistralai/Voxtral-Mini-4B-Realtime-2602) | Apache 2.0 |
 
-The licences were read on the original pages in December 2026. The three newer families, Qwen3-TTS, Qwen3-ASR and Voxtral, were tried in French and in English; their other languages were not.
+The licences were read in December 2026, and those of Orpheus and Chatterbox in January 2027. The three newer families, Qwen3-TTS, Qwen3-ASR and Voxtral, were tried in French and in English; their other languages were not.
 
 ## Qwen3-TTS
 
@@ -57,6 +60,31 @@ curl http://127.0.0.1:11380/v1/audio/speech \
 - A long text is cut in parts of 1,200 characters at most, more than a minute of sound. The voice stays the same inside a part, and can change a little from one to the next.
 - The description is not written in the logs, and does not go to your [monitoring tools](monitoring-tools.md).
 
+## Laughs, sighs and breaths
+
+Two families read tags in the text. Both speak **English only**.
+
+| Model | Tags | Example |
+|-------|------|---------|
+| Orpheus | `<laugh>`, `<chuckle>`, `<sigh>`, `<cough>`, `<sniffle>`, `<groan>`, `<yawn>`, `<gasp>` | `Well <sigh> it was a long day.` |
+| Chatterbox Turbo | `[laugh]`, `[chuckle]`, `[sigh]`, `[gasp]`, `[cough]`, `[sniff]`, `[groan]`, `[clear throat]`, `[shush]`, `[whispering]` | `Well [sigh] it was a long day.` |
+
+We tried the laugh and the sigh. A tag is a request: the voice does not always follow it.
+
+## Orpheus
+
+- **Voices**: `tara` when nothing is chosen, `leah`, `jess`, `leo`, `dan`, `mia`, `zac`, `zoe`.
+- `speed` and `language` are ignored.
+- At its first start, Nadir downloads the part that makes the sound, [`mlx-community/snac_24khz`](https://huggingface.co/mlx-community/snac_24khz) (79 MB, MIT), in the folder of the model.
+- Its files say that it is a Llama model: Nadir knows it by the size of its vocabulary.
+
+## Chatterbox
+
+- It has **one voice**, in the file `conds.safetensors`. A version without this file only copies the voice of a recording: Nadir refuses it, before the download when Hugging Face gives the list of its files.
+- **Language**: `language`, or the options of the model, among 23. Turbo speaks English only.
+- `voice` and `speed` are ignored.
+- Its authors say that the accent follows the voice: in another language than English, expect an accent.
+
 ## Qwen3-ASR
 
 It takes the language, the prompt (words to recognize, such as names) and the length of the parts, as Whisper does. Subtitles (`srt`, `vtt`) have one line for each part of the sound, not for each sentence: Whisper is better for them.
@@ -67,7 +95,7 @@ It finds the language by itself, and gives only the text: `srt` and `vtt` return
 
 ## Models that Nadir refuses
 
-- **Chatterbox** and the models that copy the voice of a recording. Nadir does not copy voices.
+- **Chatterbox** without its voice, and the other models that only copy the voice of a recording. Nadir does not copy voices.
 - Models whose files ask to run their own code.
 
 Nadir says it in **Discover**, before the download, when the name of the model tells it. Otherwise, **Models** gives the reason.

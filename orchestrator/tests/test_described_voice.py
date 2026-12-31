@@ -126,7 +126,7 @@ def test_the_playground_describes_the_voice(folder, client) -> None:  # noqa: F8
 
 @pytest.mark.django_db
 @pytest.mark.ac("MLX-220:AC8")
-@pytest.mark.parametrize("name", ["Qwen3-TTS-12Hz-1.7B-Base-8bit", "chatterbox-turbo-fp16"])
+@pytest.mark.parametrize("name", ["Qwen3-TTS-12Hz-1.7B-Base-8bit"])
 def test_a_voice_that_copies_is_refused_before_the_download(name, monkeypatch) -> None:
     monkeypatch.setattr("orchestrator.model_support.huggingface_get", lambda *_args, **_options: pytest.fail("asked"))
     assert hub_support(name, "TTS", {}) == NOT_SUPPORTED

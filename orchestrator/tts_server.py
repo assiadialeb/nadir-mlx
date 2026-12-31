@@ -8,6 +8,7 @@ import os
 import re
 import textwrap
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Optional
 
@@ -17,10 +18,14 @@ from fastapi import Depends, FastAPI
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 
+from orchestrator import more_voices
 from orchestrator import qwen3_tts_voices as qwen3
 from orchestrator.audio_models import (
+    CHATTERBOX,
     KOKORO,
     LONGEST_DESCRIPTION,
+    ORPHEUS,
+    OTHER,
     QWEN3_TTS,
     VOICE_DESCRIPTION_ENV,
     is_voice_described,
@@ -50,8 +55,12 @@ logger = logging.getLogger(__name__)
 
 app = FastAPI(title="MLX TTS Server")
 _state: dict[str, object] = {}
+# MLX belongs to one thread: the model loads and speaks in this one, a request at a time.
+_mlx_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="mlx-voice")
 # Qwen3-TTS stops after 160 seconds of sound: a long text is read part by part.
 _LONGEST_PART = 500
+# Chatterbox stops after 40 seconds of sound, or 32 for Turbo.
+_LONGEST_CHATTERBOX_PART = 300
 # A described voice changes from one part to the next, and not inside a part: about 100 seconds of sound.
 _LONGEST_DESCRIBED_PART = 1200
 _END_OF_SENTENCE = re.compile(r"(?<=[.!?…;])\s+|(?<=[。！？；])|\n+")
@@ -197,13 +206,15 @@ def _synthesize_other(model: Any, text: str, options: dict[str, Any]) -> tuple[n
     if _family() == QWEN3_TTS:
         longest = _LONGEST_DESCRIBED_PART if "instruct" in options else _LONGEST_PART
         asked = [(part, options | {"max_tokens": _longest_sound(part)}) for part in _parts(text, longest)]
+    if _family() == CHATTERBOX:
+        asked = [(part, options) for part in _parts(text, _LONGEST_CHATTERBOX_PART)]
     try:
         results = [result for part, given in asked for result in model.generate(part, **given)]
         sound = [_samples(result.audio) for result in results]
     except Exception as exc:
         logger.exception("Speech synthesis failed")
         reason = "Speech synthesis failed."
-        if _family() != QWEN3_TTS:
+        if _family() == OTHER:
             reason += " Nadir was never tried with this kind of model, and only sends it the text."
         raise InferenceApiError(500, reason) from exc
     if not sound:
@@ -232,11 +243,16 @@ def _own_voice(body: SpeechRequest, default: str) -> dict[str, str]:
 
 def _speech_options(body: SpeechRequest) -> dict[str, str]:
     """What a family other than Kokoro gets with the text. Nothing when it was never tried."""
-    if _family() != QWEN3_TTS:
-        return {}
     model_path = _state["model_path"]
     voice, language = (str(_defaults().get(name) or "") for name in ("voice_id", "lang_code"))
+    if _family() == CHATTERBOX and more_voices.languages_of(model_path):
+        return {"lang_code": more_voices.choose_language(body.lang_code or body.language, language)}
+    if _family() not in (ORPHEUS, QWEN3_TTS):
+        return {}
     try:
+        if _family() == ORPHEUS:
+            voices = more_voices.ORPHEUS_VOICES
+            return {"voice": qwen3.choose_voice(body.voice, voice, voices, more_voices.ORPHEUS_MAN)}
         return {
             **_own_voice(body, voice),
             "lang_code": qwen3.choose_language(
@@ -342,9 +358,10 @@ def _create_speech(body: SpeechRequest) -> Response:
         raise InferenceApiError(400, str(exc)) from exc
 
     if _family() == KOKORO:
-        audio, sample_rate = _speak_with_kokoro(model, text, body)
+        work = _mlx_worker.submit(_speak_with_kokoro, model, text, body)
     else:
-        audio, sample_rate = _synthesize_other(model, text, _speech_options(body))
+        work = _mlx_worker.submit(_synthesize_other, model, text, _speech_options(body))
+    audio, sample_rate = work.result()
     return _speech_audio_response(audio, sample_rate, response_format, stream=body.stream)
 
 
@@ -440,7 +457,7 @@ def main() -> None:
         raise SystemExit(str(exc)) from exc
 
     print(f"Loading {audio_model.engine_type} TTS model from {model_path} ...")
-    _state["model"] = load_audio_model(model_path, audio_model)
+    _state["model"] = _mlx_worker.submit(load_audio_model, model_path, audio_model).result()
     _state["family"] = audio_model.family
     _state["model_path"] = model_path
     _state["model_id"] = args.model_id or model_path.name
@@ -455,6 +472,9 @@ def main() -> None:
     _state["is_described"] = is_voice_described(model_path)
     if audio_model.family == QWEN3_TTS:
         _use_qwen3_voices(model_path)
+    if audio_model.family == ORPHEUS:
+        _state["voices"] = more_voices.ORPHEUS_VOICES
+        _defaults()["voice_id"] = qwen3.choose_voice(None, args.default_voice, more_voices.ORPHEUS_VOICES)
 
     print(f"MLX TTS server ready on http://{args.host}:{args.port}")
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")

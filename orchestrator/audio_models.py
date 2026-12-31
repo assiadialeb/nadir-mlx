@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import os
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -15,6 +17,8 @@ AudioMode = Literal["TTS", "STT"]
 
 KOKORO = "kokoro"
 QWEN3_TTS = "qwen3_tts"
+ORPHEUS = "orpheus"
+CHATTERBOX = "chatterbox"
 WHISPER = "whisper"
 PARAKEET = "parakeet"
 QWEN3_ASR = "qwen3_asr"
@@ -26,8 +30,8 @@ OTHER = "other"
 _KNOWN: dict[str, tuple[AudioMode, str]] = {
     "kokoro": ("TTS", KOKORO),
     "qwen3_tts": ("TTS", QWEN3_TTS),
-    "chatterbox": ("TTS", OTHER),
-    "chatterbox_turbo": ("TTS", OTHER),
+    "chatterbox": ("TTS", CHATTERBOX),
+    "chatterbox_turbo": ("TTS", CHATTERBOX),
     "whisper": ("STT", WHISPER),
     "parakeet": ("STT", PARAKEET),
     "parakeet_tdt": ("STT", PARAKEET),
@@ -37,6 +41,11 @@ _KNOWN: dict[str, tuple[AudioMode, str]] = {
 # The first ones that Nadir served. Some of their files do not say what they are.
 _FIRST_FAMILIES: tuple[tuple[str, AudioMode], ...] = ((KOKORO, "TTS"), (PARAKEET, "STT"), (WHISPER, "STT"))
 _PARAKEET_CLASSES = ("EncDecRNNTBPEModel", "EncDecHybridRNNTCTCBPEModel", "EncDecCTCModelBPE")
+# Orpheus says that it is a Llama. Its vocabulary tells them apart: the words of Llama, and 28,684 sounds.
+_ORPHEUS_WORDS = 156_940
+# Where the voice of a Chatterbox model is, and where Nadir keeps the decoder of Orpheus.
+CHATTERBOX_VOICE = "conds.safetensors"
+ORPHEUS_DECODER = "snac"
 _ENGINE_MODES: dict[str, AudioMode] = {"tts": "TTS", "stt": "STT"}
 
 # What the options of the model say of its voice, for the voice server.
@@ -46,8 +55,9 @@ LONGEST_DESCRIPTION = 1000
 _DESCRIBED = "voice_design"
 _NEEDS_RECORDING = (
     "This voice model has no voice of its own: it copies the one of a recording, "
-    "which Nadir does not do. Choose Kokoro, or Qwen3-TTS CustomVoice or VoiceDesign."
+    "which Nadir does not do. Choose Kokoro, Qwen3-TTS CustomVoice or VoiceDesign, or a Chatterbox that has a voice."
 )
+_DECODER_REPO = "mlx-community/snac_24khz"
 _NEEDS_CODE = (
     "This model needs to run the code that comes with it. "
     "Nadir never does that for a voice or transcription model."
@@ -99,6 +109,11 @@ def _engine_mode(engine_type: str) -> AudioMode | None:
     return _ENGINE_MODES.get(classify_model(engine_type) or "")
 
 
+def audio_mode(engine_type: str) -> AudioMode | None:
+    """The kind of an audio model, from its type alone."""
+    return _KNOWN[engine_type][0] if engine_type in _KNOWN else _engine_mode(engine_type)
+
+
 def _is_chat_type(config: dict[str, Any]) -> bool:
     """Some chat models have the same type as an audio one, such as GLM."""
     from orchestrator.model_utils import _mlx_lm_supports_config
@@ -114,6 +129,8 @@ def read_audio_model(model_path: Path | str) -> AudioModel | None:
     path = Path(model_path)
     config = read_config(path)
     engine_type = _written_type(config)
+    if engine_type == "llama" and config.get("vocab_size") == _ORPHEUS_WORDS:
+        return AudioModel("TTS", ORPHEUS, engine_type)
     if engine_type in _KNOWN:
         mode, family = _KNOWN[engine_type]
         return AudioModel(mode, family, engine_type)
@@ -147,10 +164,14 @@ def is_voice_described(model_path: Path) -> bool:
     return model is not None and model.family == QWEN3_TTS and _qwen3_version(model_path) == _DESCRIBED
 
 
-def refusal_before_download(name: str, engine_type: str = "") -> str:
-    """The same as ``refusal`` for a model of Hugging Face, whose name is all that is known. Empty: it can be tried."""
-    words = re.split(r"[^a-z0-9]+", f"{name} {engine_type}".lower())
-    copies = "chatterbox" in words or ({"qwen3", "tts", "base"} <= set(words))
+def is_chatterbox(name: str, engine_type: str = "") -> bool:
+    return "chatterbox" in re.split(r"[^a-z0-9]+", f"{name} {engine_type}".lower())
+
+
+def refusal_before_download(name: str, engine_type: str = "", *, has_voice: bool = False) -> str:
+    """The same as ``refusal`` for a model of Hugging Face, from its name and its list of files. Empty: it can be tried."""
+    words = set(re.split(r"[^a-z0-9]+", name.lower()))
+    copies = not has_voice if is_chatterbox(name, engine_type) else {"qwen3", "tts", "base"} <= words
     return _NEEDS_RECORDING if copies else ""
 
 
@@ -160,12 +181,42 @@ def refusal(model_path: Path | str) -> str:
     model = read_audio_model(path)
     if model is None or model.family in (KOKORO, WHISPER, PARAKEET):
         return ""
-    if model.engine_type.startswith("chatterbox"):
+    if model.family == CHATTERBOX and not (path / CHATTERBOX_VOICE).is_file():
         return _NEEDS_RECORDING
     if model.family == QWEN3_TTS:
         if _qwen3_version(path) not in ("custom_voice", _DESCRIBED):
             return _NEEDS_RECORDING
     return _NEEDS_CODE if _asks_for_code(path) else ""
+
+
+def _get_decoder(model_path: Path) -> None:
+    """The part that turns the answer of Orpheus into sound. It is not in the files of the model.
+
+    Raises:
+        SystemExit: with a reason for the user.
+    """
+    folder = model_path / ORPHEUS_DECODER
+    if (folder / "model.safetensors").is_file():
+        return
+    from huggingface_hub import snapshot_download
+
+    try:
+        snapshot_download(_DECODER_REPO, local_dir=folder, allow_patterns=["*.json", "*.safetensors"])
+    except Exception as error:
+        raise SystemExit(f"Nadir could not download {_DECODER_REPO}, which Orpheus needs to speak: {error}") from error
+
+
+@contextmanager
+def _own_parts(folder: Path) -> Iterator[None]:
+    """The engine downloads some parts by itself: it gets this folder in place."""
+    import huggingface_hub
+
+    kept = huggingface_hub.snapshot_download
+    huggingface_hub.snapshot_download = lambda *_given, **_options: str(folder)
+    try:
+        yield
+    finally:
+        huggingface_hub.snapshot_download = kept
 
 
 def load_audio_model(model_path: Path, model: AudioModel) -> Any:
@@ -179,6 +230,10 @@ def load_audio_model(model_path: Path, model: AudioModel) -> Any:
         from mlx_audio.utils import load_model
 
         return load_model(str(model_path))
+    options = {"model_type": model.engine_type}
+    if model.family == ORPHEUS:
+        _get_decoder(model_path)
+        options["tokenizer_name"] = str(model_path)
     if not is_first:
         # Read when the libraries load: nothing gets downloaded, and no code from the internet can run.
         os.environ["HF_HUB_OFFLINE"] = "1"
@@ -187,7 +242,11 @@ def load_audio_model(model_path: Path, model: AudioModel) -> Any:
     else:
         from mlx_audio.stt.utils import load_model as load_family
     try:
-        return load_family(model_path, model_type=model.engine_type)
+        if model.family in (ORPHEUS, CHATTERBOX):
+            # Chatterbox looks for a part that only copies a voice: it does without it.
+            with _own_parts(model_path / ORPHEUS_DECODER):
+                return load_family(model_path, **options)
+        return load_family(model_path, **options)
     except ImportError as error:
         raise SystemExit(f"This model needs a part that Nadir does not have: {error.name}.") from error
     except Exception as error:

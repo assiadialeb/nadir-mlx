@@ -79,7 +79,7 @@ def engine(monkeypatch):
     (QWEN_VOICE, "TTS", "qwen3_tts"),
     ({"model_type": "qwen3_asr"}, "STT", "qwen3_asr"),
     ({"model_type": "voxtral_realtime"}, "STT", "voxtral_realtime"),
-    ({"model_type": "chatterbox"}, "TTS", "other"),
+    ({"model_type": "chatterbox"}, "TTS", "chatterbox"),
     (KOKORO, "TTS", "kokoro"),
     (PARAKEET, "STT", "parakeet"),
     ({"model_type": "whisper"}, "STT", "whisper"),
@@ -498,10 +498,9 @@ def test_the_playground_has_the_voices_of_each_model(folder, engine, client) -> 
 
 @pytest.mark.ac("MLX-196:AC4")
 @pytest.mark.ac("MLX-196:AC7")
-def test_the_page_gives_the_licences_and_does_not_announce_chatterbox() -> None:
+def test_the_page_gives_the_licences() -> None:
     page = (Path(__file__).parents[2] / "docs/usage/voice-models.md").read_text()
     supported, rest = page.split("## Qwen3-TTS", 1)
     for original in ("Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice", "Qwen/Qwen3-ASR-1.7B", "mistralai/Voxtral-Mini-4B-Realtime-2602"):
         assert f"(https://huggingface.co/{original}) | Apache 2.0 |" in supported
-    assert "Chatterbox" not in supported
     assert "**Chatterbox**" in rest.split("## Models that Nadir refuses")[1]
