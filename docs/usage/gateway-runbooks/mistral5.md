@@ -1,18 +1,25 @@
 # Runbook — Mistral 5
 
-For **Mistral 5 Nano (NemoChonk)**. It always runs as **Vision** in Nadir, also for text only: the Text engine (mlx-lm) does not know it, so Nadir does not offer it.
+For **Mistral 5 Nano**, named **NemoChonk** by Mistral during its preview. It always runs as **Vision** in Nadir, also for text only: the Text engine (mlx-lm) does not know it, so Nadir does not offer it.
 
 ## 1. Choose a version
 
 | Version | Runs in Nadir | Fast generation |
 |---------|---------------|-----------------|
 | `mistralai/NemoChonk-Nano-95B-A7B-Preview`, as Mistral publishes it | Yes | Yes |
-| A conversion (its `config.json` says `mistral5`) | Not tried | No: a conversion leaves the accelerator out |
-| Mistral Large 5 (`mistral_large5`) | **No** | No |
+| `mlx-community/NemoChonk-Nano-95B-A7B-Preview-oQ4e-mtp`, compressed: the fastest | Yes | Yes |
+| Another conversion whose `config.json` says `mistral_large5`, with text and images | Should run, not tried | Only when its name ends with `-mtp` |
+| A conversion whose `config.json` says `mistral5` | Not tried | No: it leaves the accelerator out |
+| Another name in `config.json`, such as `nemochonk` | **No** | No |
+| An `oQ…h` version | **No**: only the app that made it can read it | No |
 
-The support comes from the engine that Nadir installs, `mlx-vlm==0.8.6`: there is nothing to add. This version does not know Mistral Large 5. Nadir then says that the installed mlx-vlm does not support the model, and does not start it.
+`mistral_large5` is only the technical name of these conversions: it is Mistral 5 Nano or Flash, not a larger model. **Mistral 5 Flash** has the same architecture, and was not tried: it takes 243 GB compressed and 258 GB in the original version.
 
-**Memory:** count the size of the download (63 GB), plus the conversations. The fast generation adds its own part.
+The support comes from the engine that Nadir installs, `mlx-vlm==0.8.6`: there is nothing to add.
+
+**Memory:** count the size of the download (63 GB, or 59 GB for oQ4e), plus the conversations. The fast generation adds its own part.
+
+**Licence:** Mistral has its own licence for this model. A company whose group makes more than 1 billion US dollars a year, or that sells access to models, needs an agreement with Mistral, except for a temporary internal test. Read `LICENSE.md` in the model.
 
 ## 2. Start it
 
@@ -35,14 +42,16 @@ The profile writes this in **All settings (JSON)**. `draft_model` is the folder 
 
 ## 3. Fast generation
 
-It helps for one request at a time, and slows the model down when several arrive together. Measured on an M5 Ultra with 256 GB, answers of 400 tokens:
+It helps for one request at a time, and slows the model down when several arrive together. Measured on an M5 Ultra with 256 GB, answers of 400 tokens, in tokens per second:
 
-| | Without | With |
-|---|---------|------|
-| One request, text | 49 tokens/s | 57 tokens/s |
-| One request, code | 47 tokens/s | 54 tokens/s |
-| One request, JSON | 47 tokens/s | 59 tokens/s |
-| Four requests together, in all | **115 tokens/s** | 55 tokens/s |
+| | Original, without | Original, with | oQ4e, without | oQ4e, with |
+|---|---------|------|---------|------|
+| One request, text | 49 | 57 | 73 | **82** |
+| One request, code | 47 | 54 | 73 | **91** |
+| One request, JSON | 47 | 59 | 73 | **90** |
+| Four requests together, in all | 115 | 55 | **215** | 118 |
+
+The two versions were not measured on the same day, nor with the same version of Nadir.
 
 Leave it out when several apps or agents use the model. Nadir tells you when your real use does not fit: see [Is it useful for you?](../draft-mtp-compatibility-matrix.md#is-it-useful-for-you) A larger `draft_block_size` than 2 was never faster here.
 
@@ -71,8 +80,8 @@ To see what it brings, run the same benchmark with and without the profile.
 
 | What you see | Cause | What to do |
 |--------------|-------|------------|
-| "does not include the accelerator" when you save | A conversion without MTP | Choose the original version, or remove `draft_model` |
-| "The installed mlx-vlm does not support model type 'mistral_large5'" | The engine does not know this model yet | Wait for a version of Nadir with a newer engine |
+| "does not include the accelerator" when you save | A conversion without MTP | Choose the original version or an `-mtp` one, or remove `draft_model` |
+| "The installed mlx-vlm does not support model type …" | This conversion is written in another way | Choose a version of the table above |
 | An empty answer | The limit of the app stopped the model while it was thinking | Raise `max_tokens` in the app, or choose **Low** |
 
 ## See also

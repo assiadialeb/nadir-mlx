@@ -12,9 +12,9 @@ from orchestrator.model_utils import get_model_type, is_mistral5_model, resolve_
 _QWEN4_TYPES = frozenset({"qwen4_exp", "qwen4_exp_text", "qwen4_moe", "qwen4_moe_text"})
 _QWEN4_PREFIXES = ("mtp.", "model.mtp.", "language_model.mtp.")
 _QWEN3_5_TYPES = frozenset({"qwen3_5", "qwen3_5_text", "qwen3_5_moe", "qwen3_5_moe_text"})
-_MISTRAL5_PREFIXES = ("mtp_",)
 _GEMMA4_TYPES = frozenset({"gemma4", "gemma4_unified"})
 INNER_PREFIX = "language_model.mtp."
+_MISTRAL5_PREFIXES = ("mtp_", INNER_PREFIX)
 _INDEXES = ("model.safetensors.index.json", "consolidated.safetensors.index.json")
 _CHAT_TEMPLATES = ("chat_template.jinja", "chat_template.json")
 

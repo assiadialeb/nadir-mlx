@@ -18,6 +18,7 @@ CONFIG_JSON = "config.json"
 CONFIG_JSON_ORIG = "config.json.orig"
 # Mistral's native snapshot layout (e.g. Mistral 5 NemoChonk): no config.json (MLX-144).
 MISTRAL_PARAMS_JSON = "params.json"
+MISTRAL5_CONVERTED = "mistral_large5"  # The converted versions of Mistral 5: read by engine_mistral5 (MLX-188).
 MISTRAL_CONSOLIDATED_INDEX = "consolidated.safetensors.index.json"
 
 # One part of the weights: model-00001-of-00014.safetensors.
@@ -276,7 +277,7 @@ def is_native_mistral_vision_model(model_path: os.PathLike[str] | str) -> bool:
 def is_mistral5_model(model_path: os.PathLike[str] | str) -> bool:
     """Return True for Mistral 5, native or converted. Native files do not name it: mlx_vlm looks at these keys."""
     path = coerce_model_path(model_path)
-    if get_model_type(path) == "mistral5":
+    if get_model_type(path) in ("mistral5", MISTRAL5_CONVERTED):
         return True
     params = _read_native_mistral_params(path)
     return all(params.get(key) for key in ("gdp", "hybrid_layer_pattern", "vision_encoder"))
@@ -393,6 +394,12 @@ def _is_multimodal_model(path: Path, config: dict[str, Any]) -> bool:
     return is_native_mistral_vision_model(path)
 
 
+def _as_mlx_vlm_names_it(model_type: str, config: dict[str, Any]) -> str:
+    """Nadir reads the converted versions of Mistral 5 that have both parts, text and images."""
+    is_complete = config.get("text_config") and config.get("vision_config")
+    return "mistral5" if model_type == MISTRAL5_CONVERTED and is_complete else model_type
+
+
 def _mlx_vlm_supports_config(config: dict[str, Any]) -> bool:
     """Return True unless the installed mlx-vlm has no implementation for this architecture.
 
@@ -405,7 +412,7 @@ def _mlx_vlm_supports_config(config: dict[str, Any]) -> bool:
     try:
         from mlx_vlm.utils import get_model_type as resolve_vlm_model_type
 
-        module_name = resolve_vlm_model_type(config)
+        module_name = _as_mlx_vlm_names_it(resolve_vlm_model_type(config), config)
         return any(
             find_spec(f"{package}.{module_name}") is not None
             for package in ("mlx_vlm.models", "mlx_vlm.speculative.drafters")
@@ -435,7 +442,8 @@ def _mlx_vlm_has_model(config: dict[str, Any]) -> bool:
     try:
         from mlx_vlm.utils import get_model_type as resolve_vlm_model_type
 
-        return find_spec(f"mlx_vlm.models.{resolve_vlm_model_type(config)}") is not None
+        module_name = _as_mlx_vlm_names_it(resolve_vlm_model_type(config), config)
+        return find_spec(f"mlx_vlm.models.{module_name}") is not None
     except Exception:
         return False
 

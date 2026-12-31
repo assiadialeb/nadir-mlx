@@ -68,7 +68,7 @@ def _write_model(models_dir: Path, name: str, config: dict) -> str:
 
 
 def test_unknown_architecture_is_not_offered(models_dir) -> None:
-    name = _write_model(models_dir, "Chonk-oQ4e-mtp", {"model_type": "mistral_large5", **VISION})
+    name = _write_model(models_dir, "Chonk-oQ4e-mtp", {"model_type": "future_model", **VISION})
     caps = get_model_capabilities(name)
 
     assert caps["supports_multimodal"] is False
@@ -84,16 +84,16 @@ def test_known_architecture_is_offered_without_importing_it(models_dir, model_ty
 
 
 def test_multimodal_comes_back_once_mlx_vlm_supports_it(models_dir, fake_mlx) -> None:
-    name = _write_model(models_dir, "Chonk-oQ4e-mtp", {"model_type": "mistral_large5", **VISION})
-    (fake_mlx / "mistral_large5.py").touch()
+    name = _write_model(models_dir, "Chonk-oQ4e-mtp", {"model_type": "future_model", **VISION})
+    (fake_mlx / "future_model.py").touch()
 
     assert get_model_capabilities(name)["supports_multimodal"] is True
 
 
 def test_launch_is_rejected_with_the_model_type(models_dir) -> None:
-    name = _write_model(models_dir, "Chonk-oQ4e-mtp", {"model_type": "mistral_large5", **VISION})
+    name = _write_model(models_dir, "Chonk-oQ4e-mtp", {"model_type": "future_model", **VISION})
 
-    with pytest.raises(ValueError, match="mlx-vlm does not support model type 'mistral_large5'"):
+    with pytest.raises(ValueError, match="mlx-vlm does not support model type 'future_model'"):
         _validated_model_path(name, "MULTIMODAL")
     with pytest.raises(ValueError) as excinfo:
         _validated_model_path(name, "TEXT")
@@ -109,18 +109,18 @@ def test_text_only_model_keeps_the_generic_message(models_dir) -> None:
 
 def test_missing_mlx_vlm_does_not_hide_models(models_dir, monkeypatch) -> None:
     monkeypatch.setitem(sys.modules, "mlx_vlm.utils", None)
-    name = _write_model(models_dir, "Chonk", {"model_type": "mistral_large5", **VISION})
+    name = _write_model(models_dir, "Chonk", {"model_type": "future_model", **VISION})
 
     assert get_model_capabilities(name)["supports_multimodal"] is True
 
 
 @pytest.mark.django_db
 def test_installed_page_explains_why_a_model_has_no_mode(models_dir, client) -> None:
-    _write_model(models_dir, "Chonk-oQ4e-mtp", {"model_type": "mistral_large5", **VISION})
+    _write_model(models_dir, "Chonk-oQ4e-mtp", {"model_type": "future_model", **VISION})
     _write_model(models_dir, "Chonk-4bit", {"model_type": "mistral5", **VISION})
     client.force_login(get_user_model().objects.create_user("operator"))
 
     html = client.get(reverse("models")).content.decode()
 
     assert html.count("Cannot be served") == 1
-    assert "<code>mistral_large5</code>" in html
+    assert "<code>future_model</code>" in html
