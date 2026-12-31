@@ -15,6 +15,7 @@ Nadir-MLX is an app for Mac with Apple Silicon. It downloads the models, runs th
 - **Protect** personal data and secrets before a model reads them
 - **Share** with a team: a key for each person, the usage and the budgets
 - **Link several Macs**: your apps keep one address, and Nadir chooses the Mac that answers first
+- **Run a model that is too large for one Mac**: Nadir [shares it between several](usage/several-macs.md#one-model-shared-between-several-macs)
 - **Measure** the speed and the quality of your models
 - **Leave long work for the night**: [hundreds of questions in one file](usage/gateway-runbooks/batch.md)
 
@@ -75,6 +76,7 @@ Your apps talk to `http://127.0.0.1:11380/v1`, with the name of a model. Nadir f
 | Who uses what, and how much | [Usage](usage/usage.md) |
 | A price for each model, and a budget for each team | [Prices and budgets](usage/prices-and-budgets.md) |
 | Use the models of several Macs at one address | [Several Macs](usage/several-macs.md) |
+| Run a model that is too large for one Mac | [One model shared between several Macs](usage/several-macs.md#one-model-shared-between-several-macs) |
 | Save and restore Nadir | [Backups](usage/backups.md) |
 | Quality benchmarks | [Quality benchmarks](usage/quality-benchmarks.md) |
 | Common issues | [Troubleshooting](troubleshooting.md) |
