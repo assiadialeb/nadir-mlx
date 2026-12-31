@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import socket
 from collections.abc import Iterator
 from types import SimpleNamespace
 from typing import Any
@@ -71,6 +72,12 @@ def app(monkeypatch, upstream, started) -> Iterator[TestClient]:
     yield TestClient(create_app(), raise_server_exceptions=False)
     flush_gateway_timing_writes()
     clear_gateway_route_cache()
+
+
+def free_port() -> int:
+    """The system gives another one each time: series of tests that run together do not take the same (MLX-303)."""
+    with socket.create_server(("127.0.0.1", 0)) as door:
+        return door.getsockname()[1]
 
 
 def model(name: str, mode: str = "TEXT", *, status: str = "RUNNING", **config: Any) -> InferenceInstance:

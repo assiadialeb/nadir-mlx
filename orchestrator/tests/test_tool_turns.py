@@ -15,6 +15,7 @@ from orchestrator import mcp_link, mcp_servers, playground_tools, tool_actions
 from orchestrator.gateway.caller import Caller
 from orchestrator.gateway.request_timing import RequestTimingCollector
 from orchestrator.gateway.services import chat_summary, tool_turns
+from orchestrator.gateway_telemetry_services import flush_gateway_timing_writes
 from orchestrator.models import GatewayRequestMetric, InferenceInstance, Person, ToolAction
 from orchestrator.protection import save_rule
 from orchestrator.specialized_models import SpecializedModel, checked_specialized
@@ -269,6 +270,8 @@ def test_the_count_can_come_with_the_end() -> None:
     assert (last["choices"][0]["finish_reason"], last["usage"]) == ("length", {"total_tokens": 3})
 
 
+@pytest.mark.ticket("MLX-300")
+@pytest.mark.ac("MLX-300:AC2")
 @pytest.mark.anyio
 async def test_the_model_stops_when_the_app_leaves(engine, monkeypatch) -> None:
     closed, stopped, collector = [], [], RequestTimingCollector(endpoint="/v1/chat/completions", stream=True)
@@ -296,6 +299,7 @@ async def test_the_model_stops_when_the_app_leaves(engine, monkeypatch) -> None:
     await asyncio.sleep(0)
     await answer.aclose()
     await asyncio.sleep(0)
+    flush_gateway_timing_writes()  # A thread writes the timings: not while the database is emptied (MLX-300).
     assert closed == stopped == [True]
     assert not collector.is_acting
 
