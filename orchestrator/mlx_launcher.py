@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from orchestrator import engine_fused, engine_sampling, engine_scores, engine_shared
+from orchestrator import engine_awake, engine_fused, engine_sampling, engine_scores, engine_shared
 from orchestrator.engine_priority import answer_before_background_work
 from orchestrator.model_code import refuse_model_code
 from orchestrator.tokenizer_compat import install_auto_fix_mistral_regex
@@ -147,6 +147,7 @@ def main() -> None:
     from orchestrator.json_format import install_in_mlx_lm
 
     install_in_mlx_lm(server)
+    engine_awake.install_in_mlx_lm(server)
     engine_fused.install_in_mlx_lm()
     engine_scores.install_in_mlx_lm(server)
     if parts:
