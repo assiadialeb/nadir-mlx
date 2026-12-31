@@ -88,7 +88,8 @@ Then with the code of Nadir, `Qwen3.8-27B-oQ4e-mtp`, on the same two Macs and th
 
 - With two different chips, RDMA is a little faster for one answer, and clearly slower to read a text or to answer several requests: both Macs wait for the slowest. By layers, the fastest Mac takes more. So decision 6 asks for the same chip.
 - The engine of either Mac killed during an answer: the answer ended and both programs stopped in less than half a second.
-- **Not tried yet:** two Macs with the same chip, more than two Macs, the cable removed during an answer.
+- The cable removed during an answer: the answer ended and both programs stopped in less than 2.5 seconds.
+- **Not tried yet:** two Macs with the same chip, more than two Macs.
 
 ## Decision
 
