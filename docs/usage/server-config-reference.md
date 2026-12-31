@@ -232,7 +232,7 @@ Allowed keys: `adapter_path`, `draft_model`, `draft_kind`, `draft_block_size`, `
 | `kv_quant_scheme` | `--kv-quant-scheme` | `uniform` \| `turboquant` | KV quantization backend. |
 | `kv_group_size` | `--kv-group-size` | int | Group size for uniform KV quant. |
 | `enable_thinking` | `--enable-thinking` | bool | Default thinking mode when the client does not set `enable_thinking`. Streams reasoning in `delta.reasoning`. |
-| `thinking_budget` | `--thinking-budget` | int | Max tokens inside a thinking block (client can override per request). |
+| `thinking_budget` | `--thinking-budget` | int | Max tokens inside a thinking block: then the model must answer. Keep it well below the longest answer, that counts both. |
 | `prompt_cache_bytes` | launcher setting | int (≥1e6) | Memory limit of the prompt cache. Default: 1/8 of the Mac, between 1 and 8 GiB. |
 | `temp`, `top_p`, `top_k`, `repetition_penalty` | applied by Nadir | number | See [Who chooses](#who-chooses-the-settings-of-the-answers). |
 
@@ -244,9 +244,11 @@ Allowed keys: `adapter_path`, `draft_model`, `draft_kind`, `draft_block_size`, `
 ```json
 {
   "enable_thinking": true,
-  "thinking_budget": 8192
+  "thinking_budget": 3072
 }
 ```
+
+Without this limit, Gemma 4 can check its answer again and again, and stop before it writes it.
 
 **Example — Gemma 4 MTP (E4B / E2B, bf16 assistant only):**
 

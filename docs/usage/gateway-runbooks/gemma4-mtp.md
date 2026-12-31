@@ -5,6 +5,9 @@ Operational procedure for **Multi-Token Prediction (MTP)** on Gemma 4 E2B/E4B vi
 !!! warning "Assistant quantization"
     The **target** may stay QAT/4bit. The **draft assistant** must be **bf16** (`*-assistant-bf16`). Quantized assistants load but **crash at first generation** with a `MaskedEmbedder` reshape error in mlx-vlm 0.6.x.
 
+!!! tip "Names that end with `-mtp`"
+    These versions, such as `gemma-4-26B-A4B-it-oQ4e-mtp`, already include the assistant: download nothing else, and choose the profile **Fast generation (MTP)** in **Options…**.
+
 ## Prerequisites
 
 - Nadir is open
