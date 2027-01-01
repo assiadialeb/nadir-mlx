@@ -48,6 +48,22 @@ def _voice_file_problem(path: Path) -> str:
     return "" if shape and shape[-1] == _KOKORO_VOICE_SIZE else "it is not a voice of Kokoro"
 
 
+def _files_of(root: Path) -> list[Path]:
+    """The files that should be voices. The text of a recording goes with it."""
+    return [
+        path for path in sorted(root.iterdir())
+        if path.is_file() and not path.name.startswith(".") and path.suffix.lower() != ".txt"
+    ]
+
+
+def _place_problem(path: Path, root: Path, voices: dict[str, Path]) -> str:
+    if not path.resolve().is_relative_to(root):
+        return "it is a link to another folder"
+    if not _NAME.fullmatch(path.stem) or path.stem.lower() in {OWN_VOICE, *map(str.lower, voices)}:
+        return "its name is already taken, or has signs that a voice cannot have"
+    return ""
+
+
 def read_voices(folder: Path | str, model_path: Path) -> tuple[dict[str, Path], list[str]]:
     """The voices of this folder by name, and why each other file is not one."""
     model = read_audio_model(model_path)
@@ -60,16 +76,8 @@ def read_voices(folder: Path | str, model_path: Path) -> tuple[dict[str, Path], 
         return {}, ["This folder does not exist."]
     voices: dict[str, Path] = {}
     problems = []
-    for path in sorted(root.iterdir()):
-        # The text of a recording goes with it.
-        if path.name.startswith(".") or path.suffix.lower() == ".txt" or not path.is_file():
-            continue
-        if not path.resolve().is_relative_to(root):
-            problem = "it is a link to another folder"
-        elif not _NAME.fullmatch(path.stem) or path.stem.lower() in {OWN_VOICE, *map(str.lower, voices)}:
-            problem = "its name is already taken, or has signs that a voice cannot have"
-        else:
-            problem = problem_of(path)
+    for path in _files_of(root):
+        problem = _place_problem(path, root, voices) or problem_of(path)
         if problem:
             problems.append(f"{path.name}: {problem}.")
         else:
