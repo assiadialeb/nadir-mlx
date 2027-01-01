@@ -118,7 +118,7 @@ def login_view(request):
         throttle_key = _login_throttle_key(request, username)
         attempts = int(cache.get(throttle_key) or 0)
         if attempts >= _LOGIN_THROTTLE_LIMIT:
-            messages.error(request, "Too many login attempts. Try again later.")
+            messages.error(request, "Too many tries to sign in. Try again later.")
             return render(request, 'orchestrator/login.html', context)
 
         user = authenticate(request, username=username, password=password)
@@ -132,7 +132,7 @@ def login_view(request):
             attempts + 1,
             timeout=_LOGIN_THROTTLE_WINDOW_SECONDS,
         )
-        messages.error(request, "Invalid username or password.")
+        messages.error(request, "Wrong user name or password.")
 
     return render(request, 'orchestrator/login.html', context)
 
@@ -211,7 +211,7 @@ def delete_model_view(request):
 
     folder_name = (request.POST.get('model_name') or '').strip()
     if not folder_name:
-        messages.error(request, "No model selected.")
+        messages.error(request, "Choose a model first.")
         return redirect(f"{reverse('models')}?tab=installed")
 
     try:
@@ -219,16 +219,14 @@ def delete_model_view(request):
         messages.success(
             request,
             (
-                f"Model {result.folder_name} deleted "
-                f"({result.instances_removed} server(s), "
-                f"{result.benchmark_runs_removed} benchmark(s), "
-                f"{result.log_files_removed} log(s))."
+                f"{result.folder_name} is deleted, with its servers ({result.instances_removed}), "
+                f"its tests ({result.benchmark_runs_removed}) and its logs ({result.log_files_removed})."
             ),
         )
     except ValueError as exc:
         messages.error(request, str(exc))
     except Exception as exc:
-        messages.error(request, f"Failed to delete model: {exc}")
+        messages.error(request, f"The model was not deleted: {exc}")
 
     return redirect(f"{reverse('models')}?tab=installed")
 
@@ -251,11 +249,11 @@ def download_model_view(request):
         if repo_id:
             try:
                 where = _start_download(request, repo_id)
-                messages.success(request, f"Download started in the background for model {repo_id}{where}.")
+                messages.success(request, f"{repo_id} is downloading{where}.")
             except (ValueError, LinkError) as exc:
                 messages.error(request, str(exc))
         else:
-            messages.error(request, "No model identifier specified.")
+            messages.error(request, "Choose a model first.")
     tab = request.POST.get('tab', 'hub')
     params: dict[str, str] = {'tab': tab}
     for key in ('q', 'cap', 'sort', 'fits_mac', 'mlx_community', 'mac'):
@@ -411,13 +409,13 @@ def start_instance_view(request):
 
     model_name = (request.POST.get('model_name') or '').strip()
     if not model_name:
-        messages.error(request, "Please select a model.")
+        messages.error(request, "Choose a model first.")
         return redirect('servers')
 
     try:
         port = _parse_optional_instance_port(request.POST.get('port'))
     except ValueError:
-        messages.error(request, "The specified port must be a valid number.")
+        messages.error(request, "The port must be a number.")
         return redirect('servers')
 
     try:
@@ -432,7 +430,7 @@ def start_instance_view(request):
     except (ValueError, InstanceSlotBusy) as exc:
         messages.error(request, with_advice(str(exc)))
     except Exception as exc:
-        messages.error(request, f"Failed to start instance: {str(exc)}")
+        messages.error(request, f"The model did not start: {exc}")
 
     return redirect('servers')
 

@@ -88,7 +88,7 @@ def test_a_used_filter_is_visible(page, make) -> None:
     html = page("benchmark_history", target_type="ENDPOINT")
     assert '<details class="card" open>' in html
     assert "No result with these choices." in html
-    assert "Show all" in html
+    assert "Show All" in html
 
 
 def test_an_empty_history_says_what_to_do(page) -> None:

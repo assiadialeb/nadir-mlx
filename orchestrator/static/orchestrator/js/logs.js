@@ -28,7 +28,7 @@
             }
             status.textContent = 'Updates by itself';
         } catch {
-            status.textContent = 'Nadir-MLX does not answer. Trying again…';
+            status.textContent = 'Nadir does not answer. Trying again…';
         }
     }
 

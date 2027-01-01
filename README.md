@@ -38,7 +38,7 @@ The app updates itself when you ask. Everything is explained in the **[documenta
 | **Find a model** | Search Hugging Face, and see what suits the memory of your Mac before you download ([details](docs/usage/model-catalog-mac-fit.md)) |
 | **One address** | `http://127.0.0.1:11380/v1` for all the models, for apps made for OpenAI, Anthropic or Ollama ([details](docs/usage/nadir-gateway.md)) |
 | **Memory** | A model can sleep when nobody uses it, and wake up at the first question ([details](docs/usage/instance-lifecycle.md)) |
-| **Playground** | Try a running model without another app: chat, with pictures, create images, hear a text, and transcribe a sound. Skills teach a model a task, and a model can act with the tools of Nadir or of other MCP servers when you agree |
+| **Playground** | Try a running model without another app: chat, with images or not, create images, hear a text, and transcribe a sound. Skills teach a model a task, and a model can act with the tools of Nadir or of other MCP servers when you agree |
 | **Specialized models** | One loaded model under several names, each with its own instructions and settings: `qwen-code`, `qwen-support` ([examples](docs/usage/specialized-models.md)) |
 | **Protection rules** | Hide or refuse personal data, secrets, forbidden words and requests that are too long, for the models you choose ([how it works](docs/usage/protection-rules.md)) |
 | **Monitoring tools** | Send the measures of your models to Langfuse, Grafana, Phoenix or other tools, several at once, and the texts, with private data hidden, for those that you choose ([how it works](docs/usage/monitoring-tools.md)) |

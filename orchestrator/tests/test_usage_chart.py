@@ -199,7 +199,7 @@ def test_a_click_on_a_name_shows_it_alone(page, ana) -> None:
             answer = page.get(f"/usage/{link}")
             assert answer.context["report"].total.amounts["requests"] == (2 if name == "qwen" else 1)
             assert answer.context["choices"]["measure"] == "requests"
-            assert "Show all" in answer.content.decode()
+            assert "Show All" in answer.content.decode()
 
 
 # Budgets

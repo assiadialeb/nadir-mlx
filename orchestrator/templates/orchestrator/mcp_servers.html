@@ -78,7 +78,7 @@
                     <form method="post" action="{% url 'mcp_server_switch' server.name %}" data-auto-submit>
                         {% csrf_token %}
                         <input type="hidden" name="what" value="trusts_reads">
-                        <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="value" value="true"{% if server.trusts_reads %} checked{% endif %}>Do not ask for the tools that only read</label>
+                        <label class="flex items-center gap-2 text-sm"><input type="checkbox" role="switch" class="switch" name="value" value="true"{% if server.trusts_reads %} checked{% endif %}>Do not ask for the tools that only read</label>
                         <p class="text-xs text-slate-500">Nadir cannot check what a server says of its tools. Turn this on only for a server you trust.</p>
                     </form>
                     <div class="flex gap-2">

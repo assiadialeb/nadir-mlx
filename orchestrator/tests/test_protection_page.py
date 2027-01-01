@@ -210,13 +210,13 @@ def test_a_deletion_says_who_uses_the_rule_and_removes_it(page, server) -> None:
         switch(page, server, rule, special=special)
     assert "It is used by: qwen, code." in page.get("/protection/").content.decode()
     text = page.post(f"/protection/own/{name}/delete/", follow=True).content.decode()
-    assert "Customer number: deleted. It was used by: qwen, code." in text
+    assert "Customer number: removed. It was used by: qwen, code." in text
     server.refresh_from_db()
     assert server.server_config["protection"] == ["size"]
     assert server.server_config["specialized"][0]["protection"] == [other]
     assert own_names() == [other]
     switch(page, server, other, special="code", is_on=False)
-    assert "Other: deleted. No model used it." in page.post(f"/protection/own/{other}/delete/", follow=True).content.decode()
+    assert "Other: removed. No model used it." in page.post(f"/protection/own/{other}/delete/", follow=True).content.decode()
     assert page.post("/protection/own/size/delete/").status_code == 404
 
 
@@ -240,7 +240,7 @@ def test_a_deletion_that_cannot_finish_keeps_the_rule(page, server, monkeypatch)
 
     monkeypatch.setattr(instance_changes, "_change_while_running", busy)
     text = page.post(f"/protection/own/{name}/delete/", follow=True).content.decode()
-    assert f"Customer number: not deleted. {InstanceSlotBusy(11401)} It is already off for: qwen." in text
+    assert f"Customer number: not removed. {InstanceSlotBusy(11401)} It is already off for: qwen." in text
     assert own_names() == [name]
 
 

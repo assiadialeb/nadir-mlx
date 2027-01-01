@@ -118,7 +118,7 @@
             <textarea id="chat-text" rows="1" aria-label="Message" placeholder="Message" data-for="chat image speech"></textarea>
             <div class="flex items-center gap-2">
                 <input type="file" id="chat-file" accept="image/*,application/pdf" multiple hidden>
-                <button type="button" class="btn" id="chat-add-image" hidden>{% include 'orchestrator/partials/icon.html' with name='IMAGE' size=14 %}<span>Add Picture or PDF</span></button>
+                <button type="button" class="btn" id="chat-add-image" hidden>{% include 'orchestrator/partials/icon.html' with name='IMAGE' size=14 %}<span>Add Image or PDF</span></button>
                 <input type="file" id="chat-sound" accept="audio/*,video/mp4,video/quicktime" hidden>
                 <button type="button" class="btn" id="chat-add-sound" data-for="transcription" hidden>{% include 'orchestrator/partials/icon.html' with name='STT' size=14 %}<span>Choose Sound File</span></button>
                 <span class="flex-1 text-xs text-slate-500" id="chat-note" role="status"></span>

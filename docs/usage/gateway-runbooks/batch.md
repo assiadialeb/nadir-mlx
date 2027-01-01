@@ -157,7 +157,7 @@ The defaults are good for most people. To change one, write it in the [`.env` fi
 | Name | Default | What it does |
 |---|---|---|
 | `NADIR_GATEWAY_BATCH_MAX_SHARE` | `0.5` | Part of the simultaneous requests that the jobs can use |
-| `NADIR_GATEWAY_MAX_CONCURRENT_GLOBAL` | `8` | Simultaneous requests for all the models. Also in the **Settings** page |
+| `NADIR_GATEWAY_MAX_CONCURRENT_GLOBAL` | `8` | Requests at the same time, for all the models. Also in the **Settings** page |
 | `NADIR_BATCH_LINE_TIMEOUT_SECONDS` | `600` | Longest time for one question |
 | `NADIR_BATCH_FILE_MAX_MB` | `200` | Largest file |
 | `NADIR_BATCH_RETENTION_DAYS` | `30` | Days before a finished job is deleted. `0`: never |
