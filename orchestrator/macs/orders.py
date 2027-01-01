@@ -142,7 +142,7 @@ def allowed(asked: dict[str, Any], stored: dict[str, Any]) -> dict[str, Any]:
     advanced, before = asked.get("advanced") or {}, stored.get("advanced") or {}
     if not isinstance(advanced, dict):
         raise ValueError("The advanced section must be a JSON object.")
-    for name in ("adapter_path", "voices_path"):
+    for name in ("adapter_path", "voices_path", "loras"):
         if advanced.get(name) not in (None, before.get(name)):
             raise ValueError(f"{name}: only the page of this Mac can change it.")
     draft = advanced.get("draft_model")

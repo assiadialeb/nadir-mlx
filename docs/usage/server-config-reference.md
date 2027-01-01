@@ -280,11 +280,12 @@ Without this limit, Gemma 4 can check its answer again and again, and stop befor
 
 ## Advanced JSON — IMAGE
 
-Allowed keys: `quantize_override`.
+Allowed keys: `quantize_override`, `loras`.
 
 | Key | Type | Description |
 |-----|------|-------------|
 | `quantize_override` | int | Override mflux quantize bits when auto-detection from the folder name is wrong. Passed to the image server at launch (`image_model_profiles.apply_quantize_override`). |
+| `loras` | list | [LoRA files](gateway-runbooks/image.md#loras) of the models folder, each with its strength. Only the page of this Mac can change it: not an app, an assistant (MCP) or another Mac. |
 
 !!! tip "When to use"
     Quantization is inferred from the model folder name by default (`image_model_profiles.py`). Set `quantize_override` when the folder name does not reflect the checkpoint bit width (e.g. renamed local copy).

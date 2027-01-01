@@ -167,7 +167,8 @@ def test_ac3_the_helper_applies_the_settings(helper, done, monkeypatch):
 @pytest.mark.parametrize("given, reason", [
     ({"host": "0.0.0.0"}, "Direct access: only the page"), ({"trust_remote_code": True}, "Allow the code of the model: only the page"),
     ({"advanced": {"adapter_path": "/tmp/code"}}, "adapter_path: only the page"),
-    ({"advanced": {"voices_path": "voices"}}, "voices_path: only the page"), ({"advanced": ["x"]}, "must be a JSON object"),
+    ({"advanced": {"voices_path": "voices"}}, "voices_path: only the page"),
+    ({"advanced": {"loras": ["a.safetensors"]}}, "loras: only the page"), ({"advanced": ["x"]}, "must be a JSON object"),
     ({"advanced": {"draft_model": "someone/model"}}, "must be the folder"), ({"advanced": {"draft_model": "../chat"}}, "must be the folder"),
     ({"advanced": {"draft_model": "absent"}}, "must be the folder"), ({"advanced": {"draft_model": 3}}, "must be the folder"),
     ({"max_tokens": "-1"}, "minimum"), ({"model_id": "a b"}, "may only contain"),

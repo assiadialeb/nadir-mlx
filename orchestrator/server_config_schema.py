@@ -30,6 +30,7 @@ from orchestrator.model_registry import apply_registry_server_defaults
 from orchestrator.mtp_draft_validation import validate_mtp_draft_advanced
 from orchestrator.protection import checked_names
 from orchestrator.specialized_models import checked_specialized
+from orchestrator.image_loras import LORAS, read_loras
 from orchestrator.personal_voices import VOICES_PATH
 from orchestrator.voice_options import fields_of_family, personal_voices
 
@@ -404,7 +405,7 @@ ADVANCED_WHITELIST: dict[str, frozenset[str]] = {
     }),
     "EMBEDDING": frozenset(),
     "RERANKER": frozenset(),
-    "IMAGE": frozenset({"quantize_override"}),
+    "IMAGE": frozenset({"quantize_override", LORAS}),
     "TTS": frozenset({"response_format", VOICES_PATH}),
     "STT": frozenset(),
 }
@@ -624,6 +625,11 @@ _ADVANCED_VALIDATORS: dict[str, Callable[[str, Any, AdvancedFieldSpec], Any]] = 
 
 
 def _validate_advanced_value(key: str, value: Any, launch_mode: str) -> Any:
+    if key == LORAS:
+        from orchestrator.model_utils import models_root_path
+
+        read_loras(value, models_root_path())
+        return value
     spec = ADVANCED_FIELD_SPECS.get(key)
     if spec is None:
         if isinstance(value, (str, int, float, bool, dict, list)):

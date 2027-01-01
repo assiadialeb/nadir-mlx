@@ -17,6 +17,7 @@ def main() -> None:
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--model-id", default=None)
     parser.add_argument("--quantize-override", type=int, default=None)
+    parser.add_argument("--loras", default=None)
     args = parser.parse_args()
 
     model_path = Path(args.model).resolve()
@@ -35,6 +36,8 @@ def main() -> None:
     ]
     if args.quantize_override is not None:
         sys.argv.extend(["--quantize-override", str(args.quantize_override)])
+    if args.loras is not None:
+        sys.argv.extend(["--loras", args.loras])
     server_main()
 
 
