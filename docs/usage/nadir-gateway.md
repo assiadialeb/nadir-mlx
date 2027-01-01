@@ -356,6 +356,14 @@ mlx-lm accepts per-request `chat_template_kwargs` (notably `enable_thinking`). N
 
 Clients may still send `chat_template_kwargs` directly; façade mappings override colliding keys.
 
+### Longest reasoning
+
+`thinking_budget` is a number of tokens: `low` = 1024, `medium` = 8192, `high` = 24576, `xhigh` = 49152, or the `budget_tokens` of Anthropic. What it does depends on the mode of the model:
+
+- **Multimodal:** the reasoning stops at the limit, then the model answers. An app can ask for less than **Longest reasoning** in the options of the model, never for more. When the app does not ask, the limit of the options is used.
+- **Text:** mlx-lm has no limit. The number only goes to the chat template, and most models ignore it.
+- **Models that always think:** they follow their level, see below.
+
 ### Models that always think
 
 Mistral 5 (NemoChonk) cannot stop thinking: `enable_thinking` has no effect on it. It has three levels, `low`, `high` and `max`, sent to the model as `reasoning_effort`:

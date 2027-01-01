@@ -32,6 +32,18 @@ def merge_chat_template_kwargs(
     return merged
 
 
+def with_thinking_limit(request: dict[str, Any], longest: int | None) -> dict[str, Any]:
+    """Put the limit asked by the app where mlx-vlm reads it (MLX-313).
+
+    ``longest``: the limit of the options. The app can think less, never more.
+    """
+    template = request.get("chat_template_kwargs")
+    asked = request.get("thinking_budget") or (template.get("thinking_budget") if isinstance(template, dict) else None)
+    if not isinstance(asked, int):
+        return request  # The engine uses the limit of the options.
+    return {**request, "thinking_budget": min(asked, longest or asked)}
+
+
 def kwargs_from_reasoning_effort(effort: Any) -> dict[str, Any]:
     """Map OpenAI-style ``reasoning_effort`` to mlx chat template kwargs."""
     if effort is None:

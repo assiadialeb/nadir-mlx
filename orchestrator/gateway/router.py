@@ -80,6 +80,8 @@ class GatewayTarget:
     # Only for a model that always thinks: its levels, and the one chosen in the options.
     reasoning_levels: tuple[str, ...] = ()
     reasoning_level: str = ""
+    # The longest reasoning chosen in the options, in tokens. Only for the engine of the image models.
+    thinking_limit: int | None = None
     # A Text model with a draft model: a JSON format cannot be imposed on it.
     refuses_json: bool = False
     # False for a text model that runs with the engine of the image models: it would ignore an image.

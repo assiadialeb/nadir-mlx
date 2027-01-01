@@ -125,6 +125,7 @@ def _gateway_target_from_instance(instance: InferenceInstance) -> GatewayTarget:
         decode_concurrency=_instance_decode_concurrency(instance),
         reasoning_levels=_levels(instance),
         reasoning_level=str((instance.server_config or {}).get("reasoning_effort") or ""),
+        thinking_limit=((instance.server_config or {}).get("advanced") or {}).get("thinking_budget"),
         refuses_json=_refuses_json(instance),
         reads_images=_reads_images(instance),
         protection=tuple((instance.server_config or {}).get("protection") or ()),

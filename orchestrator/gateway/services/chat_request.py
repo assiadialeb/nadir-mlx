@@ -8,7 +8,7 @@ from orchestrator.gateway.chat_extensions import prepare_chat_upstream_body
 from orchestrator.gateway.identity import Identity
 from orchestrator.gateway.router import GatewayTarget
 from orchestrator.gateway.services.translation_request import translation_request
-from orchestrator.gateway.thinking_control import merge_chat_template_kwargs
+from orchestrator.gateway.thinking_control import merge_chat_template_kwargs, with_thinking_limit
 from orchestrator.reasoning_levels import level_for
 from orchestrator.specialized_models import SpecializedModel
 
@@ -39,6 +39,8 @@ def request_for_engine(
     )
     if special:
         request = _specialized(request, special, asked)
+    if target.launch_mode == "MULTIMODAL" and not target.reasoning_levels:
+        request = with_thinking_limit(request, target.thinking_limit)
     if target.identity:
         request["messages"] = _presented(request.get("messages"), target.identity)
     return request
