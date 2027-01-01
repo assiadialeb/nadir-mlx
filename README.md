@@ -46,7 +46,7 @@ The app updates itself when you ask. Everything is explained in the **[documenta
 | **Usage** | Tokens, images and sound by person, group and model, without keeping what is written ([what is counted](docs/usage/usage.md)) |
 | **Prices and budgets** | A price for each model, a monthly budget for each person or team ([full example](docs/usage/prices-and-budgets.md)) |
 | **Several Macs** | One address, one key and one list of models for all your Macs. Nadir chooses the Mac that answers first, and continues when one stops ([how it works](docs/usage/several-macs.md)) |
-| **Large models** | One model shared between several Macs. Nadir chooses the parts and the fastest link, and can use RDMA by Thunderbolt between two Macs with the same chip ([how it works](docs/usage/several-macs.md#one-model-shared-between-several-macs)) |
+| **Large models** | One model shared between several Macs. Nadir chooses the parts and the fastest link, and can use RDMA by Thunderbolt between two Macs with the same chip (experimental) ([how it works](docs/usage/several-macs.md#one-model-shared-between-several-macs)) |
 | **Overnight jobs** | Hundreds of questions in one file, as with the Batch API of OpenAI ([full example](docs/usage/gateway-runbooks/batch.md)) |
 | **MCP server** | Claude, Cursor and others can start, stop, tune and measure the models ([how to](docs/usage/mcp.md)) |
 | **Benchmarks** | Speed, quality and long conversations, with the history and comparisons ([details](docs/usage/quality-benchmarks.md)) |
