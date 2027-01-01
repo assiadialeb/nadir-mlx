@@ -123,6 +123,8 @@ def test_the_start_says_why_a_file_does_not_fit(models, monkeypatch) -> None:
         raise ValueError(f"No LoRA layers were applied from {loras[0]['path']}." if loras else "broken")
 
     monkeypatch.setattr(image_server, "load_image_model", load)
+    # It would stay closed for the tests that follow.
+    monkeypatch.setattr(mlx_image_launcher, "refuse_model_code", lambda _argv: None)
     start = ["launcher", "--model", str(models / KLEIN), "--port", "1"]
     monkeypatch.setattr(sys, "argv", [*start, "--loras", '[{"path": "other", "scale": 1.0}]'])
     with pytest.raises(SystemExit, match="did not start with its LoRA files: No LoRA layers were applied from other"):

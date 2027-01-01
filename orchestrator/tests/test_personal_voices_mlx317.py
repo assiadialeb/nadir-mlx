@@ -146,6 +146,7 @@ def test_the_server_gets_the_folder(folder, voices, monkeypatch) -> None:  # noq
     assert command[command.index("--voices-path") + 1] == str(voices.resolve())
     monkeypatch.setattr(tts_server, "main", lambda: None)
     monkeypatch.setattr(sys, "argv", ["launcher", "--model", str(path), "--port", "1", "--voices-path", str(voices)])
+    monkeypatch.setattr(mlx_tts_launcher, "refuse_model_code", lambda _argv: None)
     mlx_tts_launcher.main()
     assert sys.argv[-2:] == ["--voices-path", str(voices)]
 
