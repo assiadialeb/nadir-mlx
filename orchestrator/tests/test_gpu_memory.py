@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import subprocess
 import sys
+from collections.abc import Iterator
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -43,13 +44,15 @@ class Mac:
 
 
 @pytest.fixture
-def mac(monkeypatch) -> Mac:
+def mac(monkeypatch) -> Iterator[Mac]:
     fake = Mac()
     monkeypatch.setattr(gpu_memory, "limit_setting_mb", _read_setting)
     monkeypatch.setattr(gpu_memory.platform, "system", lambda: "Darwin")
     monkeypatch.setattr(gpu_memory.subprocess, "check_output", fake.answer)
     monkeypatch.setattr(gpu_memory, "_limits", {})
-    return fake
+    yield fake
+    # Without this, the next tests would see the memory of this false Mac.
+    mac_model_fit.clear_mac_hardware_profile_cache()
 
 
 @pytest.fixture
