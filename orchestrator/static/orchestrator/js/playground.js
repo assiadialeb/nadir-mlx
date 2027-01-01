@@ -36,10 +36,11 @@
 
     // --- What can be used now ---
 
-    const mode = () => model.selectedOptions[0]?.dataset.mode;
+    const chosen = () => model.selectedOptions[0]?.dataset ?? {};
+    const mode = () => chosen().mode;
     const kind = () => KINDS[mode()] ?? 'chat';
     const tools = byId('chat-tools'); // Only there for an administrator.
-    const knowsTools = () => 'tools' in (model.selectedOptions[0]?.dataset ?? {});
+    const knowsTools = () => 'tools' in chosen();
     const servers = () => (tools && knowsTools() ? [...tools.querySelectorAll(':checked')].map((box) => box.value) : []);
 
     /** The choice of the menu, as Nadir reads it: "12", or "12:qwen-code" for a specialized model. */
@@ -49,18 +50,18 @@
     }
 
     function showSummaryChoices(isWriting) {
-        const hasLimit = 'limit' in (model.selectedOptions[0]?.dataset ?? {});
+        const hasLimit = 'limit' in chosen();
         byId('chat-summarize').disabled = isWriting || !model.value || messages.length === 0;
         byId('chat-auto-summary').disabled = !hasLimit;
         byId('chat-no-limit').hidden = hasLimit || !model.value;
     }
 
     const description = byId('chat-description');
-    const showVoices = globalThis.playgroundVoices(() => model.selectedOptions[0]?.dataset ?? {});
+    const showVoices = globalThis.playgroundVoices(chosen);
 
     function refresh() {
         const isWriting = stopping !== null;
-        const sees = 'images' in (model.selectedOptions[0]?.dataset ?? {});
+        const sees = 'images' in chosen();
         for (const part of page.querySelectorAll('[data-for]')) part.hidden = !part.dataset.for.split(' ').includes(kind());
         // A translation has no other option than its languages.
         if (!byId('chat-options').hidden && byId('chat-options-button').hidden) byId('chat-options-button').click();
@@ -76,7 +77,10 @@
         byId('chat-hint').hidden = list.children.length > 0 || !model.value;
         byId('chat-images').hidden = !sees;
         for (const button of list.querySelectorAll('.chat-read')) showReader(button);
-        if (!tools) return;
+        if (tools) showTools();
+    }
+
+    function showTools() {
         tools.disabled = !knowsTools();
         byId('chat-tools-problem').hidden = knowsTools() || !model.value;
         byId('chat-tools-used').hidden = servers().length === 0;
