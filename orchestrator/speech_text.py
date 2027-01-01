@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
+from itertools import chain, repeat
 
 import numpy as np
 
@@ -47,19 +49,28 @@ def _phrases_of_line(line: str) -> list[str]:
     return [phrase for phrase in phrases if re.search(r"\w", phrase)]
 
 
+def _in_order(text: str) -> Iterator[float | tuple[float, str]]:
+    """The pauses of the text, and its phrases with the usual silence before each."""
+    for position, block in enumerate(_PAUSE.split(text)):
+        if position % 2:
+            yield float(block)
+            continue
+        for line in block.splitlines():
+            yield from zip(chain([_AFTER_A_LINE], repeat(_AFTER_A_SENTENCE)), _phrases_of_line(line))
+
+
 def phrases_of(text: str, speed: float = 1.0) -> list[tuple[float, str]]:
     """Each phrase to read, after the seconds of silence that come before it. The last one can be empty."""
     phrases: list[tuple[float, str]] = []
-    pause: float | None = None
-    for position, block in enumerate(_PAUSE.split(without_markdown(text))):
-        if position % 2:
-            pause = min((pause or 0) + float(block), LONGEST_PAUSE)
+    # What is asked before the next phrase. None: the usual silence.
+    pause: float | None = 0.0
+    for item in _in_order(without_markdown(text)):
+        if isinstance(item, float):
+            pause = min((pause or 0) + item, LONGEST_PAUSE)
             continue
-        for line in block.splitlines():
-            for rank, phrase in enumerate(_phrases_of_line(line)):
-                usual = (_AFTER_A_SENTENCE if rank else _AFTER_A_LINE) / speed if phrases else 0.0
-                phrases.append((usual if pause is None else pause, phrase))
-                pause = None
+        usual, phrase = item
+        phrases.append((usual / speed if pause is None else pause, phrase))
+        pause = None
     if phrases and pause:
         phrases.append((pause, ""))
     return phrases
