@@ -20,6 +20,7 @@ def main() -> None:
     parser.add_argument("--default-speed", type=float, default=1.0)
     parser.add_argument("--default-lang-code", default="a")
     parser.add_argument("--default-response-format", default=None)
+    parser.add_argument("--voices-path", default=None)
     args = parser.parse_args()
 
     model_path = Path(args.model).resolve()
@@ -44,6 +45,8 @@ def main() -> None:
     ]
     if args.default_response_format is not None:
         sys.argv.extend(["--default-response-format", args.default_response_format])
+    if args.voices_path is not None:
+        sys.argv.extend(["--voices-path", args.voices_path])
     server_main()
 
 

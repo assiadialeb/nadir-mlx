@@ -55,6 +55,7 @@ All whitelisted `advanced` keys are forwarded at instance **Start** via `server_
 | MULTIMODAL | `adapter_path`, `draft_model`, `draft_kind`, `draft_block_size`, `kv_bits`, `kv_quant_scheme`, `kv_group_size`, `enable_thinking`, `thinking_budget`, `prompt_cache_bytes`, `temp`, `top_p`, `top_k`, `repetition_penalty` | Yes → `mlx_vlm.server` CLI |
 | IMAGE | `quantize_override` | Yes → `image_server` (`apply_quantize_override`) |
 | TTS | `response_format` | Yes → `tts_server` default codec |
+| TTS | `voices_path` | Yes → voices of `tts_server` |
 | EMBEDDING, RERANKER, STT | — | No advanced keys (empty `{}` only) |
 
 Source of truth: `orchestrator/server_config_schema.py` (`ADVANCED_WHITELIST`) and `orchestrator/server_manager.py`.
@@ -292,11 +293,12 @@ Allowed keys: `quantize_override`.
 
 ## Advanced JSON — TTS
 
-Allowed keys: `response_format`.
+Allowed keys: `response_format`, `voices_path`.
 
 | Key | Type | Description |
 |-----|------|-------------|
 | `response_format` | string | Default audio codec for `POST /v1/audio/speech` when the client omits the field (`wav`, `mp3`, `opus`, `aac`, `flac`, `pcm`). Passed at TTS server launch. |
+| `voices_path` | string | Folder of [your own voices](voice-models.md#your-own-voices), in the models folder. Only the page of this Mac can change it: not an app, an assistant (MCP) or another Mac. |
 
 !!! tip "Per-request override"
     Clients can still send `response_format` on each speech request; `advanced.response_format` only sets the instance default.

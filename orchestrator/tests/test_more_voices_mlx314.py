@@ -9,8 +9,9 @@ from types import SimpleNamespace
 import pytest
 
 from orchestrator import more_voices, tts_server
-from orchestrator.audio_models import load_audio_model, read_audio_model, refusal
-from orchestrator.model_support import NOT_SUPPORTED, SAFE, UNKNOWN, hub_support, refuse_unknown_architecture, remember_configs
+from orchestrator.audio_models import load_audio_model, needs_recording, read_audio_model
+from orchestrator.discover_page import _note
+from orchestrator.model_support import SAFE, UNKNOWN, refuse_unknown_architecture, remember_configs
 from orchestrator.model_utils import get_model_capabilities
 from orchestrator.server_config_schema import build_default_server_config, own_fields_for_ui
 from orchestrator.tests.test_voice_families import Voice, folder, serve  # noqa: F401
@@ -50,8 +51,8 @@ def test_orpheus_is_a_voice_and_llama_is_not(folder) -> None:  # noqa: F811
 @pytest.mark.ac("MLX-314:AC5")
 def test_a_chatterbox_needs_its_voice(folder) -> None:  # noqa: F811
     path = folder("box", TURBO)
-    assert "copies the one of a recording" in refusal(path)
-    assert refusal(with_voice(path)) == ""
+    assert needs_recording(path)
+    assert not needs_recording(with_voice(path))
 
 
 # --- Discover ---
@@ -64,10 +65,10 @@ def test_a_chatterbox_needs_its_voice(folder) -> None:  # noqa: F811
 @pytest.mark.parametrize(("name", "config", "files", "level"), [
     ("Qwen3-TTS-12Hz-1.7B-CustomVoice-4bit", {"model_type": "qwen3_tts"}, (), SAFE),
     ("Qwen3-TTS-12Hz-1.7B-VoiceDesign-bf16", {"model_type": "qwen3_tts"}, (), SAFE),
-    ("Qwen3-TTS-12Hz-1.7B-Base-8bit", {"model_type": "qwen3_tts"}, (), NOT_SUPPORTED),
+    ("Qwen3-TTS-12Hz-1.7B-Base-8bit", {"model_type": "qwen3_tts"}, (), SAFE),
     ("orpheus-3b-0.1-ft-bf16", {"model_type": "llama"}, (), SAFE),
     ("chatterbox-fp16", {"model_type": "chatterbox"}, ("conds.safetensors",), SAFE),
-    ("chatterbox-multilingual-v3", {"model_type": "chatterbox"}, ("model.safetensors",), NOT_SUPPORTED),
+    ("chatterbox-multilingual-v3", {"model_type": "chatterbox"}, ("model.safetensors",), SAFE),
     ("Other-voice", {"model_type": "omnivoice"}, (), UNKNOWN),
 ])
 def test_discover_says_the_level_of_a_voice(name, config, files, level) -> None:
@@ -83,15 +84,15 @@ def test_discover_gives_the_size_of_the_files() -> None:
 
 
 @pytest.mark.ac("MLX-314:AC5")
-def test_a_chatterbox_is_only_downloaded_with_its_voice() -> None:
+def test_discover_says_which_chatterbox_needs_a_recording() -> None:
     remember_configs([
         {"id": "a/chatterbox-with", "config": TURBO, "siblings": [{"rfilename": "conds.safetensors"}]},
         {"id": "a/chatterbox-without", "config": TURBO, "siblings": [{"rfilename": "model.safetensors"}]},
     ])
-    refuse_unknown_architecture("a/chatterbox-with", "TEXT")
-    with pytest.raises(ValueError, match="no voice of its own"):
-        refuse_unknown_architecture("a/chatterbox-without", "TEXT")
-    assert hub_support("chatterbox-without", "TTS", {}) == NOT_SUPPORTED
+    for name in ("with", "without"):
+        refuse_unknown_architecture(f"a/chatterbox-{name}", "TEXT")
+    notes = [_note(card("chatterbox", TURBO, file) | {"download_status": "NOT_STARTED"})[0] for file in ("conds.safetensors", "a")]
+    assert [note == "Needs a recording of a voice" for note in notes] == [False, True]
 
 
 # --- Loading ---
@@ -107,10 +108,12 @@ def engine(monkeypatch):
         local_dir.mkdir()
         (local_dir / "model.safetensors").write_bytes(b"0")
 
-    hub = SimpleNamespace(snapshot_download=download)
+    hub = SimpleNamespace(snapshot_download=download, hf_hub_download=lambda **_options: pytest.fail("asked"))
 
     def load_model(_path, **options):
-        calls.append((options, hub.snapshot_download("any/part")))
+        part = hub.snapshot_download("any/part")
+        assert hub.hf_hub_download(repo_id="any/part", filename="a") == f"{part}/a"
+        calls.append((options, part))
         return "voice"
 
     monkeypatch.setenv("HF_HUB_OFFLINE", "0")
@@ -185,7 +188,7 @@ def test_the_model_loads_and_speaks_in_one_thread(folder, serve, monkeypatch) ->
             threads.append(threading.get_ident())
             return super().generate(text, **options)
 
-    def load(*_given):
+    def load(*_given, **_options):
         threads.append(threading.get_ident())
         return Watched()
 

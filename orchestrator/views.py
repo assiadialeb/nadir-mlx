@@ -53,6 +53,7 @@ from .macs.identity import LinkError
 from .model_rows import build_rows, download_progress, kind_choices, list_state, memory_summary, model_modes
 from .start_failure import with_advice
 from .tool_actions import last_actions
+from .voice_options import added_voices
 from .ui_selectors import (
     apply_installed_models_filters,
     fetch_hf_models,
@@ -324,7 +325,10 @@ def _render_models_page(request):
             'modes': {model["name"]: model_modes(model) for model in models},
             'kinds': dict(kind_choices()),
             'fields': json.loads(config_fields_for_ui_json()),
-            'ownFields': own_fields_for_ui(names),
+            'ownFields': own_fields_for_ui(names, {
+                instance.model_name: added_voices(instance.model_name, instance.server_config)
+                for instance in instances if instance.launch_mode == 'TTS'
+            }),
             'advancedKeys': json.loads(advanced_keys_for_ui_json()),
             'defaults': json.loads(build_registry_defaults_json(names)),
             'registry': json.loads(build_registry_metadata_json(names)),

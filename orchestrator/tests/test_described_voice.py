@@ -9,9 +9,8 @@ import pytest
 from django.contrib.auth import get_user_model
 
 from orchestrator import tts_server
-from orchestrator.audio_models import LONGEST_DESCRIPTION, VOICE_DESCRIPTION_ENV, refusal
-from orchestrator.downloader import start_model_download
-from orchestrator.model_support import NOT_SUPPORTED, hub_support, not_supported_reason
+from orchestrator.audio_models import LONGEST_DESCRIPTION, VOICE_DESCRIPTION_ENV, needs_recording, refusal
+from orchestrator.model_support import NOT_SUPPORTED, hub_support
 from orchestrator.playground_voice import DESCRIPTIONS, speech_request
 from orchestrator.server_config_schema import get_fields_for_mode
 from orchestrator.server_manager import _get_launch_env, _prepare_model_for_launch, _tts_cli_args
@@ -41,11 +40,11 @@ def speak(folder, serve, monkeypatch):  # noqa: F811
 
 
 @pytest.mark.ac("MLX-220:AC1")
-def test_a_described_voice_starts_and_a_copied_one_does_not(folder) -> None:  # noqa: F811
+def test_a_described_voice_starts_without_a_recording(folder) -> None:  # noqa: F811
     design, base = folder("design", DESIGN), folder("base", {**DESIGN, "tts_model_type": "base"})
     assert refusal(design) == ""
     _prepare_model_for_launch(str(design), "TTS")
-    assert "copies the one of a recording" in refusal(base)
+    assert (needs_recording(design), needs_recording(base)) == (False, True)
 
 
 @pytest.mark.ac("MLX-220:AC2")
@@ -124,17 +123,6 @@ def test_the_playground_describes_the_voice(folder, client) -> None:  # noqa: F8
         speech_request({**asked, "description": "a" * (LONGEST_DESCRIPTION + 1)}, design)
 
 
-@pytest.mark.django_db
-@pytest.mark.ac("MLX-220:AC8")
-@pytest.mark.parametrize("name", ["Qwen3-TTS-12Hz-1.7B-Base-8bit"])
-def test_a_voice_that_copies_is_refused_before_the_download(name, monkeypatch) -> None:
-    monkeypatch.setattr("orchestrator.model_support.huggingface_get", lambda *_args, **_options: pytest.fail("asked"))
-    assert hub_support(name, "TTS", {}) == NOT_SUPPORTED
-    assert "copies the one of a recording" in not_supported_reason(name, {})
-    with pytest.raises(ValueError, match="was not downloaded. This voice model has no voice of its own"):
-        start_model_download(f"mlx-community/{name}")
-
-
 @pytest.mark.ac("MLX-220:AC8")
 @pytest.mark.parametrize("name", ["Qwen3-TTS-12Hz-1.7B-VoiceDesign-4bit", "Qwen3-TTS-12Hz-1.7B-CustomVoice-4bit", "Kokoro-82M-4bit"])
 def test_the_other_voices_can_be_downloaded(name) -> None:
@@ -144,11 +132,11 @@ def test_the_other_voices_can_be_downloaded(name) -> None:
 @pytest.mark.django_db
 @pytest.mark.ac("MLX-220:AC8")
 def test_the_models_page_says_why_a_voice_cannot_start(folder, client) -> None:  # noqa: F811
-    folder("copy", {**DESIGN, "tts_model_type": "base"})
+    folder("code", {**DESIGN, "auto_map": {"AutoModel": "x.Y"}})
     folder("design", DESIGN)
-    assert {row["name"]: row["has_launch_mode"] for row in list_installed_models()} == {"copy": False, "design": True}
+    assert {row["name"]: row["has_launch_mode"] for row in list_installed_models()} == {"code": False, "design": True}
     client.force_login(get_user_model().objects.create_user("boss", is_staff=True))
-    assert "copies the one of a recording" in client.get("/servers/").content.decode()
+    assert "run the code" in client.get("/servers/").content.decode()
 
 
 @pytest.mark.django_db(transaction=True)

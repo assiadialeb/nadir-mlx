@@ -43,9 +43,10 @@ _FIRST_FAMILIES: tuple[tuple[str, AudioMode], ...] = ((KOKORO, "TTS"), (PARAKEET
 _PARAKEET_CLASSES = ("EncDecRNNTBPEModel", "EncDecHybridRNNTCTCBPEModel", "EncDecCTCModelBPE")
 # Orpheus says that it is a Llama. Its vocabulary tells them apart: the words of Llama, and 28,684 sounds.
 _ORPHEUS_WORDS = 156_940
-# Where the voice of a Chatterbox model is, and where Nadir keeps the decoder of Orpheus.
 CHATTERBOX_VOICE = "conds.safetensors"
-ORPHEUS_DECODER = "snac"
+# Parts that are not in the files of a model: the folder where Nadir keeps them, and where they come from.
+ORPHEUS_DECODER = ("snac", "mlx-community/snac_24khz")
+CHATTERBOX_LISTENER = ("s3tokenizer", "mlx-community/S3TokenizerV2")
 _ENGINE_MODES: dict[str, AudioMode] = {"tts": "TTS", "stt": "STT"}
 
 # What the options of the model say of its voice, for the voice server.
@@ -53,11 +54,10 @@ VOICE_DESCRIPTION_ENV = "NADIR_VOICE_DESCRIPTION"
 LONGEST_DESCRIPTION = 1000
 # The version of Qwen3-TTS named VoiceDesign.
 _DESCRIBED = "voice_design"
-_NEEDS_RECORDING = (
-    "This voice model has no voice of its own: it copies the one of a recording, "
-    "which Nadir does not do. Choose Kokoro, Qwen3-TTS CustomVoice or VoiceDesign, or a Chatterbox that has a voice."
+NEEDS_RECORDING = (
+    "This voice model has no voice of its own: it copies the one of a recording. "
+    "Put a WAV file in a folder of the models folder, and give this folder in voices_path, in the JSON of its options."
 )
-_DECODER_REPO = "mlx-community/snac_24khz"
 _NEEDS_CODE = (
     "This model needs to run the code that comes with it. "
     "Nadir never does that for a voice or transcription model."
@@ -168,11 +168,26 @@ def is_chatterbox(name: str, engine_type: str = "") -> bool:
     return "chatterbox" in re.split(r"[^a-z0-9]+", f"{name} {engine_type}".lower())
 
 
-def refusal_before_download(name: str, engine_type: str = "", *, has_voice: bool = False) -> str:
-    """The same as ``refusal`` for a model of Hugging Face, from its name and its list of files. Empty: it can be tried."""
+_TURBO = "chatterbox_turbo"
+
+
+def will_need_recording(name: str, engine_type: str = "", *, has_voice: bool = False) -> bool:
+    """A model of Hugging Face without a voice of its own, from its name and its list of files."""
     words = set(re.split(r"[^a-z0-9]+", name.lower()))
-    copies = not has_voice if is_chatterbox(name, engine_type) else {"qwen3", "tts", "base"} <= words
-    return _NEEDS_RECORDING if copies else ""
+    return not has_voice if is_chatterbox(name, engine_type) else {"qwen3", "tts", "base"} <= words
+
+
+def takes_recordings(model_path: Path) -> bool:
+    """It can copy the voice of a recording."""
+    model = read_audio_model(model_path)
+    if model is None or model.family not in (CHATTERBOX, QWEN3_TTS):
+        return False
+    return model.family == CHATTERBOX or _qwen3_version(model_path) not in ("custom_voice", _DESCRIBED)
+
+
+def needs_recording(model_path: Path) -> bool:
+    """It has no voice of its own."""
+    return takes_recordings(model_path) and not (model_path / CHATTERBOX_VOICE).is_file()
 
 
 def refusal(model_path: Path | str) -> str:
@@ -181,29 +196,27 @@ def refusal(model_path: Path | str) -> str:
     model = read_audio_model(path)
     if model is None or model.family in (KOKORO, WHISPER, PARAKEET):
         return ""
-    if model.family == CHATTERBOX and not (path / CHATTERBOX_VOICE).is_file():
-        return _NEEDS_RECORDING
-    if model.family == QWEN3_TTS:
-        if _qwen3_version(path) not in ("custom_voice", _DESCRIBED):
-            return _NEEDS_RECORDING
+    if model.engine_type == _TURBO and not (path / CHATTERBOX_VOICE).is_file():
+        return f"{CHATTERBOX_VOICE} is missing: Chatterbox Turbo does not start without it, even with your own voices."
     return _NEEDS_CODE if _asks_for_code(path) else ""
 
 
-def _get_decoder(model_path: Path) -> None:
-    """The part that turns the answer of Orpheus into sound. It is not in the files of the model.
+def _get_part(model_path: Path, part: tuple[str, str], use: str) -> Path:
+    """The folder of a part that is not in the files of the model. Downloads it the first time.
 
     Raises:
         SystemExit: with a reason for the user.
     """
-    folder = model_path / ORPHEUS_DECODER
+    folder, repo = model_path / part[0], part[1]
     if (folder / "model.safetensors").is_file():
-        return
+        return folder
     from huggingface_hub import snapshot_download
 
     try:
-        snapshot_download(_DECODER_REPO, local_dir=folder, allow_patterns=["*.json", "*.safetensors"])
+        snapshot_download(repo, local_dir=folder, allow_patterns=["*.json", "*.safetensors"])
     except Exception as error:
-        raise SystemExit(f"Nadir could not download {_DECODER_REPO}, which Orpheus needs to speak: {error}") from error
+        raise SystemExit(f"Nadir could not download {repo}, which {use}: {error}") from error
+    return folder
 
 
 @contextmanager
@@ -211,16 +224,20 @@ def _own_parts(folder: Path) -> Iterator[None]:
     """The engine downloads some parts by itself: it gets this folder in place."""
     import huggingface_hub
 
-    kept = huggingface_hub.snapshot_download
+    kept = huggingface_hub.snapshot_download, huggingface_hub.hf_hub_download
     huggingface_hub.snapshot_download = lambda *_given, **_options: str(folder)
+    # Turbo asks for one file, and goes on without it when it is missing.
+    huggingface_hub.hf_hub_download = lambda repo_id, filename, **_options: str(folder / filename)
     try:
         yield
     finally:
-        huggingface_hub.snapshot_download = kept
+        huggingface_hub.snapshot_download, huggingface_hub.hf_hub_download = kept
 
 
-def load_audio_model(model_path: Path, model: AudioModel) -> Any:
+def load_audio_model(model_path: Path, model: AudioModel, *, copies_voices: bool = False) -> Any:
     """Load a model with the engine. Only the first families can get missing files from the internet.
+
+    ``copies_voices``: Chatterbox also gets the part that listens to a recording.
 
     Raises:
         SystemExit: with a reason for the user, kept in the log of the model.
@@ -231,8 +248,12 @@ def load_audio_model(model_path: Path, model: AudioModel) -> Any:
 
         return load_model(str(model_path))
     options = {"model_type": model.engine_type}
+    # Without the part that listens, Chatterbox only has its own voice.
+    part = model_path / CHATTERBOX_LISTENER[0]
+    if model.family == CHATTERBOX and copies_voices:
+        part = _get_part(model_path, CHATTERBOX_LISTENER, "Chatterbox needs to copy a voice")
     if model.family == ORPHEUS:
-        _get_decoder(model_path)
+        part = _get_part(model_path, ORPHEUS_DECODER, "Orpheus needs to speak")
         options["tokenizer_name"] = str(model_path)
     if not is_first:
         # Read when the libraries load: nothing gets downloaded, and no code from the internet can run.
@@ -243,8 +264,7 @@ def load_audio_model(model_path: Path, model: AudioModel) -> Any:
         from mlx_audio.stt.utils import load_model as load_family
     try:
         if model.family in (ORPHEUS, CHATTERBOX):
-            # Chatterbox looks for a part that only copies a voice: it does without it.
-            with _own_parts(model_path / ORPHEUS_DECODER):
+            with _own_parts(part):
                 return load_family(model_path, **options)
         return load_family(model_path, **options)
     except ImportError as error:

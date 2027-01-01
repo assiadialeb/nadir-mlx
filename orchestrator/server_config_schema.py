@@ -30,7 +30,8 @@ from orchestrator.model_registry import apply_registry_server_defaults
 from orchestrator.mtp_draft_validation import validate_mtp_draft_advanced
 from orchestrator.protection import checked_names
 from orchestrator.specialized_models import checked_specialized
-from orchestrator.voice_options import fields_of_family
+from orchestrator.personal_voices import VOICES_PATH
+from orchestrator.voice_options import fields_of_family, personal_voices
 
 LaunchModeId = Literal["TEXT", "MULTIMODAL", "EMBEDDING", "RERANKER", "IMAGE", "TTS", "STT"]
 ALL_LAUNCH_MODES: tuple[str, ...] = (
@@ -404,7 +405,7 @@ ADVANCED_WHITELIST: dict[str, frozenset[str]] = {
     "EMBEDDING": frozenset(),
     "RERANKER": frozenset(),
     "IMAGE": frozenset({"quantize_override"}),
-    "TTS": frozenset({"response_format"}),
+    "TTS": frozenset({"response_format", VOICES_PATH}),
     "STT": frozenset(),
 }
 
@@ -688,20 +689,25 @@ def read_enable_thinking_from_server_config(
     return False
 
 
-def get_fields_for_mode(launch_mode: str, model_name: str | None = None) -> list[ConfigFieldSpec]:
-    return get_config_fields_for_mode(launch_mode, model_name) + get_ops_fields_for_mode(launch_mode)
+def get_fields_for_mode(
+    launch_mode: str, model_name: str | None = None, added: tuple[str, ...] = ()
+) -> list[ConfigFieldSpec]:
+    return get_config_fields_for_mode(launch_mode, model_name, added) + get_ops_fields_for_mode(launch_mode)
 
 
 def get_config_fields_for_mode(
-    launch_mode: str, model_name: str | None = None
+    launch_mode: str, model_name: str | None = None, added: tuple[str, ...] = ()
 ) -> list[ConfigFieldSpec]:
-    """Return user-facing config fields (excluding ops), those of the model when it is given."""
+    """Return user-facing config fields (excluding ops), those of the model when it is given.
+
+    ``added``: the voices that the user added to the model.
+    """
     fields = [
         field
         for field in ALL_FIELD_SPECS
         if launch_mode in field.modes and not field.advanced_only
     ]
-    return fields_of_family(fields, launch_mode, model_name)
+    return fields_of_family(fields, launch_mode, model_name, added)
 
 
 def get_ops_fields_for_mode(launch_mode: str) -> list[ConfigFieldSpec]:
@@ -729,10 +735,11 @@ def _merge_ops_config(
 def build_default_server_config(
     launch_mode: str,
     model_name: str | None = None,
+    added: tuple[str, ...] = (),
 ) -> dict[str, Any]:
     config: dict[str, Any] = {"advanced": {}, "ops": {}}
     config["host"] = _default_bind_host()
-    for field in get_config_fields_for_mode(launch_mode, model_name):
+    for field in get_config_fields_for_mode(launch_mode, model_name, added):
         if field.name == "host":
             continue
         if field.default is not None:
@@ -825,11 +832,11 @@ def _validate_advanced(launch_mode: str, advanced: Any) -> dict[str, Any]:
 
 
 def _given_field_values(
-    launch_mode: str, raw: dict[str, Any], model_name: str
+    launch_mode: str, raw: dict[str, Any], model_name: str, added: tuple[str, ...]
 ) -> dict[str, Any]:
     """The checked values of the fields that are not empty."""
     given: dict[str, Any] = {}
-    for field in get_config_fields_for_mode(launch_mode, model_name):
+    for field in get_config_fields_for_mode(launch_mode, model_name, added):
         value = raw.get(field.name)
         empty = value is None or (isinstance(value, str) and not value.strip())
         if not empty and field.name not in ("gateway_aliases", "enable_thinking"):
@@ -847,10 +854,11 @@ def validate_and_normalize_server_config(
     advanced_raw = raw.pop("advanced", None)
     enable_thinking = raw.pop("enable_thinking", None)
     existing_ops = raw.pop("ops", None)
-    normalized = build_default_server_config(launch_mode, model_name)
+    added = tuple(personal_voices(model_name, {"advanced": advanced_raw})) if launch_mode == "TTS" else ()
+    normalized = build_default_server_config(launch_mode, model_name, added)
     # Kept in the advanced part only: here, its default would win at the next check.
     normalized.pop("enable_thinking", None)
-    given = _given_field_values(launch_mode, raw, model_name)
+    given = _given_field_values(launch_mode, raw, model_name, added)
     # The advanced part keeps these settings: a form and the JSON give the same result.
     sampling = {name: given.pop(name) for name in SAMPLING_FIELDS & given.keys()}
     normalized.update(given)
@@ -969,12 +977,17 @@ def config_fields_for_ui_json() -> str:
     )
 
 
-def own_fields_for_ui(model_names: list[str]) -> dict[str, dict[str, list[dict[str, Any]]]]:
-    """Fields of the audio models whose options are not those of their kind, by kind and by name."""
+def own_fields_for_ui(
+    model_names: list[str], added: Mapping[str, tuple[str, ...]] | None = None
+) -> dict[str, dict[str, list[dict[str, Any]]]]:
+    """Fields of the audio models whose options are not those of their kind, by kind and by name.
+
+    ``added``: the voices that the user added to each model.
+    """
     own: dict[str, dict[str, list[dict[str, Any]]]] = {}
     for mode in ("TTS", "STT"):
         usual = get_fields_for_mode(mode)
-        fields = {name: get_fields_for_mode(mode, name) for name in model_names}
+        fields = {name: get_fields_for_mode(mode, name, (added or {}).get(name, ())) for name in model_names}
         own[mode] = {
             name: [_field_for_ui(field) for field in rows] for name, rows in fields.items() if rows != usual
         }

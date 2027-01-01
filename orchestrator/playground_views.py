@@ -47,6 +47,7 @@ def playground_view(request: HttpRequest) -> HttpResponse:
         "qualities": QUALITIES,
         "voices": VOICES,
         "own_voices": {model["folder"]: model["voices"] for model in models if model["voices"] is not None},
+        "added_voices": {model["folder"]: model["added_voices"] for model in models if model["added_voices"]},
         "described": [model["folder"] for model in models if model["is_described"]],
         "descriptions": DESCRIPTIONS,
         "longest_description": LONGEST_DESCRIPTION,

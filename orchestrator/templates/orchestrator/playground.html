@@ -12,7 +12,7 @@
             {% regroup models by kind as kinds %}
             {% if is_chosen_gone %}<option value="" selected disabled hidden>Choose a model</option>{% endif %}
             {% for kind in kinds %}<optgroup label="{{ kind.grouper }}">
-                {% for model in kind.list %}<option value="{{ model.key }}" data-mode="{{ model.mode }}" data-name="{{ model.name }}"{% if model.limit %} data-limit{% endif %}{% if model.can_use_tools %} data-tools{% endif %}{% if model.folder in own_voices %} data-voices="{{ model.folder }}"{% endif %}{% if model.folder in described %} data-described{% endif %}{% if model.is_asleep %} data-asleep{% elif model.is_waking %} data-waking{% endif %}{% if model.key == chosen %} selected{% endif %}>{{ model.name }}{% if model.is_asleep %} (asleep){% elif model.is_waking %} (starting…){% endif %}</option>
+                {% for model in kind.list %}<option value="{{ model.key }}" data-mode="{{ model.mode }}" data-name="{{ model.name }}"{% if model.limit %} data-limit{% endif %}{% if model.can_use_tools %} data-tools{% endif %}{% if model.folder in own_voices %} data-voices="{{ model.folder }}"{% endif %}{% if model.folder in added_voices %} data-added="{{ model.folder }}"{% endif %}{% if model.folder in described %} data-described{% endif %}{% if model.is_asleep %} data-asleep{% elif model.is_waking %} data-waking{% endif %}{% if model.key == chosen %} selected{% endif %}>{{ model.name }}{% if model.is_asleep %} (asleep){% elif model.is_waking %} (starting…){% endif %}</option>
                 {% endfor %}</optgroup>
             {% empty %}<option value="">No model</option>
             {% endfor %}
@@ -69,7 +69,7 @@
             </div>
             <div class="setting" id="chat-voice-row">
                 <label for="chat-voice" class="setting-name">Voice<span class="setting-help">Choose one that speaks the language of your text.</span></label>
-                <select id="chat-voice" class="field"><option value="">Auto (the options of the model)</option>{% for language, names in voices %}<optgroup label="{{ language }}">{% for value, label in names %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</optgroup>{% endfor %}{% for folder, names in own_voices.items %}{% if names %}<optgroup label="Every language" data-voices="{{ folder }}">{% for value, label in names %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</optgroup>{% endif %}{% endfor %}</select>
+                <select id="chat-voice" class="field"><option value="">Auto (the options of the model)</option>{% for language, names in voices %}<optgroup label="{{ language }}">{% for value, label in names %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</optgroup>{% endfor %}{% for folder, names in added_voices.items %}<optgroup label="Your voices" data-added="{{ folder }}">{% for name in names %}<option value="{{ name }}">{{ name }}</option>{% endfor %}</optgroup>{% endfor %}{% for folder, names in own_voices.items %}{% if names %}<optgroup label="Every language" data-voices="{{ folder }}">{% for value, label in names %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</optgroup>{% endif %}{% endfor %}</select>
             </div>
             <div class="setting" id="chat-speed-row">
                 <label for="chat-speed" class="setting-name">Speed<span class="setting-help">From 0.25 to 4: 1 is the normal speed. Empty: the options of the model.</span></label>

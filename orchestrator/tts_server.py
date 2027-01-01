@@ -26,14 +26,17 @@ from orchestrator.audio_models import (
     CHATTERBOX,
     KOKORO,
     LONGEST_DESCRIPTION,
+    NEEDS_RECORDING,
     ORPHEUS,
     OTHER,
     QWEN3_TTS,
     VOICE_DESCRIPTION_ENV,
     is_voice_described,
     load_audio_model,
+    needs_recording,
     read_audio_model,
     refusal,
+    takes_recordings,
 )
 from orchestrator.fastapi_openapi import OPENAPI_INFERENCE_ERRORS, InferenceApiError, to_http_exception
 from orchestrator.inference_auth import require_inference_api_key
@@ -44,6 +47,7 @@ from orchestrator.kokoro_tts_utils import (
     resolve_lang_code,
 )
 from orchestrator.kokoro_voices import KOKORO_VOICES
+from orchestrator.personal_voices import OWN_VOICE, read_voices, words_of
 from orchestrator.security_utils import public_error_message
 from orchestrator.speech_text import phrases_of, trim_silence
 from orchestrator.tts_audio_codec import (
@@ -66,6 +70,7 @@ _mlx_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="mlx-voice")
 # Qwen3-TTS stops after 160 seconds of sound: a long text is read part by part.
 _LONGEST_PART = 500
 _KOKORO_RATE = 24_000
+_CHATTERBOX_RATE = 24_000
 # Chatterbox stops after 40 seconds of sound, or 32 for Turbo.
 _LONGEST_CHATTERBOX_PART = 300
 # A described voice changes from one part to the next, and not inside a part: about 100 seconds of sound.
@@ -116,6 +121,11 @@ def _family() -> str:
     return str(_state.get("family") or KOKORO)
 
 
+def _personal_voices() -> dict[str, Path]:
+    """The voices that the administrator added, by name."""
+    return _state.get("personal") or {}
+
+
 def _own_voices() -> dict[str, object]:
     """The voices of a model that does not have those of Kokoro."""
     voices = _state.get("voices") or ()
@@ -150,7 +160,7 @@ def list_voices() -> dict[str, object]:
             "installed": voice_id in installed,
         }
         for voice_id, label in KOKORO_VOICES
-    ]
+    ] + [{"id": name, "name": name, "installed": True} for name in _personal_voices()]
     return {
         "object": "list",
         "model": str(_state.get("model_id", "")),
@@ -207,8 +217,23 @@ def _longest_sound(text: str) -> int:
     return min(100 + 2 * len(text.encode()), 2048)
 
 
+def _take_voice(model: Any, voice: str) -> None:
+    """Chatterbox listens to a recording once, then keeps its voice."""
+    kept = _state.setdefault("heard", {OWN_VOICE: getattr(model, "_conds", None)})
+    if voice not in kept:
+        try:
+            kept[voice] = model.prepare_conditionals(str(_personal_voices()[voice]), _CHATTERBOX_RATE) or model._conds
+        except Exception as exc:
+            logger.exception("A recording cannot be used")
+            raise InferenceApiError(500, f"The recording of the voice '{voice}' cannot be used.") from exc
+    model._conds = kept[voice]
+
+
 def _synthesize_other(model: Any, text: str, options: dict[str, Any]) -> tuple[np.ndarray, int]:
     """Speech of a family other than Kokoro."""
+    if _family() == CHATTERBOX and "voice" in options:
+        _take_voice(model, options["voice"])
+        options = {name: value for name, value in options.items() if name != "voice"}
     asked = [(text, options)]
     if _family() == QWEN3_TTS:
         longest = _LONGEST_DESCRIBED_PART if "instruct" in options else _LONGEST_PART
@@ -236,7 +261,13 @@ def _own_voice(body: SpeechRequest, default: str) -> dict[str, str]:
         ValueError: with a message for the app.
     """
     if not _state.get("is_described"):
-        return {"voice": qwen3.choose_voice(body.voice, default, _state["voices"])}
+        voice = qwen3.choose_voice(body.voice, default, _state["voices"])
+        recording = _personal_voices().get(voice)
+        if recording is None:
+            return {"voice": voice}
+        words = words_of(recording)
+        # With the words of the recording, the voice is closer.
+        return {"ref_audio": str(recording)} | ({"ref_text": words} if words else {})
     description = (body.instructions or "").strip() or str(_defaults().get("description") or "").strip()
     if not description:
         raise ValueError(
@@ -248,15 +279,28 @@ def _own_voice(body: SpeechRequest, default: str) -> dict[str, str]:
     return {"instruct": description}
 
 
+def _chatterbox_options(body: SpeechRequest, voice: str, language: str) -> dict[str, str]:
+    """Without added voices, the one that the app asks is ignored: the model has only one.
+
+    Raises:
+        ValueError: with a message for the app.
+    """
+    voices = _state.get("voices")
+    options = {"voice": qwen3.choose_voice(body.voice, voice, voices)} if voices else {}
+    if more_voices.languages_of(_state["model_path"]):
+        options["lang_code"] = more_voices.choose_language(body.lang_code or body.language, language)
+    return options
+
+
 def _speech_options(body: SpeechRequest) -> dict[str, str]:
     """What a family other than Kokoro gets with the text. Nothing when it was never tried."""
     model_path = _state["model_path"]
     voice, language = (str(_defaults().get(name) or "") for name in ("voice_id", "lang_code"))
-    if _family() == CHATTERBOX and more_voices.languages_of(model_path):
-        return {"lang_code": more_voices.choose_language(body.lang_code or body.language, language)}
-    if _family() not in (ORPHEUS, QWEN3_TTS):
+    if _family() not in (CHATTERBOX, ORPHEUS, QWEN3_TTS):
         return {}
     try:
+        if _family() == CHATTERBOX:
+            return _chatterbox_options(body, voice, language)
         if _family() == ORPHEUS:
             voices = more_voices.ORPHEUS_VOICES
             return {"voice": qwen3.choose_voice(body.voice, voice, voices, more_voices.ORPHEUS_MAN)}
@@ -287,7 +331,7 @@ def _synthesize_speech(
             raise InferenceApiError(
                 400,
                 (
-                    f"Kokoro voice '{voice}' is not available for lang '{lang_code}'. "
+                    f"Kokoro voice '{Path(voice).stem}' is not available for lang '{lang_code}'. "
                     "Pick a voice from GET /v1/audio/voices (e.g. ff_siwis for French)."
                 ),
             ) from exc
@@ -370,10 +414,12 @@ def _create_speech(body: SpeechRequest) -> Response:
 
 def _speak_with_kokoro(model: object, text: str, body: SpeechRequest) -> Iterator[np.ndarray]:
     """The sound of each phrase, when it is asked. The first one always has words."""
-    if body.voice:
+    defaults = _defaults()
+    personal = {name.lower(): path for name, path in _personal_voices().items()}
+    recorded = personal.get((body.voice or str(defaults.get("voice_id") or "")).strip().lower())
+    if body.voice and not recorded:
         _validate_speech_voice(body.voice.strip())
 
-    defaults = _defaults()
     lang_code = resolve_lang_code(
         body.lang_code,
         body.language,
@@ -384,7 +430,9 @@ def _speak_with_kokoro(model: object, text: str, body: SpeechRequest) -> Iterato
         lang_code,
         str(defaults.get("voice_id") or "") or None,
     )
-    if remap_note:
+    if recorded:
+        voice = str(recorded)
+    elif remap_note:
         logger.info(remap_note)
 
     speed = float(body.speed if body.speed is not None else defaults.get("speaking_rate", 1.0))
@@ -403,16 +451,32 @@ def _speak_with_kokoro(model: object, text: str, body: SpeechRequest) -> Iterato
         yield np.concatenate([silence, trimmed])
 
 
-def _use_qwen3_voices(model_path: Path) -> None:
+def _use_own_voices(model_path: Path) -> None:
     """The voices of the model, and its own defaults in place of those of Kokoro."""
-    voices = qwen3.voices_of(model_path)
+    voices = more_voices.voices_of(_family(), model_path, _personal_voices())
     _state["voices"] = voices
     defaults = _defaults()
-    if defaults.get("voice_id") not in dict(voices):
-        defaults["voice_id"] = qwen3.choose_voice(None, None, voices)
-    defaults["lang_code"] = qwen3.choose_language(
-        str(defaults.get("lang_code") or ""), None, qwen3.languages_of(model_path)
-    )
+    if voices and defaults.get("voice_id") not in dict(voices):
+        first = None if _family() == QWEN3_TTS else voices[0][0]
+        defaults["voice_id"] = qwen3.choose_voice(None, first, voices)
+    if _family() == QWEN3_TTS:
+        defaults["lang_code"] = qwen3.choose_language(
+            str(defaults.get("lang_code") or ""), None, qwen3.languages_of(model_path)
+        )
+
+
+def _read_personal_voices(folder: str | None, model_path: Path) -> dict[str, Path]:
+    """The voices of the folder given in the options. Each file that is not one is in the log, with the reason.
+
+    Raises:
+        SystemExit: when the model cannot speak without one.
+    """
+    voices, problems = read_voices(folder, model_path) if folder else ({}, [])
+    for problem in problems:
+        print(f"Voice left out: {problem}")
+    if not voices and needs_recording(model_path):
+        raise SystemExit(NEEDS_RECORDING)
+    return voices
 
 
 def _verify_kokoro_dependencies() -> None:
@@ -435,6 +499,7 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--port", type=int, default=11400)
     parser.add_argument("--model-id", default=None)
     parser.add_argument("--default-voice", default="ff_siwis")
+    parser.add_argument("--voices-path", default=None, help="Folder of the voices added by the administrator")
     parser.add_argument("--default-speed", type=float, default=1.0)
     parser.add_argument("--default-lang-code", default="f")
     parser.add_argument(
@@ -466,8 +531,13 @@ def main() -> None:
     except TtsFormatError as exc:
         raise SystemExit(str(exc)) from exc
 
+    personal = _read_personal_voices(args.voices_path, model_path)
     print(f"Loading {audio_model.engine_type} TTS model from {model_path} ...")
-    _state["model"] = _mlx_worker.submit(load_audio_model, model_path, audio_model).result()
+    copies_voices = bool(personal) and takes_recordings(model_path)
+    _state["model"] = _mlx_worker.submit(
+        load_audio_model, model_path, audio_model, copies_voices=copies_voices
+    ).result()
+    _state["personal"] = personal
     _state["family"] = audio_model.family
     _state["model_path"] = model_path
     _state["model_id"] = args.model_id or model_path.name
@@ -480,11 +550,8 @@ def main() -> None:
         "description": os.environ.get(VOICE_DESCRIPTION_ENV, ""),
     }
     _state["is_described"] = is_voice_described(model_path)
-    if audio_model.family == QWEN3_TTS:
-        _use_qwen3_voices(model_path)
-    if audio_model.family == ORPHEUS:
-        _state["voices"] = more_voices.ORPHEUS_VOICES
-        _defaults()["voice_id"] = qwen3.choose_voice(None, args.default_voice, more_voices.ORPHEUS_VOICES)
+    if audio_model.family != KOKORO:
+        _use_own_voices(model_path)
 
     print(f"MLX TTS server ready on http://{args.host}:{args.port}")
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")

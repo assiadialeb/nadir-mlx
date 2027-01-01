@@ -35,7 +35,7 @@ from orchestrator.playground_tools import (
 from orchestrator.skills import context_tokens, skills_text
 from orchestrator.specialized_models import SpecializedModel, find_specialized, specialized_models
 from orchestrator.ui_selectors import shown_mode
-from orchestrator.voice_options import has_described_voice, voices_of
+from orchestrator.voice_options import has_described_voice, voices_beside_kokoro, voices_of
 
 # Kinds of models, in the order of the menu.
 MODES = ("TEXT", "MULTIMODAL", "IMAGE", "TTS", "STT")
@@ -116,6 +116,7 @@ def _choices(instance: InferenceInstance) -> list[dict[str, Any]]:
         "limit": context_tokens(instance),
         "can_use_tools": instance.launch_mode in ("TEXT", "MULTIMODAL") and uses_tools(instance),
         "voices": voices_of(instance) if instance.launch_mode == "TTS" else None,
+        "added_voices": voices_beside_kokoro(instance),
         "is_described": instance.launch_mode == "TTS" and has_described_voice(instance),
     }
     return [model, *(
