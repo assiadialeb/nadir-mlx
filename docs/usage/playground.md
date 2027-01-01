@@ -20,7 +20,7 @@ The menu lists the Text, Vision, Images, Voice and Transcription models that are
 Choose a [Translation model](translation-models.md), the two languages under the text, then **Translate**. **Auto** uses the languages of the options of the model.
 
 - Each text is translated alone: the model does not see the ones before.
-- **Add Image or PDF** translates the text of an image. With several images or pages, each one is translated under **Page 1**, **Page 2**. Send a text or images, not both.
+- With a model that reads images, **Add Image or PDF** translates the text of an image. With several images or pages, each one is translated under **Page 1**, **Page 2**. Send a text or images, not both.
 - The page keeps your two languages for the next visit.
 
 ## Create images

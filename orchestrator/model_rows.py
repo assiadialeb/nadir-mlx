@@ -65,6 +65,8 @@ def model_kind(mode: str, *, reads_images: bool = True, translates: bool = False
     """Plain name, icon and colour of a kind of model."""
     shown = shown_mode(mode, reads_images=reads_images, translates=translates)
     kind, use = KINDS.get(shown, KINDS["TEXT"])
+    if shown == TRANSLATION and not reads_images:
+        use = "Translate texts"
     return {
         "mode": mode,
         "icon": shown,

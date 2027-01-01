@@ -53,7 +53,7 @@ Many apps cannot send a language. Add a [specialized model](specialized-models.m
 ## What is different from a chat
 
 - **Each text is alone.** Nadir only sends the last message: the former ones and the instructions of the app are left out. The model would refuse them.
-- **A text or an image, not both.** With an image, the model translates the text that it sees in it.
+- **A text or an image, not both.** With an image, the model translates the text that it sees in it. Many versions made for MLX, such as those of `mlx-community`, come without the part that reads images: Nadir sees it, and only offers texts.
 - **Short texts are better.** Google made TranslateGemma for about 2,000 tokens, or 1,500 words. Cut a long document into parts, by paragraphs.
 - **The same text gives the same translation**, unless the app asks for another `temperature`.
 - No tools, no JSON format, no reasoning, no skills and no summaries: Nadir leaves these options out.
