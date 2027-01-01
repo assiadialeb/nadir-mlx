@@ -107,3 +107,10 @@ def test_the_end_of_a_link_asks_first(admin_client) -> None:
     page = admin_client.get(reverse("settings_macs")).content.decode()
     assert f"End the link with {link.name}?" in page
     assert 'id="confirm-sheet"' in page
+
+
+def test_the_mac_app_still_recognizes_the_sign_in_page(client) -> None:
+    # Words read by desktop/Sources/NadirCore/Dashboard.swift before it starts Nadir, and while it runs.
+    html = client.get(reverse("login")).content.decode()
+    assert "Nadir MLX" in html
+    assert "<title>Sign in — Nadir-MLX</title>" in html
