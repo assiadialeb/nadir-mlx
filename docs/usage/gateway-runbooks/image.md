@@ -112,11 +112,11 @@ A LoRA is a small file that adds a style or a subject to an image model.
     ```
 
 - `path` starts from the models folder. `scale` is the strength, from -4 to 4, and 1 when you do not write it. You can write several files.
-- **Look at an image before you use it.** When the strength is too high, the image is only noise, and nothing says so. Try 0.5, then 0.1. In our test, one LoRA destroyed the image at 1, 0.5 and 0.2, and was right at 0.06.
+- **Look at an image before you use it.** When the strength is too high, the image is only noise, and nothing says so. Try 0.5, then 0.1. When nothing changes, try 2. In our tests with FLUX.2 klein 4B, a pixel art LoRA destroyed the image at 0.2 and was right at 0.06, and a yarn LoRA was hardly seen at 1 and clear at 2.
 - The file must be made for your model: one of FLUX.2 klein 4B does not work with FLUX.1. Otherwise the model does not start, and **Models** gives the reason.
 - Flux, FLUX.2 klein, Z-Image and Qwen-Image take LoRAs. FIBO does not.
 - The LoRAs are there for every image of the model. A [specialized model](../specialized-models.md) cannot have its own.
-- Many pages ask for some words in the prompt: read the page of the LoRA, and its licence.
+- Many LoRAs do nothing without a word in the prompt, such as `Y4RN_ART`: read the page of the LoRA, and its licence.
 
 ## 5. Wrong route (negative test)
 
