@@ -12,7 +12,7 @@
             {% regroup models by kind as kinds %}
             {% if is_chosen_gone %}<option value="" selected disabled hidden>Choose a model</option>{% endif %}
             {% for kind in kinds %}<optgroup label="{{ kind.grouper }}">
-                {% for model in kind.list %}<option value="{{ model.key }}" data-mode="{{ model.mode }}" data-name="{{ model.name }}"{% if model.limit %} data-limit{% endif %}{% if model.can_use_tools %} data-tools{% endif %}{% if model.folder in own_voices %} data-voices="{{ model.folder }}"{% endif %}{% if model.folder in added_voices %} data-added="{{ model.folder }}"{% endif %}{% if model.folder in described %} data-described{% endif %}{% if model.is_asleep %} data-asleep{% elif model.is_waking %} data-waking{% endif %}{% if model.key == chosen %} selected{% endif %}>{{ model.name }}{% if model.is_asleep %} (asleep){% elif model.is_waking %} (starting…){% endif %}</option>
+                {% for model in kind.list %}<option value="{{ model.key }}" data-mode="{{ model.mode }}" data-name="{{ model.name }}"{% if model.limit %} data-limit{% endif %}{% if model.can_use_tools %} data-tools{% endif %}{% if model.sees_images %} data-images{% endif %}{% if model.folder in own_voices %} data-voices="{{ model.folder }}"{% endif %}{% if model.folder in added_voices %} data-added="{{ model.folder }}"{% endif %}{% if model.folder in described %} data-described{% endif %}{% if model.is_asleep %} data-asleep{% elif model.is_waking %} data-waking{% endif %}{% if model.key == chosen %} selected{% endif %}>{{ model.name }}{% if model.is_asleep %} (asleep){% elif model.is_waking %} (starting…){% endif %}</option>
                 {% endfor %}</optgroup>
             {% empty %}<option value="">No model</option>
             {% endfor %}
@@ -104,7 +104,7 @@
             </div>
             {% endif %}
         </div>
-        <p class="chat-column text-center text-xs text-slate-500" id="chat-hint"{% if not models %} hidden{% endif %}><span data-for="chat">Write a message to try the model.</span><span data-for="translation" hidden>Write a text, or add an image, to translate it. Each one is translated alone.</span><span data-for="image" hidden>Describe the image you want.</span><span data-for="speech" hidden>Write a text to hear it.</span><span data-for="transcription" hidden>Choose a sound file to read what is said in it.</span> The conversation stays on this page: it is gone when you leave it. Your options are kept.<br>Embedding and Ranking models cannot be tried here yet.</p>
+        <p class="chat-column text-center text-xs text-slate-500" id="chat-hint"{% if not models %} hidden{% endif %}><span data-for="chat">Write a message to try the model.</span><span data-for="translation" hidden>Write a text to translate it. Each one is translated alone.</span><span data-for="image" hidden>Describe the image you want.</span><span data-for="speech" hidden>Write a text to hear it.</span><span data-for="transcription" hidden>Choose a sound file to read what is said in it.</span> The conversation stays on this page: it is gone when you leave it. Your options are kept.<br>Embedding and Ranking models cannot be tried here yet.</p>
         <div class="chat-column space-y-5" id="chat-messages" role="log" aria-label="Conversation"></div>
     </div>
 

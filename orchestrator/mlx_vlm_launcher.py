@@ -13,6 +13,7 @@ from orchestrator import (
     engine_checks,
     engine_copies,
     engine_fused,
+    engine_gemma3,
     engine_guesses,
     engine_inner_drafter,
     engine_known_question,
@@ -200,6 +201,7 @@ def main() -> None:
     _install_model_alias_patch(model_path, api_model_id)
     _install_json_format()
     _set_reasoning_marks(get_model_type(model_path))
+    engine_gemma3.install_in_mlx_vlm(model_path)
     engine_mistral5.install_in_mlx_vlm(model_path)
     engine_talks.install_in_mlx_vlm()
     engine_translation.install_in_mlx_vlm(model_path)

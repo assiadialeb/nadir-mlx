@@ -353,7 +353,8 @@ def _reads_images(path: Path, config: dict[str, Any]) -> bool:
     """A model without its image part can still name the tokens of the images."""
     if not _is_multimodal_model(path, config):
         return False
-    is_known = config.get("model_type") in VLM_MODEL_TYPES or not config
+    # Gemma 3 is also published without its image part, under the same name.
+    is_known = config.get("model_type") in VLM_MODEL_TYPES - {"gemma3"} or not config
     return is_known or not ("text_config" in config and writes_text_only(config))
 
 
@@ -433,8 +434,8 @@ def supports_multimodal_mode(model_path: os.PathLike[str] | str) -> bool:
     config = _read_model_config(path)
     if _reads_images(path, config):
         return _mlx_vlm_supports_config(config)
-    # A text model: mlx_lm is the first choice.
-    if not writes_text_only(config) or _mlx_lm_supports_config(config):
+    # A text model: mlx_lm is the first choice, but it cannot give two languages to a model made to translate.
+    if not writes_text_only(config) or (_mlx_lm_supports_config(config) and not translates_only(path)):
         return False
     # One that still names the tokens of the images was made for mlx_vlm.
     knows = _mlx_vlm_supports_config if _is_multimodal_model(path, config) else _mlx_vlm_has_model

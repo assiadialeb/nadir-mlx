@@ -109,16 +109,15 @@ def _place_in_menu(instance: InferenceInstance) -> tuple[int, bool]:
 
 def _choices(instance: InferenceInstance) -> list[dict[str, Any]]:
     """The model, then each of its specialized names."""
-    languages = instance_languages(instance)
+    languages, sees_images = instance_languages(instance), instance_reads_images(instance)
     model = {
         "id": instance.pk,
         "key": str(instance.pk),
         "name": instance.model_name,
         # Two Macs can have different files under one name.
         "folder": f"mac-{instance.pk}" if instance.mac_id else instance.model_name,
-        "mode": shown_mode(
-            instance.launch_mode, reads_images=instance_reads_images(instance), translates=bool(languages),
-        ),
+        "mode": shown_mode(instance.launch_mode, reads_images=sees_images, translates=bool(languages)),
+        "sees_images": sees_images,
         "languages": menu_of(languages),
         "is_asleep": is_asleep(instance),
         "is_waking": is_waking(instance),

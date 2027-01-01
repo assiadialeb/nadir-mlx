@@ -60,7 +60,7 @@
 
     function refresh() {
         const isWriting = stopping !== null;
-        const sees = ['MULTIMODAL', 'TRANSLATION'].includes(mode());
+        const sees = 'images' in (model.selectedOptions[0]?.dataset ?? {});
         for (const part of page.querySelectorAll('[data-for]')) part.hidden = !part.dataset.for.split(' ').includes(kind());
         // A translation has no other option than its languages.
         if (!byId('chat-options').hidden && byId('chat-options-button').hidden) byId('chat-options-button').click();
