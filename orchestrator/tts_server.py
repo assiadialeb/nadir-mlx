@@ -8,7 +8,9 @@ import os
 import re
 import textwrap
 import time
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from itertools import chain
 from pathlib import Path
 from typing import Any, Optional
 
@@ -43,12 +45,16 @@ from orchestrator.kokoro_tts_utils import (
 )
 from orchestrator.kokoro_voices import KOKORO_VOICES
 from orchestrator.security_utils import public_error_message
+from orchestrator.speech_text import phrases_of, trim_silence
 from orchestrator.tts_audio_codec import (
+    STREAMED_FORMATS,
     TtsFormatError,
     encode_speech_audio,
     iter_encoded_audio_chunks,
     normalize_tts_response_format,
     resolve_tts_response_format,
+    stream_speech_audio,
+    tts_media_type,
 )
 
 logger = logging.getLogger(__name__)
@@ -59,6 +65,7 @@ _state: dict[str, object] = {}
 _mlx_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="mlx-voice")
 # Qwen3-TTS stops after 160 seconds of sound: a long text is read part by part.
 _LONGEST_PART = 500
+_KOKORO_RATE = 24_000
 # Chatterbox stops after 40 seconds of sound, or 32 for Turbo.
 _LONGEST_CHATTERBOX_PART = 300
 # A described voice changes from one part to the next, and not inside a part: about 100 seconds of sound.
@@ -270,19 +277,10 @@ def _synthesize_speech(
     voice: str,
     speed: float,
     lang_code: str,
-) -> tuple[np.ndarray, int]:
-    audio_chunks: list[np.ndarray] = []
-    sample_rate: int | None = None
+) -> np.ndarray:
     try:
-        for result in model.generate(
-            text,
-            voice=voice,
-            speed=speed,
-            lang_code=lang_code,
-        ):
-            audio_chunks.append(np.asarray(result.audio))
-            if sample_rate is None:
-                sample_rate = int(result.sample_rate)
+        results = list(model.generate(text, voice=voice, speed=speed, lang_code=lang_code))
+        sound = [_samples(result.audio) for result in results]
     except Exception as exc:
         message = str(exc)
         if "Failed to open file" in message and ".safetensors" in message:
@@ -298,28 +296,32 @@ def _synthesize_speech(
             public_error_message(exc, fallback="Speech synthesis failed."),
         ) from exc
 
-    if not audio_chunks or sample_rate is None:
+    if not sound:
         raise InferenceApiError(400, "No audio generated.")
-    return np.concatenate(audio_chunks), sample_rate
+    return np.concatenate(sound)
 
 
 def _speech_audio_response(
-    audio: np.ndarray,
+    sounds: Iterator[np.ndarray],
     sample_rate: int,
     response_format: str,
     *,
     stream: bool = False,
 ) -> Response | StreamingResponse:
+    headers = {"Content-Disposition": f"attachment; filename=speech.{response_format}"}
+    # The first sound is made before the answer starts: an error can still have its own status.
+    sounds = chain([next(sounds)], sounds)
     try:
-        encoded, media_type = encode_speech_audio(audio, sample_rate, response_format)
-    except TtsFormatError as exc:
-        raise InferenceApiError(400, str(exc)) from exc
-    except RuntimeError as exc:
-        raise InferenceApiError(400, str(exc)) from exc
-    except ValueError as exc:
+        if stream and response_format in STREAMED_FORMATS:
+            return StreamingResponse(
+                stream_speech_audio(sounds, sample_rate, response_format),
+                media_type=tts_media_type(response_format),
+                headers=headers,
+            )
+        encoded, media_type = encode_speech_audio(np.concatenate(list(sounds)), sample_rate, response_format)
+    except (RuntimeError, ValueError) as exc:
         raise InferenceApiError(400, str(exc)) from exc
 
-    headers = {"Content-Disposition": f"attachment; filename=speech.{response_format}"}
     if stream:
         return StreamingResponse(
             iter_encoded_audio_chunks(encoded),
@@ -358,14 +360,16 @@ def _create_speech(body: SpeechRequest) -> Response:
         raise InferenceApiError(400, str(exc)) from exc
 
     if _family() == KOKORO:
-        work = _mlx_worker.submit(_speak_with_kokoro, model, text, body)
+        sounds, sample_rate = _speak_with_kokoro(model, text, body), _KOKORO_RATE
     else:
         work = _mlx_worker.submit(_synthesize_other, model, text, _speech_options(body))
-    audio, sample_rate = work.result()
-    return _speech_audio_response(audio, sample_rate, response_format, stream=body.stream)
+        audio, sample_rate = work.result()
+        sounds = iter([audio])
+    return _speech_audio_response(sounds, sample_rate, response_format, stream=body.stream)
 
 
-def _speak_with_kokoro(model: object, text: str, body: SpeechRequest) -> tuple[np.ndarray, int]:
+def _speak_with_kokoro(model: object, text: str, body: SpeechRequest) -> Iterator[np.ndarray]:
+    """The sound of each phrase, when it is asked. The first one always has words."""
     if body.voice:
         _validate_speech_voice(body.voice.strip())
 
@@ -383,14 +387,20 @@ def _speak_with_kokoro(model: object, text: str, body: SpeechRequest) -> tuple[n
     if remap_note:
         logger.info(remap_note)
 
-    speed = body.speed if body.speed is not None else defaults.get("speaking_rate", 1.0)
-    return _synthesize_speech(
-        model,
-        text=text,
-        voice=voice,
-        speed=float(speed),
-        lang_code=lang_code,
-    )
+    speed = float(body.speed if body.speed is not None else defaults.get("speaking_rate", 1.0))
+    phrases = phrases_of(text, speed)
+    if not phrases:
+        raise InferenceApiError(400, "input has no words to read.")
+    for rank, (pause, phrase) in enumerate(phrases):
+        silence = np.zeros(int(pause * _KOKORO_RATE), dtype=np.float32)
+        if not phrase:
+            yield silence
+            continue
+        sound = _mlx_worker.submit(
+            _synthesize_speech, model, text=phrase, voice=voice, speed=speed, lang_code=lang_code
+        ).result()
+        trimmed = trim_silence(sound, _KOKORO_RATE, start=bool(rank or pause), end=rank < len(phrases) - 1)
+        yield np.concatenate([silence, trimmed])
 
 
 def _use_qwen3_voices(model_path: Path) -> None:

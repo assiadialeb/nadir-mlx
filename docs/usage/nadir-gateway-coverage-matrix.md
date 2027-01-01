@@ -171,7 +171,7 @@ The engine gives its token counts at the end of an answer. For an answer cut thi
 | `POST /v1/audio/speech` | ✅ |
 | Formats **wav, mp3** | ✅ |
 | OpenAI formats **opus, aac, flac, pcm** | ✅ (opus/aac/flac/pcm; ffmpeg required except wav/pcm) |
-| **Audio streaming** | ✅ chunked relay (gateway + optional `stream: true` upstream) |
+| **Audio streaming** | ✅ with `stream: true`, Kokoro sends each phrase as it is read (`wav`, `pcm`, `mp3`); the other formats and voices are made whole, then relayed in chunks |
 | OpenAI voice → voice of the model | ✅ upstream |
 | `speed` | ✅ Kokoro; ignored by Qwen3-TTS |
 | `instructions` (GPT-4o mini TTS) | ❌ |

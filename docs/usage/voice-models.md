@@ -19,6 +19,14 @@ Nadir runs these models with [mlx-audio](https://github.com/Blaizzy/mlx-audio). 
 
 The licences were read in December 2026, and those of Orpheus and Chatterbox in January 2027. The three newer families, Qwen3-TTS, Qwen3-ASR and Voxtral, were tried in French and in English; their other languages were not.
 
+## Kokoro
+
+- **Pauses**: write `[pause:1.5s]` in the text. It gives this time of silence, 10 seconds at most.
+- **Breaths**: Kokoro has no tag for a breath, a laugh or a sigh. See [the voices that do](#laughs-sighs-and-breaths).
+- The text is read by phrases of 200 characters at most, cut at the ends of the sentences. A longer sentence stays whole. A new line makes a longer silence than a period.
+- The signs of Markdown (`**`, `#`, `` ` ``, lists, links, tables) are not read.
+- With `stream: true`, [the sound starts before the end of the text is read](gateway-runbooks/tts.md#5-hear-the-start-before-the-end-is-ready).
+
 ## Qwen3-TTS
 
 Its voices are read in the files of the model: Serena, Vivian, Uncle Fu, Ryan, Aiden, Ono Anna, Sohee, Eric and Dylan. Each one speaks every language of the model: Chinese, English, French, German, Italian, Japanese, Korean, Portuguese, Russian and Spanish.

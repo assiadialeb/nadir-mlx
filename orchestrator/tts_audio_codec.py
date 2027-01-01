@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import io
 import shutil
+import struct
 import subprocess
-from typing import Final, Iterator
+from collections.abc import Iterable, Iterator
+from threading import Thread
+from typing import Final
 
 import numpy as np
 
@@ -26,6 +29,10 @@ TTS_RESPONSE_MEDIA_TYPES: Final[dict[str, str]] = {
     "flac": "audio/flac",
     "pcm": "audio/L16",
 }
+
+
+# The formats that can leave before the end of the text is read.
+STREAMED_FORMATS: Final[frozenset[str]] = frozenset({"wav", "pcm", "mp3"})
 
 
 class TtsFormatError(ValueError):
@@ -75,17 +82,19 @@ def _audio_to_int16_mono(audio: np.ndarray) -> tuple[np.ndarray, int]:
     return samples, 1
 
 
+def _ffmpeg(kind: str) -> str:
+    path = shutil.which("ffmpeg")
+    if path is None:
+        raise RuntimeError(f"ffmpeg is required for {kind} encoding. Install with: brew install ffmpeg")
+    return path
+
+
 def _encode_aac_with_ffmpeg(
     buffer: io.BytesIO,
     audio: np.ndarray,
     sample_rate: int,
 ) -> None:
-    ffmpeg_path = shutil.which("ffmpeg")
-    if ffmpeg_path is None:
-        raise RuntimeError(
-            "ffmpeg is required for AAC encoding. Install with: brew install ffmpeg"
-        )
-
+    ffmpeg_path = _ffmpeg("AAC")
     samples, nchannels = _audio_to_int16_mono(audio)
     pcm_bytes = samples.tobytes()
     command = [
@@ -132,6 +141,59 @@ def encode_speech_audio(
         audio_write(buffer, audio, sample_rate, format=normalized)
 
     return buffer.getvalue(), tts_media_type(normalized)
+
+
+def _wav_header(sample_rate: int) -> bytes:
+    """The start of a WAV file whose length is not known yet: mono, 16 bits."""
+    unknown = 0xFFFFFFFF
+    kind = struct.pack("<4sIHHIIHH", b"fmt ", 16, 1, 1, sample_rate, sample_rate * 2, 2, 16)
+    return struct.pack("<4sI4s", b"RIFF", unknown, b"WAVE") + kind + struct.pack("<4sI", b"data", unknown)
+
+
+def stream_speech_audio(sounds: Iterable[np.ndarray], sample_rate: int, response_format: str) -> Iterator[bytes]:
+    """The bytes of each sound as soon as it is made, for one of ``STREAMED_FORMATS``.
+
+    Raises:
+        RuntimeError: before any byte, when ffmpeg is missing.
+    """
+    pieces = (_audio_to_int16_mono(sound)[0].tobytes() for sound in sounds)
+    if response_format == "mp3":
+        return _stream_mp3(pieces, sample_rate, _ffmpeg("MP3"))
+    return _with_header(_wav_header(sample_rate) if response_format == "wav" else b"", pieces)
+
+
+def _with_header(header: bytes, pieces: Iterator[bytes]) -> Iterator[bytes]:
+    if header:
+        yield header
+    yield from pieces
+
+
+def _stream_mp3(pieces: Iterator[bytes], sample_rate: int, ffmpeg_path: str) -> Iterator[bytes]:
+    source = ["-f", "s16le", "-ar", str(sample_rate), "-ac", "1", "-i", "pipe:0"]
+    command = [ffmpeg_path, "-v", "error", *source, "-b:a", "128k", "-flush_packets", "1", "-f", "mp3", "pipe:1"]
+    failures: list[Exception] = []
+    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as encoder:
+
+        def feed() -> None:
+            try:
+                with encoder.stdin:
+                    for piece in pieces:
+                        encoder.stdin.write(piece)
+                        encoder.stdin.flush()
+            except Exception as error:
+                failures.append(error)
+
+        feeder = Thread(target=feed, name="mp3-feeder", daemon=True)
+        feeder.start()
+        try:
+            while chunk := encoder.stdout.read1():
+                yield chunk
+        finally:
+            # The app can leave before the end: the encoder stops, then the voice after its phrase.
+            encoder.kill()
+            feeder.join()
+    if failures:
+        raise failures[0]
 
 
 def iter_encoded_audio_chunks(

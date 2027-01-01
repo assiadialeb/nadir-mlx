@@ -56,11 +56,20 @@ file /tmp/nadir-tts-test.aac
 
 **Expected:** HTTP **200**, valid Opus / AAC containers. Unsupported formats (e.g. `webm`) return HTTP **400** with a clear message.
 
-## 5. Chunked streaming relay
+## 5. Hear the start before the end is ready
 
-The gateway streams the upstream audio body with chunked transfer (no full buffering). OpenAI-compatible clients consume this as a byte stream.
+With `"stream": true`, Kokoro sends each phrase as soon as it is read. It works in `wav`, `pcm` and `mp3`:
 
-Optional upstream flag `stream: true` on the MLX TTS server also chunks the encoded file after synthesis.
+```bash
+curl -sN http://127.0.0.1:11380/v1/audio/speech \
+  -H "Content-Type: application/json" \
+  -d '{"model": "kokoro", "input": "A long text. With many sentences.", "response_format": "mp3", "stream": true}' \
+  | ffplay -nodisp -autoexit -
+```
+
+- `opus`, `aac` and `flac`, and the other voice models, still make the whole sound first, then send it in pieces.
+- The length written in a streamed `wav` is not the real one: nobody knows it at the start. For a file to keep, leave `stream` out.
+- An error on the first phrase has its own status. After that, the answer has started: the connection stops.
 
 ## 6. OpenAI voice mapping (optional)
 
