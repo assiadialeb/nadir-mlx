@@ -6,7 +6,7 @@ Nadir runs these models with [mlx-audio](https://github.com/Blaizzy/mlx-audio). 
 
 | Family | Kind | Tried with | Original page | Licence |
 |--------|------|------------|---------------|---------|
-| Kokoro | Voice | `mlx-community/Kokoro-82M-4bit` | [hexgrad/Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) | Apache 2.0 |
+| Kokoro | Voice | `mlx-community/Kokoro-82M-bf16` | [hexgrad/Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) | Apache 2.0 |
 | Qwen3-TTS, with ready-made voices | Voice | `mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-4bit` | [Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice) | Apache 2.0 |
 | Qwen3-TTS, with a described voice | Voice | `mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-bf16` | [Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign) | Apache 2.0 |
 | Qwen3-TTS, with the voice of a recording | Voice | `mlx-community/Qwen3-TTS-12Hz-1.7B-Base-4bit` | [Qwen/Qwen3-TTS-12Hz-1.7B-Base](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base) | Apache 2.0 |
@@ -52,6 +52,7 @@ You can add voices to Kokoro, Chatterbox and Qwen3-TTS Base. Chatterbox and Qwen
 
 ## Kokoro
 
+- **Take the full version** (`bf16`, 0.4 GB). The compressed ones (8, 6 and 4 bits) sound worse, and save almost nothing on a model this small.
 - **Pauses**: write `[pause:1.5s]` in the text. It gives this time of silence, 10 seconds at most.
 - **Breaths**: Kokoro has no tag for a breath, a laugh or a sigh. See [the voices that do](#laughs-sighs-and-breaths).
 - The text is read by phrases of 200 characters at most, cut at the ends of the sentences. A longer sentence stays whole. A new line makes a longer silence than a period.
