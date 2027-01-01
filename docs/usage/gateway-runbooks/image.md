@@ -100,6 +100,24 @@ rm -f "$tmp"
 
 **Expected:** HTTP 200 within timeout, non-empty `b64_json`, PNG decodable.
 
+## LoRAs
+
+A LoRA is a small file that adds a style or a subject to an image model.
+
+1. Put the file in the models folder, for example `loras/pixel-art.safetensors`.
+2. In the options of the model, write this in **Advanced (JSON)**, then save and start the model again:
+
+    ```json
+    {"loras": [{"path": "loras/pixel-art.safetensors", "scale": 1}]}
+    ```
+
+- `path` starts from the models folder. `scale` is the strength, from -4 to 4, and 1 when you do not write it. You can write several files.
+- **Look at an image before you use it.** When the strength is too high, the image is only noise, and nothing says so. Try 0.5, then 0.1. In our test, one LoRA destroyed the image at 1, 0.5 and 0.2, and was right at 0.06.
+- The file must be made for your model: one of FLUX.2 klein 4B does not work with FLUX.1. Otherwise the model does not start, and **Models** gives the reason.
+- Flux, FLUX.2 klein, Z-Image and Qwen-Image take LoRAs. FIBO does not.
+- The LoRAs are there for every image of the model. A [specialized model](../specialized-models.md) cannot have its own.
+- Many pages ask for some words in the prompt: read the page of the LoRA, and its licence.
+
 ## 5. Wrong route (negative test)
 
 ```bash

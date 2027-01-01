@@ -32,7 +32,7 @@ def threads(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, list[i
         resolve_steps=lambda quality, steps: steps or 12,
     )
 
-    def load(model_path, profile):
+    def load(model_path, profile, _loras):
         seen["load"].append(threading.get_ident())
         return object()
 

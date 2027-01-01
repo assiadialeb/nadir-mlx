@@ -40,6 +40,7 @@ from .server_config_schema import (
     validate_and_normalize_server_config,
 )
 from .audio_models import NEEDS_RECORDING, VOICE_DESCRIPTION_ENV, needs_recording, read_config, refusal as audio_refusal
+from .image_loras import LORAS, read_loras
 from .personal_voices import VOICES_PATH
 from .model_utils import (
     is_model_complete,
@@ -511,7 +512,11 @@ def _reranker_cli_args(
 
 
 def _image_cli_args(_server_config: dict[str, Any], advanced: dict[str, Any]) -> dict[str, Any]:
-    return {"quantize-override": advanced.get("quantize_override")}
+    loras = read_loras(advanced.get(LORAS) or [], models_root_path())
+    return {
+        "quantize-override": advanced.get("quantize_override"),
+        "loras": json.dumps(loras) if loras else None,
+    }
 
 
 def _tts_cli_args(server_config: dict[str, Any], advanced: dict[str, Any]) -> dict[str, Any]:

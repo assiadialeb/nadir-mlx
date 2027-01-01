@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from orchestrator.image_loras import FAMILIES
 from orchestrator.image_model_profiles import ImageModelProfile, resolve_image_profile
 from orchestrator.image_progress import register_progress_logger
 
@@ -21,11 +22,30 @@ def _register_model_callbacks(model: Any) -> Any:
     return model
 
 
-def load_image_model(model_path: Path, profile: ImageModelProfile) -> Any:
-    """Load an mflux model instance from a local checkpoint directory."""
+def _lora_options(profile: ImageModelProfile, loras: list[dict[str, Any]]) -> dict[str, Any]:
+    if not loras:
+        return {}
+    if profile.family not in FAMILIES:
+        raise ValueError(f"The image models of this family ({profile.family}) do not take LoRA files.")
+    return {
+        "lora_paths": [lora["path"] for lora in loras],
+        "lora_scales": [lora["scale"] for lora in loras],
+    }
+
+
+def load_image_model(model_path: Path, profile: ImageModelProfile, loras: list[dict[str, Any]] | None = None) -> Any:
+    """Load an mflux model instance from a local checkpoint directory, with its LoRA files.
+
+    Raises:
+        ValueError: this family does not take LoRA files, or one of them is not for this model.
+    """
     from mflux.models.common.config import ModelConfig
 
-    path_str = str(model_path.resolve())
+    options = {
+        "quantize": profile.quantize,
+        "model_path": str(model_path.resolve()),
+        **_lora_options(profile, loras or []),
+    }
 
     if profile.family == "flux1":
         from mflux.models.flux.variants.txt2img.flux import Flux1
@@ -37,56 +57,26 @@ def load_image_model(model_path: Path, profile: ImageModelProfile) -> Any:
             model_path.name,
             base_model=profile.flux_base_model,
         )
-        return _register_model_callbacks(
-            Flux1(
-                quantize=profile.quantize,
-                model_path=path_str,
-                model_config=model_config,
-            )
-        )
+        return _register_model_callbacks(Flux1(model_config=model_config, **options))
 
-    model_config = getattr(ModelConfig, profile.config_attr)()
+    options["model_config"] = getattr(ModelConfig, profile.config_attr)()
 
     if profile.family == "z_image":
         from mflux.models.z_image import ZImageTurbo
 
-        return _register_model_callbacks(
-            ZImageTurbo(
-                quantize=profile.quantize,
-                model_path=path_str,
-                model_config=model_config,
-            )
-        )
+        return _register_model_callbacks(ZImageTurbo(**options))
     if profile.family == "flux2":
         from mflux.models.flux2.variants import Flux2Klein
 
-        return _register_model_callbacks(
-            Flux2Klein(
-                quantize=profile.quantize,
-                model_path=path_str,
-                model_config=model_config,
-            )
-        )
+        return _register_model_callbacks(Flux2Klein(**options))
     if profile.family == "qwen_image":
         from mflux.models.qwen.variants.txt2img.qwen_image import QwenImage
 
-        return _register_model_callbacks(
-            QwenImage(
-                quantize=profile.quantize,
-                model_path=path_str,
-                model_config=model_config,
-            )
-        )
+        return _register_model_callbacks(QwenImage(**options))
     if profile.family == "fibo":
         from mflux.models.fibo.variants.txt2img.fibo import FIBO
 
-        return _register_model_callbacks(
-            FIBO(
-                quantize=profile.quantize,
-                model_path=path_str,
-                model_config=model_config,
-            )
-        )
+        return _register_model_callbacks(FIBO(**options))
 
     raise ValueError(f"Unknown image model family: {profile.family}")
 

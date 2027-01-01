@@ -217,6 +217,7 @@ def _parse_args() -> argparse.Namespace:
         default=None,
         help="Override mflux quantize bits (from server_config advanced.quantize_override)",
     )
+    parser.add_argument("--loras", type=json.loads, default=[], help="LoRA files with their scales, in JSON")
     return parser.parse_args()
 
 
@@ -231,7 +232,13 @@ def main() -> None:
     profile = apply_quantize_override(profile, args.quantize_override)
     print(f"Resolved image profile: {json.dumps(profile.as_api_dict(), indent=2)}")
     print(f"Loading image model ({profile.family}/{profile.config_attr}) from {model_path} ...")
-    model = _mlx_worker.submit(load_image_model, model_path, profile).result()
+    try:
+        model = _mlx_worker.submit(load_image_model, model_path, profile, args.loras).result()
+    except ValueError as error:
+        if not args.loras:
+            raise
+        # The engine says which file, and why.
+        raise SystemExit(f"The model did not start with its LoRA files: {error}") from error
 
     _state["model"] = model
     _state["profile"] = profile

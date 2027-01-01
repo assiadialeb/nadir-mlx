@@ -38,7 +38,7 @@ from orchestrator.voice_options import added_voices, has_described_voice, voices
 
 _MOST = 200
 # Settings that do not change an answer, or that the main Mac decides.
-_FREE = (copies.OWN - {"adapter_path", "voices_path"}) | {
+_FREE = (copies.OWN - {"adapter_path", "voices_path", "loras"}) | {
     "model_id", "gateway_aliases", "specialized", "protection", "summarize", "ops", "host", "registry",
     "reasoning_effort", "advanced",
 }
