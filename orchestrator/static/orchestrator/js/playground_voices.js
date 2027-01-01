@@ -18,9 +18,10 @@
 
         /** Only the voices of the chosen model. The speed is only for Kokoro. */
         return () => {
-            const { voices, described } = chosen();
+            const { voices, added, described } = chosen();
+            const isShown = ({ dataset }) => (dataset.added ? dataset.added === added : dataset.voices === voices);
             const before = choice.value;
-            choice.replaceChildren(choice.options[0], ...groups.filter((group) => group.dataset.voices === voices));
+            choice.replaceChildren(choice.options[0], ...groups.filter(isShown));
             choice.value = before;
             if (choice.selectedIndex < 0) choice.value = '';
             byId('chat-speed-row').hidden = voices !== undefined;

@@ -9,6 +9,7 @@ Nadir runs these models with [mlx-audio](https://github.com/Blaizzy/mlx-audio). 
 | Kokoro | Voice | `mlx-community/Kokoro-82M-4bit` | [hexgrad/Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) | Apache 2.0 |
 | Qwen3-TTS, with ready-made voices | Voice | `mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-4bit` | [Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice) | Apache 2.0 |
 | Qwen3-TTS, with a described voice | Voice | `mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-bf16` | [Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign) | Apache 2.0 |
+| Qwen3-TTS, with the voice of a recording | Voice | `mlx-community/Qwen3-TTS-12Hz-1.7B-Base-4bit` | [Qwen/Qwen3-TTS-12Hz-1.7B-Base](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base) | Apache 2.0 |
 | Orpheus, in English | Voice | `mlx-community/orpheus-3b-0.1-ft-bf16` | [canopylabs/orpheus-3b-0.1-ft](https://huggingface.co/canopylabs/orpheus-3b-0.1-ft) | Apache 2.0 |
 | Chatterbox | Voice | `mlx-community/chatterbox-fp16` | [ResembleAI/chatterbox](https://huggingface.co/ResembleAI/chatterbox) | MIT |
 | Chatterbox Turbo, in English | Voice | `mlx-community/chatterbox-turbo-fp16` | [ResembleAI/chatterbox-turbo](https://huggingface.co/ResembleAI/chatterbox-turbo) | MIT |
@@ -18,6 +19,36 @@ Nadir runs these models with [mlx-audio](https://github.com/Blaizzy/mlx-audio). 
 | Voxtral Mini Realtime | Transcription | `mlx-community/Voxtral-Mini-4B-Realtime-2602-4bit` | [mistralai/Voxtral-Mini-4B-Realtime-2602](https://huggingface.co/mistralai/Voxtral-Mini-4B-Realtime-2602) | Apache 2.0 |
 
 The licences were read in December 2026, and those of Orpheus and Chatterbox in January 2027. The three newer families, Qwen3-TTS, Qwen3-ASR and Voxtral, were tried in French and in English; their other languages were not.
+
+## Your own voices
+
+You can add voices to Kokoro, Chatterbox and Qwen3-TTS Base. Chatterbox and Qwen3-TTS Base copy the voice of a recording.
+
+!!! warning "Ask the person first"
+    Only use the voice of someone who agreed to it. Tell the people who listen that the voice is made by a computer.
+
+1. Make a folder **in the models folder**, for example `my-voices`.
+2. Put the files in it. The name of a file is the name of the voice: `Claire.wav` gives `Claire`.
+3. In the options of the model, write this in **Advanced (JSON)**, then save:
+
+    ```json
+    {"voices_path": "my-voices"}
+    ```
+
+4. Start the model again. The voices are in the options of the model, in the Playground, and in `GET /v1/audio/voices`. An app asks for one by its name: `"voice": "Claire"`.
+
+| Model | Files |
+|-------|-------|
+| Kokoro | A voice file of Kokoro (`.safetensors`). Kokoro does not copy a recording. |
+| Chatterbox, Chatterbox Turbo | A recording: WAV, 16 bits, 6 to 30 seconds. |
+| Qwen3-TTS Base | The same. With the words of the recording in a text file of the same name (`Claire.txt`), the voice is closer. |
+
+- **Make a good recording**: one person, no music, no noise, in the language of your texts. To make the WAV file from another sound: `afconvert -f WAVE -d LEI16@24000 -c 1 voice.m4a Claire.wav`.
+- A file that cannot be a voice is left out. The logs of the model say why.
+- After a change in the folder, start the model again.
+- `voices_path` is the name of a folder of the models folder, or its whole path. An app cannot send a recording, and cannot choose another folder.
+- At the first start with a recording, Nadir downloads the part of Chatterbox that listens, [`mlx-community/S3TokenizerV2`](https://huggingface.co/mlx-community/S3TokenizerV2) (0.5 GB), in the folder of the model.
+- The names of OpenAI (`alloy`…) give the voice chosen in the options.
 
 ## Kokoro
 
@@ -46,7 +77,7 @@ curl http://127.0.0.1:11380/v1/audio/speech \
 - A long text is read part by part, then given as one sound.
 - The voice changes a little each time, even with the same text.
 
-The version of Qwen3-TTS that copies a recording (**Base**) is refused.
+The version of Qwen3-TTS that copies a recording (**Base**) has no voice: [add yours](#your-own-voices) before you start it.
 
 ## Qwen3-TTS VoiceDesign
 
@@ -88,9 +119,9 @@ We tried the laugh and the sigh. A tag is a request: the voice does not always f
 
 ## Chatterbox
 
-- It has **one voice**, in the file `conds.safetensors`. A version without this file only copies the voice of a recording: Nadir refuses it, before the download when Hugging Face gives the list of its files.
+- It has **one voice**, in the file `conds.safetensors`. You can [add others](#your-own-voices): its own is then `default`. A version without this file needs a recording to start: **Discover** says it. Turbo does not start without this file.
 - **Language**: `language`, or the options of the model, among 23. Turbo speaks English only.
-- `voice` and `speed` are ignored.
+- `speed` is ignored, and `voice` too when you added none.
 - Its authors say that the accent follows the voice: in another language than English, expect an accent.
 
 ## Qwen3-ASR
@@ -103,10 +134,7 @@ It finds the language by itself, and gives only the text: `srt` and `vtt` return
 
 ## Models that Nadir refuses
 
-- **Chatterbox** without its voice, and the other models that only copy the voice of a recording. Nadir does not copy voices.
-- Models whose files ask to run their own code.
-
-Nadir says it in **Discover**, before the download, when the name of the model tells it. Otherwise, **Models** gives the reason.
+Models whose files ask to run their own code. **Models** gives the reason.
 
 ## Other families
 

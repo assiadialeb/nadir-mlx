@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from pathlib import Path
 
-from orchestrator.audio_models import read_config
+from orchestrator import qwen3_tts_voices as qwen3
+from orchestrator.audio_models import CHATTERBOX, ORPHEUS, QWEN3_TTS, needs_recording, read_config
 from orchestrator.kokoro_tts_utils import LANG_ALIASES
+from orchestrator.personal_voices import OWN_VOICE
 from orchestrator.qwen3_tts_voices import Choices
 
 ORPHEUS_MAN = "leo"
@@ -22,6 +25,19 @@ _LANGUAGES: Choices = (
 )
 # The letters that Kokoro uses.
 _FROM_KOKORO = {"a": "en", "b": "en", "e": "es", "f": "fr", "h": "hi", "i": "it", "j": "ja", "p": "pt", "z": "zh"}
+
+
+def voices_of(family: str, model_path: Path, added: Iterable[str] = ()) -> Choices:
+    """The voices of a model that does not have those of Kokoro, then those that the user added."""
+    voices: Choices = ()
+    if family == ORPHEUS:
+        voices = ORPHEUS_VOICES
+    if family == QWEN3_TTS:
+        voices = qwen3.voices_of(model_path)
+    added = tuple((name, name) for name in added)
+    if family == CHATTERBOX and added and not needs_recording(model_path):
+        voices = ((OWN_VOICE, "The one of the model"),)
+    return voices + added
 
 
 def languages_of(model_path: Path) -> Choices:

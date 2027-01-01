@@ -166,7 +166,8 @@ def test_ac3_the_helper_applies_the_settings(helper, done, monkeypatch):
 @pytest.mark.ac("AC3")
 @pytest.mark.parametrize("given, reason", [
     ({"host": "0.0.0.0"}, "Direct access: only the page"), ({"trust_remote_code": True}, "Allow the code of the model: only the page"),
-    ({"advanced": {"adapter_path": "/tmp/code"}}, "adapter_path: only the page"), ({"advanced": ["x"]}, "must be a JSON object"),
+    ({"advanced": {"adapter_path": "/tmp/code"}}, "adapter_path: only the page"),
+    ({"advanced": {"voices_path": "voices"}}, "voices_path: only the page"), ({"advanced": ["x"]}, "must be a JSON object"),
     ({"advanced": {"draft_model": "someone/model"}}, "must be the folder"), ({"advanced": {"draft_model": "../chat"}}, "must be the folder"),
     ({"advanced": {"draft_model": "absent"}}, "must be the folder"), ({"advanced": {"draft_model": 3}}, "must be the folder"),
     ({"max_tokens": "-1"}, "minimum"), ({"model_id": "a b"}, "may only contain"),
@@ -233,7 +234,7 @@ def test_ac3_the_page_has_what_the_options_need(managed, boss):
 @pytest.mark.ac("AC3")
 def test_ac3_a_voice_model_gives_its_own_options(monkeypatch):
     own = [{"name": "voice_id", "choices": [{"value": "mine", "label": "Mine"}]}]
-    monkeypatch.setattr(engines, "own_fields_for_ui", lambda _names: {"TTS": {"qwen": own}, "STT": {}})
+    monkeypatch.setattr(engines, "own_fields_for_ui", lambda _names, _added: {"TTS": {"qwen": own}, "STT": {}})
     assert engines._facts(model("qwen", "TTS"), {}).fields == own
     assert engines._facts(model("kokoro", "TTS"), {}).fields is None
     assert engines._facts(model("chat"), {}).fields is None

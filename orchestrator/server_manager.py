@@ -39,7 +39,8 @@ from .server_config_schema import (
     text_mtp_preview_enabled,
     validate_and_normalize_server_config,
 )
-from .audio_models import VOICE_DESCRIPTION_ENV, read_config, refusal as audio_refusal
+from .audio_models import NEEDS_RECORDING, VOICE_DESCRIPTION_ENV, needs_recording, read_config, refusal as audio_refusal
+from .personal_voices import VOICES_PATH
 from .model_utils import (
     is_model_complete,
     prepare_model_for_multimodal_inference,
@@ -439,7 +440,7 @@ def _resolve_server_config(
 ) -> dict[str, Any]:
     normalized = validate_and_normalize_server_config(
         launch_mode,
-        server_config or build_default_server_config(launch_mode),
+        server_config or build_default_server_config(launch_mode, model_name),
         model_name,
     )
     validate_instance_gateway_aliases(
@@ -519,6 +520,7 @@ def _tts_cli_args(server_config: dict[str, Any], advanced: dict[str, Any]) -> di
         "default-speed": server_config.get("speaking_rate"),
         "default-lang-code": server_config.get("lang_code"),
         "default-response-format": advanced.get("response_format"),
+        "voices-path": advanced.get(VOICES_PATH),
     }
 
 
@@ -566,7 +568,7 @@ def _build_launch_command(
     safe_port = validated_launch_port(port)
     model_id = _config_model_id(server_config, model_name)
     advanced = dict(server_config.get("advanced") or {})
-    for key in ("adapter_path", "draft_model"):
+    for key in ("adapter_path", "draft_model", VOICES_PATH):
         advanced[key] = validated_optional_model_filesystem_ref(advanced.get(key))
 
     command = [
@@ -832,6 +834,8 @@ def prepare_instance_launch(
             safe_model_name,
             exclude_instance_id=reusable.pk if reusable else None,
         )
+        if needs_recording(Path(model_path)) and not normalized_config["advanced"].get(VOICES_PATH):
+            raise ValueError(NEEDS_RECORDING)
         instance = _get_or_create_instance(
             reusable,
             model_name=safe_model_name,

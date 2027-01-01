@@ -36,6 +36,7 @@ _READ_ONLY = {
     "host": "it can open the model to the network",
     "trust_remote_code": "it runs code downloaded with the model",
     "adapter_path": "it reads files outside the models folder",
+    "voices_path": "the user chooses the voices that can be copied",
     "model_id": "the apps of the user use this name",
     "gateway_aliases": "the apps of the user use these names",
 }

@@ -6,7 +6,7 @@ from typing import Any
 
 from orchestrator.mac_model_fit import MacHardwareProfile, hub_mac_profile_summary
 from orchestrator.model_rows import kind_choices, model_kind, model_modes
-from orchestrator.model_support import LABELS, NOT_SUPPORTED, not_supported_reason
+from orchestrator.model_support import LABELS, NOT_SUPPORTED, asks_for_recording, not_supported_reason
 from orchestrator.oq_format import oq_level
 from orchestrator.ui_selectors import SORT_OPTIONS_HUB, format_disk_size, main_mode
 
@@ -55,6 +55,8 @@ def _note(model: dict[str, Any]) -> tuple[str, bool]:
         return "Download stopped: see why", True
     if not model["is_mlx"]:
         return "Not made for MLX", True
+    if model["supports_tts"] and asks_for_recording(model["name"], model["config"]):
+        return "Needs a recording of a voice", False
     return model["mac_fit_label"], model["mac_fit_tier"] in ("tight", "too_large")
 
 

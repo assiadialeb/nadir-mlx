@@ -52,15 +52,17 @@ def choose_voice(requested: str | None, default: str | None, voices: Choices, ma
     Raises:
         ValueError: with a message for the app.
     """
-    names = [voice for voice, _label in voices]
+    # The voices that the user adds can have capital letters.
+    names = {voice.lower(): voice for voice, _label in voices}
     wanted = (requested or "").strip().lower()
     if wanted in names:
-        return wanted
+        return names[wanted]
     if wanted in OPENAI_MALE_VOICES and man in names:
         return man
     if wanted and wanted not in OPENAI_TTS_VOICES:
-        raise ValueError(f"Unknown voice '{requested}'. Voices of this model: {', '.join(names)}.")
-    return next((voice for voice in (default, DEFAULT_VOICE, *names) if voice in names), DEFAULT_VOICE)
+        raise ValueError(f"Unknown voice '{requested}'. Voices of this model: {', '.join(names.values())}.")
+    wanted = (default or "").lower()
+    return next((names[voice] for voice in (wanted, DEFAULT_VOICE, *names) if voice in names), DEFAULT_VOICE)
 
 
 def choose_language(requested: str | None, default: str | None, languages: Choices) -> str:

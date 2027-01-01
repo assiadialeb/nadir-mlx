@@ -143,9 +143,6 @@ def test_a_model_to_download_has_the_right_kind(name, family, capability) -> Non
 @pytest.mark.ac("MLX-196:AC3")
 @pytest.mark.ac("MLX-196:AC7")
 @pytest.mark.parametrize(("config", "reason"), [
-    ({"model_type": "chatterbox"}, "copies the one of a recording"),
-    ({"model_type": "chatterbox_turbo"}, "copies the one of a recording"),
-    ({**QWEN_VOICE, "tts_model_type": "base"}, "copies the one of a recording"),
     ({**QWEN_VOICE, "auto_map": {"AutoModel": "x.Y"}}, "run the code"),
 ])
 def test_a_voice_that_nadir_cannot_use_is_refused_with_the_reason(folder, config, reason) -> None:
@@ -301,7 +298,7 @@ def serve(folder, monkeypatch):
 
     def start(server, path, model, *args):
         monkeypatch.setattr(server, "_state", {})
-        monkeypatch.setattr(server, "load_audio_model", lambda *_args: model)
+        monkeypatch.setattr(server, "load_audio_model", lambda *_args, **_options: model)
         monkeypatch.setattr(server.uvicorn, "run", lambda *_args, **_options: None)
         monkeypatch.setattr(sys, "argv", ["server", "--model", str(path), *args])
         server.main()
@@ -503,4 +500,4 @@ def test_the_page_gives_the_licences() -> None:
     supported, rest = page.split("## Qwen3-TTS", 1)
     for original in ("Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice", "Qwen/Qwen3-ASR-1.7B", "mistralai/Voxtral-Mini-4B-Realtime-2602"):
         assert f"(https://huggingface.co/{original}) | Apache 2.0 |" in supported
-    assert "**Chatterbox**" in rest.split("## Models that Nadir refuses")[1]
+    assert "run their own code" in rest.split("## Models that Nadir refuses")[1]

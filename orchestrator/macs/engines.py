@@ -34,11 +34,11 @@ from orchestrator.reasoning_levels import reasoning_levels
 from orchestrator.server_config_schema import own_fields_for_ui
 from orchestrator.skills import context_tokens
 from orchestrator.specialized_models import specialized_models
-from orchestrator.voice_options import has_described_voice, voices_of
+from orchestrator.voice_options import added_voices, has_described_voice, voices_of
 
 _MOST = 200
 # Settings that do not change an answer, or that the main Mac decides.
-_FREE = (copies.OWN - {"adapter_path"}) | {
+_FREE = (copies.OWN - {"adapter_path", "voices_path"}) | {
     "model_id", "gateway_aliases", "specialized", "protection", "summarize", "ops", "host", "registry",
     "reasoning_effort", "advanced",
 }
@@ -127,7 +127,9 @@ def _facts(row: InferenceInstance, checks: dict[str, dict[str, Any]]) -> Facts:
         reads_images=instance_reads_images(row), reasoning_levels=reasoning_levels(row.model_name),
         capabilities=capabilities(row, checks), real_names=who.real, has_system_role=who.has_system_role,
         files=files, template=template, places=_places(row),
-        fields=own_fields_for_ui([row.model_name]).get(row.launch_mode, {}).get(row.model_name),
+        fields=own_fields_for_ui(
+            [row.model_name], {row.model_name: added_voices(row.model_name, row.server_config)}
+        ).get(row.launch_mode, {}).get(row.model_name),
         check=check_of(row, checks), **_for_the_playground(row),
     )
 

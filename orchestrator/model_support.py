@@ -13,7 +13,7 @@ from urllib.parse import quote
 
 import requests
 
-from orchestrator.audio_models import CHATTERBOX_VOICE, audio_mode, is_chatterbox, refusal_before_download
+from orchestrator.audio_models import CHATTERBOX_VOICE, audio_mode, is_chatterbox, will_need_recording
 from orchestrator.huggingface_client import huggingface_get
 from orchestrator.model_registry import get_registry_family, resolve_registry_family
 from orchestrator.model_utils import engines_know, rerank_engine, writes_text_only
@@ -58,8 +58,12 @@ def installed_support(name: str, mode: str, *, can_run: bool) -> str:
 
 def _refusal(name: str, config: dict[str, Any]) -> str:
     """What the name is enough to refuse, and what a word of the configuration refuses."""
-    kind, has_voice = str(config.get("model_type") or ""), bool(config.get("has_voice"))
-    return refusal_before_download(name, kind, has_voice=has_voice) or oqh_refusal(name, config)
+    return oqh_refusal(name, config)
+
+
+def asks_for_recording(name: str, config: dict[str, Any]) -> bool:
+    """It only speaks with the voice of a recording."""
+    return will_need_recording(name, str(config.get("model_type") or ""), has_voice=bool(config.get("has_voice")))
 
 
 def hub_support(name: str, mode: str, config: dict[str, Any], *, is_mlx: bool = True) -> str:
@@ -91,7 +95,7 @@ def _specialized_level(name: str, mode: str, config: dict[str, Any]) -> str:
     if _is_tuned(name, mode):
         return TUNED
     is_orpheus = "orpheus" in name.lower() and config.get("model_type") == "llama"
-    is_tried = resolve_registry_family(name) in _TRIED_FAMILIES or is_orpheus or bool(config.get("has_voice"))
+    is_tried = resolve_registry_family(name) in _TRIED_FAMILIES or is_orpheus or is_chatterbox(name, str(config.get("model_type") or ""))
     return SAFE if mode in ("TTS", "STT") and is_tried else UNKNOWN
 
 
@@ -142,8 +146,8 @@ def refuse_unknown_architecture(repo_id: str, mode: str) -> None:
         ValueError: no engine can run this model.
     """
     name = repo_id.split("/")[-1]
-    # The name is enough for most voices, or for oQh: nothing is asked.
-    is_asked = is_chatterbox(name) or (mode in (*_CHAT_MODES, "RERANKER") and not _refusal(name, {}))
+    # The name is enough for a voice, or for oQh: nothing is asked.
+    is_asked = mode in (*_CHAT_MODES, "RERANKER") and not _refusal(name, {})
     config = hub_config(repo_id) if is_asked else {}
     if mode in _CHAT_MODES and config.get("model_type") and not engines_know(config):
         # The name did not tell that it is a voice.

@@ -17,7 +17,7 @@ from orchestrator.models import InferenceInstance
 
 # What depends on the memory and the files of a Mac.
 OWN = frozenset({
-    "max_concurrent_upstream", "prompt_cache", "prompt_cache_size", "prompt_cache_bytes", "adapter_path",
+    "max_concurrent_upstream", "prompt_cache", "prompt_cache_size", "prompt_cache_bytes", "adapter_path", "voices_path",
     "draft_model", "draft_kind", "draft_block_size", "num_draft_tokens",
     "decode_concurrency", "prompt_concurrency", "prefill_step_size",
 })
