@@ -38,7 +38,7 @@
                     <p class="text-xs text-slate-500 break-all">{{ card.repo_id }}</p>
                 </div>
             </div>
-            {% if not card.is_mlx %}<p class="text-sm text-amber-700">This model is not made for MLX. It may not run in Nadir-MLX.</p>{% endif %}
+            {% if not card.is_mlx %}<p class="text-sm text-amber-700">This model is not made for MLX. It may not run in Nadir.</p>{% endif %}
             {% if card.refusal %}<p class="text-sm text-amber-700"><strong>Nadir cannot run this model.</strong> {{ card.refusal }} A new version of Nadir may know it.</p>{% endif %}
             {% if card.status == 'FAILED' %}<p class="text-sm text-rose-600 break-words"><strong>The download stopped.</strong> {{ card.error }}</p>{% endif %}
             <dl class="card">

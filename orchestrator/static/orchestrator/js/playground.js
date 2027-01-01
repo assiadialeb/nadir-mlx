@@ -42,7 +42,7 @@
     const knowsTools = () => 'tools' in (model.selectedOptions[0]?.dataset ?? {});
     const servers = () => (tools && knowsTools() ? [...tools.querySelectorAll(':checked')].map((box) => box.value) : []);
 
-    /** The choice of the menu, as Nadir-MLX reads it: "12", or "12:qwen-code" for a specialized model. */
+    /** The choice of the menu, as Nadir reads it: "12", or "12:qwen-code" for a specialized model. */
     function asked(choice) {
         const [id, ...name] = choice.split(':');
         return { model: Number(id), special: name.join(':') };
@@ -464,7 +464,7 @@
             signal,
         });
         if (response.redirected) throw new Error('You are signed out. Reload the page.');
-        const result = await response.json().catch(() => ({ error: 'Nadir-MLX did not answer as expected.' }));
+        const result = await response.json().catch(() => ({ error: 'Nadir did not answer as expected.' }));
         if (!response.ok) throw new Error(result.error);
         return { text: result.error ?? '', ...result };
     }
@@ -612,7 +612,7 @@
             view.fail('The summary was stopped, and this question was not sent.', turn);
             return false;
         }
-        if (!isDone) note.textContent += ' Nadir-MLX will not try again by itself: use Summarize.';
+        if (!isDone) note.textContent += ' Nadir will not try again by itself: use Summarize.';
         view.node.remove();
         return true;
     }

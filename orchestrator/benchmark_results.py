@@ -190,7 +190,7 @@ def speed_tiles(rows: list[dict[str, Any]]) -> list[dict[str, str]]:
 def quality_rows(metrics: dict[str, Any]) -> list[dict[str, Any]]:
     values = ((quality_metric_label(key), _number(value)) for key, value in metrics.items())
     return [
-        {"label": "Nadir-MLX tests" if label == "Platform" else label, "value": f"{value:g}%",
+        {"label": "Nadir tests" if label == "Platform" else label, "value": f"{value:g}%",
          "width": round(min(max(value, 0), 100))}
         for label, value in values if value is not None
     ]

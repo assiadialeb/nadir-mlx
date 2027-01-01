@@ -33,9 +33,9 @@
             <fieldset class="space-y-2">
                 <legend class="sr-only">Models already installed</legend>
                 <label class="flex items-start gap-2"><input type="radio" name="existing" value="move" class="mt-0.5" {% if models.problem %}disabled{% else %}checked{% endif %}> Move my models to the new folder</label>
-                <label class="flex items-start gap-2"><input type="radio" name="existing" value="leave" class="mt-0.5" {% if models.problem %}checked{% endif %}> Leave them where they are. Nadir-MLX no longer shows them</label>
+                <label class="flex items-start gap-2"><input type="radio" name="existing" value="leave" class="mt-0.5" {% if models.problem %}checked{% endif %}> Leave them where they are. Nadir no longer shows them</label>
             </fieldset>
-            <p class="text-xs text-slate-500">Running models stop, then Nadir-MLX restarts. The models set to Stay ready start again.</p>
+            <p class="text-xs text-slate-500">Running models stop, then Nadir restarts. The models set to Stay ready start again.</p>
             <div class="flex justify-end gap-2">
                 <button type="button" class="btn" data-close>Cancel</button>
                 <button type="submit" class="btn btn--main">Change Folder</button>
