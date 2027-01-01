@@ -88,7 +88,7 @@ def test_a_used_filter_is_visible(page, make) -> None:
     html = page("benchmark_history", target_type="ENDPOINT")
     assert '<details class="card" open>' in html
     assert "No result with these choices." in html
-    assert "Show all" in html
+    assert "Show All" in html
 
 
 def test_an_empty_history_says_what_to_do(page) -> None:
@@ -171,7 +171,7 @@ def test_the_same_pair_is_suggested_once_with_nadir_first(make) -> None:
     ]
     ours_again = make()
     pairs = compare_context({})["pairs"]
-    assert [pair["label"] for pair in pairs] == ["Chat-4B: Nadir-MLX and localhost:11434"]
+    assert [pair["label"] for pair in pairs] == ["Chat-4B: Nadir and localhost:11434"]
     assert pairs[0]["a"] in (ours.pk, ours_again.pk)
     assert pairs[0]["b"] in [run.pk for run in theirs]
 

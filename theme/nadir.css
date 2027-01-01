@@ -474,6 +474,17 @@ label > .field {
     border-top: 1px solid rgb(var(--slate-200));
 }
 
+/* The options of a model and its specialized models: the fields have the same width on every line. */
+.same-width .setting > .field {
+    flex: none;
+    width: 13rem;
+    max-width: 55%;
+}
+
+.same-width .setting > .field--wide {
+    width: 18rem;
+}
+
 .setting-name {
     flex: 1;
     min-width: 200px;

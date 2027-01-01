@@ -19,7 +19,7 @@ from orchestrator.model_rows import kind_choices
 from orchestrator.models import BenchmarkRun, InferenceInstance
 from orchestrator.quality_settings import comparison_warning
 
-_TARGETS = (("INSTANCE", "Nadir-MLX"), ("ENDPOINT", "Another program"))
+_TARGETS = (("INSTANCE", "Nadir"), ("ENDPOINT", "Another program"))
 _TESTED_KINDS = ("TEXT", "MULTIMODAL")
 # Filters that are folded away until one is used.
 _MORE_FILTERS = ("instance_id", "launch_mode", "target_type", "preset_key")
@@ -209,7 +209,7 @@ def _place(run: BenchmarkRun, *, in_full: bool = False) -> str:
     address = urlsplit(run.endpoint_url).netloc or run.endpoint_url
     if selectors.benchmark_endpoint_kind(run, settings.NADIR_GATEWAY_PORT) == "external":
         return address
-    return f"Nadir-MLX ({address})" if in_full else "Nadir-MLX"
+    return f"Nadir ({address})" if in_full else "Nadir"
 
 
 def _suggested_pairs(completed: QuerySet[BenchmarkRun], params: Mapping[str, Any]) -> list[dict[str, Any]]:

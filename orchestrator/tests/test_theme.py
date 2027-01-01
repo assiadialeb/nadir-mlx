@@ -71,7 +71,7 @@ def test_the_desktop_app_offers_the_themes(settings, monkeypatch) -> None:
     link = client.post("/app/link/", HTTP_AUTHORIZATION=f"Bearer {secret}").json()["path"]
     html = client.get(link, follow=True).content.decode()
     _selector(html)
-    assert "Sign out" not in html
+    assert "Sign Out" not in html
 
 
 # Behaviour of theme.js, run by Node with a minimal page

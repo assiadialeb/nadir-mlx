@@ -34,7 +34,7 @@ from orchestrator.ui_selectors import (
 # Plain names of what a model does: (kind, use).
 KINDS: dict[str, tuple[str, str]] = {
     "TEXT": ("Text", "Chat and writing"),
-    "MULTIMODAL": ("Vision", "Chat with pictures"),
+    "MULTIMODAL": ("Vision", "Chat with images"),
     "EMBEDDING": ("Embedding", "Search in documents"),
     "RERANKER": ("Ranking", "Sort search results"),
     "IMAGE": ("Images", "Create images"),

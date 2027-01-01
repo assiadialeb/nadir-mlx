@@ -8,6 +8,7 @@
     const LABELS = { on: 'On', off: 'Off', low: 'Low', high: 'High', max: 'Max' };
     let url = '';
     let levels = [];
+    let inUse = '';
     let isElsewhere = false;
     let known = { skills: [], servers: [], isExact: false, context: null };
 
@@ -60,6 +61,7 @@
     function add(item = {}) {
         const box = byId('specialized-item').content.cloneNode(true).firstElementChild;
         const reasoning = box.querySelector('[name=reasoning]');
+        reasoning.options[0].textContent = `Same as the model (${LABELS[inUse] ?? inUse})`;
         // A choice made for another kind of model stays visible.
         for (const level of new Set([...levels, item.reasoning].filter(Boolean))) {
             reasoning.append(new Option(LABELS[level] ?? level, level));
@@ -98,9 +100,9 @@
     /** The JSON of an answer, or an error that the user can read. */
     async function ask(options) {
         const answer = await fetch(url, { cache: 'no-store', ...options })
-            .catch(() => { throw new Error('Nadir-MLX does not answer. Try again.'); });
+            .catch(() => { throw new Error('Nadir does not answer. Try again.'); });
         if (answer.redirected) throw new Error('You are signed out. Reload the page.');
-        const result = await answer.json().catch(() => ({ error: 'Nadir-MLX did not answer as expected.' }));
+        const result = await answer.json().catch(() => ({ error: 'Nadir did not answer as expected.' }));
         if (result.error) throw new Error(result.error);
         return result;
     }
@@ -115,9 +117,10 @@
         save.disabled = true;
         sheet.showModal();
         try {
-            const { items, reasoning, isElsewhere: elsewhere = false, ...choices } = await ask();
+            const { items, reasoning, reasoning_in_use: reasoningInUse, isElsewhere: elsewhere = false, ...choices } = await ask();
             known = choices;
             levels = reasoning;
+            inUse = reasoningInUse;
             isElsewhere = elsewhere;
             for (const item of items) add(item);
             save.disabled = false;

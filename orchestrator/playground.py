@@ -53,7 +53,7 @@ _REASONS = {
     "upstream_queue_timeout": "The model is busy with other requests. Try again in a moment.",
     "gateway_timeout": "The model took too long to answer. Try a shorter message.",
     "bad_gateway": "The model stopped before the end of its answer. Its log, in Models, tells why.",
-    "payload_too_large": "This conversation is too large. Start a new one, or use fewer pictures.",
+    "payload_too_large": "This conversation is too large. Start a new one, or use fewer images.",
 }
 CUT = _REASONS["bad_gateway"]
 # The gateway gives no code when an answer breaks on the way.
@@ -234,7 +234,7 @@ def api_messages(items: list[Any], *, sees_images: bool, knows_tools: bool) -> l
     for item in items:
         _add_message(messages, item, knows_tools=knows_tools)
     if sum(part["type"] == "image_url" for message in messages for part in _parts(message)) > MOST_IMAGES:
-        raise ValueError(f"A conversation can hold {MOST_IMAGES} pictures. Start a new one.")
+        raise ValueError(f"A conversation can hold {MOST_IMAGES} images. Start a new one.")
     for message in messages:
         if not isinstance(message["content"], str):
             message["content"] = _content(message["content"], sees_images=sees_images)
@@ -295,7 +295,7 @@ def _message_parts(item: Any) -> tuple[str, list[dict[str, Any]]]:
     if not isinstance(images, list) or not all(
         isinstance(image, str) and _IMAGE.fullmatch(image) for image in images
     ):
-        raise ValueError("This picture cannot be used. Choose a PNG, JPEG or WebP file.")
+        raise ValueError("This image cannot be used. Choose a PNG, JPEG or WebP file.")
     parts: list[dict[str, Any]] = [{"type": "image_url", "image_url": {"url": image}} for image in images]
     text = "\n\n".join(filter(None, [_sent_at(item), str(item.get("text") or "")]))
     if text:

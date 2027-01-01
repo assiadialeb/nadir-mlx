@@ -74,7 +74,7 @@
             <span class="text-xs text-slate-600 truncate">{{ user.username }}</span>
             <form method="post" action="{% url 'logout' %}">
                 {% csrf_token %}
-                <button type="submit" class="text-xs text-rose-600 hover:text-rose-700 whitespace-nowrap">Sign out</button>
+                <button type="submit" class="text-xs text-rose-600 hover:text-rose-700 whitespace-nowrap">Sign Out</button>
             </form>
         </div>
         {% endif %}

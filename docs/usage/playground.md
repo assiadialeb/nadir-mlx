@@ -6,12 +6,12 @@ The menu lists the Text, Vision, Images, Voice and Transcription models that are
 
 ## What you can do
 
-- **Add Picture or PDF**, or paste one, with a Vision model. A conversation can hold 30 pictures. They are made smaller before they are sent.
-- Each page of a PDF becomes a picture, so a model reads at most 30 pages. It takes about one second for each page on a recent Mac, longer on an older one. It also uses memory: with Qwen3-VL-4B, 15 scanned pages needed 12 GB in all, and 30 pages 20 GB. On a Mac with little memory, give fewer pages. Click a page to remove it. For a longer file, make a PDF with the pages you need. Your own apps must send pictures: the API does not read PDF files.
+- **Add Image or PDF**, or paste one, with a Vision model. A conversation can hold 30 images. They are made smaller before they are sent.
+- Each page of a PDF becomes an image, so a model reads at most 30 pages. It takes about one second for each page on a recent Mac, longer on an older one. It also uses memory: with Qwen3-VL-4B, 15 scanned pages needed 12 GB in all, and 30 pages 20 GB. On a Mac with little memory, give fewer pages. Click a page to remove it. For a longer file, make a PDF with the pages you need. Your own apps must send pictures: the API does not read PDF files.
 - An OCR model, such as GLM-OCR, is made to read one page. The Playground asks for each page alone, then shows the answers under **Page 1**, **Page 2**. The model does not see the other pages, nor the messages before: for a question about the whole document, choose another Vision model. A page that fails is named, and the next ones are still read. You can send the pages without a word: Nadir then asks "Free OCR.", the instruction for plain text. Nadir knows an OCR model by "OCR" in its name or its architecture.
 - **Stop** an answer. What is already written stays in the conversation.
 - **New Conversation** starts from nothing.
-- Change the model during a conversation: the new one reads what was said before. A Text model does not see the pictures.
+- Change the model during a conversation: the new one reads what was said before. A Text model does not see the images.
 - Ask for the date or the time: Nadir adds them to each message you send, in your time zone. The page does not show it. For your own apps, a [specialized model](specialized-models.md#give-the-date) can give the date.
 - **Enter** sends the message, **Shift + Enter** starts a new line.
 
@@ -62,7 +62,7 @@ The menu also has the [specialized models](specialized-models.md), under the mod
 | Skills | Instructions kept in Nadir, see below |
 | Tools | What the model can use to act: Nadir, or your MCP servers, see below |
 | Temperature | From 0 (steady) to 2 (inventive). Empty: the options of the server, then the author of the model |
-| Maximum length | Of one answer, in tokens. The reasoning counts too. Empty: 2048, or a quarter of the limit of the model when that is less, or the choice of the specialized model |
+| Longest answer (tokens) | The reasoning counts too. Empty: 2048, or a quarter of the limit of the model when that is less, or the choice of the specialized model |
 | Summarize long conversations | Make room by itself when the conversation comes close to the limit of the model, see below |
 
 They apply to the next message, and are kept on this Mac for your next visits. They only concern the Playground: the options of the model for your apps do not change.
@@ -81,14 +81,14 @@ The model of the conversation writes the summary, in the language of the convers
 
 Good to know:
 
-- The former messages stay on the page, under **Summarized messages**. The model no longer reads them, nor their pictures.
+- The former messages stay on the page, under **Summarized messages**. The model no longer reads them, nor their images.
 - **Stop** ends the summary. If you stop it, if it fails or if it is not shorter, the conversation does not change and the page says so. Nadir then does not try again by itself in this conversation: use **Summarize**.
 - When you stop a summary that Nadir started by itself, your question is not sent. **Try Again** sends it.
 - If the messages are too long to be read at once, the longest ones are cut in their middle, and the page says so.
 - The first answer after a summary is slower: the model reads the conversation again.
 - The limit is the option **Memory for the conversation** of the model, or its own length, the smaller one. If Nadir does not know it, only the button is there.
 - A summary is made between two questions, not during the actions of a tool.
-- If you choose a long **Maximum length** with a short limit, the model can refuse a question before 75%: use **Summarize**, or a shorter length.
+- If you choose a high **Longest answer** with a short limit, the model can refuse a question before 75%: use **Summarize**, or a lower number.
 
 ## Skills
 

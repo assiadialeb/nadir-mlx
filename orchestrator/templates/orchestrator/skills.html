@@ -52,7 +52,7 @@
                         <a href="{% url 'skills' %}?edit={{ skill.name }}" class="btn">Edit</a>
                         <form method="post" action="{% url 'skill_remove' skill.name %}" data-confirm="{% if models %}Used by {{ models|join:", " }}: your apps will get answers without it. {% endif %}Its text is deleted from Nadir. This cannot be undone." data-title="Remove {{ skill.name }}?" data-button="Remove">
                             {% csrf_token %}
-                            <button type="submit" class="btn btn--remove">Remove</button>
+                            <button type="submit" class="btn btn--remove">Remove…</button>
                         </form>
                     </div>
                 </div>

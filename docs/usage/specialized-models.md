@@ -27,6 +27,8 @@ With a specialized model, you write the instructions once, in Nadir. An app only
 4. Write the instructions. Under **Settings**, you can also choose the temperature, the longest answer, the reasoning, whether Nadir [summarizes long conversations](nadir-gateway.md#long-conversations), and whether it [gives the date](#give-the-date).
 5. **Save**. The next request uses it: the model does not restart.
 
+**Reasoning** has the same choices as in the options of the model. **Same as the model** follows these options, and the window says what they are. To keep quick answers by default, leave it **Off** in the options and choose **On** for one name: the model is loaded once. The **Longest reasoning** of the options applies to this name too.
+
 A name needs instructions, a skill, a server of tools or at least one setting. A model can have 20 specialized models.
 
 ## Add skills

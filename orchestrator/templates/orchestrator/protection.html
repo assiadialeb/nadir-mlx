@@ -118,9 +118,9 @@
                 {% include 'orchestrator/partials/own_rule_fields.html' with fields=row.fields %}
                 <div class="flex justify-end"><button type="submit" class="btn btn--main">Save</button></div>
             </form>
-            <form method="post" action="{% url 'protection_delete' row.name %}" class="px-4 py-3 border-t border-slate-200" data-confirm="{% if row.models %}It is used by: {{ row.models|join:", " }}. These models no longer follow it.{% else %}No model uses it.{% endif %} This cannot be undone." data-title="Delete {{ row.title }}?" data-button="Delete">
+            <form method="post" action="{% url 'protection_delete' row.name %}" class="px-4 py-3 border-t border-slate-200" data-confirm="{% if row.models %}It is used by: {{ row.models|join:", " }}. These models no longer follow it.{% else %}No model uses it.{% endif %} This cannot be undone." data-title="Remove the rule {{ row.title }}?" data-button="Remove">
                 {% csrf_token %}
-                <button type="submit" class="btn btn--remove">Delete This Rule</button>
+                <button type="submit" class="btn btn--remove">Remove…</button>
             </form>
         </details>
         {% empty %}

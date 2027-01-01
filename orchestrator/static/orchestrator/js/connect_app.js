@@ -17,7 +17,7 @@
 
     async function ask() {
         const answer = await fetch(form.action, { method: 'POST', body: new FormData(form), cache: 'no-store' })
-            .catch(() => { throw new Error('Nadir-MLX does not answer. Try again.'); });
+            .catch(() => { throw new Error('Nadir does not answer. Try again.'); });
         if (answer.redirected) throw new Error('You are signed out. Reload the page.');
         if (!answer.ok) throw new Error('This model changed. Reload the page.');
         return answer.text();

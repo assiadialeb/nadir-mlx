@@ -340,7 +340,7 @@ def test_a_failed_stop_keeps_the_model_shared(running, monkeypatch):
 def test_a_model_that_reads_pictures_is_told_and_comes_back(big, monkeypatch):
     big.row.launch_mode = "MULTIMODAL"
     big.row.save()
-    assert "Shared, it reads text only, not pictures." in shown(big)
+    assert "Shared, it reads text only, not images." in shown(big)
     click(big)
     big.row.refresh_from_db()
     assert (big.row.launch_mode, big.row.shared["mode"], big.row.server_config["model_id"]) == ("TEXT", "MULTIMODAL", "big")

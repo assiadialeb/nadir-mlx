@@ -76,8 +76,8 @@ FIELDS = (
         "switch", "true", section="memory",
     ),
     Field(
-        "NADIR_GATEWAY_MAX_CONCURRENT_GLOBAL", "Simultaneous requests",
-        "Further requests wait for their turn.",
+        "NADIR_GATEWAY_MAX_CONCURRENT_GLOBAL", "Requests at the same time",
+        "For all the models together. The others wait for their turn.",
         "number", "8", section="advanced", minimum="1", maximum="128",
     ),
     Field(

@@ -61,7 +61,7 @@
                 // Safari only allows the copy if it starts during the click.
                 const text = key.then(content => new Blob([content], { type: 'text/plain' }));
                 await navigator.clipboard.write([new ClipboardItem({ 'text/plain': text })]);
-                message.textContent = 'Copied.';
+                message.textContent = 'Copied';
             } catch {
                 try {
                     value.textContent = await key;
@@ -79,7 +79,7 @@
         row.querySelector('[data-copy-text]').addEventListener('click', async () => {
             try {
                 await navigator.clipboard.writeText(row.querySelector('pre').textContent);
-                message.textContent = 'Copied.';
+                message.textContent = 'Copied';
             } catch {
                 message.textContent = 'Select the text and copy it.';
             }

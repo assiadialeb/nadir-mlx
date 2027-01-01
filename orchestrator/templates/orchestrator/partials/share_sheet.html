@@ -28,7 +28,7 @@
         {% else %}
         <p class="flex items-center gap-2 text-xs text-slate-600"><span class="dot dot--ready"></span>{% if offer.direct %}Linked by the direct cable (RDMA), that is not encrypted.{% else %}Linked by a fast cable.{% endif %}</p>
         {% endif %}
-        <p class="text-xs text-slate-500">Your apps use it like the other models, with the same address, key and name.{% if offer.loses_images %} Shared, it reads text only, not pictures.{% endif %} {% if offer.comes_back %}If one of the Macs is off, the model waits for it.{% else %}If one of the Macs stops, the model stops: “When not in use” is Manual.{% endif %}</p>
+        <p class="text-xs text-slate-500">Your apps use it like the other models, with the same address, key and name.{% if offer.loses_images %} Shared, it reads text only, not images.{% endif %} {% if offer.comes_back %}If one of the Macs is off, the model waits for it.{% else %}If one of the Macs stops, the model stops: “When not in use” is Manual.{% endif %}</p>
         <div class="flex justify-end gap-2">
             <button type="button" class="btn" data-close>Cancel</button>
             <button type="submit" class="btn btn--main">{% if offer.downloads %}Download and Share{% else %}Share and Start{% endif %}</button>

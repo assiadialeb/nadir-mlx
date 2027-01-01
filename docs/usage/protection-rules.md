@@ -68,7 +68,7 @@ A format must have at least two fixed characters, or three `#`: without them, it
 
 You can have 20 rules, with 200 lines in each and 200 characters in a line.
 
-To change or rename a rule, open it on the same page. The models that use it keep it. **Delete This Rule** says which models use the rule, then removes it from them.
+To change or rename a rule, open it on the same page. The models that use it keep it. **Remove…** says which models use the rule, then removes it from them.
 
 If two rules find the same text, the strongest action wins: refuse, then hide, then note.
 

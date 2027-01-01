@@ -41,7 +41,7 @@
     const knowsTools = () => 'tools' in (model.selectedOptions[0]?.dataset ?? {});
     const servers = () => (tools && knowsTools() ? [...tools.querySelectorAll(':checked')].map((box) => box.value) : []);
 
-    /** The choice of the menu, as Nadir-MLX reads it: "12", or "12:qwen-code" for a specialized model. */
+    /** The choice of the menu, as Nadir reads it: "12", or "12:qwen-code" for a specialized model. */
     function asked(choice) {
         const [id, ...name] = choice.split(':');
         return { model: Number(id), special: name.join(':') };
@@ -88,8 +88,8 @@
         images.forEach((image, index) => {
             const button = add(holder, 'button', 'chat-thumb');
             button.type = 'button';
-            button.title = 'Remove this picture';
-            button.setAttribute('aria-label', `Remove picture ${index + 1}`);
+            button.title = 'Remove this image';
+            button.setAttribute('aria-label', `Remove image ${index + 1}`);
             add(button, 'img').src = image;
             button.addEventListener('click', () => {
                 images.splice(index, 1);
@@ -106,21 +106,21 @@
         const { pages, total } = await readPages(file, page);
         const kept = pages.slice(0, room());
         images.push(...kept);
-        note.textContent = kept.length < total ? `${file.name}: ${kept.length} of ${total} pages added. A conversation can hold ${MOST_IMAGES} pictures.` : '';
+        note.textContent = kept.length < total ? `${file.name}: ${kept.length} of ${total} pages added. A conversation can hold ${MOST_IMAGES} images.` : '';
     }
 
     async function addImages(files) {
         note.textContent = '';
         for (const file of files) {
             if (room() < 1) {
-                note.textContent = `A conversation can hold ${MOST_IMAGES} pictures.`;
+                note.textContent = `A conversation can hold ${MOST_IMAGES} images.`;
                 break;
             }
             try {
                 if (isPdf(file)) await addPages(file);
                 else images.push(await readImage(file));
             } catch (error) {
-                note.textContent = isPdf(file) ? `${file.name}: ${error.message}` : `${file.name} is not a picture that can be read.`;
+                note.textContent = isPdf(file) ? `${file.name}: ${error.message}` : `${file.name} is not an image that can be read.`;
             }
         }
         showImages();
@@ -307,7 +307,7 @@
         add(node, 'p', 'chat-author', name);
         const thoughts = add(node, 'details', 'chat-thoughts');
         thoughts.hidden = true;
-        const summary = add(thoughts, 'summary', '', 'Thinking…');
+        const summary = add(thoughts, 'summary', '', 'Reasoning…');
         const thought = add(thoughts, 'p');
         const body = add(node, 'div', 'chat-text');
         const foot = add(node, 'p', 'chat-measures', 'Waiting for the model…');
@@ -321,7 +321,7 @@
             const follow = isAtBottom();
             thoughts.hidden = !answer.thought.trim();
             thought.textContent = answer.thought.trim();
-            summary.textContent = answer.text ? 'Reasoning' : 'Thinking…';
+            summary.textContent = answer.text ? 'Reasoning' : 'Reasoning…';
             if (answer.text) body.replaceChildren(...globalThis.renderMarkdown(answer.text));
             if (follow) goToBottom();
         }
@@ -415,7 +415,7 @@
             return end(result.error ? `Failed: ${result.error}` : 'Done', result.text, Boolean(result.error));
         } catch (error) {
             if (signal.aborted) return end('Stopped. An action that has started still ends.', 'The user stopped before the end of this action.');
-            const reason = error instanceof TypeError ? 'Nadir-MLX does not answer.' : error.message;
+            const reason = error instanceof TypeError ? 'Nadir does not answer.' : error.message;
             return end(`Failed: ${reason}`, reason, true);
         }
     }
@@ -461,7 +461,7 @@
             signal,
         });
         if (response.redirected) throw new Error('You are signed out. Reload the page.');
-        const result = await response.json().catch(() => ({ error: 'Nadir-MLX did not answer as expected.' }));
+        const result = await response.json().catch(() => ({ error: 'Nadir did not answer as expected.' }));
         if (!response.ok) throw new Error(result.error);
         return { text: result.error ?? '', ...result };
     }
@@ -553,7 +553,7 @@
     }
 
     // The browser gives its own words when Nadir-MLX is closed.
-    const failure = (error) => (error instanceof TypeError ? 'Nadir-MLX does not answer. Is it still running?' : error.message);
+    const failure = (error) => (error instanceof TypeError ? 'Nadir does not answer. Is it still running?' : error.message);
     const stopWords = (turn) => (WORK[turn.kind] ? 'Stopped. The model still finishes this work, then it is free.' : 'Stopped');
 
     // --- The summary of a long conversation ---
@@ -608,7 +608,7 @@
             view.fail('The summary was stopped, and this question was not sent.', turn);
             return false;
         }
-        if (!isDone) note.textContent += ' Nadir-MLX will not try again by itself: use Summarize.';
+        if (!isDone) note.textContent += ' Nadir will not try again by itself: use Summarize.';
         view.node.remove();
         return true;
     }

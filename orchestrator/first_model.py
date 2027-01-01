@@ -25,9 +25,9 @@ _CHAT = (
 _SPEECH = (("mlx-community/whisper-large-v3-turbo-asr-fp16", 1_620_000_000),)
 _IMAGES = (("mlx-community/Flux-1.lite-8B-MLX-Q4", 7_510_000_000),)
 _USES = (
-    ("MULTIMODAL", "Chat and write", "Gemma answers questions, and understands pictures.", _CHAT),
+    ("MULTIMODAL", "Chat and write", "Gemma answers questions, and understands images.", _CHAT),
     ("STT", "Turn speech into text", "Whisper writes down recordings in many languages.", _SPEECH),
-    ("IMAGE", "Create images", "Flux draws a picture from a description.", _IMAGES),
+    ("IMAGE", "Create images", "Flux draws an image from a description.", _IMAGES),
 )
 # A model needs a little more memory than its files.
 _MEMORY_FACTOR = 1.2

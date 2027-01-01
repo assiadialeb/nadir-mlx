@@ -85,7 +85,7 @@ The Usage page warns from 80 % of a budget, and at 100 %.
 
 ## Limit the requests at once
 
-**Requests at once**, in the line of a person, stops one app from taking all the places. Above this number, the request is refused at once. The app can try again after the time given in `Retry-After`.
+**Requests at the same time**, in the line of a person, stops one app from taking all the places. Above this number, the request is refused at once. The app can try again after the time given in `Retry-After`.
 
 [Overnight jobs](gateway-runbooks/batch.md) do not count here: they already give way to the other requests. They follow the budget.
 

@@ -59,7 +59,7 @@
         if (response.redirected) throw new Error('You are signed out. Reload the page.');
         if (response.ok) return;
         const refusal = await response.json().catch(() => ({}));
-        throw new Error(refusal.error || 'Nadir-MLX did not answer as expected. Reload the page.');
+        throw new Error(refusal.error || 'Nadir did not answer as expected. Reload the page.');
     }
 
     globalThis.playgroundIO = { readImage, readFile, readPages, now, events, check };

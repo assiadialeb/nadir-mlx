@@ -170,7 +170,7 @@
         {% if result.quality_max_tokens %}<div class="setting"><span>Quality tests</span><span class="text-right text-slate-500">Up to {{ result.quality_max_tokens }} tokens for each answer: this model thinks first</span></div>{% endif %}
         {% if result.specialized_from %}<div class="setting"><span>Specialized from</span><span class="text-right break-all text-slate-500">{{ result.specialized_from }}</span></div>{% endif %}
         <div class="setting"><span>Model name sent</span><span class="text-right break-all text-slate-500">{{ run.model_id|default:"Automatic" }}</span></div>
-        <div class="setting"><span>Where the model runs</span><span class="text-right break-all text-slate-500">{% if run.target_type == 'INSTANCE' %}Nadir-MLX{% else %}Another program{% endif %}, {{ run.endpoint_url }}</span></div>
+        <div class="setting"><span>Where the model runs</span><span class="text-right break-all text-slate-500">{% if run.target_type == 'INSTANCE' %}Nadir{% else %}Another program{% endif %}, {{ run.endpoint_url }}</span></div>
         {% if conversation %}
         <div class="setting"><span>Tokens sent<span class="setting-help">The whole conversation, sent again with each message, as every app does.</span></span></div>
         <div class="setting"><span>Already read<span class="setting-help">The part the model kept in memory from the messages before. A dash: the server does not say it, and the result comes from the waiting time.</span></span></div>

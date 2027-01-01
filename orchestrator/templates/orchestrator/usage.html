@@ -67,7 +67,7 @@
             {% for menu in menus %}<select name="{{ menu.name }}" class="field max-w-full" aria-label="{{ menu.label }}">{% for value, label in menu.choices %}<option value="{{ value }}"{% if value == menu.value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
             {% endfor %}
             <noscript><button type="submit" class="btn">Show</button></noscript>
-            {% if everything %}<a href="?{{ everything }}" class="btn">Show all</a>{% endif %}
+            {% if everything %}<a href="?{{ everything }}" class="btn">Show All</a>{% endif %}
         </div>
 
         {% if report.total.amounts.requests %}

@@ -19,7 +19,7 @@
             {% include 'orchestrator/partials/filter_select.html' with name='model' label='Model' all='All models' options=choices.models chosen=filters.model_name %}
             {% include 'orchestrator/partials/filter_select.html' with name='benchmark_kind' label='What was tested' all='All tests' options=choices.tests chosen=filters.benchmark_kind %}
             {% include 'orchestrator/partials/filter_select.html' with name='status' label='Result' all='All results' options=choices.statuses chosen=filters.status %}
-            {% if is_filtered %}<a href="{% url 'benchmark_history' %}" class="text-xs text-indigo-600 hover:underline">Show all</a>{% endif %}
+            {% if is_filtered %}<a href="{% url 'benchmark_history' %}" class="text-xs text-indigo-600 hover:underline">Show All</a>{% endif %}
         </div>
         <details class="card"{% if more_is_open %} open{% endif %}>
             <summary class="fold flex items-center gap-2 px-4 py-2.5 text-sm font-medium">

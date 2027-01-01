@@ -392,7 +392,7 @@ def test_from_the_page(server, model, client, admin_user) -> None:
     assert client.post(address, {"model": "New"}).status_code == 302
     html = client.get(address).content.decode()
     assert "Past changes" in html
-    assert "Go back to Former…" in html
+    assert "Go Back to Former…" in html
     assert "Go back to Former?" in client.get(address, {"back": 1}).content.decode().replace("\n", " ")
     client.post(address, {"back": 1})
     server.refresh_from_db()

@@ -23,7 +23,7 @@ from orchestrator.macs.rows import managed_rows
 from orchestrator.macs.shared import waits
 from orchestrator.models import InferenceInstance, MacLink
 from orchestrator.playground_tools import servers_to_choose
-from orchestrator.reasoning_levels import reasoning_choices
+from orchestrator.reasoning_levels import reasoning_choices, reasoning_in_use
 from orchestrator.server_config_schema import config_for_another_mac
 from orchestrator.server_manager import parse_launch_mode
 from orchestrator.settings_views import staff_only
@@ -203,7 +203,8 @@ def specialized_view(request: HttpRequest, row_id: int) -> JsonResponse:
     row = _model_there(row_id)
     if request.method == "GET":
         return JsonResponse({
-            "items": row.server_config.get("specialized") or [], "reasoning": reasoning_choices(row), "isElsewhere": True,
+            "items": row.server_config.get("specialized") or [], "isElsewhere": True,
+            "reasoning": reasoning_choices(row), "reasoning_in_use": reasoning_in_use(row),
             **skills_to_choose(row), "servers": servers_to_choose(row),
         })
     try:

@@ -56,13 +56,13 @@
             </p>
         </div>
         <p data-for="quality" class="text-xs text-slate-500" hidden>
-            Quality uses public tests (IFEval, GSM8K) and the tests of Nadir-MLX. It can take over 30 minutes. The first time, it downloads their questions (about 20 MB).
+            Quality uses public tests (IFEval, GSM8K) and the tests of Nadir. It can take over 30 minutes. The first time, it downloads their questions (about 20 MB).
         </p>
 
         <div class="flex flex-wrap items-center gap-3">
             {% if benchmark_endpoint_enabled %}
             <div class="seg" role="radiogroup" aria-label="Where the model runs">
-                <label><input type="radio" name="target_type" value="INSTANCE" checked class="sr-only">Nadir-MLX</label>
+                <label><input type="radio" name="target_type" value="INSTANCE" checked class="sr-only">Nadir</label>
                 <label><input type="radio" name="target_type" value="ENDPOINT" class="sr-only">Another program</label>
             </div>
             {% else %}
@@ -138,10 +138,10 @@
                 <label for="field-model-id">Model name to send
                     <span class="setting-help">Empty: chosen by itself. For Ollama, write the full name, such as llama3.2 or gemma3:4b.</span>
                 </label>
-                <input type="text" name="model_id" id="field-model-id" class="field w-56" placeholder="Automatic">
+                <input type="text" name="model_id" id="field-model-id" class="field w-56" placeholder="Auto">
             </div>
             <p class="setting text-xs text-slate-500">
-                Models of Nadir-MLX are tested through its address for apps (port {{ gateway_port }}), like a real app would use them.
+                Models of Nadir are tested through its address for apps (port {{ gateway_port }}), like a real app would use them.
                 {% if not benchmark_endpoint_enabled %}Testing another program, such as Ollama, is disabled in this environment.{% endif %}
             </p>
         </details>

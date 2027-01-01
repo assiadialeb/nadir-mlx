@@ -185,10 +185,10 @@ def delete_rule_view(request: HttpRequest, name: str) -> HttpResponse:
         after = names_that_follow(name)
         left = [model for model in before if model not in after]
         done = f" It is already off for: {', '.join(left)}." if left else ""
-        messages.error(request, f"{title}: not deleted. {error}{done}")
+        messages.error(request, f"{title}: not removed. {error}{done}")
     else:
         used = f" It was used by: {', '.join(before)}." if before else " No model used it."
-        messages.success(request, f"{title}: deleted.{used}")
+        messages.success(request, f"{title}: removed.{used}")
     return redirect("protection")
 
 
