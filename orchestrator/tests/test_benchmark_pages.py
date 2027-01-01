@@ -181,7 +181,7 @@ def test_a_result_shows_speed_and_quality_in_plain_words(page, make) -> None:
     })
     html = page("benchmark_detail", run.id)
     for text in ("Medium, one at a time", "Medium, four at once", "107 ms", "1.1 s", "122.1 tokens/s", "78%",
-                 "Nadir-MLX tests", "Json answer", "Passed", "Every request was answered"):
+                 "Nadir tests", "Json answer", "Passed", "Every request was answered"):
         assert text in html
     assert html.count("A package is missing.") == 1
     assert "benchmark_live.js" not in html

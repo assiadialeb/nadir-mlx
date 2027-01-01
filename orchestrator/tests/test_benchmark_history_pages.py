@@ -171,7 +171,7 @@ def test_the_same_pair_is_suggested_once_with_nadir_first(make) -> None:
     ]
     ours_again = make()
     pairs = compare_context({})["pairs"]
-    assert [pair["label"] for pair in pairs] == ["Chat-4B: Nadir-MLX and localhost:11434"]
+    assert [pair["label"] for pair in pairs] == ["Chat-4B: Nadir and localhost:11434"]
     assert pairs[0]["a"] in (ours.pk, ours_again.pk)
     assert pairs[0]["b"] in [run.pk for run in theirs]
 

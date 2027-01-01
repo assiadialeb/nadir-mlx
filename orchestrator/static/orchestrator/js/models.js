@@ -521,7 +521,7 @@
     let updating = null;
     function check() {
         updating ??= update()
-            .catch(() => {}) // Nadir-MLX restarts: the next check tells.
+            .catch(() => {}) // Nadir restarts: the next check tells.
             .finally(() => { updating = null; });
         return updating;
     }

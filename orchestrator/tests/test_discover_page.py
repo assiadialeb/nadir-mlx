@@ -83,7 +83,7 @@ def test_a_card_says_if_the_model_suits_the_mac(found, page) -> None:
     assert "Fits this Mac · 3.7 GB" in html
     assert "Too large for this Mac · 93.1 GB" in html
     assert "Not made for MLX · " in html
-    assert "It may not run in Nadir-MLX." in html
+    assert "It may not run in Nadir." in html
 
 
 def test_the_details_keep_what_the_former_cards_showed(found, page) -> None:

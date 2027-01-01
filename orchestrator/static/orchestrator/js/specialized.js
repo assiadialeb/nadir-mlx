@@ -102,7 +102,7 @@
         const answer = await fetch(url, { cache: 'no-store', ...options })
             .catch(() => { throw new Error('Nadir does not answer. Try again.'); });
         if (answer.redirected) throw new Error('You are signed out. Reload the page.');
-        const result = await answer.json().catch(() => ({ error: 'Nadir-MLX did not answer as expected.' }));
+        const result = await answer.json().catch(() => ({ error: 'Nadir did not answer as expected.' }));
         if (result.error) throw new Error(result.error);
         return result;
     }
