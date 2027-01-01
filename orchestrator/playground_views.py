@@ -19,8 +19,10 @@ from .playground_images import QUALITIES, SIZES, image_request, make_image
 from .playground_pages import page_requests, read_pages
 from .playground_summary import needs_summary, summarize
 from .playground_tools import MOST_CALLS, ready_servers, run_call
+from .playground_translation import translation_requests
 from .playground_voice import DESCRIPTIONS, LANGUAGES, MOST_SOUND_BYTES, VOICES, sound_request, speak, speech_request, transcribe
 from .skills import all_skills
+from .translation import translation_of
 
 # Thirty scanned pages (33 MB) and a long conversation. Or a sound file.
 _MOST_BYTES = 40 * 1024 * 1024
@@ -52,6 +54,8 @@ def playground_view(request: HttpRequest) -> HttpResponse:
         "descriptions": DESCRIPTIONS,
         "longest_description": LONGEST_DESCRIPTION,
         "languages": LANGUAGES,
+        # One menu for all the models made to translate: a wrong choice is refused.
+        "translations": {code: name for model in models for code, name in model["languages"].items()},
         "most_sound_bytes": MOST_SOUND_BYTES,
         "servers": ready_servers(),
         "skills": [skill for skill in all_skills() if skill.is_on],
@@ -67,6 +71,8 @@ def _answer(data: Any, *, is_staff: bool) -> Iterator[dict[str, Any]]:
         return speak(speech_request(data, instance))
     if instance.launch_mode == "STT":
         return transcribe(sound_request(data, instance))
+    if translation := translation_of(instance):
+        return read_pages(translation_requests(data, instance, translation))
     if data.get("servers") and not is_staff:
         raise ValueError(_TOOLS_REFUSED)
     if data.get("summarize") is True:

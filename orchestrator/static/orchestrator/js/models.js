@@ -143,6 +143,12 @@
         return fields.filter((field) => !hidden.includes(field.name));
     }
 
+    /** One engine serves the models that see, and those made to translate. */
+    function kindOf(mode) {
+        const translates = mode === 'MULTIMODAL' && fieldsOf(mode).some((field) => field.name === 'target_language');
+        return data.kinds[translates ? 'TRANSLATION' : mode] ?? mode;
+    }
+
     function renderFields(mode, config) {
         const groups = {};
         for (const box of form.querySelectorAll('[data-fields]')) {
@@ -308,7 +314,7 @@
         byId('options-model').value = current.name;
         byId('options-port').value = port ?? '';
         const modes = new Set([...(data.modes[current.name] ?? []), mode]);
-        modeSelect.replaceChildren(...[...modes].map((item) => new Option(data.kinds[item] ?? item, item)));
+        modeSelect.replaceChildren(...[...modes].map((item) => new Option(kindOf(item), item)));
         modeSelect.value = mode;
         describeProfile();
         fill(mode);

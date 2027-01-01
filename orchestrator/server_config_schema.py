@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Literal
 
 from orchestrator.lifecycle_selectors import (
@@ -32,6 +32,7 @@ from orchestrator.protection import checked_names
 from orchestrator.specialized_models import checked_specialized
 from orchestrator.image_loras import LORAS, read_loras
 from orchestrator.personal_voices import VOICES_PATH
+from orchestrator.translation import SOURCE_OPTION, TARGET_OPTION, languages_of, menu_of
 from orchestrator.voice_options import fields_of_family, personal_voices
 
 LaunchModeId = Literal["TEXT", "MULTIMODAL", "EMBEDDING", "RERANKER", "IMAGE", "TTS", "STT"]
@@ -104,6 +105,21 @@ COMMON_FIELDS: tuple[ConfigFieldSpec, ...] = (
 )
 
 MODE_FIELDS: tuple[ConfigFieldSpec, ...] = (
+    # Only for a model made to translate, with its own languages: see _fields_of_translation.
+    ConfigFieldSpec(
+        name=SOURCE_OPTION,
+        label="Translate from",
+        widget="select",
+        modes=("MULTIMODAL",),
+        help_text="The language of the texts, when the app does not say.",
+    ),
+    ConfigFieldSpec(
+        name=TARGET_OPTION,
+        label="Translate into",
+        widget="select",
+        modes=("MULTIMODAL",),
+        help_text="When the app does not say.",
+    ),
     ConfigFieldSpec(
         name="max_tokens",
         label="Longest answer (tokens)",
@@ -727,7 +743,27 @@ def get_config_fields_for_mode(
         for field in ALL_FIELD_SPECS
         if launch_mode in field.modes and not field.advanced_only
     ]
+    if launch_mode == "MULTIMODAL":
+        return _fields_of_translation(fields, model_name)
     return fields_of_family(fields, launch_mode, model_name, added)
+
+
+# A translation has nothing to invent, to think about or to remember.
+_NOT_FOR_TRANSLATION = frozenset({
+    *SAMPLING_OPTIONS, THINKING_BUDGET, "enable_thinking", "reasoning_effort", "prompt_cache", "summarize", "trust_remote_code",
+})
+
+
+def _fields_of_translation(fields: list[ConfigFieldSpec], model_name: str | None) -> list[ConfigFieldSpec]:
+    """The languages of a model made to translate; the usual fields for the others."""
+    languages = languages_of(model_name) if model_name else {}
+    if not languages:
+        return [field for field in fields if field.name not in (SOURCE_OPTION, TARGET_OPTION)]
+    choices = (("", "Choose a language"), *menu_of(languages).items())
+    return [
+        replace(field, choices=choices) if field.name in (SOURCE_OPTION, TARGET_OPTION) else field
+        for field in fields if field.name not in _NOT_FOR_TRANSLATION
+    ]
 
 
 def get_ops_fields_for_mode(launch_mode: str) -> list[ConfigFieldSpec]:
@@ -1003,12 +1039,12 @@ def config_fields_for_ui_json() -> str:
 def own_fields_for_ui(
     model_names: list[str], added: Mapping[str, tuple[str, ...]] | None = None
 ) -> dict[str, dict[str, list[dict[str, Any]]]]:
-    """Fields of the audio models whose options are not those of their kind, by kind and by name.
+    """Fields of the models whose options are not those of their kind, by kind and by name: sound and translation.
 
     ``added``: the voices that the user added to each model.
     """
     own: dict[str, dict[str, list[dict[str, Any]]]] = {}
-    for mode in ("TTS", "STT"):
+    for mode in ("MULTIMODAL", "TTS", "STT"):
         usual = get_fields_for_mode(mode)
         fields = {name: get_fields_for_mode(mode, name, (added or {}).get(name, ())) for name in model_names}
         own[mode] = {

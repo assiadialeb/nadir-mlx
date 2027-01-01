@@ -23,6 +23,7 @@ from orchestrator import (
     engine_prompts,
     engine_sampling,
     engine_talks,
+    engine_translation,
     experts_on_disk,
     tables_on_disk,
 )
@@ -201,6 +202,7 @@ def main() -> None:
     _set_reasoning_marks(get_model_type(model_path))
     engine_mistral5.install_in_mlx_vlm(model_path)
     engine_talks.install_in_mlx_vlm()
+    engine_translation.install_in_mlx_vlm(model_path)
     engine_inner_drafter.install_in_mlx_vlm(model_path)
     engine_prompts.install_in_mlx_vlm(get_model_type(model_path))
     engine_memory.install_in_mlx_vlm()

@@ -134,7 +134,9 @@ def _row(model: InferenceInstance) -> Row:
         "can_manage": _can_manage(model),
         "check": check_summary(model, {}),
         "can_try": can_try(model),
-        **model_kind(model.launch_mode, reads_images=model.facts["reads_images"]),
+        **model_kind(
+            model.launch_mode, reads_images=model.facts["reads_images"], translates=bool(model.facts.get("languages")),
+        ),
     }
 
 

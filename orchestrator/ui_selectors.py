@@ -37,6 +37,7 @@ from orchestrator.mac_model_fit import (
     load_mac_hardware_profile,
 )
 from orchestrator.server_types import SERVER_TYPES
+from orchestrator.translation import TRANSLATION, languages_of, looks_like_translation
 
 InstalledSort = Literal[
     "name_asc",
@@ -77,7 +78,7 @@ SORT_OPTIONS_HUB: tuple[tuple[str, str], ...] = (
 # Back-compat alias (hub includes Mac-fit sort).
 SORT_OPTIONS = SORT_OPTIONS_HUB
 
-CAPABILITY_FILTER_IDS: frozenset[str] = frozenset(server_type["id"] for server_type in SERVER_TYPES)
+CAPABILITY_FILTER_IDS: frozenset[str] = frozenset({TRANSLATION, *(server_type["id"] for server_type in SERVER_TYPES)})
 CAPABILITY_TO_KEY: dict[str, str] = {
     server_type["id"]: server_type["capability"] for server_type in SERVER_TYPES
 }
@@ -304,6 +305,7 @@ def parse_hf_model_from_api(
     remember_configs([{**model_data, "id": repo_id}])
     parsed["config"] = hub_config(repo_id)
     parsed["reads_images"] = not (pipeline_tag == "text-generation" and writes_text_only(parsed["config"]))
+    parsed["translates"] = looks_like_translation(name)
     parsed["support"] = hub_support(name, main_mode(parsed), parsed["config"], is_mlx=parsed["is_mlx"])
 
     download_record = download_records.get(repo_id)
@@ -431,6 +433,7 @@ def list_installed_models() -> list[dict[str, Any]]:
                 "has_launch_mode": can_run,
                 "refusal": refusal,
                 "reads_images": model_reads_images(model_name),
+                "translates": bool(languages_of(model_name)),
                 "support": installed_support(model_name, main_mode(capabilities), can_run=can_run),
                 "model_type": get_model_type(get_model_path(model_name)) or "",
                 "registry": resolve_model_registry_profile(
@@ -470,15 +473,17 @@ def parse_mlx_community_param(params: Mapping[str, Any]) -> bool:
     return str(params.get("mlx_community") or "").strip().lower() in {"1", "true", "yes", "on"}
 
 
-def shown_mode(launch_mode: str, *, reads_images: bool) -> str:
+def shown_mode(launch_mode: str, *, reads_images: bool, translates: bool = False) -> str:
     """The kind of a model for the user: the engine that Nadir chose for a text model is not its concern."""
+    if translates and launch_mode == "MULTIMODAL":
+        return TRANSLATION
     return "TEXT" if launch_mode == "MULTIMODAL" and not reads_images else launch_mode
 
 
 def _is_of_kind(model: dict[str, Any], kind: str) -> bool:
-    reads_images = model.get("reads_images", True)
+    reads_images, translates = model.get("reads_images", True), model.get("translates", False)
     return any(
-        model.get(key) and shown_mode(mode, reads_images=reads_images) == kind
+        model.get(key) and shown_mode(mode, reads_images=reads_images, translates=translates) == kind
         for mode, key in CAPABILITY_TO_KEY.items()
     )
 

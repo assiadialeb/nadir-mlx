@@ -258,7 +258,7 @@ def test_a_model_only_shows_the_options_that_it_has(folder, engine) -> None:
 def test_the_options_of_the_first_families_do_not_change(folder) -> None:
     for name, config in (("k", KOKORO), ("p", PARAKEET), ("w", {"model_type": "whisper"})):
         folder(name, config)
-    assert own_fields_for_ui(["k", "p", "w", "gone"]) == {"TTS": {}, "STT": {}}
+    assert own_fields_for_ui(["k", "p", "w", "gone"]) == {"MULTIMODAL": {}, "TTS": {}, "STT": {}}
     config = build_default_server_config("TTS", "k")
     assert (config["voice_id"], config["lang_code"], config["speaking_rate"]) == ("ff_siwis", "f", 1.0)
 

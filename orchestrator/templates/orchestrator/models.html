@@ -1,7 +1,7 @@
 {% extends 'orchestrator/base.html' %}
 {% load static %}
 
-{% block title %}Discover — Nadir MLX{% endblock %}
+{% block title %}Discover — Nadir-MLX{% endblock %}
 
 {% block page %}
 <form method="GET" action="{% url 'models' %}" id="discover-filter" role="search">
@@ -56,7 +56,7 @@
     </div>
     <p class="text-xs text-slate-500">
         {% if filter_mlx_community %}Among the {{ fetch_limit }} most downloaded models of mlx-community{% if filter_query %} for this search{% endif %}.
-        {% elif filter_query %}Among the {{ fetch_limit }} most downloaded MLX models for this search, then the {{ fetch_limit }} most downloaded of all kinds. Those not made for MLX come last: they may not run in Nadir-MLX.
+        {% elif filter_query %}Among the {{ fetch_limit }} most downloaded MLX models for this search, then the {{ fetch_limit }} most downloaded of all kinds. Those not made for MLX come last: they may not run in Nadir.
         {% else %}Among the {{ fetch_limit }} most downloaded MLX models. Type a name to search all of Hugging Face.{% endif %}
     </p>
     {% elif searched_count %}

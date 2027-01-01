@@ -1,9 +1,9 @@
 // The options of the Playground, kept from one visit to the next.
 (() => {
     /** Keeps each change, then says it with `onChange`. Gives the function that puts the choices back. */
-    globalThis.playgroundOptions = (user, panel, onChange) => {
+    globalThis.playgroundOptions = (user, panels, onChange) => {
         const OPTIONS = `nadir-playground-${user}`;
-        const options = [...panel.querySelectorAll('input, select, textarea')];
+        const options = panels.flatMap((panel) => [...panel.querySelectorAll('input, select, textarea')]);
         // A box goes with its group: a skill and a server can have the same name.
         const optionName = (field) => (field.type === 'checkbox' ? `${field.closest('[id]').id}:${field.value}` : field.id);
 
@@ -46,10 +46,12 @@
             if (field.value !== value || !field.checkValidity()) field.value = before;
         }
 
-        panel.addEventListener('input', () => {
-            keepOptions();
-            onChange();
-        });
+        for (const panel of panels) {
+            panel.addEventListener('input', () => {
+                keepOptions();
+                onChange();
+            });
+        }
         return restoreOptions;
     };
 })();

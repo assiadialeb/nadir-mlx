@@ -23,6 +23,7 @@ from orchestrator.mtp_advice import advice_for
 from orchestrator.playground import can_try
 from orchestrator.server_types import SERVER_TYPES
 from orchestrator.start_failure import Failure, explain
+from orchestrator.translation import TRANSLATION
 from orchestrator.ui_selectors import (
     LAUNCH_MODE_CAPABILITY_KEYS,
     apply_installed_models_filters,
@@ -35,13 +36,14 @@ from orchestrator.ui_selectors import (
 KINDS: dict[str, tuple[str, str]] = {
     "TEXT": ("Text", "Chat and writing"),
     "MULTIMODAL": ("Vision", "Chat with images"),
+    TRANSLATION: ("Translation", "Translate texts and images"),
     "EMBEDDING": ("Embedding", "Search in documents"),
     "RERANKER": ("Ranking", "Sort search results"),
     "IMAGE": ("Images", "Create images"),
     "TTS": ("Voice", "Text to speech"),
     "STT": ("Transcription", "Speech to text"),
 }
-_API_PATHS = {server_type["id"]: server_type["api_hint"] for server_type in SERVER_TYPES}
+_API_PATHS = {TRANSLATION: "/v1/chat/completions", **{server_type["id"]: server_type["api_hint"] for server_type in SERVER_TYPES}}
 STATES = {
     "ready": ("Running", "ready"),
     "running": ("Running", "ready"),
@@ -59,9 +61,9 @@ def kind_choices() -> list[tuple[str, str]]:
     return [(mode, kind) for mode, (kind, _use) in KINDS.items()]
 
 
-def model_kind(mode: str, *, reads_images: bool = True) -> dict[str, str]:
+def model_kind(mode: str, *, reads_images: bool = True, translates: bool = False) -> dict[str, str]:
     """Plain name, icon and colour of a kind of model."""
-    shown = shown_mode(mode, reads_images=reads_images)
+    shown = shown_mode(mode, reads_images=reads_images, translates=translates)
     kind, use = KINDS.get(shown, KINDS["TEXT"])
     return {
         "mode": mode,
@@ -73,8 +75,9 @@ def model_kind(mode: str, *, reads_images: bool = True) -> dict[str, str]:
     }
 
 
-def _reads_images(model: dict[str, Any] | None) -> bool:
-    return (model or {}).get("reads_images", True)
+def _traits(model: dict[str, Any] | None) -> dict[str, bool]:
+    """What changes the kind of a model, whatever its engine."""
+    return {"reads_images": (model or {}).get("reads_images", True), "translates": (model or {}).get("translates", False)}
 
 
 def _support(model: dict[str, Any] | None) -> str:
@@ -160,7 +163,7 @@ def _server_row(
         "check": check_summary(instance, checks),
         "can_test": instance.status == "RUNNING" and instance.launch_mode in ("TEXT", "MULTIMODAL"),
         "support": _support(model),
-        **model_kind(instance.launch_mode, reads_images=_reads_images(model)),
+        **model_kind(instance.launch_mode, **_traits(model)),
     }
 
 
@@ -179,7 +182,7 @@ def _model_row(model: dict[str, Any]) -> dict[str, Any]:
         "is_enabled": False,
         "is_available": False,
         "support": _support(model),
-        **model_kind(modes[0] if modes else "TEXT", reads_images=_reads_images(model)),
+        **model_kind(modes[0] if modes else "TEXT", **_traits(model)),
     }
 
 
@@ -304,13 +307,13 @@ def _slower_start(name: str, config: dict[str, Any] | None, mode: str, *, free: 
 def memory_summary(models: list[dict[str, Any]], instances: Iterable[InferenceInstance]) -> dict[str, Any]:
     """Memory of the Mac: what the files of running models take, and what is free now."""
     sizes = {model["name"]: model["disk_size_bytes"] for model in models}
-    reads_images = {model["name"]: _reads_images(model) for model in models}
+    traits = {model["name"]: _traits(model) for model in models}
     total = load_mac_hardware_profile().total_ram_bytes
     available = host_available_bytes()
     held = [
         (
             f"{instance.model_name}, part of this Mac" if instance.shared else instance.model_name,
-            model_kind(instance.launch_mode, reads_images=reads_images[instance.model_name])["tile_class"],
+            model_kind(instance.launch_mode, **traits[instance.model_name])["tile_class"],
             sizes[instance.model_name] * part_here(instance),
         )
         for instance in instances

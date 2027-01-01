@@ -15,6 +15,14 @@ The menu lists the Text, Vision, Images, Voice and Transcription models that are
 - Ask for the date or the time: Nadir adds them to each message you send, in your time zone. The page does not show it. For your own apps, a [specialized model](specialized-models.md#give-the-date) can give the date.
 - **Enter** sends the message, **Shift + Enter** starts a new line.
 
+## Translate
+
+Choose a [Translation model](translation-models.md), the two languages under the text, then **Translate**. **Auto** uses the languages of the options of the model.
+
+- Each text is translated alone: the model does not see the ones before.
+- **Add Image or PDF** translates the text of an image. With several images or pages, each one is translated under **Page 1**, **Page 2**. Send a text or images, not both.
+- The page keeps your two languages for the next visit.
+
 ## Create images
 
 Choose an Images model and describe what you want to see. Each message makes one new image: the model does not know the ones before.

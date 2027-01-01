@@ -9,7 +9,7 @@ Nadir-MLX is an app for Mac with Apple Silicon. It downloads the models, runs th
 ## What it does
 
 - **Find** the models that suit your Mac, and download them from Hugging Face
-- **Start** several models at once: chat, reading images, search, ranking, image creation, voice and transcription
+- **Start** several models at once: chat, reading images, translation, search, ranking, image creation, voice and transcription
 - **Use them** in your apps, at one address that works like OpenAI, Anthropic and Ollama
 - **Specialize** one model under several names, each with its own instructions, skills and tools: `qwen-code`, `qwen-support`
 - **Protect** personal data and secrets before a model reads them
@@ -46,7 +46,7 @@ Your apps talk to `http://127.0.0.1:11380/v1`, with the name of a model. Nadir f
 | Kind | API |
 |------|-------------------|
 | **TEXT** | `POST /v1/chat/completions` |
-| **MULTIMODAL** | `POST /v1/chat/completions` (vision) |
+| **MULTIMODAL** | `POST /v1/chat/completions` (vision, [translation](usage/translation-models.md)) |
 | **EMBEDDING** | `POST /v1/embeddings` |
 | **RERANKER** | `POST /v1/rerank` |
 | **IMAGE** | `POST /v1/images/generations` |

@@ -35,6 +35,7 @@ from orchestrator.model_utils import instance_reads_images
 from orchestrator.models import InferenceInstance
 from orchestrator.specialized_models import find_specialized
 from orchestrator.security_utils import validate_server_bind_host
+from orchestrator.translation import translation_of
 
 _UNAVAILABLE_STATUSES = frozenset({"STOPPED", "FAILED", "LOADING"})
 
@@ -96,12 +97,15 @@ def _identity(instance: InferenceInstance, name: str) -> Identity | None:
 def target_for_name(target: GatewayTarget, instance: InferenceInstance, name: str) -> GatewayTarget:
     """The same model under another of its names."""
     special = find_specialized(instance.server_config, name)
+    if special and target.translation:
+        special = special.only_translates()
     identity = target.identity.specialized(special.name) if special and target.identity else target.identity
     return replace(target, alias=name, special=special, identity=identity)
 
 
 def _gateway_target_from_instance(instance: InferenceInstance) -> GatewayTarget:
     resolved_alias = instance_gateway_alias(instance)
+    translation = translation_of(instance)
     api_path = LAUNCH_MODE_API_PATH.get(instance.launch_mode)
     if not api_path:
         raise GatewayRouteError(
@@ -125,7 +129,9 @@ def _gateway_target_from_instance(instance: InferenceInstance) -> GatewayTarget:
         reads_images=_reads_images(instance),
         protection=tuple((instance.server_config or {}).get("protection") or ()),
         summarize=bool((instance.server_config or {}).get("summarize")),
-        identity=_identity(instance, resolved_alias),
+        # A translation presents nobody, and an instruction would be refused.
+        identity=None if translation else _identity(instance, resolved_alias),
+        translation=translation,
     )
 
 
@@ -178,6 +184,7 @@ def _nadir_model_metadata(
         "tool_parser_type": str(config.get("tool_parser_type") or ""),
         "nadir": {
             "reads_images": instance_reads_images(instance),
+            **({"translates": True} if translation_of(instance) else {}),
             "lifecycle_mode": get_lifecycle_mode(instance.server_config),
             "status": status.lower(),
             "idle_minutes": get_idle_minutes(instance.server_config),

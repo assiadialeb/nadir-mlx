@@ -34,6 +34,7 @@ from orchestrator.reasoning_levels import reasoning_levels
 from orchestrator.server_config_schema import own_fields_for_ui
 from orchestrator.skills import context_tokens
 from orchestrator.specialized_models import specialized_models
+from orchestrator.translation import instance_languages, menu_of
 from orchestrator.voice_options import added_voices, has_described_voice, voices_of
 
 _MOST = 200
@@ -79,6 +80,8 @@ class Facts(BaseModel):
     uses_tools: bool = False
     voices: tuple[tuple[str, str], ...] | None = None
     is_described: bool = False
+    # Of a model made to translate: those of the menus.
+    languages: dict[str, str] = {}
     files: str = ""
     template: str = ""
 
@@ -136,7 +139,7 @@ def _facts(row: InferenceInstance, checks: dict[str, dict[str, Any]]) -> Facts:
 
 def _for_the_playground(row: InferenceInstance) -> dict[str, Any]:
     if row.launch_mode in CHAT_MODES:
-        return {"context": context_tokens(row), "uses_tools": uses_tools(row)}
+        return {"context": context_tokens(row), "uses_tools": uses_tools(row), "languages": menu_of(instance_languages(row))}
     if row.launch_mode == "TTS":
         return {"voices": voices_of(row), "is_described": has_described_voice(row)}
     return {}

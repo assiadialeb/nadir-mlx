@@ -707,6 +707,7 @@ label > .field {
 
 .tile--text { background: #2f6fde; }
 .tile--multimodal { background: #7a4fd0; }
+.tile--translation { background: #9a3fa8; }
 .tile--embedding { background: #2d7486; }
 .tile--reranker { background: #a85f16; }
 .tile--image { background: #bd3f69; }

@@ -32,7 +32,7 @@ def _card(model: dict[str, Any], where: str) -> dict[str, Any]:
     note, is_warning = _note(model)
     is_refused = model["support"] == NOT_SUPPORTED
     return {
-        **model_kind(main_mode(model), reads_images=model["reads_images"]),
+        **model_kind(main_mode(model), **_traits(model)),
         "repo_id": model["repo_id"],
         "name": model["name"],
         "author": model["author"],
@@ -49,6 +49,10 @@ def _card(model: dict[str, Any], where: str) -> dict[str, Any]:
     }
 
 
+def _traits(model: dict[str, Any]) -> dict[str, bool]:
+    return {"reads_images": model["reads_images"], "translates": model["translates"]}
+
+
 def _note(model: dict[str, Any]) -> tuple[str, bool]:
     """The one thing to know before a download, and whether it is a warning."""
     if model["download_status"] == "FAILED":
@@ -61,7 +65,7 @@ def _note(model: dict[str, Any]) -> tuple[str, bool]:
 
 
 def _facts(model: dict[str, Any], size_label: str, where: str) -> list[tuple[str, str]]:
-    kinds = [model_kind(mode, reads_images=model["reads_images"])["kind"] for mode in model_modes(model)]
+    kinds = [model_kind(mode, **_traits(model))["kind"] for mode in model_modes(model)]
     memory = model["mac_fit_footprint_label"] if model["mac_footprint_bytes"] else ""
     facts = (
         (f"{where[0].upper()}{where[1:]}", model["mac_fit_label"] or "Unknown"),

@@ -28,6 +28,7 @@ from orchestrator.gateway.route_cache import clear_gateway_route_cache
 from orchestrator.instance_locks import runtime_state_dir
 from orchestrator.model_utils import _read_model_config, instance_reads_images, resolve_model_dir
 from orchestrator.models import InferenceInstance
+from orchestrator.translation import instance_languages
 
 logger = logging.getLogger(__name__)
 
@@ -211,11 +212,12 @@ def check_summary(instance: InferenceInstance, checks: dict[str, dict[str, Any]]
     if check is None:
         return None
     results = check["results"]
+    labels = {TEXT: "Translates"} if instance_languages(instance) else LABELS
     words = {True: "Works", False: "Does not work"}
     return {
         "rows": [
             {"label": label, "word": words.get(results.get(name), "Not checked"), "result": results.get(name)}
-            for name, label in LABELS.items()
+            for name, label in labels.items()
             if name != IMAGES or instance_reads_images(instance)
         ],
         "at": datetime.fromisoformat(check["at"]) if results else None,
@@ -230,6 +232,8 @@ def capabilities(instance: InferenceInstance, checks: dict[str, dict[str, Any]])
         return None
     if instance.mac_id:
         return instance.facts["capabilities"]
+    if instance_languages(instance):
+        return {"tools": False, "json": False, "reasoning": False, "images": None}
     results = checks.get(check_key(instance), {}).get("results") or {}
     return {
         "tools": results.get(TOOLS),

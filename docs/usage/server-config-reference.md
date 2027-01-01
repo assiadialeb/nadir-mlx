@@ -112,6 +112,7 @@ A server that already has a value keeps it. Servers created before this change o
 | `max_kv_size` | int (512–1000000) | `--max-kv-size` — caps KV cache size in tokens. Empty: no limit but the one of the model. With a limit, mlx-vlm refuses a question that does not fit in it together with the longest answer. |
 | `reasoning_effort` | `low` \| `high` \| `max` | **Reasoning.** Only for the models that always think (Mistral 5), in place of `enable_thinking`. Applied by the gateway to the requests that do not ask for a level. Default: empty, the model uses `high`. See [Models that always think](nadir-gateway.md#models-that-always-think). |
 | `thinking_budget` | int (1–32768) | **Longest reasoning (tokens).** Then the model must answer. Stored in `advanced`. Keep it well below the longest answer, which counts both. It also applies to the [specialized models](specialized-models.md) that turn the reasoning on, even when it is off here. Empty: no limit. Not shown for the models that always think. |
+| `source_language`, `target_language` | language code | **Translate from**, **Translate into.** Only for a [translation model](translation-models.md), when the request does not say. Its other chat options are not shown: the style of the answers, the reasoning, the summaries and `prompt_cache`. |
 | `prompt_cache` | bool (checkbox) | **Remember the start of conversations.** Default: on. In memory only. See [Prompt cache](nadir-gateway.md#prompt-cache-prefix-kv-ttft). |
 
 ### RERANKER

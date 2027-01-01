@@ -4,13 +4,13 @@
     const sheet = byId('specialized-sheet');
     const list = byId('specialized-list');
     const save = byId('specialized-save');
-    const FIELDS = ['name', 'system_prompt', 'temperature', 'max_tokens', 'reasoning'];
+    const FIELDS = ['name', 'system_prompt', 'temperature', 'max_tokens', 'reasoning', 'source_language', 'target_language'];
     const LABELS = { on: 'On', off: 'Off', low: 'Low', high: 'High', max: 'Max' };
     let url = '';
     let levels = [];
     let inUse = '';
     let isElsewhere = false;
-    let known = { skills: [], servers: [], isExact: false, context: null };
+    let known = { skills: [], servers: [], isExact: false, context: null, languages: {} };
 
     function showError(message) {
         byId('specialized-error').textContent = message;
@@ -56,6 +56,20 @@
         box.dataset[`${kind}Others`] = JSON.stringify(names.filter((name) => !items.some((item) => item.name === name)));
     }
 
+    const translates = () => Object.keys(known.languages).length > 0;
+
+    /** A model made to translate has languages, in place of what a chat model reads. */
+    function showKind(box) {
+        for (const part of box.querySelectorAll('[data-translation]')) part.hidden = !translates();
+        for (const part of box.querySelectorAll('[data-chat]')) part.hidden = translates();
+    }
+
+    function addLanguages(box) {
+        for (const menu of box.querySelectorAll('[data-translation] select')) {
+            menu.append(...Object.entries(known.languages).map(([code, name]) => new Option(name, code)));
+        }
+    }
+
     const allChosen = (box, kind) => [...chosen(box, kind), ...JSON.parse(box.dataset[`${kind}Others`])];
 
     function add(item = {}) {
@@ -66,18 +80,21 @@
         for (const level of new Set([...levels, item.reasoning].filter(Boolean))) {
             reasoning.append(new Option(LABELS[level] ?? level, level));
         }
+        // Before the values: a menu only takes one of its choices.
+        addLanguages(box);
+        showKind(box);
         for (const field of FIELDS) box.querySelector(`[name=${field}]`).value = item[field] ?? '';
         box.querySelector('[name=summarize]').checked = item.summarize === true;
         box.querySelector('[name=knows_date]').checked = item.knows_date === true;
         box.querySelector('details').open = ['temperature', 'max_tokens', 'reasoning', 'summarize', 'knows_date'].some((field) => item[field] != null);
         // The summaries need the files of the model.
-        box.querySelector('[data-only-here]').hidden = isElsewhere;
+        box.querySelector('[data-only-here]').hidden ||= isElsewhere;
         addChoices(box, 'skill', known.skills, item.skills);
-        box.querySelector('[data-skills]').hidden = !known.skills.length;
+        box.querySelector('[data-skills]').hidden = !known.skills.length || translates();
         showSkills(box);
         const servers = known.servers.map((server) => ({ ...server, description: `${server.tools} tools allowed` }));
         addChoices(box, 'server', servers, item.servers);
-        box.querySelector('[data-tools]').hidden = !known.servers.length;
+        box.querySelector('[data-tools]').hidden = !known.servers.length || translates();
         box.querySelector('[name=can_change]').checked = item.can_change === true;
         showChanges(box);
         // A renamed model keeps its protection rules.
@@ -119,6 +136,7 @@
         try {
             const { items, reasoning, reasoning_in_use: reasoningInUse, isElsewhere: elsewhere = false, ...choices } = await ask();
             known = choices;
+            showKind(sheet);
             levels = reasoning;
             inUse = reasoningInUse;
             isElsewhere = elsewhere;

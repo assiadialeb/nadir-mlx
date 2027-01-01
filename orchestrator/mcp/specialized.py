@@ -11,9 +11,9 @@ from orchestrator.instance_changes import edit_specialized
 from orchestrator.mcp.options import SWITCHED_OFF, can_change_options
 from orchestrator.models import InferenceInstance
 from orchestrator.reasoning_levels import reasoning_choices
-from orchestrator.specialized_models import find_specialized, specialized_models
+from orchestrator.specialized_models import SpecializedModel, find_specialized, specialized_models
 
-_CAN_BE_EMPTY = ("instructions", "temperature", "max_tokens", "reasoning")
+_CAN_BE_EMPTY = ("instructions", "temperature", "max_tokens", "reasoning", "source_language", "target_language")
 
 
 def list_specialized(instance: InferenceInstance) -> dict[str, Any]:
@@ -30,10 +30,17 @@ def list_specialized(instance: InferenceInstance) -> dict[str, Any]:
                 "temperature": special.temperature,
                 "max_tokens": special.max_tokens,
                 "reasoning": special.reasoning or None,
+                **_languages(special),
             }
             for special in specialized_models(instance.server_config)
         ],
     }
+
+
+def _languages(special: SpecializedModel) -> dict[str, str]:
+    """Only for a model made to translate."""
+    languages = {"source_language": special.source_language, "target_language": special.target_language}
+    return {name: code for name, code in languages.items() if code}
 
 
 def set_specialized(
