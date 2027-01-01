@@ -10,8 +10,9 @@
     const note = byId('chat-note');
     const MOST_IMAGES = Number(page.dataset.mostImages);
     const DRAW_MS = 80;
-    const KINDS = { IMAGE: 'image', TTS: 'speech', STT: 'transcription' }; // The others chat.
-    const HINTS = { chat: 'Message', image: 'Describe an image', speech: 'Text to say' };
+    const KINDS = { IMAGE: 'image', TTS: 'speech', STT: 'transcription', TRANSLATION: 'translation' }; // The others chat.
+    const HINTS = { chat: 'Message', image: 'Describe an image', speech: 'Text to say', translation: 'Text to translate' };
+    const SEND = { transcription: 'Transcribe', translation: 'Translate' };
     const WORK = { image: 'Making the image…', speech: 'Making the sound…', transcription: 'Listening to the file…' };
 
     let messages = [];
@@ -59,11 +60,13 @@
 
     function refresh() {
         const isWriting = stopping !== null;
-        const sees = mode() === 'MULTIMODAL';
+        const sees = ['MULTIMODAL', 'TRANSLATION'].includes(mode());
         for (const part of page.querySelectorAll('[data-for]')) part.hidden = !part.dataset.for.split(' ').includes(kind());
+        // A translation has no other option than its languages.
+        if (!byId('chat-options').hidden && byId('chat-options-button').hidden) byId('chat-options-button').click();
         text.placeholder = HINTS[kind()] ?? '';
         if (kind() === 'speech') showVoices();
-        byId('chat-send').textContent = kind() === 'transcription' ? 'Transcribe' : 'Send';
+        byId('chat-send').textContent = SEND[kind()] ?? 'Send';
         byId('chat-add-image').hidden = !sees;
         byId('chat-stop').hidden = !isWriting;
         byId('chat-send').hidden = isWriting;
@@ -163,7 +166,7 @@
 
     // --- The options, kept from one visit to the next ---
 
-    const restoreOptions = globalThis.playgroundOptions(page.dataset.user, byId('chat-options'), refresh);
+    const restoreOptions = globalThis.playgroundOptions(page.dataset.user, [byId('chat-options'), byId('chat-translation')], refresh);
 
     // --- Sounds ---
 
@@ -486,6 +489,7 @@
         chat: chatRequest,
         image: (turn) => ({ prompt: turn.text, size: byId('chat-size').value, quality: byId('chat-quality').value }),
         speech: (turn) => ({ text: turn.text, voice: byId('chat-voice').value, speed: number('chat-speed'), description: description.value }),
+        translation: (turn) => ({ text: turn.text, images: turn.question.images, source: byId('chat-source').value, target: byId('chat-target').value }),
         transcription: (turn) => ({ sound: turn.sound, language: byId('chat-language').value }),
     };
 
@@ -634,7 +638,7 @@
 
     /** Keeps the answer in the conversation, with what its tools gave. */
     async function useTools(calls, turn, view, conversation, signal) {
-        if (view.answer.text || calls.length) conversation.push({ role: 'assistant', text: view.answer.text, calls });
+        if (turn.kind === 'chat' && (view.answer.text || calls.length)) conversation.push({ role: 'assistant', text: view.answer.text, calls });
         for (const call of calls) {
             conversation.push({ role: 'tool', id: call.id, name: call.name, ...await act(view.node, call, turn, signal) });
         }

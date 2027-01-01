@@ -124,6 +124,8 @@ Keep the layout, the names and the numbers.
 Return only the English text, without a comment.
 ```
 
+With a [translation model](translation-models.md#one-name-for-each-pair-of-languages), there are no instructions to write: you choose the two languages.
+
 ## Use it
 
 In an app, choose the name in its list of models. Nothing else changes: same address, same key.

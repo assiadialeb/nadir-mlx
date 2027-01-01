@@ -24,6 +24,7 @@ from orchestrator.macs.shared import waits
 from orchestrator.models import InferenceInstance, MacLink
 from orchestrator.playground_tools import servers_to_choose
 from orchestrator.reasoning_levels import reasoning_choices, reasoning_in_use
+from orchestrator.translation import instance_languages, menu_of
 from orchestrator.server_config_schema import config_for_another_mac
 from orchestrator.server_manager import parse_launch_mode
 from orchestrator.settings_views import staff_only
@@ -205,7 +206,7 @@ def specialized_view(request: HttpRequest, row_id: int) -> JsonResponse:
         return JsonResponse({
             "items": row.server_config.get("specialized") or [], "isElsewhere": True,
             "reasoning": reasoning_choices(row), "reasoning_in_use": reasoning_in_use(row),
-            **skills_to_choose(row), "servers": servers_to_choose(row),
+            "languages": menu_of(instance_languages(row)), **skills_to_choose(row), "servers": servers_to_choose(row),
         })
     try:
         orders.ask_specialized(row, json.loads(request.body))

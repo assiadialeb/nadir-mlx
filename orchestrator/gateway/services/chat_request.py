@@ -7,6 +7,7 @@ from typing import Any
 from orchestrator.gateway.chat_extensions import prepare_chat_upstream_body
 from orchestrator.gateway.identity import Identity
 from orchestrator.gateway.router import GatewayTarget
+from orchestrator.gateway.services.translation_request import translation_request
 from orchestrator.gateway.thinking_control import merge_chat_template_kwargs
 from orchestrator.reasoning_levels import level_for
 from orchestrator.specialized_models import SpecializedModel
@@ -25,6 +26,8 @@ def request_for_engine(
     include_usage: bool = True,
 ) -> dict[str, Any]:
     """``chat`` is the request as a chat, ``asked`` what the app sent, ``thinking`` its choice of reasoning."""
+    if target.translation:
+        return translation_request(target, chat, asked, include_usage=include_usage)
     special = target.special
     level = (special.reasoning if special else "") or target.reasoning_level
     request = prepare_chat_upstream_body(

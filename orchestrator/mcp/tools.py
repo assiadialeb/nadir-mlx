@@ -130,17 +130,20 @@ async def nadir_specialized_set(
     temperature: float | None = None,
     max_tokens: int | None = None,
     reasoning: str | None = None,
+    source_language: str | None = None,
+    target_language: str | None = None,
     empty: list[str] | None = None,
 ) -> str:
     """Create a specialized model of a Text or Multimodal server, or change it if the name exists. Ask the user first.
 
     ``instance_id`` comes from nadir_instances_list. ``name`` has no space: the apps use it as a model name.
     ``instructions`` is the system prompt; it replaces the former one, which cannot be read or brought back.
-    What is not given stays as it is. ``empty`` lists what to remove: instructions, temperature, max_tokens or
-    reasoning. The model does not restart.
+    ``source_language`` and ``target_language`` are codes such as en or pt-BR, for a model made to translate: it reads
+    no instructions. What is not given stays as it is. ``empty`` lists what to remove, by the names above. The model does not restart.
     """
     given = {
         "instructions": instructions, "temperature": temperature, "max_tokens": max_tokens, "reasoning": reasoning,
+        "source_language": source_language, "target_language": target_language,
     }
     return await _answer(
         _with_instance(specialized.set_specialized), instance_id, name, given, empty=empty

@@ -54,6 +54,7 @@ from .macs.identity import LinkError
 from .model_rows import build_rows, download_progress, kind_choices, list_state, memory_summary, model_modes
 from .start_failure import with_advice
 from .tool_actions import last_actions
+from .translation import HUB_WORDS, TRANSLATION
 from .voice_options import added_voices
 from .ui_selectors import (
     apply_installed_models_filters,
@@ -178,7 +179,8 @@ def models_view(request):
     except ValueError as exc:
         messages.error(request, str(exc))
     try:
-        found = fetch_hf_models(query, limit=fetch_limit, mlx_community=mlx_community, profile=profile)
+        words = query or (HUB_WORDS if capability == TRANSLATION else "")
+        found = fetch_hf_models(words, limit=fetch_limit, mlx_community=mlx_community, profile=profile)
         if mac:
             place.tell_downloads(found, mac)
         check_disk(found, mac.place.get('free_disk') if mac else free_bytes())

@@ -111,7 +111,7 @@ async def count_anthropic_tokens(body: dict[str, Any], headers: Any) -> Response
         body = _with_instructions(body, target.identity.instructions)
     guess = estimate_anthropic_token_count(body)
     # With protection rules, the model must not read a text that they did not check, even to count.
-    if target is not None and target.launch_mode == "MULTIMODAL" and not target.rules:
+    if target is not None and target.launch_mode == "MULTIMODAL" and not (target.rules or target.translation):
         counted = await _count_with_the_model(target, body, headers)
         guess["input_tokens"] = counted or guess["input_tokens"]
     return JSONResponse(content=guess)

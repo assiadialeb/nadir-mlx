@@ -34,6 +34,7 @@ from orchestrator.playground_tools import (
 )
 from orchestrator.skills import context_tokens, skills_text
 from orchestrator.specialized_models import SpecializedModel, find_specialized, specialized_models
+from orchestrator.translation import instance_languages, menu_of
 from orchestrator.ui_selectors import shown_mode
 from orchestrator.voice_options import has_described_voice, voices_beside_kokoro, voices_of
 
@@ -96,21 +97,29 @@ def playground_models() -> list[dict[str, Any]]:
     instances = InferenceInstance.named().filter(launch_mode__in=MODES).order_by("model_name", "port")
     return [
         choice
-        for instance in sorted(instances, key=lambda instance: MODES.index(instance.launch_mode))
+        for instance in sorted(instances, key=_place_in_menu)
         if can_try(instance)
         for choice in _choices(instance)
     ]
 
 
+def _place_in_menu(instance: InferenceInstance) -> tuple[int, bool]:
+    return MODES.index(instance.launch_mode), bool(instance_languages(instance))
+
+
 def _choices(instance: InferenceInstance) -> list[dict[str, Any]]:
     """The model, then each of its specialized names."""
+    languages = instance_languages(instance)
     model = {
         "id": instance.pk,
         "key": str(instance.pk),
         "name": instance.model_name,
         # Two Macs can have different files under one name.
         "folder": f"mac-{instance.pk}" if instance.mac_id else instance.model_name,
-        "mode": shown_mode(instance.launch_mode, reads_images=instance_reads_images(instance)),
+        "mode": shown_mode(
+            instance.launch_mode, reads_images=instance_reads_images(instance), translates=bool(languages),
+        ),
+        "languages": menu_of(languages),
         "is_asleep": is_asleep(instance),
         "is_waking": is_waking(instance),
         "limit": context_tokens(instance),

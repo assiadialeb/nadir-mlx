@@ -81,6 +81,7 @@ nav:
       - Nadir Gateway: usage/nadir-gateway.md
       - Specialized models: usage/specialized-models.md
       - Protection rules: usage/protection-rules.md
+      - Translation models: usage/translation-models.md
       - Voice and transcription models: usage/voice-models.md
       - Monitoring tools: usage/monitoring-tools.md
       - People, groups and keys: usage/people-and-keys.md

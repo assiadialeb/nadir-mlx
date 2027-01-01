@@ -15,6 +15,7 @@ from .models import InferenceInstance
 from .reasoning_levels import reasoning_choices, reasoning_in_use
 from .playground_tools import servers_to_choose
 from .skills import skills_to_choose
+from .translation import instance_languages, menu_of
 
 
 @login_required
@@ -26,6 +27,7 @@ def specialized_view(request: HttpRequest, instance_id: int) -> JsonResponse:
             "items": (instance.server_config or {}).get("specialized") or [],
             "reasoning": reasoning_choices(instance),
             "reasoning_in_use": reasoning_in_use(instance),
+            "languages": menu_of(instance_languages(instance)),
             **skills_to_choose(instance),
             "servers": servers_to_choose(instance) if request.user.is_staff else [],
         })

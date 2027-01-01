@@ -17,7 +17,7 @@
             {% empty %}<option value="">No model</option>
             {% endfor %}
         </select>
-        <button type="button" class="btn" id="chat-options-button" aria-expanded="false" aria-controls="chat-options">Options</button>
+        <button type="button" class="btn" id="chat-options-button" data-for="chat image speech transcription" aria-expanded="false" aria-controls="chat-options">Options</button>
         <button type="button" class="btn" id="chat-summarize" data-for="chat" title="Replace the former messages with a summary, to make room" disabled>Summarize</button>
         <button type="button" class="btn" id="chat-new">New Conversation</button>
     </header>
@@ -104,7 +104,7 @@
             </div>
             {% endif %}
         </div>
-        <p class="chat-column text-center text-xs text-slate-500" id="chat-hint"{% if not models %} hidden{% endif %}><span data-for="chat">Write a message to try the model.</span><span data-for="image" hidden>Describe the image you want.</span><span data-for="speech" hidden>Write a text to hear it.</span><span data-for="transcription" hidden>Choose a sound file to read what is said in it.</span> The conversation stays on this page: it is gone when you leave it. Your options are kept.<br>Embedding and Ranking models cannot be tried here yet.</p>
+        <p class="chat-column text-center text-xs text-slate-500" id="chat-hint"{% if not models %} hidden{% endif %}><span data-for="chat">Write a message to try the model.</span><span data-for="translation" hidden>Write a text, or add an image, to translate it. Each one is translated alone.</span><span data-for="image" hidden>Describe the image you want.</span><span data-for="speech" hidden>Write a text to hear it.</span><span data-for="transcription" hidden>Choose a sound file to read what is said in it.</span> The conversation stays on this page: it is gone when you leave it. Your options are kept.<br>Embedding and Ranking models cannot be tried here yet.</p>
         <div class="chat-column space-y-5" id="chat-messages" role="log" aria-label="Conversation"></div>
     </div>
 
@@ -115,7 +115,13 @@
             <div data-for="chat"><p class="text-xs text-slate-500" id="chat-skills-used" role="status" hidden></p>{% if user.is_staff %}<p class="text-xs text-slate-500" id="chat-tools-used" role="status" hidden></p>{% endif %}</div>
             <p class="text-xs text-slate-500" id="chat-model-gone" role="status" hidden>The model you chose cannot answer now. Choose another one, or look at it in Models.</p>
             <div class="flex flex-wrap gap-2" id="chat-images"></div>
-            <textarea id="chat-text" rows="1" aria-label="Message" placeholder="Message" data-for="chat image speech"></textarea>
+            <textarea id="chat-text" rows="1" aria-label="Message" placeholder="Message" data-for="chat image speech translation"></textarea>
+            <div class="flex flex-wrap items-center gap-2 text-sm" id="chat-translation" data-for="translation" hidden>
+                <label for="chat-source">From</label>
+                <select id="chat-source" class="field"><option value="">Auto (the options of the model)</option>{% for value, label in translations.items %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>
+                <label for="chat-target">To</label>
+                <select id="chat-target" class="field"><option value="">Auto (the options of the model)</option>{% for value, label in translations.items %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>
+            </div>
             <div class="flex items-center gap-2">
                 <input type="file" id="chat-file" accept="image/*,application/pdf" multiple hidden>
                 <button type="button" class="btn" id="chat-add-image" hidden>{% include 'orchestrator/partials/icon.html' with name='IMAGE' size=14 %}<span>Add Image or PDF</span></button>

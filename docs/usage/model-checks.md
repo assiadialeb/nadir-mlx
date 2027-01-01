@@ -13,6 +13,8 @@ Two models of the same size can be very different: one uses tools well, another 
 | **Thinks before it answers** | A small question, with reasoning on |
 | **Answers without thinking** | The first question, with reasoning off |
 
+A [translation model](translation-models.md) only has one line, **Translates**: a word from English into French.
+
 ## How to read the result
 
 - **Works**: the model gave the answer that Nadir expects.

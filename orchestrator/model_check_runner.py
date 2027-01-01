@@ -50,6 +50,7 @@ from orchestrator.models import BenchmarkRun, InferenceInstance
 from orchestrator.process_state import OncePerProcess
 from orchestrator.reasoning_levels import level_for, reasoning_levels
 from orchestrator.security_utils import build_validated_http_url
+from orchestrator.translation import SAMPLE, instance_languages
 
 logger = logging.getLogger(__name__)
 
@@ -153,6 +154,9 @@ def _thinking(instance: InferenceInstance, is_on: bool) -> dict[str, Any]:
 
 def _questions(instance: InferenceInstance) -> Iterator[tuple[str, Question]]:
     """The quickest and the most useful first."""
+    if instance_languages(instance):
+        yield TEXT, Question({"messages": [{"role": "user", "content": "Hello", **SAMPLE}]}, _found("bonjour"), _says("bonjour"))
+        return
     quick = _thinking(instance, False)
     yield TEXT, Question(
         {"messages": _user("What is the capital of France? Answer in one word."), **quick}, _found("paris"), _says("paris"),

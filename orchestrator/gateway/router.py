@@ -7,6 +7,7 @@ from typing import Literal
 
 from orchestrator.gateway.identity import Identity
 from orchestrator.specialized_models import SpecializedModel
+from orchestrator.translation import Translation
 
 LaunchMode = Literal[
     "TEXT",
@@ -91,6 +92,8 @@ class GatewayTarget:
     summarize: bool = False
     # Who the model says that it is. Only for a model that chats.
     identity: Identity | None = None
+    # Only for a model made to translate (MLX-319).
+    translation: Translation | None = None
     # The address of this engine on a helper (MLX-226). Empty on this Mac.
     helper: str = ""
 
@@ -102,6 +105,8 @@ class GatewayTarget:
     @property
     def summarizes(self) -> bool:
         """Whether a summary replaces the start of the long conversations of this name (MLX-213)."""
+        if self.translation:
+            return False
         return self.special.summarize if self.special else self.summarize
 
     @property

@@ -5,7 +5,7 @@
 Nadir-MLX is an app for Mac with Apple Silicon. It downloads the models, runs them on your Mac, and gives your apps one address to use them. Your questions and your files are not sent to the cloud.
 
 - **Find** the models that suit your Mac, and download them from Hugging Face
-- **Start** several models at once: chat, reading images, search, ranking, image creation, voice and transcription
+- **Start** several models at once: chat, reading images, translation, search, ranking, image creation, voice and transcription
 - **Use them** in your apps, at one address that works like OpenAI, Anthropic and Ollama
 - **Specialize** one model under several names, each with its own instructions, skills and tools: `qwen-code`, `qwen-support`
 - **Protect** personal data and secrets before a model reads them
@@ -38,7 +38,7 @@ The app updates itself when you ask. Everything is explained in the **[documenta
 | **Find a model** | Search Hugging Face, and see what suits the memory of your Mac before you download ([details](docs/usage/model-catalog-mac-fit.md)) |
 | **One address** | `http://127.0.0.1:11380/v1` for all the models, for apps made for OpenAI, Anthropic or Ollama ([details](docs/usage/nadir-gateway.md)) |
 | **Memory** | A model can sleep when nobody uses it, and wake up at the first question ([details](docs/usage/instance-lifecycle.md)) |
-| **Playground** | Try a running model without another app: chat, with images or not, create images, hear a text, and transcribe a sound. Skills teach a model a task, and a model can act with the tools of Nadir or of other MCP servers when you agree |
+| **Playground** | Try a running model without another app: chat, with images or not, translate, create images, hear a text, and transcribe a sound. Skills teach a model a task, and a model can act with the tools of Nadir or of other MCP servers when you agree |
 | **Specialized models** | One loaded model under several names, each with its own instructions and settings: `qwen-code`, `qwen-support` ([examples](docs/usage/specialized-models.md)) |
 | **Protection rules** | Hide or refuse personal data, secrets, forbidden words and requests that are too long, for the models you choose ([how it works](docs/usage/protection-rules.md)) |
 | **Monitoring tools** | Send the measures of your models to Langfuse, Grafana, Phoenix or other tools, several at once, and the texts, with private data hidden, for those that you choose ([how it works](docs/usage/monitoring-tools.md)) |
@@ -68,7 +68,7 @@ A problem? See [Troubleshooting](docs/troubleshooting.md).
 | Kind | Backend | API |
 |------|---------|-----|
 | **TEXT** | [mlx-lm](https://github.com/ml-explore/mlx-lm) | `POST /v1/chat/completions` |
-| **MULTIMODAL** | [mlx-vlm](https://github.com/ml-explore/mlx-vlm) | `POST /v1/chat/completions` (vision) |
+| **MULTIMODAL** | [mlx-vlm](https://github.com/ml-explore/mlx-vlm) | `POST /v1/chat/completions` (vision, translation) |
 | **EMBEDDING** | [mlx-embeddings](https://github.com/Blaizzy/mlx-embeddings) | `POST /v1/embeddings` |
 | **RERANKER** | Built-in server for Qwen3-Reranker and Jina v3 | `POST /v1/rerank` |
 | **IMAGE** | [mflux](https://github.com/filipstrand/mflux) | `POST /v1/images/generations` |

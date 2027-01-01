@@ -4,12 +4,12 @@
         <div class="space-y-5">
         <div>
             <h2 id="specialized-title" class="text-base font-bold">Specialized models</h2>
-            <p class="text-xs text-slate-500">Your apps see each one as a model. It is <span id="specialized-model" class="break-all"></span> with your instructions: it is loaded only once.</p>
+            <p class="text-xs text-slate-500">Your apps see each one as a model. It is <span id="specialized-model" class="break-all"></span> with your <span data-chat>instructions</span><span data-translation hidden>languages</span>: it is loaded only once.</p>
         </div>
         <div class="space-y-4" id="specialized-list"></div>
-        <p class="text-xs text-slate-500" id="specialized-none">None yet. Example: qwen-code, with the rules of your project.</p>
+        <p class="text-xs text-slate-500" id="specialized-none">None yet. Example: <span data-chat>qwen-code, with the rules of your project</span><span data-translation hidden>translate-en-fr, from English into French</span>.</p>
         <button type="button" class="btn" id="specialized-add">Add a Specialized Model</button>
-        <p class="text-xs text-slate-500">Instructions guide a model, they do not protect anything: a user can get around them, or make the model repeat them. Do not write a secret in them.</p>
+        <p class="text-xs text-slate-500" data-chat>Instructions guide a model, they do not protect anything: a user can get around them, or make the model repeat them. Do not write a secret in them.</p>
         <p class="text-xs text-rose-600" id="specialized-error" role="alert" hidden></p>
         <div class="flex gap-2">
             <button type="button" class="btn ml-auto" data-close>Cancel</button>
@@ -22,7 +22,9 @@
     <fieldset class="card min-w-0">
         <legend class="sr-only">Specialized model</legend>
         <label class="setting"><span>Name<span class="setting-help">What your apps send as the model name.</span></span><input name="name" class="field field--wide" required maxlength="255" autocomplete="off" placeholder="qwen-code"></label>
-        <label class="block px-4 py-3 space-y-2 border-t border-slate-200 text-sm"><span>Instructions<span class="setting-help">They come before those of the app.</span></span><textarea name="system_prompt" rows="5" maxlength="50000" class="field w-full p-3"></textarea></label>
+        <label class="setting" data-translation hidden><span>Translate from<span class="setting-help">When the app does not say.</span></span><select name="source_language" class="field"><option value="">Same as the model</option></select></label>
+        <label class="setting" data-translation hidden><span>Translate into<span class="setting-help">When the app does not say.</span></span><select name="target_language" class="field"><option value="">Same as the model</option></select></label>
+        <label data-chat class="block px-4 py-3 space-y-2 border-t border-slate-200 text-sm"><span>Instructions<span class="setting-help">They come before those of the app.</span></span><textarea name="system_prompt" rows="5" maxlength="50000" class="field w-full p-3"></textarea></label>
         <div class="px-4 py-3 space-y-2 border-t border-slate-200 text-sm" role="group" aria-label="Skills" data-skills hidden>
             <span>Skills<span class="setting-help">They follow the instructions, in each request. An app never sees them.</span></span>
             <div class="flex flex-wrap gap-x-4 gap-y-2" data-skill-list></div>
@@ -39,11 +41,11 @@
         <details class="border-t border-slate-200">
             <summary class="details-link">Settings{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</summary>
             <p class="setting-help border-t border-slate-200 px-4 py-2">Used when the app does not say. Empty: the options of the model.</p>
-            <label class="setting"><span>Temperature<span class="setting-help">Low is steady, high is inventive.</span></span><input type="number" name="temperature" min="0" max="2" step="any" placeholder="Auto" class="field"></label>
+            <label class="setting" data-chat><span>Temperature<span class="setting-help">Low is steady, high is inventive.</span></span><input type="number" name="temperature" min="0" max="2" step="any" placeholder="Auto" class="field"></label>
             <label class="setting"><span>Longest answer (tokens)</span><input type="number" name="max_tokens" min="1" max="131072" placeholder="Auto" class="field"></label>
-            <label class="setting"><span>Reasoning<span class="setting-help">Slower, and better on hard questions. The app receives the reasoning too.</span></span><select name="reasoning" class="field"><option value="">Same as the model</option></select></label>
-            <label class="setting"><span>Give it the date<span class="setting-help">Today, with the day of the week and the time zone of this Mac. Without the hour.</span></span><input type="checkbox" role="switch" class="switch" name="knows_date"></label>
-            <label class="setting" data-only-here><span>Summarize long conversations<span class="setting-help">Near the limit of the model, a summary replaces the first messages. It loses details and takes time.</span></span><input type="checkbox" role="switch" class="switch" name="summarize"></label>
+            <label class="setting" data-chat><span>Reasoning<span class="setting-help">Slower, and better on hard questions. The app receives the reasoning too.</span></span><select name="reasoning" class="field"><option value="">Same as the model</option></select></label>
+            <label class="setting" data-chat><span>Give it the date<span class="setting-help">Today, with the day of the week and the time zone of this Mac. Without the hour.</span></span><input type="checkbox" role="switch" class="switch" name="knows_date"></label>
+            <label class="setting" data-chat data-only-here><span>Summarize long conversations<span class="setting-help">Near the limit of the model, a summary replaces the first messages. It loses details and takes time.</span></span><input type="checkbox" role="switch" class="switch" name="summarize"></label>
         </details>
         <button type="button" class="details-link text-rose-600 border-t border-slate-200" data-remove>Remove</button>
     </fieldset>

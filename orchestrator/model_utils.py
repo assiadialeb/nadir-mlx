@@ -331,6 +331,12 @@ def chat_template(folder: str) -> str:
     return ""
 
 
+def translates_only(folder: str | Path) -> bool:
+    """Return True for a model made to translate: its template wants the codes of two languages (MLX-319)."""
+    template = chat_template(str(folder))
+    return "source_lang_code" in template and "target_lang_code" in template
+
+
 def _has_image_part(config: dict[str, Any]) -> bool:
     """Return True when the config describes a part that reads images, sound or video."""
     return any(_MEDIA_KEYS.search(key) and "token" not in key for key in config)
@@ -650,6 +656,8 @@ def get_model_capabilities(folder_name: str) -> dict[str, bool]:
         and not image_focused
         and not tts_focused
         and not stt_focused
+        # Only the other engine gives it its two languages.
+        and not translates_only(model_path)
         and supports_text_mode(model_path),
         "supports_multimodal": supports_multimodal_mode(model_path)
         and not embedding_focused

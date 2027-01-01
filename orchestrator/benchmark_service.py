@@ -36,6 +36,7 @@ from .security_utils import (
 )
 from .skills import context_tokens
 from .specialized_models import SpecializedModel, find_specialized
+from .translation import SOURCE_OPTION, TARGET_OPTION, translation_of
 
 LLMBENCH_SCRIPT = Path(__file__).resolve().parent / "vendor" / "llmbench.py"
 BENCHMARK_TIMEOUT_SECONDS = 3600
@@ -432,6 +433,22 @@ def _specialized_to_test(
     return special
 
 
+def _check_translation(instance: InferenceInstance | None, special: SpecializedModel | None, kind: str) -> None:
+    """A model made to translate answers no question, and needs its two languages.
+
+    Raises:
+        ValueError: with a message for the user.
+    """
+    translation = translation_of(instance) if instance else None
+    if translation is None:
+        return
+    if kind != "PERF":
+        raise ValueError("This model only translates: choose the speed test.")
+    for option in (SOURCE_OPTION, TARGET_OPTION):
+        if not (getattr(special, option, "") or getattr(translation, option)):
+            raise ValueError("Choose the two languages in the options of this model first.")
+
+
 def _start_benchmark_thread(run: BenchmarkRun) -> None:
     if run.benchmark_kind == "QUALITY":
         target = _quality_thread
@@ -478,6 +495,7 @@ def start_benchmark(
         )
     endpoint_url = f"http://{resolved_host}:{resolved_port}"
     special = _specialized_to_test(instance, model_id, specialized)
+    _check_translation(instance, special, benchmark_kind)
     if special is not None:
         # Kept with the run: the name can change or disappear later.
         full_params["specialized"] = {"name": special.name, "reasoning": special.reasoning}
