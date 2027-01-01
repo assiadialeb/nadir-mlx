@@ -53,9 +53,8 @@ _ADVANCED_HELP = {
     "prompt_cache_bytes": "Most memory for the questions already read, in bytes.",
     "prompt_cache_size": "Number of conversations kept to answer faster.",
     "prompt_concurrency": "Questions read at the same time.",
-    "thinking_budget": "Most tokens for the reasoning.",
 }
-_WIDGET_TYPES = {"checkbox": "bool", "number": "number", "select": "enum"}
+_WIDGET_TYPES = {"checkbox": "bool", "on_off": "bool", "number": "number", "select": "enum"}
 _HISTORY_FILE = "mcp-previous-options.json"
 _HISTORY_LENGTH = 20
 
@@ -81,7 +80,7 @@ def _field_row(field: ConfigFieldSpec) -> dict[str, Any]:
         "help": field.help_text,
         "type": _WIDGET_TYPES.get(field.widget, "string"),
     }
-    if field.choices:
+    if field.choices and row["type"] != "bool":
         row["choices"] = [value for value, _label in field.choices]
     return {**row, **_limits(field)}
 

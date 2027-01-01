@@ -88,7 +88,7 @@ These are **not** part of `advanced`; use the main form.
 | `max_tokens` | int (1–131072) | Longest answer when the client omits `max_tokens`. Empty: chosen for this model and this Mac, see [Who chooses](#who-chooses-the-settings-of-the-answers). |
 | `temp`, `top_p`, `top_k`, `repetition_penalty` | number | **Style of the answers**, when the client does not say. Stored in `advanced`. Empty: the author of the model, then the engine. |
 | `trust_remote_code` | bool | Pass `--trust-remote-code` to mlx-lm / mlx-vlm. **WARNING:** executes Python from the Hugging Face repo (custom tokenizers / architectures). Enable only for models you trust. Without it, no model runs a Python file of its folder, whatever its kind. |
-| `enable_thinking` | bool (checkbox) | Default thinking mode. **MULTIMODAL:** stored as `advanced.enable_thinking`. **TEXT:** stored as `advanced.chat_template_args.enable_thinking`. Default: off. Disable for report-style clients (e.g. Spectra). |
+| `enable_thinking` | bool (Off / On) | **Reasoning.** What the model does when the app does not say. **MULTIMODAL:** stored as `advanced.enable_thinking`. **TEXT:** stored as `advanced.chat_template_args.enable_thinking`. Default: off. Disable for report-style clients (e.g. Spectra). |
 
 ### Who chooses the settings of the answers
 
@@ -111,6 +111,7 @@ A server that already has a value keeps it. Servers created before this change o
 |-------|------|-------------|
 | `max_kv_size` | int (512–1000000) | `--max-kv-size` — caps KV cache size in tokens. Empty: no limit but the one of the model. With a limit, mlx-vlm refuses a question that does not fit in it together with the longest answer. |
 | `reasoning_effort` | `low` \| `high` \| `max` | **Reasoning.** Only for the models that always think (Mistral 5), in place of `enable_thinking`. Applied by the gateway to the requests that do not ask for a level. Default: empty, the model uses `high`. See [Models that always think](nadir-gateway.md#models-that-always-think). |
+| `thinking_budget` | int (1–32768) | **Longest reasoning (tokens).** Then the model must answer. Stored in `advanced`. Keep it well below the longest answer, which counts both. It also applies to the [specialized models](specialized-models.md) that turn the reasoning on, even when it is off here. Empty: no limit. Not shown for the models that always think. |
 | `prompt_cache` | bool (checkbox) | **Remember the start of conversations.** Default: on. In memory only. See [Prompt cache](nadir-gateway.md#prompt-cache-prefix-kv-ttft). |
 
 ### RERANKER
@@ -181,8 +182,8 @@ Each key maps to a `--kebab-case` CLI flag on `mlx_lm.server` at instance start.
 | `decode_concurrency` | `--decode-concurrency` | int (1–256) | Requests decoded in one batch (mlx-lm default 32). Also caps the gateway per-instance slots so excess requests queue in the gateway, where interactive traffic is served first. Each concurrent request holds its own KV cache: lower it for long contexts on 32–48 GB Macs. |
 | `prompt_concurrency` | `--prompt-concurrency` | int (1–64) | Prompts prefilled in one batch (mlx-lm default 8). Lower it when long agent prompts arrive together and TTFT spikes. |
 
-!!! tip "Thinking on TEXT models"
-    There is **no** `enable_thinking` key for TEXT in Nadir. Use `chat_template_args` when the mlx-lm chat template supports it, or rely on model-native thinking tokens in the stream (`delta.reasoning`).
+!!! tip "Reasoning of TEXT models"
+    **Reasoning**, in the options, writes `chat_template_args.enable_thinking`. In the JSON, there is **no** `enable_thinking` key for TEXT. Use `chat_template_args` when the mlx-lm chat template supports it, or rely on model-native thinking tokens in the stream (`delta.reasoning`).
 
 !!! tip "Prompt cache for agents"
     Multi-turn agents that reuse the same system prompt + tools across turns get lower TTFT when the shared prefix hits the mlx-lm prompt cache. Keep tool **order** stable client-side; Nadir façades canonicalize JSON object key order so Anthropic / OpenAI / Responses / Ollama do not silently break prefix equality. Hit rate is shown on the Activity page (cached / prompt tokens from MLX-123 telemetry).

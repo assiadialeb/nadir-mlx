@@ -96,7 +96,7 @@
                         {% endif %}
                         <form method="post" action="{% url 'mcp_server_remove' server.name %}" data-confirm="{% if models %}Used by {{ models|join:", " }}: your apps will get answers without it. {% endif %}Nadir forgets this server and its key." data-title="Remove {{ server.name }}?" data-button="Remove">
                             {% csrf_token %}
-                            <button type="submit" class="btn btn--remove">Remove</button>
+                            <button type="submit" class="btn btn--remove">Remove…</button>
                         </form>
                     </div>
                 </div>

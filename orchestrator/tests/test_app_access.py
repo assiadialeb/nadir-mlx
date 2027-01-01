@@ -101,7 +101,7 @@ def test_accounts_still_work_next_to_the_app(app_mode) -> None:
 
     page = client.get("/servers/").content.decode()
     assert "someone" in page
-    assert "Sign out" in page
+    assert "Sign Out" in page
 
 
 @pytest.mark.ac("MLX-154:AC4")
@@ -190,7 +190,7 @@ def test_a_link_expires(app_mode, monkeypatch) -> None:
 def test_the_header_hides_the_user(app_mode) -> None:
     page = opened().get("/servers/").content.decode()
     assert "Signed in as" not in page
-    assert "Sign out" not in page
+    assert "Sign Out" not in page
     assert 'href="/settings/"' in page
 
 
@@ -211,4 +211,4 @@ def test_the_menu_names_the_user_without_a_link(client, django_user_model) -> No
     page = client.get("/servers/").content.decode()
     assert ">owner</span>" in page
     assert "/admin/" not in page
-    assert "Sign out" in page
+    assert "Sign Out" in page

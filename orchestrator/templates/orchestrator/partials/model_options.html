@@ -1,4 +1,4 @@
-<dialog class="sheet" id="options-sheet" aria-labelledby="options-title">
+<dialog class="sheet same-width" id="options-sheet" aria-labelledby="options-title">
     <form method="POST" id="options-form" data-start-url="{% url 'start_instance' %}">
         {% csrf_token %}
         <input type="hidden" name="model_name" id="options-model">
@@ -34,7 +34,7 @@
             <details class="border-t border-slate-200" id="options-network">
                 <summary class="details-link">Port and network{% include 'orchestrator/partials/icon.html' with name='chevron' size=13 %}</summary>
                 <div class="border-t border-slate-200">
-                    <div class="setting"><label for="options-port">Port<span class="setting-help">Empty: chosen by itself.</span></label><input type="number" name="port" id="options-port" min="1024" max="65535" placeholder="Auto" class="field w-24"></div>
+                    <div class="setting"><label for="options-port">Port<span class="setting-help">Empty: chosen by itself.</span></label><input type="number" name="port" id="options-port" min="1024" max="65535" placeholder="Auto" class="field"></div>
                     <div data-fields="network"></div>
                 </div>
             </details>

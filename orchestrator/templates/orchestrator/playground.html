@@ -51,7 +51,7 @@
                 <input type="number" id="chat-temperature" min="0" max="2" step="any" placeholder="Auto" class="field w-24">
             </div>
             <div class="setting">
-                <label for="chat-length" class="setting-name">Maximum length<span class="setting-help">Of one answer, in tokens. The reasoning counts too. Empty: 2048, or less when the limit of the model is short, or the choice of the specialized model.</span></label>
+                <label for="chat-length" class="setting-name">Longest answer (tokens)<span class="setting-help">The reasoning counts too. Empty: 2048, or less when the limit of the model is short, or the choice of the specialized model.</span></label>
                 <input type="number" id="chat-length" min="1" max="{{ max_tokens_limit }}" placeholder="Auto" class="field w-24">
             </div>
             <div class="setting">

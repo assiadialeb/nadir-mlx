@@ -8,6 +8,7 @@
     const LABELS = { on: 'On', off: 'Off', low: 'Low', high: 'High', max: 'Max' };
     let url = '';
     let levels = [];
+    let inUse = '';
     let isElsewhere = false;
     let known = { skills: [], servers: [], isExact: false, context: null };
 
@@ -60,6 +61,7 @@
     function add(item = {}) {
         const box = byId('specialized-item').content.cloneNode(true).firstElementChild;
         const reasoning = box.querySelector('[name=reasoning]');
+        reasoning.options[0].textContent = `Same as the model (${LABELS[inUse] ?? inUse})`;
         // A choice made for another kind of model stays visible.
         for (const level of new Set([...levels, item.reasoning].filter(Boolean))) {
             reasoning.append(new Option(LABELS[level] ?? level, level));
@@ -115,9 +117,10 @@
         save.disabled = true;
         sheet.showModal();
         try {
-            const { items, reasoning, isElsewhere: elsewhere = false, ...choices } = await ask();
+            const { items, reasoning, reasoning_in_use: reasoningInUse, isElsewhere: elsewhere = false, ...choices } = await ask();
             known = choices;
             levels = reasoning;
+            inUse = reasoningInUse;
             isElsewhere = elsewhere;
             for (const item of items) add(item);
             save.disabled = false;

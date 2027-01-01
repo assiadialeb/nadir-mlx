@@ -12,6 +12,8 @@ from orchestrator.models import InferenceInstance
 from orchestrator.server_config_schema import read_enable_thinking_from_server_config
 
 MISTRAL5_LEVELS = ("low", "high", "max")
+# What the model uses when nobody chose.
+STANDARD_LEVEL = "high"
 # From the least to the most, with the words of the different APIs.
 _RANKS = {
     "none": 0, "off": 0, "disable": 0, "disabled": 0, "minimal": 0,
@@ -29,7 +31,7 @@ def reasoning_levels(model_name: str) -> tuple[str, ...]:
 
 
 def reasoning_choices(instance: InferenceInstance) -> tuple[str, ...]:
-    """What a specialized model can choose: a level, or a switch."""
+    """What a specialized model can choose: a level, or off and on."""
     if instance.mac_id:
         levels = tuple(instance.facts["reasoning_levels"])
     else:
@@ -47,6 +49,14 @@ def thinks(instance: InferenceInstance, chosen: str = "") -> bool:
     if chosen:
         return chosen != "off"
     return read_enable_thinking_from_server_config(instance.launch_mode, instance.server_config)
+
+
+def reasoning_in_use(instance: InferenceInstance) -> str:
+    """The choice of the server, in the words of ``reasoning_choices``."""
+    choices = reasoning_choices(instance)
+    if choices == ("off", "on"):
+        return "on" if thinks(instance) else "off"
+    return str((instance.server_config or {}).get("reasoning_effort") or STANDARD_LEVEL)
 
 
 def _part(body: dict[str, Any], name: str) -> dict[str, Any]:

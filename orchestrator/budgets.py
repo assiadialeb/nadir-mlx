@@ -166,7 +166,7 @@ def read_budget(form: Mapping[str, str]) -> dict[str, Any]:
 
 
 def read_requests_at_once(form: Mapping[str, str]) -> int | None:
-    number = _number(form.get("requests_at_once", ""), "The number of requests at once", Decimal(_MOST_AT_ONCE), decimals=0)
+    number = _number(form.get("requests_at_once", ""), "The number of requests at the same time", Decimal(_MOST_AT_ONCE), decimals=0)
     return None if number is None else int(number)
 
 

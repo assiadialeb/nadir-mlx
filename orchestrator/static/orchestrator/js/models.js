@@ -3,6 +3,7 @@
     const CHECK_MS = 2000;
     const QUANTIZED_DRAFT = /(qat|[-_]4bit|[-_]8bit)/i;
     const GROUPS = { model_id: 'basics', gateway_aliases: 'basics', host: 'network' };
+    const WIDE = ['model_id', 'gateway_aliases', 'voice_description'];
     const CHOSEN_BY = {
         author: 'recommended by the author of the model',
         this_mac: 'chosen for this model and this Mac',
@@ -59,12 +60,13 @@
             const holder = mode === 'TEXT' ? options.chat_template_args : options;
             return holder?.enable_thinking;
         }
-        if (data.sampling.includes(field.name)) return config.advanced?.[field.name];
+        if (data.inAdvanced.includes(field.name)) return config.advanced?.[field.name];
         return field.section === 'ops' ? config.ops?.[field.name] : config[field.name];
     }
 
     function setValue(input, value) {
         if (input.type === 'checkbox') input.checked = Boolean(value);
+        else if (typeof value === 'boolean') input.value = value ? 'on' : 'off';
         else input.value = Array.isArray(value) ? value.join(', ') : value ?? '';
     }
 
@@ -77,6 +79,10 @@
     function createEntry(field) {
         const input = document.createElement('input');
         input.type = ['number', 'checkbox'].includes(field.widget) ? field.widget : 'text';
+        if (input.type === 'checkbox') {
+            input.className = 'switch';
+            input.setAttribute('role', 'switch');
+        }
         if (field.placeholder) input.placeholder = field.placeholder;
         if (field.min != null) input.min = field.min;
         if (field.max != null) input.max = field.max;
@@ -85,8 +91,8 @@
     }
 
     function createInput(field) {
-        const input = field.widget === 'select' ? createChoice(field) : createEntry(field);
-        if (input.type !== 'checkbox') input.className = field.name === 'voice_description' ? 'field w-72' : 'field w-44';
+        const input = field.choices.length ? createChoice(field) : createEntry(field);
+        if (input.type !== 'checkbox') input.className = WIDE.includes(field.name) ? 'field field--wide' : 'field';
         input.id = `config_${field.name}`;
         input.name = `config_${field.name}`;
         return input;
@@ -127,11 +133,12 @@
         if (mode && row) row.hidden = mode.value !== 'on_demand';
     }
 
-    /** A model that always thinks has levels, the others have a switch. */
+    /** A model that always thinks has levels, the others can think or not. */
     function fieldsOf(mode) {
         const elsewhere = data.elsewhere[current.server];
         const alwaysThinks = elsewhere?.alwaysThinks ?? data.alwaysThink.includes(current.name);
-        const hidden = [alwaysThinks ? 'enable_thinking' : 'reasoning_effort', ...elsewhere?.kept ?? []];
+        const others = alwaysThinks ? ['enable_thinking', 'thinking_budget'] : ['reasoning_effort'];
+        const hidden = [...others, ...elsewhere?.kept ?? []];
         const fields = elsewhere?.fields ?? data.ownFields[mode]?.[current.name] ?? data.fields[mode] ?? [];
         return fields.filter((field) => !hidden.includes(field.name));
     }
@@ -151,7 +158,7 @@
         byId('options-main').hidden = !groups.main.childElementCount;
         byId('config_lifecycle_mode')?.addEventListener('change', syncIdleMinutes);
         syncIdleMinutes();
-        const keys = (data.advancedKeys[mode] ?? []).filter((key) => !data.sampling.includes(key));
+        const keys = (data.advancedKeys[mode] ?? []).filter((key) => !byId(`config_${key}`));
         byId('options-keys').textContent = keys.length
             ? `Allowed: ${keys.join(', ')}`
             : 'Nothing more to set for this kind of model.';
@@ -172,10 +179,12 @@
         advanced.value = Object.keys(value).length ? JSON.stringify(value, null, 2) : '';
     }
 
-    /** Thinking and the style of the answers have their own fields: they are left out of the JSON. */
+    /** What has its own field is left out of the JSON. */
     function withoutFields(options) {
         const copy = structuredClone(options ?? {});
-        for (const name of ['enable_thinking', ...data.sampling]) delete copy[name];
+        for (const name of ['enable_thinking', ...data.inAdvanced]) {
+            if (byId(`config_${name}`)) delete copy[name];
+        }
         if (copy.chat_template_args) {
             delete copy.chat_template_args.enable_thinking;
             if (!Object.keys(copy.chat_template_args).length) delete copy.chat_template_args;

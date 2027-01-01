@@ -45,7 +45,9 @@ ALL_LAUNCH_MODES: tuple[str, ...] = (
     "STT",
 )
 
-FieldWidget = Literal["text", "number", "select", "checkbox", "resource"]
+# "on_off": a menu for a setting that is true or false.
+FieldWidget = Literal["text", "number", "select", "checkbox", "on_off", "resource"]
+THINKING_BUDGET = "thinking_budget"
 
 
 @dataclass(frozen=True)
@@ -88,8 +90,8 @@ COMMON_FIELDS: tuple[ConfigFieldSpec, ...] = (
         label="Name in your apps",
         widget="text",
         modes=("TEXT", "MULTIMODAL", "EMBEDDING", "RERANKER", "IMAGE", "TTS", "STT"),
-        placeholder="Prefilled from model folder name",
-        help_text="What your apps send as the model name.",
+        placeholder="Auto",
+        help_text="What your apps send as the model name. Empty: the name of its folder.",
     ),
     ConfigFieldSpec(
         name="gateway_aliases",
@@ -208,13 +210,25 @@ MODE_FIELDS: tuple[ConfigFieldSpec, ...] = (
     ),
     ConfigFieldSpec(
         name="enable_thinking",
-        label="Think before answering",
-        widget="checkbox",
+        label="Reasoning",
+        widget="on_off",
         modes=("TEXT", "MULTIMODAL"),
         default=False,
+        choices=(("off", "Off"), ("on", "On")),
+        help_text="Slower, and better on hard questions. The app receives the reasoning too.",
+    ),
+    ConfigFieldSpec(
+        name=THINKING_BUDGET,
+        label="Longest reasoning (tokens)",
+        widget="number",
+        modes=("MULTIMODAL",),
+        placeholder="No limit",
         help_text=(
-            "Slower, and better on hard questions. The app receives the reasoning too."
+            "Then the model answers. Keep it well below the longest answer, which counts both. "
+            "It also applies when a specialized model or an app turns the reasoning on."
         ),
+        min_value=1,
+        max_value=32_768,
     ),
     # In place of the former, for the models that always think: see reasoning_levels.py.
     ConfigFieldSpec(
@@ -289,7 +303,7 @@ MODE_FIELDS: tuple[ConfigFieldSpec, ...] = (
         label="Language",
         widget="text",
         modes=("STT",),
-        placeholder="Auto-detect",
+        placeholder="Auto",
         help_text="For example en or fr. Empty: detected by itself.",
     ),
     ConfigFieldSpec(
@@ -396,7 +410,7 @@ ADVANCED_WHITELIST: dict[str, frozenset[str]] = {
         "kv_quant_scheme",
         "kv_group_size",
         "enable_thinking",
-        "thinking_budget",
+        THINKING_BUDGET,
         "prompt_cache_bytes",
         "temp",
         "top_p",
@@ -460,7 +474,7 @@ ADVANCED_FIELD_SPECS: dict[str, AdvancedFieldSpec] = {
         value_type="bool",
         modes=frozenset({"MULTIMODAL"}),
     ),
-    "thinking_budget": AdvancedFieldSpec(
+    THINKING_BUDGET: AdvancedFieldSpec(
         value_type="int",
         modes=frozenset({"MULTIMODAL"}),
         min_value=1,
@@ -653,7 +667,7 @@ def _validate_advanced_value(key: str, value: Any, launch_mode: str) -> Any:
 
 ALL_FIELD_SPECS: tuple[ConfigFieldSpec, ...] = COMMON_FIELDS + MODE_FIELDS
 # Shown in the form, and stored in the advanced part.
-SAMPLING_FIELDS: frozenset[str] = frozenset(SAMPLING_OPTIONS)
+FIELDS_IN_ADVANCED: frozenset[str] = frozenset({*SAMPLING_OPTIONS, THINKING_BUDGET})
 OPS_FIELD_NAMES: frozenset[str] = frozenset(field.name for field in OPS_FIELDS)
 
 
@@ -799,7 +813,7 @@ def _coerce_required_text(field: ConfigFieldSpec, raw_value: Any) -> str:
 
 
 def _coerce_field_value(field: ConfigFieldSpec, raw_value: Any) -> Any:
-    if field.widget == "checkbox":
+    if field.widget in ("checkbox", "on_off"):
         return _coerce_checkbox(raw_value)
 
     if field.widget == "number":
@@ -866,7 +880,7 @@ def validate_and_normalize_server_config(
     normalized.pop("enable_thinking", None)
     given = _given_field_values(launch_mode, raw, model_name, added)
     # The advanced part keeps these settings: a form and the JSON give the same result.
-    sampling = {name: given.pop(name) for name in SAMPLING_FIELDS & given.keys()}
+    in_advanced = {name: given.pop(name) for name in FIELDS_IN_ADVANCED & given.keys()}
     normalized.update(given)
 
     normalized["ops"] = _merge_ops_config(launch_mode, raw, existing_ops)
@@ -890,12 +904,12 @@ def validate_and_normalize_server_config(
         )
 
     advanced_payload: dict[str, Any] = dict(advanced_raw) if isinstance(advanced_raw, dict) else {}
-    advanced_payload.update(sampling)
+    advanced_payload.update(in_advanced)
     if enable_thinking is not None:
         advanced_payload = _merge_enable_thinking_into_advanced(
             launch_mode,
             advanced_payload,
-            bool(enable_thinking),
+            _coerce_checkbox(enable_thinking),
         )
 
     normalized["advanced"] = _validate_advanced(launch_mode, advanced_payload)
@@ -926,6 +940,9 @@ def _raw_config(post_data: Mapping[str, Any], fields: Iterable[ConfigFieldSpec])
         form_key = f"config_{field.name}"
         if field.widget == "checkbox":
             raw[field.name] = form_key in post_data
+            continue
+        if field.widget == "on_off":
+            raw[field.name] = _coerce_checkbox(post_data.get(form_key))
             continue
         if form_key not in post_data:
             continue

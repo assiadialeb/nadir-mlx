@@ -38,6 +38,7 @@ from .reasoning_levels import reasoning_levels
 from .perf_profiles import mtp_assistant_suggestions_for_ui_json, perf_profiles_for_ui_json
 from .specialized_models import specialized_models
 from .server_config_schema import (
+    FIELDS_IN_ADVANCED,
     advanced_keys_for_ui_json,
     config_fields_for_ui_json,
     own_fields_for_ui,
@@ -337,6 +338,7 @@ def _render_models_page(request):
             'alwaysThink': [name for name in names if reasoning_levels(name)],
             'needCode': [name for name in names if needs_model_code(name)],
             'sampling': list(SAMPLING_OPTIONS),
+            'inAdvanced': sorted(FIELDS_IN_ADVANCED),
             'whenEmpty': {
                 'models': {model["name"]: values_when_empty(model["name"]) for model in models if _is_chat(model)},
                 'servers': {

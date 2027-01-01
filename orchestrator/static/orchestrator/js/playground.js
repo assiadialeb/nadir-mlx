@@ -307,7 +307,7 @@
         add(node, 'p', 'chat-author', name);
         const thoughts = add(node, 'details', 'chat-thoughts');
         thoughts.hidden = true;
-        const summary = add(thoughts, 'summary', '', 'Thinking…');
+        const summary = add(thoughts, 'summary', '', 'Reasoning…');
         const thought = add(thoughts, 'p');
         const body = add(node, 'div', 'chat-text');
         const foot = add(node, 'p', 'chat-measures', 'Waiting for the model…');
@@ -321,7 +321,7 @@
             const follow = isAtBottom();
             thoughts.hidden = !answer.thought.trim();
             thought.textContent = answer.thought.trim();
-            summary.textContent = answer.text ? 'Reasoning' : 'Thinking…';
+            summary.textContent = answer.text ? 'Reasoning' : 'Reasoning…';
             if (answer.text) body.replaceChildren(...globalThis.renderMarkdown(answer.text));
             if (follow) goToBottom();
         }

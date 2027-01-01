@@ -57,7 +57,7 @@ def test_the_address_the_theme_and_sign_out_are_behind_one_button(signed_in) -> 
     html = signed_in.get("/servers/").content.decode()
     assert 'aria-controls="sidebar-more"' in html
     more = html[html.index('id="sidebar-more"'):html.index("</aside>")]
-    assert all(text in more for text in ("Copy Address", "data-theme-select", "Sign out"))
+    assert all(text in more for text in ("Copy Address", "data-theme-select", "Sign Out"))
 
 
 # Documentation

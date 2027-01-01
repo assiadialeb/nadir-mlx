@@ -19,7 +19,7 @@
         <div class="card">
             <div class="setting">
                 <span>{{ main.name }}<span class="setting-help">{% if main.is_accepted %}Linked since {{ main.created_at|date:"j F Y, H:i" }}. It can use the models of this Mac.{% else %}Now accept this Mac on {{ main.name }}.{% endif %}</span></span>
-                <form method="post" action="{% url 'settings_macs_end' main.pk %}">{% csrf_token %}<button type="submit" class="btn btn--danger">End the Link</button></form>
+                <form method="post" action="{% url 'settings_macs_end' main.pk %}" data-title="End the link with {{ main.name }}?" data-button="End the Link" data-confirm="The two Macs no longer share their models. To link them again, you need a new code.">{% csrf_token %}<button type="submit" class="btn btn--remove">End the Link…</button></form>
             </div>
             <div class="setting">
                 <span>Let the main Mac manage my models<span class="setting-help">{{ main.name }} can then install, start, stop, set and delete the models of this Mac. You can turn this off at any time.</span></span>
@@ -57,7 +57,7 @@
             {% for row in helpers %}
             <div class="setting">
                 <span>{{ row.link.name }}<span class="setting-help">{{ row.link.address }}{% if row.version %} · Nadir {{ row.version }}{% endif %}{% if row.problem %} · <span class="text-rose-600">{{ row.problem }}</span>{% endif %}</span></span>
-                <form method="post" action="{% url 'settings_macs_end' row.link.pk %}">{% csrf_token %}<button type="submit" class="btn btn--danger">End the Link<span class="sr-only"> with {{ row.link.name }}</span></button></form>
+                <form method="post" action="{% url 'settings_macs_end' row.link.pk %}" data-title="End the link with {{ row.link.name }}?" data-button="End the Link" data-confirm="The two Macs no longer share their models. To link them again, you need a new code.">{% csrf_token %}<button type="submit" class="btn btn--remove">End the Link…<span class="sr-only"> with {{ row.link.name }}</span></button></form>
             </div>
             {% include 'orchestrator/partials/direct_cable.html' with link=row.link %}
             {% empty %}
@@ -84,5 +84,7 @@
     {% endif %}
     {% endif %}
 </div>
+{% include 'orchestrator/partials/confirm_sheet.html' %}
+<script src="{% static 'orchestrator/js/sheets.js' %}" defer></script>
 <script src="{% static 'orchestrator/js/macs.js' %}" defer></script>
 {% endblock %}

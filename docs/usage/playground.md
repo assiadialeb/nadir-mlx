@@ -62,7 +62,7 @@ The menu also has the [specialized models](specialized-models.md), under the mod
 | Skills | Instructions kept in Nadir, see below |
 | Tools | What the model can use to act: Nadir, or your MCP servers, see below |
 | Temperature | From 0 (steady) to 2 (inventive). Empty: the options of the server, then the author of the model |
-| Maximum length | Of one answer, in tokens. The reasoning counts too. Empty: 2048, or a quarter of the limit of the model when that is less, or the choice of the specialized model |
+| Longest answer (tokens) | The reasoning counts too. Empty: 2048, or a quarter of the limit of the model when that is less, or the choice of the specialized model |
 | Summarize long conversations | Make room by itself when the conversation comes close to the limit of the model, see below |
 
 They apply to the next message, and are kept on this Mac for your next visits. They only concern the Playground: the options of the model for your apps do not change.
@@ -88,7 +88,7 @@ Good to know:
 - The first answer after a summary is slower: the model reads the conversation again.
 - The limit is the option **Memory for the conversation** of the model, or its own length, the smaller one. If Nadir does not know it, only the button is there.
 - A summary is made between two questions, not during the actions of a tool.
-- If you choose a long **Maximum length** with a short limit, the model can refuse a question before 75%: use **Summarize**, or a shorter length.
+- If you choose a high **Longest answer** with a short limit, the model can refuse a question before 75%: use **Summarize**, or a lower number.
 
 ## Skills
 

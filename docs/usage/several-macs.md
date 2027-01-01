@@ -157,7 +157,7 @@ A model that only this helper has is not available in the meantime.
 
 ## End a link
 
-Choose **End the Link** on either Mac. The helper closes its port, and the answers in progress stop. When the helper ends the link, the main Mac says that it does not answer: end the link there too.
+Choose **End the Link…** on either Mac, then confirm. The helper closes its port, and the answers in progress stop. When the helper ends the link, the main Mac says that it does not answer: end the link there too.
 
 ## Security
 
