@@ -83,7 +83,7 @@ A model that is too large for the main Mac alone can run on several Macs togethe
 |---|---|---|
 | **How** | Each Mac keeps some of the layers, and they work one after the other | Each Mac keeps half of every layer, and they work at the same time |
 | **Macs** | Two or more, even different ones | Two, with the same chip |
-| **Link** | Any network, a cable is better | [The direct cable](#the-direct-cable), with RDMA |
+| **Link** | Any network, a cable is better | [The direct cable](#the-direct-cable), with RDMA (experimental) |
 | **Files on each helper** | Only its part | The whole model |
 | **What it gives** | The model runs, but not faster | The model runs, and each answer can be faster |
 
@@ -106,6 +106,9 @@ Your apps then use it like the other models, with the same address, key and name
 ### The direct cable
 
 Two Macs with the same chip can work together on each layer, when a Thunderbolt cable with RDMA links them. It is faster than one Mac after the other.
+
+!!! warning "Experimental"
+    The direct cable was not yet tried with a large model on two identical Macs. It is off by default, and sharing by layers does not need it.
 
 **This cable is not encrypted.** Allow it only if you see both ends of it.
 
